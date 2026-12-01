@@ -1,12 +1,12 @@
 # Auditoria do frontend — Dois Corações
 
-Data: 01/12/2026 (revisão 2) · Base: commit `4b97535` da branch `contratos-servicos` · Escopo: `frontend/`
+Data: 01/12/2026 (revisão 3) · Base: branch `contratos-servicos`, depois do commit `3089268` · Escopo: `frontend/`
 
-Revisão 1: conversão do Claude Design (branch `claude/modest-wright-q77gkr`). Revisão 2: contratos de serviço do A-04 e novo achado A-13. O que mudou está na seção 6.
+Revisão 1: conversão do Claude Design (branch `claude/modest-wright-q77gkr`). Revisão 2: contratos de serviço do A-04 e novo achado A-13 (seção 6). Revisão 3: contratos do A-13 e lista de operações que cruzam módulos (seção 7).
 
 Este documento inventaria **todas** as telas convertidas do Claude Design, os problemas encontrados e as divergências entre telas do próprio design. Ele descreve o código como está, não como deveria ficar.
 
-> **Leitura rápida.** As 29 telas de sistema e as 4 de referência do design foram convertidas. Todas abrem, sem erro de console e sem rolagem horizontal em 1440, 1024, 768 e 390 px. **Nenhum dado é real.** Tudo o que "salva" vive na memória da aba e se perde ao recarregar. Não existe autenticação, autorização, backend nem integração. Para ligar o backend, ainda faltam contratos de serviço em 11 arquivos (A-13).
+> **Leitura rápida.** As 29 telas de sistema e as 4 de referência do design foram convertidas. Todas abrem, sem erro de console e sem rolagem horizontal em 1440, 1024, 768 e 390 px. **Nenhum dado é real.** Tudo o que "salva" vive na memória da aba e se perde ao recarregar. Não existe autenticação, autorização, backend nem integração. Todas as telas e a sessão usam contratos de serviço: nenhum arquivo de `features/` ou `app/` lê os mocks direto.
 
 ---
 
@@ -65,15 +65,15 @@ Severidade: **Alta** bloqueia uso real · **Média** afeta confiança, consistê
 | A-02 | **Alta** | Permissões só escondem itens do menu. Não há autorização. | `app/guards.tsx`, `domain/access.ts` | O backend deve validar cada operação. O frontend mantém só a organização visual. |
 | A-03 | **Alta** | Nenhum dado persiste. Recarregar a página restaura os dados do design. | `services/mock/*.ts` (memória) | Implementar API + PostgreSQL (ver PENDÊNCIAS). |
 | A-04 | ~~Média~~ **Resolvido** | Várias telas liam os mocks direto, sem contrato de serviço: Produtos, Promoções, Clientes, Funcionários, Fornecedores, Permissões, Relatórios, Configurações e o histórico do dia. | Branch `contratos-servicos`: 8 contratos novos em `services/contracts` e `history()` com o total do dia | Ver A-13 para o que ainda lê os mocks direto. |
-| A-05 | Média | Estoques simulados independentes: despachar em **Entregas** não altera o **Quadro de pedidos**, e vice-versa. O mesmo vale para Estoque × Compra XML. | `services/mock/entregas.ts` × `services/mock/pedidos.ts` | Unificar no backend (entrega = estado do pedido). |
+| A-05 | Média | Estoques simulados independentes: despachar em **Entregas** não altera o **Quadro de pedidos**, e vice-versa. O mesmo vale para Estoque × Compra XML, Pagamento × Caixa, Produtos × Catálogo × Cardápio. Não foi criada sincronização entre os mocks para esconder isso. | `services/mock/*.ts`; lista completa em ARQUITETURA 3.4.1 | Unificar no backend, com transação ou regra central para cada operação da lista. |
 | A-06 | Média | Datas e horários são fixos no sábado 28/11/2026, 20h40. Nada usa o relógio real. | `mocks/*.ts` | Trocar por datas vindas da API e formatação com `Intl.DateTimeFormat`. |
 | A-07 | Média | Leitura de XML da NF-e, código de barras, impressão térmica, mapa, telefone, QR code e cálculo de taxa por rota estão **simulados** ou pendentes. | Avisos nas telas ("Protótipo: …") e `usePending` | Definir as integrações no Documento Mestre. |
 | A-08 | Média | O total "Contas a pagar até 02/12" do painel segue o design (R$ 9.878,55) e **exclui** a conta vencida (R$ 640,00), embora ela apareça na lista. | `domain/painel.ts` (`totalContas`) com teste | Decidir a regra (ver D-01). |
-| A-09 | Baixa | Pacote inicial de 412 KB (130 KB gzip), por causa de React, Router e mocks. As telas já são carregadas sob demanda. Os mocks dos contratos novos (A-04) passaram do pacote de cada tela para o inicial (+15 KB). | `npm run build` | Com o backend, os mocks saem do pacote. Avaliar `manualChunks` depois. |
+| A-09 | Baixa | Pacote inicial de 416 KB (131 KB gzip), por causa de React, Router e mocks. As telas já são carregadas sob demanda. Com os contratos (A-04, A-13), todos os mocks passaram do pacote de cada tela para o inicial. | `npm run build` | Com o backend, os mocks saem do pacote. Avaliar `manualChunks` depois. |
 | A-10 | Baixa | Ordenar produtos arrastando aparece desenhado, mas não funciona. | `ProdutosPage.tsx` (ícone com dica) | Implementar com alternativa por teclado e toque. |
 | A-11 | Baixa | Nenhum teste de componente ou de ponta a ponta no repositório. Só regras puras (Vitest). Os fluxos foram verificados com scripts Playwright fora do repositório. | `src/**/*.test.ts` | Adicionar Playwright Test ao projeto, se aprovado (nova dependência). |
 | A-12 | Baixa | Os dados do restaurante (CNPJ, endereço, URL do cardápio) são marcadores do próprio design. | `[CNPJ DO RESTAURANTE]` e similares | Preencher com os dados reais. |
-| A-13 | Média | Telas fora da lista do A-04 ainda leem os mocks direto: catálogo, mesas ocupadas e cliente do delivery (Novo pedido), mapa de mesas (Mesas), motivos de recusa (Pedidos), motoboys e acertos anteriores (Entregas, Entregador), dados do turno, histórico de fechamentos e outras formas de pagamento (Caixa), contas a receber, despesas do mês e movimentos dos bancos (Financeiro), categorias e fornecedores dos formulários financeiros, nota de exemplo (Compra XML), cardápio, cliente e telefone (Cardápio do cliente). A sessão (`app/session.tsx`) também lê a equipe direto, em vez de usar `services.auth`. | `grep -rln "@/mocks" src/features src/app`: 11 arquivos | Criar os contratos restantes antes de integrar o backend. |
+| A-13 | ~~Média~~ **Resolvido** (revisão 3) | 11 arquivos de `features/` e `app/` liam os mocks direto: Novo pedido, Mesas, Pedidos, Entregas, Entregador, Caixa, Financeiro, formulários financeiros, Compra XML, Cardápio do cliente e a sessão. | `grep -rn "@/mocks" src` fora de `src/mocks` e `src/services/mock`: só 8 testes de `domain/*.test.ts` | Os 8 testes usam os mocks como dados de exemplo das regras puras. **Justificado:** não entram no pacote nem nas telas. |
 
 Nenhum erro de TypeScript ou de lint, e nenhuma exceção em tempo de execução, foi encontrado na varredura final (ver RELATORIO_CONVERSAO) nem na revisão 2 (seção 6).
 
@@ -98,12 +98,14 @@ O frontend **não decide regra de negócio**. Quando as telas discordam, segui a
 | D-11 | O cadastro de funcionário diz "o sistema cria um código de 4 números". | Não cria código: seria falsa segurança. |
 | D-12 | O cardápio do cliente confirma sempre o "Pedido #1051". | Gera o próximo número do quadro simulado. |
 | D-13 | Integração com WhatsApp (módulo 15 da lista): nenhuma tela no design. Só aparece "Celular, WhatsApp" como rótulo de telefone. | Nada implementado. |
+| D-14 | Mesas ocupadas: o Novo pedido marca 2, 3 e 7; o mapa do garçom mostra 2, 3, 5, 7 e 9 ocupadas ou com conta pedida. | Cada tela segue o seu artboard: `pedidos.contextoNovoPedido()` e `pedidos.mesas()` devolvem listas diferentes. |
+| D-15 | Três listas de produtos: o catálogo do salão (Novo pedido, Mesas), Produtos e cardápio e o Cardápio do cliente têm itens e preços diferentes (ex.: Pizza M marguerita só no catálogo do salão; Pizza G calabresa a R$ 54,90 só no cardápio, ver D-02). | Cada tela segue o seu artboard: `catalogo`, `produtos` e `cardapio` são contratos separados. |
 
 ---
 
 ## 4. Acessibilidade, toque e compatibilidade
 
-- **Rolagem horizontal:** 30 rotas × 4 larguras, nenhuma página rola na horizontal (revisão 1). Na revisão 2, as 9 rotas alteradas foram medidas de novo nas 4 larguras, sem rolagem. Tabelas largas rolam dentro do próprio cartão.
+- **Rolagem horizontal:** 30 rotas × 4 larguras, nenhuma página rola na horizontal (revisão 1). Na revisão 2, as 9 rotas alteradas foram medidas de novo nas 4 larguras, sem rolagem. Na revisão 3, as 14 rotas alteradas e as abas do Financeiro foram comparadas com a versão anterior (seção 7.3). Tabelas largas rolam dentro do próprio cartão.
 - **Alvos de toque** (medidos na revisão 1; não medidos de novo na revisão 2): em telas de toque (`pointer: coarse`), botões, abas, rádios e links marcados com `.tap` têm no mínimo 44 px. Os interruptores ganham área invisível de 44 px. Medido no Pixel 7 (emulado): nenhum alvo abaixo de 44 px. Com mouse, ficam as medidas do design (filtros de 40 px).
 - **Modais:** altura máxima de 92 % da tela, conteúdo rola por dentro; no celular abrem como folha inferior. Fecham com Esc, o foco fica preso dentro e volta ao elemento de origem.
 - **Situações:** sempre cor + texto (e ícone nos avisos), como pede o design.
@@ -115,8 +117,8 @@ O frontend **não decide regra de negócio**. Quando as telas discordam, segui a
 
 ## 5. Recomendações
 
-1. Confirmar as divergências **D-01 a D-13** no Documento Mestre antes de modelar o banco.
-2. Criar os contratos que faltam (A-13; o A-04 já foi feito) e só então começar a API.
+1. Confirmar as divergências **D-01 a D-15** no Documento Mestre antes de modelar o banco.
+2. Usar `services/contracts` e a lista de ARQUITETURA 3.4.1 como ponto de partida da API. Os contratos do A-04 e do A-13 já foram feitos.
 3. Implementar autenticação e autorização **no backend** antes de qualquer uso com dados reais (A-01, A-02).
 4. Testar em um tablet Android e num computador touch com Windows reais antes da implantação.
 
@@ -150,4 +152,39 @@ Branch `contratos-servicos`, commit `4b97535`.
 | Fluxos no navegador, Chromium, servidor de desenvolvimento | **9/9:** desligar produto e desfazer, editar preço; pausar promoção e salvar rascunho; cadastrar cliente com restrição; vale, acerto e cadastro de funcionário; compra paga na hora aparecendo no Caixa; salvar permissões; trocar período do relatório; total do dia no histórico; taxa inválida recusada e configuração mantida ao voltar à tela |
 | Rolagem horizontal, 9 rotas alteradas × 1440/1024/768/390 px | **36/36** sem rolagem; nenhum erro de console |
 | Não refeito | Varredura completa das 30 rotas, alvos de toque no Pixel 7, os 19 fluxos da revisão 1 e build de produção no `vite preview` |
+
+---
+
+## 7. Revisão 3 — contratos do A-13
+
+Branch `contratos-servicos`, depois do commit `3089268`.
+
+### 7.1 Contratos
+| Contrato | Mudança |
+|----------|---------|
+| `auth` | **Ampliado:** `restoreSession`, `startSession`, `endSession`. A sessão demonstrativa deixa de ler a equipe e o `sessionStorage` direto. Continua sem segurança (A-01). |
+| `caixa` | **Ampliado:** `info` no estado, com dados do turno, outras formas de pagamento, histórico de fechamentos, categorias de despesa e valores pré-preenchidos dos diálogos. Os textos dos diálogos ficaram na tela, por serem interface. |
+| `entregas` | **Ampliado:** `riders` e `acertosAnteriores` no estado; `riderDoUsuario(userId)`. A regra do protótipo "quem não tem entregas vê as do Marcos" ficou no mock. |
+| `financeiro` | **Ampliado:** `pagoNoMes`, `receber`, `despesasMes`, `movimentosBanco`, `categorias`, `fornecedoresConta` no estado. |
+| `pedidos` | **Ampliado:** `mesas()`, `motivosRecusa()`, `contextoNovoPedido()` (mesas ocupadas e cliente do delivery). |
+| `catalogo` | **Novo:** catálogo do salão e do balcão. |
+| `cardapio` | **Novo:** produtos, categorias, cliente e telefone do cardápio do cliente. |
+| `compras` | **Novo:** `notaEmConferencia()` e `confirmarCompra()`. A criação das contas a pagar saiu da tela e foi para o serviço. |
+
+Nenhum cálculo financeiro mudou. Os valores e as regras de `domain/` são os mesmos.
+
+### 7.2 Comportamento
+- **Mesmo comportamento** em todas as telas alteradas, conferido pela comparação da seção 7.3.
+- Novo pedido, Mesas, Cardápio do cliente e Compra XML passam a mostrar "carregando" e "erro", como Painel e Histórico.
+- Recusar pedido: o botão fica desabilitado enquanto os motivos não carregam.
+- Ao abrir o app, a sessão é restaurada pelo serviço antes de desenhar as rotas.
+
+### 7.3 Verificações da revisão 3
+| Verificação | Resultado |
+|-------------|-----------|
+| `npm run check` (typecheck, lint, testes, build) | **Passou.** 48 testes em 14 arquivos; 7 novos em `services/mock/contratos.test.ts` |
+| Busca por imports de `@/mocks` fora de `src/mocks` e `src/services/mock` | Só os 8 testes de `domain/` (justificado no A-13) |
+| Fluxos no navegador, Chromium, servidor de desenvolvimento | **Todos passaram:** entrar, recarregar com a sessão mantida e trocar de pessoa; caixa com valores sugeridos, troco, conferência, fechamento, histórico e próximo turno; recusar pedido com motivo e ver no histórico; mapa de mesas e itens adicionados à mesa 7 (R$ 146,50 + R$ 14,00 = R$ 160,50); novo pedido com mesas 2, 3 e 7 ocupadas e delivery da Luciana; pedido pelo cardápio do cliente; nota fiscal com item novo e 2 parcelas criadas no Financeiro; abas e formulários do Financeiro; enviar entrega com Diego; Marcos marca entrega e vê os acertos anteriores |
+| Comparação com a versão anterior (commit `3089268`) | **64/64 iguais:** 16 telas e abas × 1440/1024/768/390 px, com o mesmo texto, a mesma altura e a mesma largura da página. Nenhum erro de console |
+| Não refeito | Varredura completa das 30 rotas, alvos de toque no Pixel 7 e build de produção no `vite preview` |
 

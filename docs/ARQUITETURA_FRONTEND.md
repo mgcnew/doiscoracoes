@@ -84,23 +84,53 @@ Os valores monetários são `number` em reais, e as operações sensíveis a cen
 - Cada domínio tem uma interface em `services/contracts/` e uma implementação `mock/` em memória.
 - Os estoques que precisam ser vistos por várias telas (pedidos, caixa, entregas, financeiro, estoque) usam um *store* simples com assinatura (`services/mock/store.ts`) lido via `useSyncExternalStore`. Isso imita o "tempo real" (quadro ↔ cozinha ↔ garçom) dentro de uma aba.
 - Os tipos que os contratos usam ficam em `domain/`, nunca em `mocks/`: os mocks importam os tipos, não o contrário.
-- Para ler um serviço com `snapshot/subscribe`, as telas usam `useLive(services.<domínio>)` (`hooks/useLive.ts`). Serviços só de leitura (painel, relatórios, configurações, histórico) devolvem `Promise` e são lidos com `useResource`, que dá os estados carregando e erro.
-- Fluxos que mexem em mais de um domínio ficam no serviço, não na tela. Exemplo: `fornecedores.registrarCompraNaHora` lança a saída no caixa ou a despesa no financeiro.
+- Para ler um serviço com `snapshot/subscribe`, as telas usam `useLive(services.<domínio>)` (`hooks/useLive.ts`) ou o hook do módulo (`useOrders`, `useFinanceiro`, `useEntregas`).
+- Serviços só de leitura devolvem `Promise` e são lidos com `useResource`, que dá os estados carregando e erro. A tela carrega no componente exportado e desenha o conteúdo num componente interno que recebe os dados prontos.
+- Fluxos que mexem em mais de um domínio ficam no serviço, não na tela. Exemplos: `fornecedores.registrarCompraNaHora` e `compras.confirmarCompra`. A lista completa está em 3.4.1.
+- **Nenhuma tela lê `@/mocks` direto.** Só os testes de `domain/*.test.ts` importam os mocks, como dados de exemplo das regras puras.
+
+| Formato | Serviços |
+|---------|----------|
+| `snapshot/subscribe` (estado compartilhado) | pedidos, caixa, entregas, financeiro, estoque, produtos, promoções, clientes, funcionários, fornecedores, permissões |
+| `Promise` (leitura) | auth, painel, relatórios, configurações, catálogo, cardápio, compras; em pedidos: `history`, `mesas`, `motivosRecusa`, `contextoNovoPedido` |
+
+Dados de apoio que não mudam com as operações (dados do turno, motoboys, contas a receber, categorias) ficam no estado do serviço do próprio módulo, para a tela não precisar de outra chamada.
 - **Não existem endpoints fictícios nem `fetch` falso.**
 
 **Para integrar o backend:**
 1. Criar `services/http/<dominio>.ts` implementando a mesma interface (usar `fetch` com base em `import.meta.env.VITE_API_URL`).
 2. Trocar a implementação em `services/index.ts`.
 3. Para os contratos com `snapshot/subscribe` (pedidos, caixa, entregas, financeiro, estoque), a implementação HTTP mantém um cache local e assina WebSocket ou SSE.
-4. Telas que ainda leem `@/mocks` direto (ver AUDITORIA A-13) precisam ganhar contrato antes.
+4. Os dados de apoio que hoje vêm junto do estado (por exemplo `caixa.info`, `entregas.riders`, `financeiro.receber`) podem virar chamadas próprias na API, desde que a implementação HTTP monte o mesmo estado.
 
 ### 3.4 Estado
 - Estado de tela: `useState` local.
 - Estado compartilhado entre telas: os *stores* dos serviços simulados.
-- Sessão: `SessionProvider` guarda só **qual pessoa** foi escolhida (`sessionStorage`, chave `dc.demo.userId`). Não é autenticação.
+- Sessão: `SessionProvider` usa `services.auth` (`restoreSession`, `startSession`, `endSession`) e não desenha as rotas até saber se há sessão. O mock guarda só **qual pessoa** foi escolhida (`sessionStorage`, chave `dc.demo.userId`). Não é autenticação: a real precisa de sessão assinada no backend (AUDITORIA A-01).
 - Mensagens rápidas: `ToastProvider` (5 s, com "Desfazer").
 
 Não foi adicionada biblioteca de estado: a complexidade atual não justifica.
+
+#### 3.4.1 Operações que cruzam módulos
+
+Nos mocks, cada serviço tem o próprio estado em memória. As operações abaixo mexem em mais de um módulo, ou deveriam mexer. **Não foi criada sincronização artificial entre os mocks para esconder isso.** No backend, cada uma precisa de uma transação ou de uma regra central.
+
+| Operação | O que o mock faz hoje | O que o backend precisa |
+|----------|----------------------|-------------------------|
+| Receber dinheiro do motoboy (`entregas.receberDinheiro`) | Marca as entregas como devolvidas e lança "Dinheiro devolvido" no caixa | Transação: entregas + movimento de caixa do turno aberto |
+| Acerto com motoboy pelo caixa (`entregas.acertar`) | Lança a saída no caixa | Transação: acerto + movimento de caixa |
+| Compra paga na hora (`fornecedores.registrarCompraNaHora`) | Saída no caixa (dinheiro) ou despesa paga no financeiro (Pix ou cartão), mais a compra no fornecedor | Transação: compra + caixa ou financeiro |
+| Confirmar compra com nota (`compras.confirmarCompra`) | Cria uma conta a pagar por parcela, uma de cada vez | Transação única: contas + entrada no estoque (hoje a entrada no estoque não acontece) |
+| Despesa não paga (`financeiro.registrarDespesa`) | Também cria a conta a pagar | Transação: despesa + conta |
+| Despachar e entregar pedido | Entregas e Quadro de pedidos têm estados separados (AUDITORIA A-05) | Uma fonte só: a entrega é um estado do pedido |
+| Pagamento do pedido (`pedidos.pay`) | Conclui o pedido; **não** lança a venda em dinheiro no caixa | Regra central: pagamento em dinheiro vira movimento do caixa do turno |
+| Despesa paga pelo caixa (`caixa.registrar`, tipo despesa) | Fica só no caixa | Lançar também no financeiro (o diálogo diz que vai) |
+| Vale de funcionário (`funcionarios.registrar`) | Fica só no funcionário, embora o design diga "retirado do caixa" | Decidir se o vale sai do caixa (Documento Mestre) |
+| Pedido pelo cardápio do cliente (`pedidos.create`, origem cardápio) | Cria o pedido; **não** cadastra o cliente | O cadastro de cliente diz que é criado sozinho: regra central |
+| Disponibilidade do produto | Produtos, Estoque, Catálogo do salão e Cardápio do cliente têm listas separadas (D-15) | Um cadastro de produto só, com disponibilidade calculada |
+| Mesas ocupadas | Mapa do garçom e Novo pedido usam listas diferentes (D-14) | Ocupação derivada dos pedidos abertos |
+| Fechar caixa (`caixa.fechar`) | Guarda o fechamento; o histórico mostra o novo fechamento só na tela | Gravar o fechamento com usuário, data e hora (auditoria P0) |
+| Salvar permissões (`permissoes.salvar`) | Guarda, mas não muda o menu | Autorização no backend (A-02) |
 
 ### 3.5 Acesso por perfil
 - `domain/access.ts` traduz a matriz "Quem vê o quê" da Arquitetura (2 completo, 1 parcial, 0 sem acesso).
@@ -115,7 +145,7 @@ Não foi adicionada biblioteca de estado: a complexidade atual não justifica.
 - **Situação = cor + texto (+ ícone nos avisos).** Estimativas sempre com borda tracejada azul (`EstimateCard`).
 
 ### 3.7 Carregamento
-Cada tela é carregada sob demanda (`app/lazyPage.tsx`), com o estado "carregando" do design enquanto baixa. O pacote inicial tem cerca de 412 KB (130 KB gzip) e inclui os mocks, que saem quando o backend existir.
+Cada tela é carregada sob demanda (`app/lazyPage.tsx`), com o estado "carregando" do design enquanto baixa. O pacote inicial tem cerca de 416 KB (131 KB gzip) e inclui os mocks, que saem quando o backend existir.
 
 ## 4. Preparação para PWA e offline (não implementado)
 Decisões que **não atrapalham** uma evolução futura:

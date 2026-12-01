@@ -89,3 +89,15 @@ Em `/entrar`, toque em uma pessoa e digite qualquer código de 4 números (excet
 3. Financeiro, contas, cadastros, compra com XML, fornecedores, estoque e funcionários.
 4. Cardápio do cliente, produtos, promoções, clientes, permissões, relatórios, configurações e design system.
 5. Verificação: toque de 44 px, carregamento por tela, ajustes de acessibilidade e documentação.
+
+## 8. Etapas posteriores à conversão
+
+Este relatório descreve a conversão. As etapas seguintes estão na branch `contratos-servicos`:
+
+| Etapa | O que mudou | Onde está o detalhe |
+|-------|-------------|---------------------|
+| Contratos do A-04 (commit `4b97535`) | 8 contratos novos: produtos, promoções, clientes, funcionários, fornecedores, permissões, relatórios e configurações | AUDITORIA, seção 6 |
+| Auditoria, revisão 2 (commit `3089268`) | Base atualizada e novo achado A-13 | AUDITORIA, seção 6 |
+| Contratos do A-13 | 3 contratos novos (catálogo, cardápio, compras) e 5 ampliados (auth, caixa, entregas, financeiro, pedidos). Nenhuma tela lê os mocks direto | AUDITORIA, seção 7; ARQUITETURA 3.3 e 3.4.1 |
+
+Com isso, os números da seção 2 mudaram: são 18 contratos de serviço (eram 7) e 17 arquivos de mocks (eram 16, com `configuracoes.ts`). O pacote inicial passou de 397 KB para 416 KB (131 KB gzip), porque os mocks saíram do pacote de cada tela e foram para o inicial. O detalhe está na AUDITORIA, achado A-09.

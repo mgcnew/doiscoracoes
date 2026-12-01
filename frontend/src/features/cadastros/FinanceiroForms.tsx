@@ -3,7 +3,6 @@ import { Banner, Button, Icon, Modal, MoneyField, Radio, SelectField, Switch, Te
 import { usePending } from '@/hooks/usePending';
 import { services } from '@/services';
 import { possivelDuplicada } from '@/domain/financeiro';
-import { CATEGORIAS_FIN, FORNECEDORES_CONTA } from '@/mocks/financeiro';
 import { brl, parseBRL } from '@/lib/format';
 import { isValidDate } from '@/lib/date';
 import { cx } from '@/lib/cx';
@@ -17,6 +16,7 @@ interface FormProps {
 /** Cadastro "Registrar despesa" (painel lateral). */
 export function DespesaForm({ open, onClose }: FormProps) {
   const toast = useToast();
+  const { categorias } = useFinanceiro();
   const pending = usePending();
   const [descricao, setDescricao] = useState('');
   const [valor, setValor] = useState('');
@@ -59,7 +59,7 @@ export function DespesaForm({ open, onClose }: FormProps) {
       <div className="grid grid-cols-2 gap-3">
         <MoneyField label="Valor" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" error={errors.valor} />
         <TextField label="Data" value={data} onChange={(e) => setData(e.target.value)} inputMode="numeric" error={errors.data} />
-        <SelectField label="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} options={CATEGORIAS_FIN.map((c) => ({ value: c, label: c }))} />
+        <SelectField label="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} options={categorias.map((c) => ({ value: c, label: c }))} />
         <SelectField
           label="Tipo"
           value={tipo}
@@ -103,8 +103,8 @@ const radioCls = (on: boolean) => cx('rounded-12 bg-surface px-3 text-15', on ? 
 /** Cadastro "Nova conta a pagar" (painel lateral), com aviso de duplicidade. */
 export function ContaForm({ open, onClose }: FormProps) {
   const toast = useToast();
-  const { bills } = useFinanceiro();
-  const [fornecedor, setFornecedor] = useState(FORNECEDORES_CONTA[0] ?? '');
+  const { bills, categorias, fornecedoresConta } = useFinanceiro();
+  const [fornecedor, setFornecedor] = useState(fornecedoresConta[0] ?? '');
   const [valor, setValor] = useState('');
   const [venc, setVenc] = useState('');
   const [parcelas, setParcelas] = useState('1');
@@ -147,13 +147,13 @@ export function ContaForm({ open, onClose }: FormProps) {
         </Button>
       }
     >
-      <SelectField label="Fornecedor ou descrição" value={fornecedor} onChange={(e) => setFornecedor(e.target.value)} options={FORNECEDORES_CONTA.map((f) => ({ value: f, label: f }))} />
+      <SelectField label="Fornecedor ou descrição" value={fornecedor} onChange={(e) => setFornecedor(e.target.value)} options={fornecedoresConta.map((f) => ({ value: f, label: f }))} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <MoneyField label="Valor" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" error={errors.valor} />
         <TextField label="Vencimento" value={venc} onChange={(e) => setVenc(e.target.value)} placeholder="dd/mm/aaaa" inputMode="numeric" error={errors.venc} />
         <TextField label="Parcelas" value={parcelas} onChange={(e) => setParcelas(e.target.value)} inputMode="numeric" error={errors.parcelas} />
       </div>
-      <SelectField label="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} options={CATEGORIAS_FIN.map((c) => ({ value: c, label: c }))} />
+      <SelectField label="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} options={categorias.map((c) => ({ value: c, label: c }))} />
       <TextField
         label={
           <>

@@ -1,43 +1,49 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { Banner, Button, Card, Checkbox, Icon, Stepper } from '@/components/ui';
+import { Banner, Button, Card, Checkbox, ErrorState, Icon, LoadingRows, Stepper } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { services } from '@/services';
-import { conferir, totalNota } from '@/domain/compras';
-import { NOTA, NOTA_ITENS } from '@/mocks/compras';
+import { useResource } from '@/hooks/useResource';
+import { conferir, totalNota, type NotaFiscal } from '@/domain/compras';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
 
 const STEPS = ['Importar XML', 'Conferir itens', 'Contas a pagar', 'Concluído'];
-const initialRec = () => Object.fromEntries(NOTA_ITENS.map((i) => [i.id, i.recebidoInicial ?? i.qNota]));
+const initialRec = (nota: NotaFiscal) => Object.fromEntries(nota.itens.map((i) => [i.id, i.recebidoInicial ?? i.qNota]));
 
 /**
  * Receber mercadoria com nota fiscal (artboard desktop 1440).
  * A leitura do XML é SIMULADA: o protótipo usa a NF-e 4907 do design.
  */
 export function CompraXmlPage() {
+  const load = useCallback(() => services.compras.notaEmConferencia(), []);
+  const res = useResource(load);
+  if (res.status === 'loading') return <Page><Card className="p-5"><LoadingRows label="Carregando a nota fiscal" /></Card></Page>;
+  if (res.status === 'error') return <Page><ErrorState title="A nota fiscal não carregou" onRetry={res.reload} /></Page>;
+  return <CompraXml nota={res.data} />;
+}
+
+function CompraXml({ nota }: { nota: NotaFiscal }) {
   const [step, setStep] = useState(2);
-  const [rec, setRec] = useState<Record<string, number>>(initialRec);
+  const [rec, setRec] = useState<Record<string, number>>(() => initialRec(nota));
   const [criados, setCriados] = useState<Record<string, boolean>>({});
   const [chk, setChk] = useState<Record<string, boolean>>({ p1: false, p2: false });
   const [fileName, setFileName] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const c = conferir(NOTA_ITENS, rec, criados);
-  const total = totalNota(NOTA_ITENS);
-  const escolhidas = NOTA.parcelas.filter((p) => chk[p.id]);
+  const c = conferir(nota.itens, rec, criados);
+  const total = totalNota(nota.itens);
+  const escolhidas = nota.parcelas.filter((p) => chk[p.id]);
   const somaEscolhidas = escolhidas.reduce((t, p) => t + p.valor, 0);
 
   const confirm = async () => {
-    for (const p of escolhidas) {
-      await services.financeiro.novaConta({ fornecedor: NOTA.fornecedor, valor: p.valor, vencimento: p.data, parcelas: 1, repetirMensal: false, categoria: NOTA.categoria, linhaDigitavel: undefined });
-    }
+    await services.compras.confirmarCompra(nota, escolhidas.map((p) => p.id));
     setStep(4);
   };
 
   const restart = () => {
     setStep(1);
-    setRec(initialRec());
+    setRec(initialRec(nota));
     setCriados({});
     setChk({ p1: false, p2: false });
     setFileName('');
@@ -97,10 +103,10 @@ export function CompraXmlPage() {
             <Icon name="ok" size={20} className="text-ok-ink" />
             <span className="flex flex-1 flex-col">
               <strong className="font-semibold">
-                NF-e {NOTA.numero}, {NOTA.fornecedor}
+                NF-e {nota.numero}, {nota.fornecedor}
               </strong>
               <span className="text-13 text-support">
-                Emitida em {NOTA.emitida}, {NOTA_ITENS.length} itens, total {brl(total)}
+                Emitida em {nota.emitida}, {nota.itens.length} itens, total {brl(total)}
               </span>
             </span>
           </div>
@@ -118,9 +124,9 @@ export function CompraXmlPage() {
           <Card radius={14} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
             <span className="flex flex-col">
               <strong className="font-semibold">
-                NF-e {NOTA.numero}, {NOTA.fornecedor}
+                NF-e {nota.numero}, {nota.fornecedor}
               </strong>
-              <span className="text-13 text-support">Chegou às {NOTA.chegou}. Conte o que veio e ajuste a quantidade recebida.</span>
+              <span className="text-13 text-support">Chegou às {nota.chegou}. Conte o que veio e ajuste a quantidade recebida.</span>
             </span>
             <span className="text-14 text-body">
               Total da nota <strong className="text-18 text-ink">{brl(total)}</strong>
@@ -138,7 +144,7 @@ export function CompraXmlPage() {
                 </tr>
               </thead>
               <tbody>
-                {NOTA_ITENS.map((i) => {
+                {nota.itens.map((i) => {
                   const r = rec[i.id] ?? i.qNota;
                   const diff = r - i.qNota;
                   const linked = !!i.vinculo || !!criados[i.id];
@@ -206,10 +212,10 @@ export function CompraXmlPage() {
         <div className="flex flex-wrap items-start gap-5">
           <Card as="section" radius={18} className="flex w-full flex-[2_1_520px] flex-col gap-3.5 p-[22px]">
             <div className="flex flex-col gap-1">
-              <h2 className="m-0 text-18 font-semibold">A nota traz {NOTA.parcelas.length} parcelas em boleto</h2>
+              <h2 className="m-0 text-18 font-semibold">A nota traz {nota.parcelas.length} parcelas em boleto</h2>
               <p className="m-0 text-body">Marque as que devem virar contas a pagar. Nada é criado até você confirmar.</p>
             </div>
-            {NOTA.parcelas.map((p) => (
+            {nota.parcelas.map((p) => (
               <Checkbox
                 key={p.id}
                 checked={!!chk[p.id]}
@@ -219,14 +225,14 @@ export function CompraXmlPage() {
                 <span className="flex flex-1 flex-col">
                   <strong className="font-semibold">{p.label}</strong>
                   <span className="text-13 text-support">
-                    Vence {p.venc}, boleto, categoria {NOTA.categoria}
+                    Vence {p.venc}, boleto, categoria {nota.categoria}
                   </span>
                 </span>
                 <strong className="text-17 font-bold">{brl(p.valor)}</strong>
               </Checkbox>
             ))}
             <Banner tone="success" title="Sem duplicidade">
-              Nenhuma conta igual a estas foi encontrada para a {NOTA.fornecedor}. Não há risco de lançar duas vezes.
+              Nenhuma conta igual a estas foi encontrada para a {nota.fornecedor}. Não há risco de lançar duas vezes.
             </Banner>
             {c.faltas.length > 0 && (
               <Banner tone="warning" title="Faltou mercadoria">
@@ -265,7 +271,7 @@ export function CompraXmlPage() {
           <p className="m-0 text-body">
             Entraram {c.unidades} unidades no estoque.{' '}
             {escolhidas.length
-              ? `${escolhidas.length} ${escolhidas.length === 1 ? 'conta a pagar foi criada' : 'contas a pagar foram criadas'}, ${brl(somaEscolhidas)}, ligadas à NF-e ${NOTA.numero}.`
+              ? `${escolhidas.length} ${escolhidas.length === 1 ? 'conta a pagar foi criada' : 'contas a pagar foram criadas'}, ${brl(somaEscolhidas)}, ligadas à NF-e ${nota.numero}.`
               : 'Nenhuma conta a pagar foi criada; a nota fica registrada como compra sem parcelas lançadas.'}
           </p>
           <p className="m-0 text-13 text-meta">No protótipo as contas aparecem no Financeiro; o estoque ainda não é atualizado (depende do backend).</p>

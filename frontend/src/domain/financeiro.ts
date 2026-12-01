@@ -69,3 +69,26 @@ export interface BankAccount {
 }
 
 export const SALDO_DESATUALIZADO_DIAS = 7;
+
+export interface ContaReceber {
+  nome: string;
+  desc: string;
+  valor: number;
+  quando: string;
+}
+
+export interface DespesasMes {
+  total: number;
+  fixas: number;
+  variaveis: number;
+  naoPagas: number;
+  caixa: { saidas: number; total: number; maisFrequente: string; vezes: number };
+  categorias: Array<{ nome: string; tipo: string; valor: number }>;
+}
+
+/** Transferência entre contas ou retirada, registrada por uma pessoa. */
+export interface MovimentoBanco {
+  tipo: string;
+  desc: string;
+  valor: number;
+}

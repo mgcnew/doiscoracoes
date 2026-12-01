@@ -6,7 +6,6 @@ import { useUser } from '@/app/session';
 import { usePending } from '@/hooks/usePending';
 import { services } from '@/services';
 import { SALDO_DESATUALIZADO_DIAS, billStatus, isPaid, matchesBill, pendentes, proximos7, soma, vencidas, type Bill, type BillFilter } from '@/domain/financeiro';
-import { DESPESAS_MES, MOVIMENTOS_BANCO, PAGO_NOVEMBRO, RECEBER } from '@/mocks/financeiro';
 import { brl, brlInput, parseBRL } from '@/lib/format';
 import { isValidDate } from '@/lib/date';
 import { cx } from '@/lib/cx';
@@ -29,7 +28,7 @@ const FILTERS: Array<{ id: BillFilter; label: string }> = [
 ];
 
 export function FinanceiroPage() {
-  const { bills, banks } = useFinanceiro();
+  const { bills, banks, pagoNoMes, receber, despesasMes, movimentosBanco } = useFinanceiro();
   const [tab, setTab] = useState<Tab>('pagar');
   const [filter, setFilter] = useState<BillFilter>('sete');
   const [paying, setPaying] = useState<Bill | null>(null);
@@ -85,7 +84,7 @@ export function FinanceiroPage() {
             </Card>
             <Summary label="A pagar nos próximos 7 dias" value={brl(soma(proximos7(bills)))} />
             <Summary label="Ainda pendente até 10/12" value={brl(soma(pendentes(bills)))} />
-            <Summary label="Pago em novembro" value={brl(PAGO_NOVEMBRO + paidNow)} />
+            <Summary label="Pago em novembro" value={brl(pagoNoMes + paidNow)} />
           </div>
           <div role="group" aria-label="Filtrar contas" className="flex flex-wrap gap-2">
             {FILTERS.map((f) => {
@@ -169,7 +168,7 @@ export function FinanceiroPage() {
       {tab === 'receber' && (
         <Card role="tabpanel" className="flex max-w-[860px] flex-col gap-1 px-5 py-[18px]">
           <h2 className="m-0 mb-2 text-16 font-semibold">Valores a receber</h2>
-          {RECEBER.map((r) => (
+          {receber.map((r) => (
             <div key={r.desc} className="flex items-center justify-between gap-3 border-t border-line-3 py-3">
               <span className="flex flex-col">
                 <span className="font-semibold">{r.nome}</span>
@@ -189,11 +188,11 @@ export function FinanceiroPage() {
           <Card as="section" className="flex w-full flex-[2_1_520px] flex-col gap-3.5 p-[22px]">
             <div className="flex flex-col gap-0.5">
               <h2 className="m-0 text-16 font-semibold">Quanto já gastamos em novembro</h2>
-              <span className="font-display text-40 font-semibold">{brl(DESPESAS_MES.total)}</span>
+              <span className="font-display text-40 font-semibold">{brl(despesasMes.total)}</span>
               <span className="text-14 text-body">Despesas lançadas de 1 a 28/11, pagas ou não.</span>
             </div>
-            {DESPESAS_MES.categorias.map((c) => {
-              const max = DESPESAS_MES.categorias[0]?.valor ?? 1;
+            {despesasMes.categorias.map((c) => {
+              const max = despesasMes.categorias[0]?.valor ?? 1;
               return (
                 <div key={c.nome} className="flex flex-col gap-1.5">
                   <div className="flex justify-between gap-2 text-14">
@@ -201,7 +200,7 @@ export function FinanceiroPage() {
                       {c.nome} <span className="text-meta">{c.tipo}</span>
                     </span>
                     <span className="whitespace-nowrap">
-                      <strong className="font-semibold">{brl(c.valor)}</strong> <span className="text-meta">{Math.round((c.valor / DESPESAS_MES.total) * 100)}%</span>
+                      <strong className="font-semibold">{brl(c.valor)}</strong> <span className="text-meta">{Math.round((c.valor / despesasMes.total) * 100)}%</span>
                     </span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-[4px] bg-bar-bg">
@@ -213,14 +212,14 @@ export function FinanceiroPage() {
           </Card>
           <section className="flex w-full flex-[1_1_280px] flex-col gap-3">
             <Card className="flex flex-col gap-2 p-[18px] text-14">
-              <Line label="Despesas fixas" value={brl(DESPESAS_MES.fixas)} />
-              <Line label="Despesas variáveis" value={brl(DESPESAS_MES.variaveis)} />
-              <Line label="Ainda não pagas" value={brl(DESPESAS_MES.naoPagas)} className="border-t border-line-2 pt-2" />
+              <Line label="Despesas fixas" value={brl(despesasMes.fixas)} />
+              <Line label="Despesas variáveis" value={brl(despesasMes.variaveis)} />
+              <Line label="Ainda não pagas" value={brl(despesasMes.naoPagas)} className="border-t border-line-2 pt-2" />
             </Card>
             <Card className="flex flex-col gap-1.5 p-[18px]">
               <span className="text-14 font-semibold">Pequenas despesas pagas pelo caixa</span>
               <span className="text-14 text-body">
-                {DESPESAS_MES.caixa.saidas} saídas em novembro, {brl(DESPESAS_MES.caixa.total)}. {DESPESAS_MES.caixa.maisFrequente} foi a mais frequente ({DESPESAS_MES.caixa.vezes} vezes).
+                {despesasMes.caixa.saidas} saídas em novembro, {brl(despesasMes.caixa.total)}. {despesasMes.caixa.maisFrequente} foi a mais frequente ({despesasMes.caixa.vezes} vezes).
               </span>
               <Link to="/caixa" className="tap text-14 font-semibold no-underline">
                 Ver saídas do caixa
@@ -263,7 +262,7 @@ export function FinanceiroPage() {
                 Registrar movimento
               </Button>
             </div>
-            {MOVIMENTOS_BANCO.map((m) => (
+            {movimentosBanco.map((m) => (
               <div key={m.desc} className="flex justify-between gap-3 border-t border-line-3 py-3">
                 <span className="flex flex-col">
                   <span className="font-semibold">{m.tipo}</span>

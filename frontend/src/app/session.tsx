@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { StaffUser } from '@/domain/user';
-import { STAFF } from '@/mocks/staff';
+import { services } from '@/services';
 
 /**
  * Sessão SIMULADA do protótipo: guarda só qual pessoa da equipe foi escolhida,
@@ -13,39 +13,36 @@ interface SessionApi {
 }
 
 const SessionContext = createContext<SessionApi | null>(null);
-const KEY = 'dc.demo.userId';
-
-function readStored(): StaffUser | null {
-  try {
-    const id = window.sessionStorage.getItem(KEY);
-    return STAFF.find((s) => s.id === id) ?? null;
-  } catch {
-    return null;
-  }
-}
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<StaffUser | null>(readStored);
+  const [user, setUser] = useState<StaffUser | null>(null);
+  const [restored, setRestored] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    void services.auth.restoreSession().then((u) => {
+      if (!alive) return;
+      setUser(u);
+      setRestored(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const signIn = useCallback((u: StaffUser) => {
     setUser(u);
-    try {
-      window.sessionStorage.setItem(KEY, u.id);
-    } catch {
-      /* armazenamento indisponível: a sessão vale só nesta página */
-    }
+    void services.auth.startSession(u);
   }, []);
 
   const signOut = useCallback(() => {
     setUser(null);
-    try {
-      window.sessionStorage.removeItem(KEY);
-    } catch {
-      /* ignorado */
-    }
+    void services.auth.endSession();
   }, []);
 
   const api = useMemo(() => ({ user, signIn, signOut }), [user, signIn, signOut]);
+  // Até saber se há sessão, não desenha as rotas: evita mandar para /entrar quem já entrou.
+  if (!restored) return null;
   return <SessionContext.Provider value={api}>{children}</SessionContext.Provider>;
 }
 

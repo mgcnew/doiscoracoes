@@ -1,9 +1,17 @@
-import type { BankAccount, Bill } from '@/domain/financeiro';
+import type { BankAccount, Bill, ContaReceber, DespesasMes, MovimentoBanco } from '@/domain/financeiro';
 
 export interface FinanceiroState {
   bills: Bill[];
   banks: BankAccount[];
   despesasRegistradas: Array<{ descricao: string; valor: number; data: string; categoria: string; tipo: string; paga: boolean }>;
+  /** Pago no mês antes destas contas (as pagas na sessão somam por fora). */
+  pagoNoMes: number;
+  receber: ContaReceber[];
+  despesasMes: DespesasMes;
+  movimentosBanco: MovimentoBanco[];
+  categorias: string[];
+  /** Sugestões para o campo "Fornecedor ou descrição" da nova conta. */
+  fornecedoresConta: string[];
 }
 
 export interface NovaConta {

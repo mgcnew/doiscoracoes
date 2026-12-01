@@ -12,6 +12,8 @@ Classificação (conforme o pedido):
 
 Nenhuma ação mostra mensagem de sucesso sem ter mudado o estado da tela. As ações sem fluxo mostram o aviso de pendência.
 
+Desde a revisão 3 da auditoria, todas as telas obtêm e alteram dados por `services/` (contratos tipados). "SIM" quer dizer que a implementação usada é a simulada em memória. As operações que mexem em mais de um módulo, e o que o backend precisará fazer em cada uma, estão em ARQUITETURA 3.4.1.
+
 ---
 
 ## 0. Transversal (shell)
@@ -20,7 +22,7 @@ Nenhuma ação mostra mensagem de sucesso sem ter mudado o estado da tela. As a�
 |----------|--------|-----------|
 | Menu lateral, trilho de ícones e barra inferior por perfil | FF | Os itens seguem a matriz da Arquitetura (`domain/access.ts`). |
 | "Mais" (menu completo no celular) | FF | |
-| Cartão do perfil → "Trocar de pessoa" | SIM | Sessão de demonstração em `sessionStorage`. |
+| Cartão do perfil → "Trocar de pessoa" | SIM | Sessão de demonstração por `services.auth` (o mock guarda a pessoa no `sessionStorage`). |
 | Sino de avisos | SIM | Abre os 4 alertas do painel. Não há notificações reais. |
 | Bloqueio de módulo fora do perfil | FF (visual) / PB (segurança) | Só esconde. Não protege dado. |
 | Mensagem rápida com "Desfazer" (5 s) | FF | |
@@ -68,7 +70,7 @@ Nenhuma ação mostra mensagem de sucesso sem ter mudado o estado da tela. As a�
 | "Trocar" cliente | INC | Leva à tela de Clientes, sem seleção de volta. |
 | **Histórico**: filtros, busca, seleção, detalhe, linha do tempo | FF | Dados SIM + pedidos encerrados na sessão. |
 | Data "Hoje, 28/11" / "Reimprimir comanda" | PB | |
-| **Receber pagamento**: formas, valor, troco, dividir, registrar e remover pagamento, concluir | FF / SIM | Regras em `domain/pagamento.ts` (testes). Conclui o pedido no estoque simulado. |
+| **Receber pagamento**: formas, valor, troco, dividir, registrar e remover pagamento, concluir | FF / SIM | Regras em `domain/pagamento.ts` (testes). Conclui o pedido no estoque simulado. Pagamento em dinheiro não entra no Caixa (PB, ARQUITETURA 3.4.1). |
 | "Imprimir cupom" | PB | |
 
 ## 4. Mesas (garçom)
@@ -140,7 +142,7 @@ Nenhuma ação mostra mensagem de sucesso sem ter mudado o estado da tela. As a�
 | Cadastrar fornecedor | PB | Sem formulário no design. |
 | Nota fiscal: importar XML | SIM | Escolhe o arquivo, mas usa a NF-e 4907 de exemplo. |
 | Conferir itens (quantidade recebida, criar item novo, faltas) | FF | `domain/compras.ts` (testes). Bloqueia com item novo pendente. |
-| Parcelas → contas a pagar ao confirmar | SIM | Cria as contas no Financeiro. |
+| Parcelas → contas a pagar ao confirmar | SIM | `compras.confirmarCompra` cria as contas no Financeiro. |
 | Entrada no estoque ao confirmar | PB | Mostra as unidades; não altera o Estoque. |
 | Estoque: filtros, mínimo, movimentações | FF / SIM | |
 | Contagem (± por unidade, kg com 3 casas, ajuste) + salvar | SIM | Registra a movimentação. |
@@ -165,7 +167,7 @@ Nenhuma ação mostra mensagem de sucesso sem ter mudado o estado da tela. As a�
 | Nome, banner da promoção, categorias, indisponível e fora de horário | FF | |
 | Carrinho, quantidades, entrega ou retirada, endereço, pagamento, troco, totais | FF | |
 | Validação do telefone | FF | |
-| "Fazer pedido" | SIM | Entra no quadro como "Aguardando confirmação" (na mesma aba). |
+| "Fazer pedido" | SIM | Entra no quadro como "Aguardando confirmação" (na mesma aba). Não cadastra o cliente (PB). |
 | Acompanhamento do pedido | SIM | Ilustrativo (aviso). |
 | "Usar outro endereço" | NI | Desabilitado com dica. |
 | Ligar para o restaurante | FF | Link `tel:`. |

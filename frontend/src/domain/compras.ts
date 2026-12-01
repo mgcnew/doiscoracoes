@@ -34,3 +34,23 @@ export function conferir(items: NoteItem[], recebido: Record<string, number>, cr
 }
 
 export const totalNota = (items: NoteItem[]) => Math.round(items.reduce((t, i) => t + i.qNota * i.preco * 100, 0)) / 100;
+
+export interface ParcelaNota {
+  id: string;
+  label: string;
+  venc: string;
+  /** dd/mm/aaaa */
+  data: string;
+  valor: number;
+}
+
+/** Nota fiscal eletrônica em conferência. */
+export interface NotaFiscal {
+  numero: string;
+  fornecedor: string;
+  emitida: string;
+  chegou: string;
+  parcelas: ParcelaNota[];
+  categoria: string;
+  itens: NoteItem[];
+}

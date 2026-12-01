@@ -1,8 +1,11 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Avatar, Button, ButtonLink, Checkbox, Icon, Modal, SearchField, Segmented } from '@/components/ui';
+import { Avatar, Button, ButtonLink, Card, Checkbox, ErrorState, Icon, LoadingRows, Modal, SearchField, Segmented } from '@/components/ui';
+import { Page } from '@/components/layout/Page';
+import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import { CATALOG, CATALOG_CATS, DELIVERY_CLIENTE, MESAS_OCUPADAS, type CatalogCat, type CatalogProduct } from '@/mocks/catalogo';
+import type { CatalogCat, CatalogProduct, Catalogo } from '@/domain/catalogo';
+import type { ContextoNovoPedido } from '@/services/contracts/pedidos';
 import type { Order, OrderType } from '@/domain/pedidos';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
@@ -18,8 +21,6 @@ const INITIAL_CART: CartLine[] = [
   { id: 'b2', q: 1, obs: '' },
 ];
 
-const byId = (id: string) => CATALOG.find((p) => p.id === id);
-
 function flagInfo(p: CatalogProduct) {
   if (p.flag === 'indisp') return { tag: 'Indisponível', cls: 'bg-bad-bg text-bad-ink', off: true };
   if (p.flag === 'horario') return { tag: 'Só no almoço', cls: 'bg-chip text-body', off: true };
@@ -29,6 +30,18 @@ function flagInfo(p: CatalogProduct) {
 
 /** Novo pedido (artboard tablet 768): produtos à esquerda, comanda à direita; empilha no celular. */
 export function NovoPedidoPage() {
+  const load = useCallback(() => Promise.all([services.catalogo.getCatalogo(), services.pedidos.contextoNovoPedido()]), []);
+  const res = useResource(load);
+  if (res.status === 'loading') return <Page><Card className="p-5"><LoadingRows label="Carregando produtos" /></Card></Page>;
+  if (res.status === 'error') return <Page><ErrorState title="Os produtos não carregaram" onRetry={res.reload} /></Page>;
+  const [catalogo, contexto] = res.data;
+  return <NovoPedido catalogo={catalogo} contexto={contexto} />;
+}
+
+function NovoPedido({ catalogo, contexto }: { catalogo: Catalogo; contexto: ContextoNovoPedido }) {
+  const { produtos, categorias } = catalogo;
+  const { mesasOcupadas, clienteDelivery: cliente } = contexto;
+  const byId = (id: string) => produtos.find((p) => p.id === id);
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [type, setType] = useState<OrderType>('mesa');
@@ -45,13 +58,13 @@ export function NovoPedidoPage() {
   const qtyOf = (id: string) => cart.find((x) => x.id === id)?.q ?? 0;
   const add = (id: string) =>
     setCart((c) => (c.some((x) => x.id === id) ? c.map((x) => (x.id === id ? { ...x, q: x.q + 1 } : x)) : [...c, { id, q: 1, obs: '' }]));
-  const products = CATALOG.filter((p) => (q.trim() ? p.nome.toLowerCase().includes(q.trim().toLowerCase()) : p.cat === cat));
+  const products = produtos.filter((p) => (q.trim() ? p.nome.toLowerCase().includes(q.trim().toLowerCase()) : p.cat === cat));
 
   const subtotal = cart.reduce((s, c) => s + (byId(c.id)?.preco ?? 0) * c.q, 0);
-  const fee = type === 'delivery' ? DELIVERY_CLIENTE.taxa : 0;
+  const fee = type === 'delivery' ? cliente.taxa : 0;
   const count = cart.reduce((s, c) => s + c.q, 0);
   const empty = cart.length === 0;
-  const where = type === 'mesa' ? `Mesa ${mesa}` : type === 'balcao' ? `Balcão, ${chamarPor || 'sem nome'}` : `Delivery, ${DELIVERY_CLIENTE.nome}`;
+  const where = type === 'mesa' ? `Mesa ${mesa}` : type === 'balcao' ? `Balcão, ${chamarPor || 'sem nome'}` : `Delivery, ${cliente.nome}`;
 
   const send = async () => {
     if (empty) return;
@@ -60,7 +73,7 @@ export function NovoPedidoPage() {
       tipo: type,
       mesa: type === 'mesa' ? mesa : undefined,
       chamarPor: type === 'balcao' ? chamarPor : undefined,
-      cliente: type === 'delivery' ? { nome: DELIVERY_CLIENTE.nome, tel: DELIVERY_CLIENTE.tel, endereco: DELIVERY_CLIENTE.endereco, taxa: DELIVERY_CLIENTE.taxa } : undefined,
+      cliente: type === 'delivery' ? { nome: cliente.nome, tel: cliente.tel, endereco: cliente.endereco, taxa: cliente.taxa } : undefined,
       itens: cart.map((c) => {
         const p = byId(c.id);
         return { q: c.q, nome: p?.nome ?? c.id, preco: p?.preco ?? 0, obs: c.obs };
@@ -102,7 +115,7 @@ export function NovoPedidoPage() {
             <div role="group" aria-labelledby="mesa-label" className="no-scrollbar flex gap-1.5 overflow-x-auto">
               {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => {
                 const on = n === mesa;
-                const occ = MESAS_OCUPADAS.includes(n);
+                const occ = mesasOcupadas.includes(n);
                 return (
                   <button
                     key={n}
@@ -135,13 +148,13 @@ export function NovoPedidoPage() {
         )}
         {type === 'delivery' && (
           <div className="flex w-full items-center gap-3">
-            <Avatar initials={DELIVERY_CLIENTE.iniciais} size={40} />
+            <Avatar initials={cliente.iniciais} size={40} />
             <span className="flex min-w-0 flex-1 flex-col">
               <strong className="font-semibold">
-                {DELIVERY_CLIENTE.nome}, {DELIVERY_CLIENTE.tel}
+                {cliente.nome}, {cliente.tel}
               </strong>
               <span className="text-13 text-support">
-                {DELIVERY_CLIENTE.endereco}. Taxa calculada pela rota: {brl(DELIVERY_CLIENTE.taxa)}
+                {cliente.endereco}. Taxa calculada pela rota: {brl(cliente.taxa)}
               </span>
             </span>
             <ButtonLink to="/clientes" size="sm" variant="secondary">
@@ -156,7 +169,7 @@ export function NovoPedidoPage() {
           <SearchField label="Buscar produto" placeholder="Buscar produto" value={q} onChange={(e) => setQ(e.target.value)} wrapperClassName="border-[1.5px] border-field" />
           {!q.trim() && (
             <div role="group" aria-label="Categoria" className="flex flex-wrap gap-1.5">
-              {CATALOG_CATS.map((c) => (
+              {categorias.map((c) => (
                 <button
                   key={c.id}
                   type="button"

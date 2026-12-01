@@ -1,5 +1,5 @@
 /** Financeiro fictício do Claude Design (hoje = sábado 28/11). */
-import type { BankAccount, Bill } from '@/domain/financeiro';
+import type { BankAccount, Bill, ContaReceber, DespesasMes, MovimentoBanco } from '@/domain/financeiro';
 
 const B = (id: number, data: string, dia: string, d: number, fornecedor: string, descricao: string, categoria: string, valor: number, boleto = false): Bill => ({
   id, data, dia, d, fornecedor, descricao, categoria, valor, boleto,
@@ -19,14 +19,14 @@ export const BILLS: Bill[] = [
 
 export const PAGO_NOVEMBRO = 38212.4;
 
-export const RECEBER = [
+export const RECEBER: ContaReceber[] = [
   { nome: 'Vendas no cartão de crédito', desc: 'Semana de 16 a 22/11, depositadas pela maquininha', valor: 7388.4, quando: 'previsto 22/12' },
   { nome: 'Vendas no cartão de crédito', desc: 'Semana de 23 a 28/11 até agora', valor: 6942.1, quando: 'previsto 29/12' },
   { nome: 'Repasse do vale-refeição', desc: 'Vendas de novembro', valor: 3000, quando: 'previsto 10/12' },
   { nome: 'Evento da Igreja Matriz', desc: 'Encomenda de 40 pizzas, metade paga', valor: 1100, quando: 'combinado 05/12' },
 ];
 
-export const DESPESAS_MES = {
+export const DESPESAS_MES: DespesasMes = {
   total: 64318.45,
   fixas: 23130.55,
   variaveis: 41187.9,
@@ -49,7 +49,7 @@ export const BANKS: BankAccount[] = [
   { id: 'reserva', nome: 'Conta reserva', saldo: 1800.0, informadoEm: '20/11', diasDesde: 8 },
 ];
 
-export const MOVIMENTOS_BANCO = [
+export const MOVIMENTOS_BANCO: MovimentoBanco[] = [
   { tipo: 'Transferência entre contas', desc: '26/11, da conta da maquininha para a conta principal, registrada por Valdeci', valor: 2000 },
   { tipo: 'Retirada pessoal', desc: '25/11, Valdeci, da conta reserva', valor: 1500 },
   { tipo: 'Transferência entre contas', desc: '18/11, da conta da maquininha para a conta principal, registrada por Vanessa', valor: 3500 },

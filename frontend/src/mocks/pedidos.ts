@@ -1,5 +1,5 @@
 /** Pedidos fictícios do Claude Design (sábado 28/11, 20h40). */
-import type { HistoryEntry, Order, OrderItem } from '@/domain/pedidos';
+import type { HistoryEntry, Mesa, Order, OrderItem } from '@/domain/pedidos';
 
 const I = (q: number, nome: string, obs?: string, preco?: number, status?: OrderItem['status']): OrderItem => ({ q, nome, obs, preco, status });
 
@@ -46,7 +46,7 @@ export const PEDIDOS_NO_DIA = 97;
 export const REFUSE_REASONS = ['Endereço fora da área de entrega', 'Item indisponível', 'Restaurante fechando', 'Pedido duplicado', 'Outro motivo'];
 
 /** Mesas do salão (tela do garçom). Totais de mesas sem pedido detalhado no design. */
-export const MESAS: Array<{ n: number; estado: 'livre' | 'ocupada' | 'conta'; total?: number; pedidoId?: number }> = Array.from({ length: 12 }, (_, i) => {
+export const MESAS: Mesa[] = Array.from({ length: 12 }, (_, i) => {
   const n = i + 1;
   const map: Record<number, { estado: 'ocupada' | 'conta'; total: number; pedidoId?: number }> = {
     2: { estado: 'ocupada', total: 88.4, pedidoId: 1037 },

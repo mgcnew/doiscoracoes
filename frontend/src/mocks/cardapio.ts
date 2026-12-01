@@ -1,17 +1,7 @@
 /** Cardápio digital do cliente (link público). Preços do cardápio, com promoção ativa. */
-export interface MenuProduct {
-  id: string;
-  cat: 'pizzas' | 'bebidas' | 'refeicoes';
-  nome: string;
-  desc: string;
-  preco: number;
-  old?: number;
-  tag?: string;
-  off?: string;
-  hour?: string;
-}
+import type { Cardapio, MenuCat, MenuProduct } from '@/domain/cardapio';
 
-const P = (id: string, cat: MenuProduct['cat'], nome: string, desc: string, preco: number, extra: Partial<MenuProduct> = {}): MenuProduct => ({ id, cat, nome, desc, preco, ...extra });
+const P = (id: string, cat: MenuCat, nome: string, desc: string, preco: number, extra: Partial<MenuProduct> = {}): MenuProduct => ({ id, cat, nome, desc, preco, ...extra });
 
 export const MENU: MenuProduct[] = [
   P('g1', 'pizzas', 'Pizza G calabresa', 'Calabresa fatiada, cebola e azeitona. 8 fatias.', 54.9, { old: 64.9, tag: 'Promoção' }),
@@ -27,13 +17,13 @@ export const MENU: MenuProduct[] = [
   P('r2', 'refeicoes', 'Marmitex grande', 'Arroz, feijão, farofa, salada e duas misturas.', 24.9, { hour: 'Das 11h às 15h' }),
 ];
 
-export const MENU_CATS: Array<{ id: MenuProduct['cat']; label: string }> = [
+export const MENU_CATS: Cardapio['categorias'] = [
   { id: 'pizzas', label: 'Pizzas' },
   { id: 'bebidas', label: 'Bebidas' },
   { id: 'refeicoes', label: 'Refeições do almoço' },
 ];
 
-export const MENU_CLIENTE = {
+export const MENU_CLIENTE: Cardapio['cliente'] = {
   nome: 'Luciana',
   telefone: '(35) 99812-4470',
   enderecos: [

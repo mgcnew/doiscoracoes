@@ -1,10 +1,17 @@
-import type { HistoryEntry, Order, OrderItem, OrderType } from '@/domain/pedidos';
+import type { ClienteDelivery, HistoryEntry, Mesa, Order, OrderItem, OrderType } from '@/domain/pedidos';
 import type { Payment } from '@/domain/pagamento';
 
 export interface HistoricoDia {
   pedidos: HistoryEntry[];
   /** Total de pedidos do dia, inclusive os que não aparecem na lista. */
   totalNoDia: number;
+}
+
+/** O que a tela "Novo pedido" precisa saber antes de montar a comanda. */
+export interface ContextoNovoPedido {
+  mesasOcupadas: number[];
+  /** No protótipo, o cliente do delivery é fixo (Luciana). */
+  clienteDelivery: ClienteDelivery;
 }
 
 export interface NewOrderInput {
@@ -33,4 +40,8 @@ export interface PedidosService {
   addItems(id: number, itens: OrderItem[]): Promise<void>;
   pay(id: number, pagamentos: Payment[]): Promise<void>;
   history(): Promise<HistoricoDia>;
+  /** Mapa do salão (tela do garçom). */
+  mesas(): Promise<Mesa[]>;
+  motivosRecusa(): Promise<string[]>;
+  contextoNovoPedido(): Promise<ContextoNovoPedido>;
 }

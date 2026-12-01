@@ -4,7 +4,6 @@ import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { usePending } from '@/hooks/usePending';
 import { services } from '@/services';
-import { ACERTOS_ANTERIORES, MARCOS, RIDERS } from '@/mocks/entregas';
 import { TAXA_ENTREGA, dinheiroDoCliente, entregasDoDia, taxasDoDia, totalEntrega, trocoParaLevar } from '@/domain/entregas';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
@@ -12,8 +11,7 @@ import { useEntregas } from './useEntregas';
 
 function useRider() {
   const user = useUser();
-  // No protótipo, qualquer entregador sem entregas próprias vê as de Marcos.
-  return RIDERS.find((r) => r.id === user.id) ?? MARCOS;
+  return services.entregas.riderDoUsuario(user.id);
 }
 
 function Header({ title }: { title: string }) {
@@ -107,10 +105,10 @@ export function EntregadorPage() {
 
 export function EntregadorAcertoPage() {
   const rider = useRider();
-  const { deliveries } = useEntregas();
+  const { deliveries, acertosAnteriores } = useEntregas();
   const n = entregasDoDia(rider, deliveries);
   const cashWith = deliveries.filter((d) => d.rider === rider.id && (d.status === 'rua' || d.status === 'entregue')).reduce((t, d) => t + dinheiroDoCliente(d), 0);
-  const hist = ACERTOS_ANTERIORES[rider.id] ?? [];
+  const hist = acertosAnteriores[rider.id] ?? [];
   return (
     <Page className="max-w-[640px]">
       <Header title="Meu acerto" />

@@ -1,9 +1,10 @@
-import type { CashMove, CashStep } from '@/domain/caixa';
+import type { CaixaInfo, CashMove, CashStep } from '@/domain/caixa';
 
 export interface CaixaState {
   step: CashStep;
   moves: CashMove[];
   fechamento?: { encontrado: number; registro: string };
+  info: CaixaInfo;
 }
 
 /**

@@ -48,3 +48,33 @@ export function rotuloDiferenca(dif: number, fmt: (v: number) => string): string
   if (!temDiferenca(dif)) return 'Conferiu';
   return `${fmt(Math.abs(dif))} a ${dif < 0 ? 'menos' : 'mais'}`;
 }
+
+/** Movimentos que o operador lança durante o turno. */
+export type CashFormKind = 'troco' | 'sangria' | 'despesa';
+
+export interface CaixaTurno {
+  operador: string;
+  turno: string;
+  abertoAs: string;
+  fechaAs: string;
+  anterior: { quem: string; turno: string; fechouAs: string };
+  /** Valor contado já preenchido no design; a API real pode não ter. */
+  contadoPadrao: string;
+}
+
+export interface Fechamento {
+  quando: string;
+  quem: string;
+  dif: number;
+}
+
+/** Dados do turno que não mudam com os movimentos. */
+export interface CaixaInfo {
+  turno: CaixaTurno;
+  /** Recebido no turno fora da gaveta (Pix, cartões, vale). */
+  outrasFormas: Array<{ nome: string; valor: number }>;
+  historico: Fechamento[];
+  categoriasDespesa: string[];
+  /** Valores pré-preenchidos de cada diálogo, como no design. */
+  sugestoes: Record<CashFormKind, { motivo: string; valor: string }>;
+}

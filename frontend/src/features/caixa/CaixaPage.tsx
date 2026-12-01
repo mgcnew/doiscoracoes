@@ -13,10 +13,11 @@ import {
   podeFechar,
   rotuloDiferenca,
   temDiferenca,
+  type CashFormKind,
   type CashStep,
+  type Fechamento,
   type Motivo,
 } from '@/domain/caixa';
-import { CAIXA_HISTORICO, CAIXA_OUTROS, CAIXA_TURNO, CASH_FORMS, CATEGORIAS_DESPESA, type CashFormKind } from '@/mocks/caixa';
 import { brl, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { TONE_CLASSES } from '@/components/ui/tone';
@@ -27,6 +28,13 @@ const STEPS: Array<{ id: CashStep; label: string }> = [
   { id: 'fechar', label: 'Conferir' },
   { id: 'fechado', label: 'Fechado' },
 ];
+
+/** Textos dos diálogos de movimento. Os valores pré-preenchidos vêm de `services.caixa` (info.sugestoes). */
+const CASH_FORMS = {
+  troco: { title: 'Adicionar troco', help: 'Dinheiro que entra na gaveta para facilitar o troco.', motivoLabel: 'De onde veio', cta: 'Adicionar troco', sign: 1, effect: 'O dinheiro esperado na gaveta aumenta. Não conta como venda.' },
+  sangria: { title: 'Fazer sangria', help: 'Retirada de dinheiro da gaveta durante o turno.', motivoLabel: 'Para onde vai', cta: 'Registrar sangria', sign: -1, effect: 'O dinheiro esperado na gaveta diminui. Não é despesa.' },
+  despesa: { title: 'Pagar despesa', help: 'Pequena compra paga com dinheiro da gaveta.', motivoLabel: 'O que foi pago', cta: 'Registrar despesa', sign: -1, effect: 'O dinheiro esperado diminui e a despesa já aparece no financeiro, com data, hora e seu nome.' },
+} as const satisfies Record<CashFormKind, unknown>;
 
 const KIND_ICON: Record<string, IconName> = {
   abertura: 'abertura',
@@ -46,11 +54,12 @@ function useCaixa() {
  * movimentar (troco, sangria, despesa), conferir e fechar.
  */
 export function CaixaPage() {
-  const { step, moves, fechamento } = useCaixa();
+  const { step, moves, fechamento, info } = useCaixa();
+  const turno = info.turno;
   const toast = useToast();
   const pending = usePending();
   const [form, setForm] = useState<CashFormKind | null>(null);
-  const [counted, setCounted] = useState(CAIXA_TURNO.contadoPadrao);
+  const [counted, setCounted] = useState(turno.contadoPadrao);
   const [motivo, setMotivo] = useState<Motivo>('');
   const [ciente, setCiente] = useState(false);
   const [just, setJust] = useState('');
@@ -63,7 +72,7 @@ export function CaixaPage() {
   const retirar = movimentoARetirar(encontrado);
   const idx = STEPS.findIndex((s) => s.id === step);
   const difText = hasDif ? `${dif < 0 ? '− ' : '+ '}${brl(Math.abs(dif))}` : 'R$ 0,00';
-  const outrosTotal = CAIXA_OUTROS.reduce((s, o) => s + o.valor, 0);
+  const outrosTotal = info.outrasFormas.reduce((s, o) => s + o.valor, 0);
 
   const close = async () => {
     if (!canClose) return;
@@ -73,7 +82,7 @@ export function CaixaPage() {
 
   const restart = () => {
     services.caixa.novoTurno();
-    setCounted(CAIXA_TURNO.contadoPadrao);
+    setCounted(turno.contadoPadrao);
     setMotivo('');
     setCiente(false);
     setJust('');
@@ -113,17 +122,17 @@ export function CaixaPage() {
           <header className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-col gap-1">
               <span className="text-14 text-support md:hidden">
-                {CAIXA_TURNO.operador}, turno da {CAIXA_TURNO.turno}
+                {turno.operador}, turno da {turno.turno}
               </span>
               <h1 className="m-0 font-display text-26 font-semibold md:text-30">Caixa do turno</h1>
               <span className="hidden items-center gap-2.5 text-14 text-body md:flex">
                 <StatusPill tone="success">Aberto</StatusPill>
-                {CAIXA_TURNO.operador}, {CAIXA_TURNO.turno}, desde {CAIXA_TURNO.abertoAs}
+                {turno.operador}, {turno.turno}, desde {turno.abertoAs}
               </span>
             </div>
             <span className="md:hidden">
               <StatusPill tone="success" size="md">
-                Aberto {CAIXA_TURNO.abertoAs}
+                Aberto {turno.abertoAs}
               </StatusPill>
             </span>
             <a href="#historico" className="hidden text-14 font-semibold no-underline md:inline">
@@ -191,7 +200,7 @@ export function CaixaPage() {
               <h2 id="out-t" className="m-0 text-16 font-semibold">
                 Recebido no turno por outros meios
               </h2>
-              {CAIXA_OUTROS.map((o) => (
+              {info.outrasFormas.map((o) => (
                 <div key={o.nome} className="flex justify-between gap-2 text-14">
                   <span className="text-body">{o.nome}</span>
                   <strong className="font-semibold">{brl(o.valor)}</strong>
@@ -203,7 +212,7 @@ export function CaixaPage() {
             </Card>
           </div>
           <div id="historico" className="hidden md:block">
-            <History />
+            <History historico={info.historico} />
           </div>
         </div>
       )}
@@ -304,7 +313,7 @@ export function CaixaPage() {
                 <strong className="text-18 font-bold">{brl(retirar)}</strong>
               </div>
               <span className="text-13 font-semibold text-meta">Conferido com a maquininha</span>
-              {CAIXA_OUTROS.map((o) => (
+              {info.outrasFormas.map((o) => (
                 <div key={o.nome} className="flex items-center justify-between gap-2 text-14">
                   <span className="flex items-center gap-2">
                     <Icon name="ok" size={16} className="text-ok-ink" />
@@ -336,7 +345,7 @@ export function CaixaPage() {
             </span>
             <h1 className="m-0 font-display text-26 font-semibold md:text-28">Caixa fechado</h1>
             <p className="m-0 text-body">
-              Turno da {CAIXA_TURNO.turno} de {CAIXA_TURNO.operador}, das {CAIXA_TURNO.abertoAs} às {CAIXA_TURNO.fechaAs}. Retire{' '}
+              Turno da {turno.turno} de {turno.operador}, das {turno.abertoAs} às {turno.fechaAs}. Retire{' '}
               {brl(movimentoARetirar(fechamento.encontrado))} e deixe o fundo fixo de {brl(FUNDO_FIXO)} na gaveta para o próximo turno.
             </p>
             <div className="flex flex-col gap-2 rounded-14 bg-bg p-4 text-14">
@@ -356,7 +365,7 @@ export function CaixaPage() {
             </div>
           </Card>
           <div className="flex-[1_1_340px]">
-            <History extra={{ quando: 'Sáb 28/11, noite', quem: `${CAIXA_TURNO.operador}, agora`, dif: diferenca(fechamento.encontrado, esperado) }} />
+            <History historico={info.historico} extra={{ quando: 'Sáb 28/11, noite', quem: `${turno.operador}, agora`, dif: diferenca(fechamento.encontrado, esperado) }} />
           </div>
         </div>
       )}
@@ -416,8 +425,8 @@ function Tile({ icon, tone, label, sub, onClick, strong }: { icon: IconName; ton
   );
 }
 
-function History({ extra }: { extra?: { quando: string; quem: string; dif: number } }) {
-  const rows = extra ? [extra, ...CAIXA_HISTORICO] : CAIXA_HISTORICO;
+function History({ historico, extra }: { historico: Fechamento[]; extra?: Fechamento }) {
+  const rows = extra ? [extra, ...historico] : historico;
   return (
     <Card as="section" radius={18} className="flex flex-col gap-1.5 p-[22px]">
       <h2 className="m-0 mb-1.5 text-16 font-semibold">{extra ? 'Histórico de fechamentos' : 'Últimos fechamentos'}</h2>
@@ -445,7 +454,8 @@ function AbrirCaixa() {
   const [fundo, setFundo] = useState(brlInput(FUNDO_FIXO));
   const value = parseBRL(fundo);
   const confere = value !== null && Math.abs(value - FUNDO_FIXO) < 0.005;
-  const a = CAIXA_TURNO.anterior;
+  const { info } = useCaixa();
+  const a = info.turno.anterior;
   return (
     <div className="flex flex-wrap items-start gap-6">
       <Card as="section" radius={18} aria-labelledby="ab-t" className="flex max-w-[560px] flex-[1_1_460px] flex-col gap-[18px] p-6 md:p-7">
@@ -491,17 +501,18 @@ function AbrirCaixa() {
         </Button>
       </Card>
       <div className="flex-[1_1_340px]">
-        <History />
+        <History historico={info.historico} />
       </div>
     </div>
   );
 }
 
 function MoveDialog({ kind, onClose, onDone }: { kind: CashFormKind | null; onClose: () => void; onDone: (msg: string) => void }) {
+  const caixa = useCaixa().info;
   const f = kind ? CASH_FORMS[kind] : null;
   const [valor, setValor] = useState('');
   const [motivo, setMotivo] = useState('');
-  const [categoria, setCategoria] = useState(CATEGORIAS_DESPESA[0] ?? '');
+  const [categoria, setCategoria] = useState(caixa.categoriasDespesa[0] ?? '');
   const [error, setError] = useState('');
   const [lastKind, setLastKind] = useState<CashFormKind | null>(null);
 
@@ -509,8 +520,8 @@ function MoveDialog({ kind, onClose, onDone }: { kind: CashFormKind | null; onCl
   if (kind !== lastKind) {
     setLastKind(kind);
     if (kind) {
-      setValor(CASH_FORMS[kind].valor);
-      setMotivo(CASH_FORMS[kind].motivo);
+      setValor(caixa.sugestoes[kind].valor);
+      setMotivo(caixa.sugestoes[kind].motivo);
       setError('');
     }
   }
@@ -578,7 +589,7 @@ function MoveDialog({ kind, onClose, onDone }: { kind: CashFormKind | null; onCl
       </label>
       <TextField label={f.motivoLabel} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
       {kind === 'despesa' && (
-        <SelectField label="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} options={CATEGORIAS_DESPESA.map((c) => ({ value: c, label: c }))} />
+        <SelectField label="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} options={caixa.categoriasDespesa.map((c) => ({ value: c, label: c }))} />
       )}
       <p className="m-0 rounded-12 bg-bg px-3.5 py-3 text-14 text-body">{f.effect}</p>
       {kind === 'despesa' && (

@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
-import { Button, Icon, Radio, Segmented, TextField } from '@/components/ui';
+import { Button, ErrorState, Icon, LoadingRows, Radio, Segmented, TextField } from '@/components/ui';
 import { Logo } from '@/components/layout/Logo';
 import { services } from '@/services';
-import { MENU, MENU_CATS, MENU_CLIENTE, RESTAURANTE_TEL, type MenuProduct } from '@/mocks/cardapio';
+import { useResource } from '@/hooks/useResource';
+import type { Cardapio, MenuCat } from '@/domain/cardapio';
 import type { Order } from '@/domain/pedidos';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
@@ -11,8 +12,6 @@ import { cx } from '@/lib/cx';
 type Screen = 'nome' | 'menu' | 'checkout' | 'ok';
 type Pay = 'pix' | 'dinheiro' | 'cartao';
 const PAY_LABEL: Record<Pay, string> = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão' };
-
-const byId = (id: string) => MENU.find((p) => p.id === id);
 
 function PizzaThumb({ off }: { off: boolean }) {
   return (
@@ -30,9 +29,24 @@ function PizzaThumb({ off }: { off: boolean }) {
  * Em telas maiores fica centralizado como coluna de celular.
  */
 export function CardapioClientePage() {
+  const load = useCallback(() => services.cardapio.getCardapio(), []);
+  const res = useResource(load);
+  if (res.status === 'ready') return <CardapioCliente cardapio={res.data} />;
+  return (
+    <div className="flex min-h-dvh justify-center bg-bg px-4 py-8">
+      <div className="w-full max-w-[480px]">
+        {res.status === 'loading' ? <LoadingRows label="Carregando o cardápio" /> : <ErrorState title="O cardápio não carregou" onRetry={res.reload} />}
+      </div>
+    </div>
+  );
+}
+
+function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
+  const { produtos, categorias, cliente, telefoneRestaurante } = cardapio;
+  const byId = (id: string) => produtos.find((p) => p.id === id);
   const [screen, setScreen] = useState<Screen>('menu');
-  const [nome, setNome] = useState(MENU_CLIENTE.nome);
-  const [cat, setCat] = useState<MenuProduct['cat']>('pizzas');
+  const [nome, setNome] = useState(cliente.nome);
+  const [cat, setCat] = useState<MenuCat>('pizzas');
   const [cart, setCart] = useState<Array<{ id: string; q: number }>>([
     { id: 'g2', q: 1 },
     { id: 'b1', q: 1 },
@@ -40,7 +54,7 @@ export function CardapioClientePage() {
   const [mode, setMode] = useState<'entrega' | 'retirada'>('entrega');
   const [addr, setAddr] = useState('casa');
   const [pay, setPay] = useState<Pay>('dinheiro');
-  const [tel, setTel] = useState(MENU_CLIENTE.telefone);
+  const [tel, setTel] = useState(cliente.telefone);
   const [troco, setTroco] = useState('R$ 100,00');
   const [telError, setTelError] = useState('');
   const [order, setOrder] = useState<Order | null>(null);
@@ -48,7 +62,7 @@ export function CardapioClientePage() {
   const add = (id: string) => setCart((c) => (c.some((x) => x.id === id) ? c.map((x) => (x.id === id ? { ...x, q: x.q + 1 } : x)) : [...c, { id, q: 1 }]));
   const sub = cart.reduce((t, c) => t + (byId(c.id)?.preco ?? 0) * c.q, 0);
   const count = cart.reduce((t, c) => t + c.q, 0);
-  const endereco = MENU_CLIENTE.enderecos.find((a) => a.id === addr);
+  const endereco = cliente.enderecos.find((a) => a.id === addr);
   const fee = mode === 'entrega' ? (endereco?.taxa ?? 0) : 0;
   const total = sub + fee;
   const payWhen = mode === 'entrega' ? 'entrega' : 'retirada';
@@ -124,7 +138,7 @@ export function CardapioClientePage() {
               </svg>
             </div>
             <div role="group" aria-label="Categorias" className="no-scrollbar flex gap-2 overflow-x-auto px-4 pt-3.5 pb-1.5">
-              {MENU_CATS.map((c) => (
+              {categorias.map((c) => (
                 <button
                   key={c.id}
                   type="button"
@@ -140,7 +154,7 @@ export function CardapioClientePage() {
               <p className="mx-4 mt-1 mb-0 rounded-12 bg-chip px-3 py-2.5 text-14 text-body">As refeições são servidas no almoço, das 11h às 15h. Dá para ver, mas não pedir agora.</p>
             )}
             <div className="flex flex-col px-4 pt-1 pb-28">
-              {MENU.filter((p) => p.cat === cat).map((p) => {
+              {produtos.filter((p) => p.cat === cat).map((p) => {
                 const blocked = !!(p.off || p.hour);
                 const q = cart.find((x) => x.id === p.id)?.q ?? 0;
                 const tag = p.off ?? p.hour ?? p.tag;
@@ -241,7 +255,7 @@ export function CardapioClientePage() {
               {mode === 'entrega' && (
                 <div role="radiogroup" aria-label="Endereço" className="flex flex-col gap-2">
                   <span className="text-14 font-semibold">Entregar em</span>
-                  {MENU_CLIENTE.enderecos.map((a) => (
+                  {cliente.enderecos.map((a) => (
                     <Radio key={a.id} name="addr" checked={addr === a.id} onChange={() => setAddr(a.id)} className={cx('min-h-[60px] rounded-14 bg-surface px-3 py-2', addr === a.id ? 'border-2 border-wine' : 'border border-line')}>
                       <span className="flex flex-1 flex-col">
                         <span className="font-semibold">{a.l1}</span>
@@ -331,8 +345,8 @@ export function CardapioClientePage() {
               ))}
             </ol>
             <p className="m-0 text-12 text-meta">O acompanhamento acima é ilustrativo: a atualização em tempo real depende do backend.</p>
-            <a href={`tel:${RESTAURANTE_TEL.replace(/\D/g, '')}`} className="font-semibold no-underline">
-              Ligar para o restaurante, {RESTAURANTE_TEL}
+            <a href={`tel:${telefoneRestaurante.replace(/\D/g, '')}`} className="font-semibold no-underline">
+              Ligar para o restaurante, {telefoneRestaurante}
             </a>
             <div className="mt-auto flex flex-col gap-2">
               <Button

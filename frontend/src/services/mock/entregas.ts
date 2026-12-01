@@ -1,16 +1,18 @@
 import type { EntregasService, EntregasState } from '../contracts/entregas';
 import { dinheiroDoCliente } from '@/domain/entregas';
-import { DELIVERIES } from '@/mocks/entregas';
+import { ACERTOS_ANTERIORES, DELIVERIES, MARCOS, RIDERS } from '@/mocks/entregas';
 import { createStore } from './store';
 import { mockCaixa } from './caixa';
 
-const store = createStore<EntregasState>({ deliveries: structuredClone(DELIVERIES), acertados: {} });
+const store = createStore<EntregasState>({ deliveries: structuredClone(DELIVERIES), acertados: {}, riders: RIDERS, acertosAnteriores: ACERTOS_ANTERIORES });
 const patch = (id: number, p: Partial<EntregasState['deliveries'][number]>) =>
   store.set((s) => ({ ...s, deliveries: s.deliveries.map((d) => (d.id === id ? { ...d, ...p } : d)) }));
 
 export const mockEntregas: EntregasService = {
   snapshot: () => store.get(),
   subscribe: (l) => store.subscribe(l),
+  // No protótipo, qualquer entregador sem entregas próprias vê as de Marcos.
+  riderDoUsuario: (userId) => store.get().riders.find((r) => r.id === userId) ?? MARCOS,
   async enviar(id, riderId) {
     patch(id, { status: 'rua', rider: riderId, hora: 'saiu 20h41' });
   },

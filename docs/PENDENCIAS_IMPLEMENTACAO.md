@@ -21,6 +21,9 @@ Estas decisões mudam regra de negócio ou escopo. O frontend **não** as tomou 
 | 11 | Taxa de entrega: por faixa de km (Configurações) ou valor fixo por endereço (Clientes e cardápio)? | Telas mostram as duas formas | Exibe as duas; o cálculo não existe |
 | 12 | Autorizar Playwright Test como dependência de desenvolvimento | Hoje os testes de fluxo rodaram por script fora do repositório | Não instalado |
 | 13 | Autorizar o início do backend (Node.js + PostgreSQL) | Fora do escopo desta etapa | Não iniciado |
+| 14 | Qual é a lista única de produtos e preços? | D-15: catálogo do salão, Produtos e Cardápio do cliente diferem | Três contratos separados, cada um com os dados do seu artboard |
+| 15 | O vale de funcionário sai do caixa do turno? | O design registra "Vale em dinheiro, retirado do caixa da noite", mas o vale não aparece no Caixa | Fica só em Funcionários |
+| 16 | O pagamento em dinheiro de um pedido entra como venda no caixa do turno? | Hoje o Caixa mostra um total fixo de vendas em dinheiro | Não entra |
 
 ## 2. Pendências priorizadas
 
@@ -29,27 +32,28 @@ Estas decisões mudam regra de negócio ou escopo. O frontend **não** as tomou 
 2. **Autorização no backend** por perfil e permissão (matriz da Arquitetura + interruptores da tela de Permissões). O frontend continua só escondendo.
 3. **Persistência:** API + PostgreSQL para pedidos, caixa, financeiro, estoque, clientes, funcionários, produtos e promoções.
 4. **Auditoria de operações sensíveis:** quem fechou caixa, recusou pedido, deu desconto, marcou conta paga (o design pede "fica registrado quem…").
+5. **Transações nas operações que cruzam módulos** (ARQUITETURA 3.4.1): devolução e acerto de motoboy, compra paga na hora, confirmação de compra com nota, despesa não paga, pagamento de pedido em dinheiro. Nenhuma pode ficar pela metade.
 
 ### P1 — Necessário para o sistema contratado
-5. ~~Criar os contratos de serviço da AUDITORIA A-04~~ (feito na branch `contratos-servicos`). Falta criar os da A-13: catálogo e mesas, motivos de recusa, entregadores, listas do caixa e do financeiro, nota de exemplo e cardápio do cliente.
-6. Unificar entregas com pedidos (A-05): despachar, entregar e devolver dinheiro devem mudar o mesmo pedido.
-7. Tempo real entre aparelhos (quadro, cozinha, garçom, cardápio): WebSocket ou SSE.
-8. Leitura do XML da NF-e e entrada automática no estoque; baixa automática de bebidas a cada venda.
-9. Impressão de comanda, cupom e resumo do caixa em impressora térmica (definir modelo e via: rede, USB ou serviço local).
-10. Cálculo da taxa de entrega pela rota (serviço de mapas) e "Usar outro endereço" no cardápio.
-11. Datas e horários reais (hoje tudo é fixo em 28/11, 20h40).
-12. Seleção de cliente no Novo pedido (delivery) e "Editar cliente".
-13. Cadastros sem formulário no design: novo produto, foto, fornecedor, convite de usuário, movimento bancário, categoria de despesa.
-14. Comprovante de despesa (foto ou arquivo), com armazenamento no backend.
-15. Ordenação dos produtos no cardápio (arrastar, com alternativa por teclado e toque).
-16. QR code do cardápio e domínio definitivo.
+6. ~~Criar os contratos de serviço da AUDITORIA A-04 e A-13~~ (feito na branch `contratos-servicos`, revisões 2 e 3 da auditoria).
+7. Unificar entregas com pedidos (A-05): despachar, entregar e devolver dinheiro devem mudar o mesmo pedido.
+8. Tempo real entre aparelhos (quadro, cozinha, garçom, cardápio): WebSocket ou SSE.
+9. Leitura do XML da NF-e e entrada automática no estoque; baixa automática de bebidas a cada venda.
+10. Impressão de comanda, cupom e resumo do caixa em impressora térmica (definir modelo e via: rede, USB ou serviço local).
+11. Cálculo da taxa de entrega pela rota (serviço de mapas) e "Usar outro endereço" no cardápio.
+12. Datas e horários reais (hoje tudo é fixo em 28/11, 20h40).
+13. Seleção de cliente no Novo pedido (delivery) e "Editar cliente".
+14. Cadastros sem formulário no design: novo produto, foto, fornecedor, convite de usuário, movimento bancário, categoria de despesa.
+15. Comprovante de despesa (foto ou arquivo), com armazenamento no backend.
+16. Ordenação dos produtos no cardápio (arrastar, com alternativa por teclado e toque).
+17. QR code do cardápio e domínio definitivo.
 
 ### P2 — Melhorias e evolução
-17. Testes de componente e de ponta a ponta no repositório (com aprovação da dependência).
-18. Testes em dispositivos reais: tablet Android, celular Android, computador touch com Windows; navegadores Firefox e Edge; WebView Android.
-19. PWA e operação offline (fora do escopo contratado): manifest, service worker, fila local.
-20. Separar `manualChunks` do pacote inicial depois que os mocks saírem.
-21. Linha digitável real dos boletos e integração bancária (se contratada).
+18. Testes de componente e de ponta a ponta no repositório (com aprovação da dependência).
+19. Testes em dispositivos reais: tablet Android, celular Android, computador touch com Windows; navegadores Firefox e Edge; WebView Android.
+20. PWA e operação offline (fora do escopo contratado): manifest, service worker, fila local.
+21. Separar `manualChunks` do pacote inicial depois que os mocks saírem.
+22. Linha digitável real dos boletos e integração bancária (se contratada).
 
 ## 3. Dependências entre itens
 

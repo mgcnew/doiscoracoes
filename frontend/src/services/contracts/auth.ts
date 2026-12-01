@@ -10,4 +10,8 @@ export type PinResult = { ok: true; user: StaffUser } | { ok: false; reason: 'co
 export interface AuthService {
   listStaff(): Promise<StaffUser[]>;
   verifyPin(userId: string, pin: string): Promise<PinResult>;
+  /** Pessoa da sessão em andamento neste aparelho, se houver. */
+  restoreSession(): Promise<StaffUser | null>;
+  startSession(user: StaffUser): Promise<void>;
+  endSession(): Promise<void>;
 }

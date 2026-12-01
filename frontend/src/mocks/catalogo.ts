@@ -1,14 +1,6 @@
 /** Catálogo usado no pedido do salão/balcão (tela "Novo pedido"). */
-export type CatalogFlag = '' | 'indisp' | 'horario' | 'baixo';
-export type CatalogCat = 'G' | 'M' | 'B' | 'R';
-
-export interface CatalogProduct {
-  id: string;
-  cat: CatalogCat;
-  nome: string;
-  preco: number;
-  flag: CatalogFlag;
-}
+import type { CatalogCat, CatalogFlag, CatalogProduct } from '@/domain/catalogo';
+import type { ClienteDelivery } from '@/domain/pedidos';
 
 const P = (id: string, cat: CatalogCat, nome: string, preco: number, flag: CatalogFlag = ''): CatalogProduct => ({ id, cat, nome, preco, flag });
 
@@ -33,7 +25,7 @@ export const CATALOG_CATS: Array<{ id: CatalogCat; label: string }> = [
 export const MESAS_OCUPADAS = [2, 3, 7];
 
 /** Cliente de delivery pré-selecionado no design. */
-export const DELIVERY_CLIENTE = {
+export const DELIVERY_CLIENTE: ClienteDelivery = {
   iniciais: 'LM',
   nome: 'Luciana Moraes',
   tel: '(35) 99812-4470',

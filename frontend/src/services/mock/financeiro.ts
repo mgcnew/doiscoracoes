@@ -1,8 +1,18 @@
 import type { FinanceiroService, FinanceiroState } from '../contracts/financeiro';
-import { BANKS, BILLS } from '@/mocks/financeiro';
+import { BANKS, BILLS, CATEGORIAS_FIN, DESPESAS_MES, FORNECEDORES_CONTA, MOVIMENTOS_BANCO, PAGO_NOVEMBRO, RECEBER } from '@/mocks/financeiro';
 import { createStore } from './store';
 
-const store = createStore<FinanceiroState>({ bills: structuredClone(BILLS), banks: structuredClone(BANKS), despesasRegistradas: [] });
+const store = createStore<FinanceiroState>({
+  bills: structuredClone(BILLS),
+  banks: structuredClone(BANKS),
+  despesasRegistradas: [],
+  pagoNoMes: PAGO_NOVEMBRO,
+  receber: RECEBER,
+  despesasMes: DESPESAS_MES,
+  movimentosBanco: MOVIMENTOS_BANCO,
+  categorias: CATEGORIAS_FIN,
+  fornecedoresConta: FORNECEDORES_CONTA,
+});
 let nextId = 100;
 
 export const mockFinanceiro: FinanceiroService = {

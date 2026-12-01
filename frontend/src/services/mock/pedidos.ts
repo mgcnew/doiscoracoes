@@ -2,7 +2,8 @@ import type { PedidosService } from '../contracts/pedidos';
 import type { Order } from '@/domain/pedidos';
 import { PAY_LABEL } from '@/domain/pagamento';
 import { brl } from '@/lib/format';
-import { HISTORY, LIVE_ORDERS, PEDIDOS_NO_DIA } from '@/mocks/pedidos';
+import { HISTORY, LIVE_ORDERS, MESAS, PEDIDOS_NO_DIA, REFUSE_REASONS } from '@/mocks/pedidos';
+import { DELIVERY_CLIENTE, MESAS_OCUPADAS } from '@/mocks/catalogo';
 import { createStore } from './store';
 
 const store = createStore<Order[]>(structuredClone(LIVE_ORDERS));
@@ -63,5 +64,15 @@ export const mockPedidos: PedidosService = {
   },
   async history() {
     return { pedidos: HISTORY, totalNoDia: PEDIDOS_NO_DIA };
+  },
+  async mesas() {
+    return MESAS;
+  },
+  async motivosRecusa() {
+    return REFUSE_REASONS;
+  },
+  // As mesas ocupadas do "Novo pedido" (2, 3 e 7) diferem do mapa do garçom (D-14).
+  async contextoNovoPedido() {
+    return { mesasOcupadas: MESAS_OCUPADAS, clienteDelivery: DELIVERY_CLIENTE };
   },
 };

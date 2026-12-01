@@ -1,18 +1,25 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Icon, IconButton, buttonClasses, useToast } from '@/components/ui';
+import { Card, ErrorState, Icon, IconButton, LoadingRows, buttonClasses, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { useOrders } from '@/hooks/useOrders';
+import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import { CATALOG } from '@/mocks/catalogo';
-import { MESAS } from '@/mocks/pedidos';
-import { contaLinhas, type OrderItem } from '@/domain/pedidos';
+import { contaLinhas, type Mesa, type OrderItem } from '@/domain/pedidos';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
 
 /** Garçom: mapa de mesas (artboard celular 390), adaptado a telas maiores. */
 export function MesasPage() {
+  const load = useCallback(() => services.pedidos.mesas(), []);
+  const res = useResource(load);
+  if (res.status === 'loading') return <Page className="max-w-[960px]"><Card className="p-5"><LoadingRows label="Carregando mesas" /></Card></Page>;
+  if (res.status === 'error') return <Page className="max-w-[960px]"><ErrorState title="As mesas não carregaram" onRetry={res.reload} /></Page>;
+  return <MapaMesas mesas={res.data} />;
+}
+
+function MapaMesas({ mesas }: { mesas: Mesa[] }) {
   const user = useUser();
   const orders = useOrders();
   const navigate = useNavigate();
@@ -32,7 +39,7 @@ export function MesasPage() {
         <Legend cls="border-[#E0B66A] bg-warn-bg" label="Pediu a conta" />
       </div>
       <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
-        {MESAS.map((m) => {
+        {mesas.map((m) => {
           const order = orders.find((o) => o.mesa === m.n && o.stage !== 'concluido' && o.stage !== 'recusado');
           const estado = order ? (m.estado === 'conta' ? 'conta' : 'ocupada') : m.pedidoId && orders.some((o) => o.id === m.pedidoId) ? 'livre' : m.estado;
           const total = order ? order.total : m.total;
@@ -78,6 +85,8 @@ export function MesaPage() {
   const { n } = useParams();
   const orders = useOrders();
   const toast = useToast();
+  const loadCatalogo = useCallback(() => services.catalogo.getCatalogo(), []);
+  const catalogo = useResource(loadCatalogo).data;
   const order = orders.find((o) => o.mesa === Number(n) && o.stage !== 'concluido' && o.stage !== 'recusado');
   const [view, setView] = useState<'mesa' | 'add'>('mesa');
   const [extra, setExtra] = useState<Draft[]>([]);
@@ -106,7 +115,7 @@ export function MesaPage() {
   };
 
   if (view === 'add') {
-    const products = CATALOG.filter((p) => (cat === 'pz' ? p.cat === 'G' || p.cat === 'M' : p.cat === 'B') && !p.flag.match(/indisp|horario/));
+    const products = (catalogo?.produtos ?? []).filter((p) => (cat === 'pz' ? p.cat === 'G' || p.cat === 'M' : p.cat === 'B') && !p.flag.match(/indisp|horario/));
     return (
       <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col">
         <div className="flex items-center gap-1 px-2 py-2.5">

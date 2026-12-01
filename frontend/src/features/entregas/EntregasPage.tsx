@@ -3,7 +3,6 @@ import { Button, Card, Dot, Modal, Radio, SummaryRow, useToast } from '@/compone
 import { Page, PageHeader } from '@/components/layout/Page';
 import { usePending } from '@/hooks/usePending';
 import { services } from '@/services';
-import { RIDERS } from '@/mocks/entregas';
 import {
   FORMA_LABEL,
   TAXA_ENTREGA,
@@ -29,7 +28,7 @@ const SETTLE: Record<SettleState, { label: string; cls: string }> = {
 
 /** Entregas e acertos (artboard desktop 1440), responsivo até o celular. */
 export function EntregasPage() {
-  const { deliveries, acertados } = useEntregas();
+  const { deliveries, acertados, riders } = useEntregas();
   const toast = useToast();
   const pending = usePending();
   const [pick, setPick] = useState('diego');
@@ -37,16 +36,16 @@ export function EntregasPage() {
   const [acerto, setAcerto] = useState<string | null>(null);
   const [payWay, setPayWay] = useState<'caixa' | 'pix'>('caixa');
 
-  const active = RIDERS.filter((r) => !r.folga);
+  const active = riders.filter((r) => !r.folga);
   const ready = deliveries.filter((d) => d.status === 'pronto');
-  const totalPend = RIDERS.reduce((t, r) => t + dinheiroPendente(r.id, deliveries), 0);
+  const totalPend = riders.reduce((t, r) => t + dinheiroPendente(r.id, deliveries), 0);
   const totalFees = active.filter((r) => !acertados[r.id]).reduce((t, r) => t + taxasDoDia(r, deliveries), 0);
-  const pickName = RIDERS.find((r) => r.id === pick)?.nome ?? '';
+  const pickName = riders.find((r) => r.id === pick)?.nome ?? '';
 
-  const retRider = RIDERS.find((r) => r.id === ret);
+  const retRider = riders.find((r) => r.id === ret);
   const retBack = deliveries.filter((d) => d.rider === ret && d.status === 'entregue' && d.forma === 'dinheiro');
   const retTotal = retBack.reduce((t, d) => t + dinheiroDoCliente(d), 0);
-  const acRider = RIDERS.find((r) => r.id === acerto);
+  const acRider = riders.find((r) => r.id === acerto);
 
   return (
     <Page className="xl:px-9 xl:pb-10">
@@ -97,7 +96,7 @@ export function EntregasPage() {
               </span>
               <div role="radiogroup" aria-label="Motoboy" className="flex flex-col gap-1.5">
                 <span className="text-13 font-semibold text-body">Quem leva</span>
-                {RIDERS.map((r) => (
+                {riders.map((r) => (
                   <Radio
                     key={r.id}
                     name={`rider-${d.id}`}

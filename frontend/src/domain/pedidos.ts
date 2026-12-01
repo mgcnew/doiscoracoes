@@ -121,3 +121,20 @@ export function contaLinhas(o: Order): Array<{ descricao: string; valor: number;
 /** Pedidos em preparo há 12 minutos ou mais ficam destacados na cozinha. */
 export const COZINHA_ATRASO_MIN = 12;
 export const isLate = (o: Order) => (o.minutos ?? 0) >= COZINHA_ATRASO_MIN;
+
+/** Mesa do salão. `total` e `pedidoId` vêm do design quando a mesa não tem pedido no quadro. */
+export interface Mesa {
+  n: number;
+  estado: 'livre' | 'ocupada' | 'conta';
+  total?: number;
+  pedidoId?: number;
+}
+
+/** Cliente escolhido para um pedido de delivery. */
+export interface ClienteDelivery {
+  iniciais: string;
+  nome: string;
+  tel: string;
+  endereco: string;
+  taxa: number;
+}

@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button, ButtonLink, Dot, Modal, SearchField, SelectField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useOrders } from '@/hooks/useOrders';
+import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
 import { LIVE_STAGES, TYPE_TAG, isLive, matchesSearch, matchesType, nextStep, type Order, type TypeFilter } from '@/domain/pedidos';
-import { REFUSE_REASONS } from '@/mocks/pedidos';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
 
@@ -24,7 +24,10 @@ export function PedidosPage() {
   const [filter, setFilter] = useState<TypeFilter>('todos');
   const [q, setQ] = useState(params.get('pedido') ?? '');
   const [refusing, setRefusing] = useState<Order | null>(null);
-  const [reason, setReason] = useState(REFUSE_REASONS[0] ?? '');
+  const loadMotivos = useCallback(() => services.pedidos.motivosRecusa(), []);
+  const motivos = useResource(loadMotivos).data ?? [];
+  const [reason, setReason] = useState('');
+  const motivo = reason || motivos[0] || '';
 
   const live = useMemo(() => orders.filter(isLive), [orders]);
   const visible = live.filter((o) => matchesType(o, filter) && matchesSearch(o, q));
@@ -40,7 +43,7 @@ export function PedidosPage() {
   const confirmRefuse = async () => {
     if (!refusing) return;
     const o = refusing;
-    await services.pedidos.refuse(o.id, reason);
+    await services.pedidos.refuse(o.id, motivo);
     setRefusing(null);
     toast.show({ message: `Pedido #${o.id} recusado e guardado no histórico.` });
   };
@@ -133,7 +136,7 @@ export function PedidosPage() {
         footer={
           <>
             <Button onClick={() => setRefusing(null)}>Voltar</Button>
-            <Button variant="primary" className="bg-bad-ink hover:bg-bad-ink/90" onClick={() => void confirmRefuse()}>
+            <Button variant="primary" className="bg-bad-ink hover:bg-bad-ink/90" disabled={!motivo} onClick={() => void confirmRefuse()}>
               Recusar pedido
             </Button>
           </>
@@ -143,7 +146,7 @@ export function PedidosPage() {
           O pedido de {refusing?.cliente ?? 'cliente'} sai do quadro e fica no histórico como recusado.
           {refusing?.tel ? ` Avise a cliente pelo telefone ${refusing.tel}.` : ''}
         </p>
-        <SelectField label="Motivo" value={reason} onChange={(e) => setReason(e.target.value)} options={REFUSE_REASONS.map((r) => ({ value: r, label: r }))} />
+        <SelectField label="Motivo" value={motivo} onChange={(e) => setReason(e.target.value)} options={motivos.map((r) => ({ value: r, label: r }))} />
       </Modal>
     </Page>
   );

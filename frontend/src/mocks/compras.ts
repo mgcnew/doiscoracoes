@@ -1,6 +1,6 @@
-import type { NoteItem } from '@/domain/compras';
+import type { NotaFiscal, NoteItem } from '@/domain/compras';
 
-export const NOTA = {
+export const NOTA: Omit<NotaFiscal, 'itens'> = {
   numero: '4907',
   fornecedor: 'Distribuidora Serra Bebidas',
   emitida: '28/11/2026',
