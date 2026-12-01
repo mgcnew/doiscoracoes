@@ -9,6 +9,12 @@ import { ReceberPagamentoPage } from '@/features/pedidos/ReceberPagamentoPage';
 import { CozinhaPage } from '@/features/cozinha/CozinhaPage';
 import { CaixaPage } from '@/features/caixa/CaixaPage';
 import { EntregasPage } from '@/features/entregas/EntregasPage';
+import { FinanceiroPage } from '@/features/financeiro/FinanceiroPage';
+import { ContasPage } from '@/features/financeiro/ContasPage';
+import { FornecedoresPage } from '@/features/compras/FornecedoresPage';
+import { CompraXmlPage } from '@/features/compras/CompraXmlPage';
+import { ContagemPage, EstoquePage } from '@/features/estoque/EstoquePage';
+import { FuncionariosPage } from '@/features/funcionarios/FuncionariosPage';
 import { EntregadorAcertoPage, EntregadorPage } from '@/features/entregas/EntregadorPage';
 import { MesaPage, MesasPage } from '@/features/mesas/MesasPage';
 import type { ModuleId } from '@/domain/access';
@@ -43,6 +49,13 @@ const internal: RouteObject[] = [
   },
   { path: 'entregador', element: <RequireModule module="entregas" only={['entregador']}><EntregadorPage /></RequireModule> },
   { path: 'entregador/acerto', element: <RequireModule module="entregas" only={['entregador']}><EntregadorAcertoPage /></RequireModule> },
+  { path: 'financeiro', element: m('financeiro', <FinanceiroPage />) },
+  { path: 'financeiro/contas', element: m('financeiro', <ContasPage />) },
+  { path: 'compras', element: m('compras', <FornecedoresPage />) },
+  { path: 'compras/nota-fiscal', element: m('compras', <CompraXmlPage />) },
+  { path: 'estoque', element: m('estoque', <EstoquePage />) },
+  { path: 'estoque/:id', element: m('estoque', <ContagemPage />) },
+  { path: 'funcionarios', element: m('funcionarios', <FuncionariosPage />) },
   { path: '*', element: <NotFound /> },
 ];
 

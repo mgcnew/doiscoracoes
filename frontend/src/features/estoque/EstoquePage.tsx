@@ -1,0 +1,321 @@
+import { useState, useSyncExternalStore } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { ButtonLink, Card, Icon, IconButton, SearchField, Switch, buttonClasses, useToast } from '@/components/ui';
+import { Page, PageHeader } from '@/components/layout/Page';
+import { useUser } from '@/app/session';
+import { usePending } from '@/hooks/usePending';
+import { services } from '@/services';
+import { STOCK_FILTERS, abaixoDoMinimo, ajuste, fmtQtd, type StockFilter, type StockItem } from '@/domain/estoque';
+import { parseBRL } from '@/lib/format';
+import { cx } from '@/lib/cx';
+
+function useStock() {
+  return useSyncExternalStore(services.estoque.subscribe, services.estoque.snapshot);
+}
+
+const FILTERS: Array<{ id: StockFilter; label: string }> = [
+  { id: 'todos', label: 'Todos' },
+  { id: 'baixo', label: 'Abaixo do mínimo' },
+  { id: 'bebida', label: 'Bebidas' },
+  { id: 'ingr', label: 'Ingredientes e embalagens' },
+];
+
+/**
+ * Estoque: no tablet/desktop, tabela com movimentações (artboard desktop);
+ * no celular, lista com contagem rápida (artboard 390).
+ */
+export function EstoquePage() {
+  const items = useStock();
+  return (
+    <>
+      <div className="hidden md:block">
+        <EstoqueDesktop items={items} />
+      </div>
+      <div className="md:hidden">
+        <EstoqueLista items={items} />
+      </div>
+    </>
+  );
+}
+
+function EstoqueDesktop({ items }: { items: StockItem[] }) {
+  const [f, setF] = useState<StockFilter>('todos');
+  const [sel, setSel] = useState('coca');
+  const d = items.find((i) => i.id === sel) ?? items[0];
+  const rows = items.filter(STOCK_FILTERS[f]);
+  return (
+    <Page className="xl:px-8 xl:pb-10">
+      <PageHeader
+        title="Estoque"
+        description="Bebidas baixam sozinhas a cada venda. Ingredientes entram pelas compras e são ajustados quando alguém conta."
+        actions={
+          <>
+            <ButtonLink to={`/estoque/${sel}`}>Ajustar quantidade</ButtonLink>
+            <ButtonLink to="/compras" variant="primary">
+              Registrar entrada
+            </ButtonLink>
+          </>
+        }
+      />
+      <div role="group" aria-label="Filtro" className="flex flex-wrap gap-2">
+        {FILTERS.map((x) => {
+          const on = x.id === f;
+          return (
+            <button
+              key={x.id}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setF(x.id)}
+              className={cx('flex h-10 items-center gap-2 rounded-full border px-3.5 text-14', on ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface text-ink')}
+            >
+              {x.label}
+              <span className={cx('rounded-full px-[7px] py-px text-12 font-bold', on ? 'bg-white/20' : 'bg-chip text-body')}>{items.filter(STOCK_FILTERS[x.id]).length}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex flex-wrap items-start gap-5">
+        <Card as="section" className="min-w-0 flex-[2_1_560px] overflow-x-auto px-3 py-1.5">
+          <table className="w-full min-w-[600px] border-collapse text-14">
+            <thead>
+              <tr>
+                {['Item', 'Quantidade', 'Mínimo', 'Última contagem', 'Baixa'].map((h, i) => (
+                  <th key={h} scope="col" className={cx('border-b border-line-2 px-2 py-3 text-13 font-semibold text-meta', i === 1 || i === 2 ? 'text-right' : 'text-left')}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((i) => (
+                <tr key={i.id} className={cx('hover:bg-[#FBF9F8]', i.id === d?.id && 'bg-[#FBF3F3]')}>
+                  <td className="border-b border-line-3 px-2 py-2.5">
+                    <button type="button" aria-pressed={i.id === d?.id} onClick={() => setSel(i.id)} className="flex min-h-11 flex-col items-start justify-center border-0 bg-transparent p-0 text-left text-ink">
+                      <span className="font-semibold">{i.nome}</span>
+                      <span className="text-13 text-meta">{i.cat}</span>
+                    </button>
+                  </td>
+                  <td className="border-b border-line-3 px-2 py-2.5 text-right">
+                    <span className={cx('font-bold', abaixoDoMinimo(i) && 'rounded-[8px] bg-warn-bg px-2 py-0.5 text-warn-ink')}>
+                      {abaixoDoMinimo(i) && <span className="sr-only">Abaixo do mínimo: </span>}
+                      {fmtQtd(i.q, i.u)}
+                    </span>
+                  </td>
+                  <td className="border-b border-line-3 px-2 py-2.5 text-right text-body">{fmtQtd(i.min, i.u)}</td>
+                  <td className="border-b border-line-3 px-2 py-2.5 text-body">{i.contagem}</td>
+                  <td className="border-b border-line-3 px-2 py-2.5 text-body">{i.autoBaixa ? 'Automática na venda' : 'Por contagem'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+        {d && (
+          <Card as="aside" aria-labelledby="mv-t" className="flex w-full flex-[1_1_300px] flex-col gap-1.5 p-5 lg:max-w-[380px]">
+            <h2 id="mv-t" className="m-0 text-18 font-semibold">
+              {d.nome}
+            </h2>
+            <span className="text-14 text-body">
+              Agora: <strong className="text-ink">{fmtQtd(d.q, d.u)}</strong>. Mínimo {fmtQtd(d.min, d.u)}.
+            </span>
+            <span className="pt-2.5 text-13 font-semibold text-meta">Movimentações</span>
+            {d.movs.map((m, k) => (
+              <div key={k} className="flex items-center gap-2.5 border-t border-line-3 py-[9px]">
+                <span className="flex flex-1 flex-col">
+                  <span className="text-14 font-semibold">{m.tipo}</span>
+                  <span className="text-13 text-support">{m.onde}</span>
+                </span>
+                <strong className={cx('font-bold whitespace-nowrap', m.valor > 0 ? 'text-ok-ink' : m.valor < 0 ? 'text-bad-ink' : 'text-body')}>
+                  {m.valor === 0 ? 'Conferido' : `${m.valor > 0 ? '+ ' : '− '}${fmtQtd(Math.abs(m.valor), d.u)}`}
+                </strong>
+              </div>
+            ))}
+          </Card>
+        )}
+      </div>
+    </Page>
+  );
+}
+
+function EstoqueLista({ items }: { items: StockItem[] }) {
+  const user = useUser();
+  const navigate = useNavigate();
+  const [q, setQ] = useState('');
+  const t = q.trim().toLowerCase();
+  const visible = items.filter((i) => !t || i.nome.toLowerCase().includes(t));
+  const low = visible.filter(abaixoDoMinimo);
+  const rest = visible.filter((i) => !abaixoDoMinimo(i));
+  return (
+    <Page>
+      <div className="flex flex-col">
+        <span className="text-14 text-support">{user.name}</span>
+        <h1 className="m-0 font-display text-26 font-semibold">Estoque</h1>
+      </div>
+      <div className="flex gap-2">
+        <SearchField label="Buscar produto" placeholder="Buscar produto" value={q} onChange={(e) => setQ(e.target.value)} wrapperClassName="h-12 flex-1" />
+        <IconButton icon="codigoBarras" iconSize={22} size={48} label="Ler código de barras" onClick={() => navigate('/estoque/coca?via=scan')} />
+      </div>
+      {low.length > 0 && (
+        <section aria-labelledby="low-t" className="flex flex-col gap-2">
+          <h2 id="low-t" className="m-0 flex items-center gap-1.5 text-14 font-semibold text-warn-ink">
+            <Icon name="alerta" size={16} />
+            Abaixo do mínimo
+          </h2>
+          {low.map((p) => (
+            <Link key={p.id} to={`/estoque/${p.id}`} className="flex min-h-[60px] items-center gap-2.5 rounded-14 border border-warn-line bg-warn-surface px-3.5 py-2 text-ink no-underline hover:text-ink">
+              <span className="flex flex-1 flex-col">
+                <span className="font-semibold">{p.nome}</span>
+                <span className="text-13 text-support">Mínimo {fmtQtd(p.min, p.u)}</span>
+              </span>
+              <strong className="font-bold">{fmtQtd(p.q, p.u)}</strong>
+              <Icon name="chevronDireita" size={18} className="text-icon" />
+            </Link>
+          ))}
+        </section>
+      )}
+      <Card as="section" aria-labelledby="all-t" className="px-3.5 py-1.5">
+        <h2 id="all-t" className="m-0 mt-2 mb-1 text-14 font-semibold text-body">
+          Todos os itens
+        </h2>
+        {rest.length === 0 && <p className="m-0 py-3 text-14 text-meta">Nenhum item encontrado.</p>}
+        {rest.map((p) => (
+          <Link key={p.id} to={`/estoque/${p.id}`} className="flex min-h-[60px] items-center gap-2.5 border-t border-line-3 py-2 text-ink no-underline hover:text-ink">
+            <span className="flex flex-1 flex-col">
+              <span className="font-semibold">{p.nome}</span>
+              <span className="text-13 text-meta">Contado {p.contadoCurto}</span>
+            </span>
+            <strong className="font-semibold">{fmtQtd(p.q, p.u)}</strong>
+            <Icon name="chevronDireita" size={18} className="text-icon" />
+          </Link>
+        ))}
+      </Card>
+      <p className="m-0 text-center text-13 text-support">Conte só o que precisar. Não há contagem diária obrigatória.</p>
+    </Page>
+  );
+}
+
+/** Contagem rápida de um item (celular, também usada no desktop por "Ajustar quantidade"). */
+export function ContagemPage() {
+  const { id } = useParams();
+  const items = useStock();
+  const user = useUser();
+  const toast = useToast();
+  const pending = usePending();
+  const navigate = useNavigate();
+  const it = items.find((i) => i.id === id);
+  const [params] = useSearchParams();
+  const via = params.get('via');
+  const [countS, setCountS] = useState<string | null>(null);
+
+  if (!it) {
+    return (
+      <Page>
+        <p className="m-0 text-body">Item não encontrado.</p>
+        <Link to="/estoque" className={buttonClasses('secondary', 'md', false, 'self-start')}>
+          Voltar ao estoque
+        </Link>
+      </Page>
+    );
+  }
+
+  const kg = it.u === 'kg';
+  const text = countS ?? (kg ? new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 3 }).format(it.q) : String(it.q));
+  const cnt = parseBRL(text);
+  const diff = cnt === null ? 0 : ajuste(cnt, it.q);
+  const hasMenu = it.noCardapio !== null;
+  const avail = !!it.noCardapio;
+
+  const save = async () => {
+    if (cnt === null || cnt < 0) return;
+    await services.estoque.salvarContagem(it.id, cnt, user.name);
+    toast.show({ message: `${it.nome}: ${fmtQtd(cnt, it.u)} salvo, contado por ${user.name} às 20h41.` });
+    navigate('/estoque');
+  };
+
+  return (
+    <Page className="max-w-[640px]">
+      <div className="-mt-1 flex items-center gap-1">
+        <Link to="/estoque" aria-label="Voltar para a lista" className="-ml-3 flex size-11 items-center justify-center text-ink hover:text-ink">
+          <Icon name="chevronEsquerda" size={22} />
+        </Link>
+        <span className="text-14 text-support">{via === 'scan' ? 'Encontrado pelo código de barras' : 'Estoque'}</span>
+      </div>
+      <div className="flex flex-col">
+        <h1 className="m-0 font-display text-26 font-semibold">{it.nome}</h1>
+        <span className="text-14 text-support">
+          Unidade: {kg ? 'quilo, com 3 casas' : 'unidade'}. Mínimo {fmtQtd(it.min, it.u)}.
+        </span>
+      </div>
+      {via === 'scan' && (
+        <button type="button" onClick={() => pending('Leitor de código de barras')} className="self-start border-0 bg-transparent p-0 text-13 text-meta underline">
+          No protótipo a leitura é simulada e sempre abre a Coca-Cola 2 L.
+        </button>
+      )}
+      <Card as="section" radius={18} className="flex flex-col gap-3.5 p-[18px]">
+        <div className="flex justify-between text-14">
+          <span className="text-body">No sistema agora</span>
+          <strong className="font-semibold">{fmtQtd(it.q, it.u)}</strong>
+        </div>
+        <div className="flex flex-col gap-2">
+          <label htmlFor="contado" className="text-14 font-semibold">
+            Quantidade contada
+          </label>
+          <span className="flex items-center gap-2">
+            {!kg && (
+              <IconButton
+                icon="menos"
+                iconSize={22}
+                size={56}
+                className="rounded-14 border-[1.5px] border-field"
+                label="Menos um"
+                onClick={() => setCountS(String(Math.max(0, Math.round(cnt ?? 0) - 1)))}
+              />
+            )}
+            <span className="flex h-14 flex-1 items-center gap-2 rounded-14 border-2 border-ink bg-surface px-4">
+              <input
+                id="contado"
+                type="text"
+                inputMode="decimal"
+                value={text}
+                onChange={(e) => setCountS(e.target.value)}
+                aria-describedby="contado-hint"
+                className="w-full min-w-0 border-0 bg-transparent p-0 text-center text-26 font-bold text-ink outline-none"
+              />
+              <span className="text-18 font-medium text-support">{it.u}</span>
+            </span>
+            {!kg && (
+              <IconButton
+                icon="novo"
+                iconSize={22}
+                size={56}
+                className="rounded-14 border-[1.5px] border-field"
+                label="Mais um"
+                onClick={() => setCountS(String(Math.round(cnt ?? 0) + 1))}
+              />
+            )}
+          </span>
+          <span id="contado-hint" className="text-13 text-support">
+            {kg ? 'Pese o que sobrou e digite, por exemplo 4,350.' : 'Use os botões ou digite o número.'}
+          </span>
+        </div>
+        <span className={cx('rounded-10 px-3 py-2 text-14', cnt === null ? 'bg-bad-bg font-semibold text-bad-ink' : diff === 0 ? 'bg-chip text-body' : 'bg-info-bg font-semibold text-info-ink')}>
+          {cnt === null ? 'Digite um número válido.' : diff === 0 ? 'Igual ao sistema' : `Ajuste de ${diff > 0 ? '+' : '−'}${fmtQtd(Math.abs(diff), it.u)} será registrado no histórico`}
+        </span>
+      </Card>
+      <Card as="section" radius={18} className="flex flex-col gap-1.5 px-[18px] py-4">
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          <span className="flex flex-col">
+            <span className="font-semibold">Disponível no cardápio digital</span>
+            <span className={cx('text-13', !hasMenu ? 'text-meta' : avail ? 'text-ok-ink' : 'font-semibold text-bad-ink')}>
+              {!hasMenu ? 'Ingrediente, não aparece no cardápio' : avail ? 'Clientes podem pedir' : 'Aparece como indisponível'}
+            </span>
+          </span>
+          <Switch checked={avail} disabled={!hasMenu} label="Disponível no cardápio digital" onChange={(v) => void services.estoque.definirDisponivel(it.id, v)} />
+        </div>
+        <span className="text-13 text-support">Separado da contagem: dá para pausar a venda mesmo com estoque registrado.</span>
+      </Card>
+      <button type="button" disabled={cnt === null} onClick={() => void save()} className={buttonClasses('primary', 'lg', true)}>
+        Salvar contagem
+      </button>
+    </Page>
+  );
+}

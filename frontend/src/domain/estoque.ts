@@ -1,0 +1,42 @@
+/** Estoque: quantidades, mínimo e contagem. */
+
+export type StockUnit = 'un' | 'kg';
+export type StockCat = 'Bebida' | 'Ingrediente' | 'Embalagem';
+
+export interface StockMove {
+  tipo: string;
+  onde: string;
+  valor: number;
+}
+
+export interface StockItem {
+  id: string;
+  nome: string;
+  cat: StockCat;
+  u: StockUnit;
+  q: number;
+  min: number;
+  contagem: string;
+  contadoCurto: string;
+  /** Bebidas baixam sozinhas a cada venda; o resto por contagem. */
+  autoBaixa: boolean;
+  /** null = não aparece no cardápio digital (ingrediente). */
+  noCardapio: boolean | null;
+  movs: StockMove[];
+}
+
+export const fmtQtd = (v: number, u: StockUnit) =>
+  u === 'kg' ? new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(v) + ' kg' : `${v} un`;
+
+export const abaixoDoMinimo = (i: Pick<StockItem, 'q' | 'min'>) => i.q < i.min;
+
+/** Diferença da contagem em relação ao sistema (3 casas para kg). */
+export const ajuste = (contado: number, atual: number) => Math.round((contado - atual) * 1000) / 1000;
+
+export type StockFilter = 'todos' | 'baixo' | 'bebida' | 'ingr';
+export const STOCK_FILTERS: Record<StockFilter, (i: StockItem) => boolean> = {
+  todos: () => true,
+  baixo: abaixoDoMinimo,
+  bebida: (i) => i.cat === 'Bebida',
+  ingr: (i) => i.cat !== 'Bebida',
+};

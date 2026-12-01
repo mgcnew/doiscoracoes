@@ -8,6 +8,8 @@ import { mockPainel } from './mock/painel';
 import { mockPedidos } from './mock/pedidos';
 import { mockCaixa } from './mock/caixa';
 import { mockEntregas } from './mock/entregas';
+import { mockFinanceiro } from './mock/financeiro';
+import { mockEstoque } from './mock/estoque';
 
 export const services = {
   auth: mockAuth,
@@ -15,6 +17,8 @@ export const services = {
   pedidos: mockPedidos,
   caixa: mockCaixa,
   entregas: mockEntregas,
+  financeiro: mockFinanceiro,
+  estoque: mockEstoque,
 };
 
 export type Services = typeof services;

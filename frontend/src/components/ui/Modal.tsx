@@ -12,8 +12,11 @@ interface ModalProps {
   footer?: ReactNode;
   /** Largura máxima no desktop. No celular vira folha inferior. */
   width?: number;
-  /** "sheet" força folha inferior em qualquer tamanho; "dialog" sempre centralizado. */
-  variant?: 'auto' | 'sheet' | 'dialog';
+  /**
+   * "sheet" força folha inferior em qualquer tamanho; "dialog" sempre centralizado;
+   * "drawer" é o painel lateral dos cadastros (tela cheia no celular).
+   */
+  variant?: 'auto' | 'sheet' | 'dialog' | 'drawer';
   hideClose?: boolean;
 }
 
@@ -68,12 +71,13 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
 
   const sheet = variant === 'sheet';
   const dialog = variant === 'dialog';
+  const drawer = variant === 'drawer';
 
   return createPortal(
     <div
       className={cx(
         'fixed inset-0 z-50 flex bg-[rgba(34,27,27,.45)]',
-        sheet ? 'items-end' : dialog ? 'items-center justify-center p-4' : 'items-end sm:items-center sm:justify-center sm:p-4',
+        sheet ? 'items-end' : dialog ? 'items-center justify-center p-4' : drawer ? 'justify-end' : 'items-end sm:items-center sm:justify-center sm:p-4',
       )}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -87,11 +91,12 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
         tabIndex={-1}
         style={{ maxWidth: sheet ? undefined : width }}
         className={cx(
-          'flex max-h-[92dvh] w-full flex-col bg-surface shadow-[0_20px_48px_rgba(34,27,27,.28)] outline-none',
-          sheet ? 'rounded-t-22' : dialog ? 'rounded-18' : 'rounded-t-22 sm:rounded-18',
+          'flex w-full flex-col bg-surface shadow-[0_20px_48px_rgba(34,27,27,.28)] outline-none',
+          drawer ? 'h-dvh sm:rounded-l-20' : 'max-h-[92dvh]',
+          sheet ? 'rounded-t-22' : dialog ? 'rounded-18' : drawer ? '' : 'rounded-t-22 sm:rounded-18',
         )}
       >
-        {!dialog && (
+        {!dialog && !drawer && (
           <span aria-hidden className={cx('mt-2.5 h-1 w-10 self-center rounded-full bg-field', !sheet && 'sm:hidden')} />
         )}
         <div className="flex items-start gap-3 px-[22px] pt-4 sm:pt-[22px]">
