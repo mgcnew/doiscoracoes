@@ -31,7 +31,7 @@ Estas decisões mudam regra de negócio ou escopo. O frontend **não** as tomou 
 4. **Auditoria de operações sensíveis:** quem fechou caixa, recusou pedido, deu desconto, marcou conta paga (o design pede "fica registrado quem…").
 
 ### P1 — Necessário para o sistema contratado
-5. Criar os contratos de serviço que faltam (AUDITORIA A-04): produtos, promoções, clientes, funcionários, fornecedores, permissões, relatórios, configurações, histórico.
+5. ~~Criar os contratos de serviço da AUDITORIA A-04~~ (feito na branch `contratos-servicos`). Falta criar os da A-13: catálogo e mesas, motivos de recusa, entregadores, listas do caixa e do financeiro, nota de exemplo e cardápio do cliente.
 6. Unificar entregas com pedidos (A-05): despachar, entregar e devolver dinheiro devem mudar o mesmo pedido.
 7. Tempo real entre aparelhos (quadro, cozinha, garçom, cardápio): WebSocket ou SSE.
 8. Leitura do XML da NF-e e entrada automática no estoque; baixa automática de bebidas a cada venda.

@@ -83,13 +83,16 @@ Os valores monetários são `number` em reais, e as operações sensíveis a cen
 - As telas falam com `services.<domínio>` (`src/services/index.ts`).
 - Cada domínio tem uma interface em `services/contracts/` e uma implementação `mock/` em memória.
 - Os estoques que precisam ser vistos por várias telas (pedidos, caixa, entregas, financeiro, estoque) usam um *store* simples com assinatura (`services/mock/store.ts`) lido via `useSyncExternalStore`. Isso imita o "tempo real" (quadro ↔ cozinha ↔ garçom) dentro de uma aba.
+- Os tipos que os contratos usam ficam em `domain/`, nunca em `mocks/`: os mocks importam os tipos, não o contrário.
+- Para ler um serviço com `snapshot/subscribe`, as telas usam `useLive(services.<domínio>)` (`hooks/useLive.ts`). Serviços só de leitura (painel, relatórios, configurações, histórico) devolvem `Promise` e são lidos com `useResource`, que dá os estados carregando e erro.
+- Fluxos que mexem em mais de um domínio ficam no serviço, não na tela. Exemplo: `fornecedores.registrarCompraNaHora` lança a saída no caixa ou a despesa no financeiro.
 - **Não existem endpoints fictícios nem `fetch` falso.**
 
 **Para integrar o backend:**
 1. Criar `services/http/<dominio>.ts` implementando a mesma interface (usar `fetch` com base em `import.meta.env.VITE_API_URL`).
 2. Trocar a implementação em `services/index.ts`.
 3. Para os contratos com `snapshot/subscribe` (pedidos, caixa, entregas, financeiro, estoque), a implementação HTTP mantém um cache local e assina WebSocket ou SSE.
-4. Telas que ainda leem `@/mocks` direto (ver AUDITORIA A-04) precisam ganhar contrato antes.
+4. Telas que ainda leem `@/mocks` direto (ver AUDITORIA A-13) precisam ganhar contrato antes.
 
 ### 3.4 Estado
 - Estado de tela: `useState` local.
@@ -112,7 +115,7 @@ Não foi adicionada biblioteca de estado: a complexidade atual não justifica.
 - **Situação = cor + texto (+ ícone nos avisos).** Estimativas sempre com borda tracejada azul (`EstimateCard`).
 
 ### 3.7 Carregamento
-Cada tela é carregada sob demanda (`app/lazyPage.tsx`), com o estado "carregando" do design enquanto baixa. O pacote inicial tem cerca de 397 KB (124 KB gzip) e inclui os mocks, que saem quando o backend existir.
+Cada tela é carregada sob demanda (`app/lazyPage.tsx`), com o estado "carregando" do design enquanto baixa. O pacote inicial tem cerca de 412 KB (130 KB gzip) e inclui os mocks, que saem quando o backend existir.
 
 ## 4. Preparação para PWA e offline (não implementado)
 Decisões que **não atrapalham** uma evolução futura:

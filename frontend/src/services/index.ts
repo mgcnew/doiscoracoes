@@ -10,6 +10,14 @@ import { mockCaixa } from './mock/caixa';
 import { mockEntregas } from './mock/entregas';
 import { mockFinanceiro } from './mock/financeiro';
 import { mockEstoque } from './mock/estoque';
+import { mockProdutos } from './mock/produtos';
+import { mockPromocoes } from './mock/promocoes';
+import { mockClientes } from './mock/clientes';
+import { mockFuncionarios } from './mock/funcionarios';
+import { mockFornecedores } from './mock/fornecedores';
+import { mockPermissoes } from './mock/permissoes';
+import { mockRelatorios } from './mock/relatorios';
+import { mockConfiguracoes } from './mock/configuracoes';
 
 export const services = {
   auth: mockAuth,
@@ -19,6 +27,14 @@ export const services = {
   entregas: mockEntregas,
   financeiro: mockFinanceiro,
   estoque: mockEstoque,
+  produtos: mockProdutos,
+  promocoes: mockPromocoes,
+  clientes: mockClientes,
+  funcionarios: mockFuncionarios,
+  fornecedores: mockFornecedores,
+  permissoes: mockPermissoes,
+  relatorios: mockRelatorios,
+  configuracoes: mockConfiguracoes,
 };
 
 export type Services = typeof services;

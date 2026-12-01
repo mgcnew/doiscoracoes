@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Button, Icon, Modal, TextField, useToast } from '@/components/ui';
 import { usePending } from '@/hooks/usePending';
-import type { Customer } from '@/mocks/clientes';
+import { services } from '@/services';
+import type { Customer } from '@/domain/clientes';
 
 /** Cadastro "Cadastrar cliente" (painel lateral). */
 export function ClienteForm({ open, onClose, onSave, canSeeRestriction }: { open: boolean; onClose: () => void; onSave: (c: Customer) => void; canSeeRestriction: boolean }) {
@@ -14,25 +15,20 @@ export function ClienteForm({ open, onClose, onSave, canSeeRestriction }: { open
   const [restr, setRestr] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const submit = () => {
+  const submit = async () => {
     const e: Record<string, string> = {};
     if (!nome.trim()) e.nome = 'Informe o nome.';
     if (tel.replace(/\D/g, '').length < 10) e.tel = 'Telefone com DDD, ex.: (35) 99418-7720.';
     setErrors(e);
     if (Object.keys(e).length) return;
-    onSave({
-      id: `c${Date.now()}`,
+    const c = await services.clientes.cadastrar({
       nome: nome.trim(),
       tel: tel.trim(),
-      desde: 'novembro de 2026',
-      resumo: 'Cliente novo.',
-      pedidos: '0 pedidos',
-      restr: restr.trim() || undefined,
-      restrShort: restr.trim() || undefined,
-      contatos: [{ icon: 'tel', v: tel.trim(), label: 'Celular' }, ...(endereco.trim() ? [{ icon: 'local' as const, v: endereco.trim(), label: 'Casa, taxa calculada pela rota' }] : [])],
+      endereco: endereco.trim() || undefined,
       prefs: prefs.split(',').map((p) => p.trim()).filter(Boolean),
-      hist: [],
+      restr: (canSeeRestriction && restr.trim()) || undefined,
     });
+    onSave(c);
     toast.show({ message: `${nome.trim()} cadastrado.` });
     setNome('');
     setTel('');
@@ -51,7 +47,7 @@ export function ClienteForm({ open, onClose, onSave, canSeeRestriction }: { open
       title="Cadastrar cliente"
       subtitle="Também é criado sozinho quando alguém pede pelo cardápio digital."
       footer={
-        <Button variant="primary" size="lg" block onClick={submit}>
+        <Button variant="primary" size="lg" block onClick={() => void submit()}>
           Cadastrar cliente
         </Button>
       }

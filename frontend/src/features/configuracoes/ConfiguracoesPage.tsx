@@ -1,8 +1,12 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
-import { Banner, Button, Card, Icon, MoneyField, Switch, TextField, useToast } from '@/components/ui';
+import { Banner, Button, Card, ErrorState, Icon, LoadingRows, MoneyField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { usePending } from '@/hooks/usePending';
+import { useResource } from '@/hooks/useResource';
+import { services } from '@/services';
+import { DIAS, type Configuracoes } from '@/domain/configuracoes';
+import { brlInput, parseBRL } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { cx } from '@/lib/cx';
 
@@ -15,25 +19,46 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'imp', label: 'Impressão' },
   { id: 'card', label: 'Cardápio digital' },
 ];
-const DAYS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
 
 /**
  * Configurações (artboard desktop 1440). Abas laterais no desktop, roláveis no celular.
- * SIMULADO: "Salvar" não persiste; os valores voltam ao recarregar.
+ * Dados em `services.configuracoes` (simulado: o que é salvo vale até recarregar a página).
  */
 export function ConfiguracoesPage() {
+  const load = useCallback(() => services.configuracoes.get(), []);
+  const res = useResource(load);
+  if (res.status === 'loading') return <Page><Card className="p-5"><LoadingRows label="Carregando configurações" /></Card></Page>;
+  if (res.status === 'error') return <Page><ErrorState title="As configurações não carregaram" onRetry={res.reload} /></Page>;
+  return <ConfiguracoesForm inicial={res.data} />;
+}
+
+function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
   const toast = useToast();
   const pending = usePending();
   const [tab, setTab] = useState<Tab>('hor');
-  const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(DAYS.flatMap((d) => [[d + 'a', true], [d + 'n', d !== 'Segunda']])));
-  const [fees, setFees] = useState([
-    ['Até 2 km', '6,00'],
-    ['De 2 a 4 km', '8,00'],
-    ['De 4 a 6 km', '10,00'],
-    ['De 6 a 8 km', '12,00'],
-  ]);
-  const [confirmar, setConfirmar] = useState(true);
+  const [cfg, setCfg] = useState(inicial);
+  const [fees, setFees] = useState(() => inicial.taxasEntrega.map((t) => brlInput(t.valor)));
+  const [fundo, setFundo] = useState(brlInput(inicial.caixa.fundoFixo));
+  const [limite, setLimite] = useState(brlInput(inicial.caixa.limiteDespesa));
+  const [error, setError] = useState('');
   const cardapioUrl = `${window.location.origin}/cardapio`;
+  const rest = cfg.restaurante;
+  const setRest = (patch: Partial<Configuracoes['restaurante']>) => setCfg({ ...cfg, restaurante: { ...rest, ...patch } });
+
+  const save = async () => {
+    const taxas = fees.map(parseBRL);
+    const fundoN = parseBRL(fundo);
+    const limiteN = parseBRL(limite);
+    if (taxas.some((t) => t === null || t < 0)) return setError('Confira as taxas de entrega: use valores como 8,00.');
+    if (fundoN === null || fundoN < 0 || limiteN === null || limiteN < 0) return setError('Confira o fundo fixo e o limite por despesa do caixa.');
+    setError('');
+    await services.configuracoes.salvar({
+      ...cfg,
+      taxasEntrega: cfg.taxasEntrega.map((t, i) => ({ ...t, valor: taxas[i] ?? t.valor })),
+      caixa: { ...cfg.caixa, fundoFixo: fundoN, limiteDespesa: limiteN },
+    });
+    toast.show({ message: 'Configurações salvas nesta sessão (simulado: valem até recarregar a página).', actionLabel: 'Ok' });
+  };
 
   return (
     <Page className="xl:px-9 xl:pb-10">
@@ -74,10 +99,10 @@ export function ConfiguracoesPage() {
             <>
               <h2 className="m-0 text-20 font-semibold">Dados do restaurante</h2>
               <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))' }}>
-                <TextField label="Nome no cardápio" defaultValue="Dois Corações Restaurante e Pizzaria" />
-                <TextField label="CNPJ" defaultValue="" placeholder="[CNPJ DO RESTAURANTE]" hint="Dado não informado no design." />
-                <TextField label="Telefone para clientes" defaultValue="(35) 3221-4080" type="tel" />
-                <TextField label="Endereço" defaultValue="" placeholder="[ENDEREÇO DO RESTAURANTE]" hint="Dado não informado no design." />
+                <TextField label="Nome no cardápio" value={rest.nome} onChange={(e) => setRest({ nome: e.target.value })} />
+                <TextField label="CNPJ" value={rest.cnpj} onChange={(e) => setRest({ cnpj: e.target.value })} placeholder="[CNPJ DO RESTAURANTE]" hint="Dado não informado no design." />
+                <TextField label="Telefone para clientes" value={rest.telefone} onChange={(e) => setRest({ telefone: e.target.value })} type="tel" />
+                <TextField label="Endereço" value={rest.endereco} onChange={(e) => setRest({ endereco: e.target.value })} placeholder="[ENDEREÇO DO RESTAURANTE]" hint="Dado não informado no design." />
               </div>
             </>
           )}
@@ -88,10 +113,7 @@ export function ConfiguracoesPage() {
                 <p className="m-0 text-14 text-body">O cardápio digital usa estes horários para escolher o que destacar e o que deixar só para consulta.</p>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {[
-                  ['Almoço, restaurante', '11h às 15h', 'Refeições em destaque'],
-                  ['Noite, pizzaria', '18h às 23h30', 'Pizzas em destaque'],
-                ].map(([t, h, s]) => (
+                {cfg.turnos.map(({ titulo: t, horario: h, destaque: s }) => (
                   <div key={t} className="flex flex-col gap-0.5 rounded-14 border border-line-2 bg-subtle px-4 py-3.5">
                     <strong className="font-semibold">{t}</strong>
                     <span className="text-22 font-semibold">{h}</span>
@@ -111,17 +133,17 @@ export function ConfiguracoesPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {DAYS.map((d) => (
+                    {DIAS.map((d) => (
                       <tr key={d}>
                         <th scope="row" className="border-b border-line-3 px-2 py-1.5 text-left font-semibold">
                           {d}
                         </th>
-                        {(['a', 'n'] as const).map((k) => {
-                          const v = !!open[d + k];
+                        {(['almoco', 'noite'] as const).map((k) => {
+                          const v = cfg.horarios[d][k];
                           return (
                             <td key={k} className="border-b border-line-3 px-2 py-1.5">
                               <span className="flex min-h-11 items-center gap-2.5">
-                                <Switch checked={v} label={`${k === 'a' ? 'Almoço' : 'Noite'} de ${d}`} onChange={(nv) => setOpen({ ...open, [d + k]: nv })} />
+                                <Switch checked={v} label={`${k === 'almoco' ? 'Almoço' : 'Noite'} de ${d}`} onChange={(nv) => setCfg({ ...cfg, horarios: { ...cfg.horarios, [d]: { ...cfg.horarios[d], [k]: nv } } })} />
                                 <span className={cx('text-14', v ? 'text-ok-ink' : 'text-meta')}>{v ? 'Aberto' : 'Fechado'}</span>
                               </span>
                             </td>
@@ -152,7 +174,7 @@ export function ConfiguracoesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {fees.map(([faixa, valor], i) => (
+                  {cfg.taxasEntrega.map(({ faixa }, i) => (
                     <tr key={faixa}>
                       <td className="border-b border-line-3 px-2 py-2.5">{faixa}</td>
                       <td className="border-b border-line-3 px-2 py-1.5 text-right">
@@ -161,8 +183,8 @@ export function ConfiguracoesPage() {
                           <input
                             aria-label={`Taxa ${faixa}`}
                             inputMode="decimal"
-                            value={valor}
-                            onChange={(e) => setFees(fees.map((f, j) => (j === i ? [f[0] ?? '', e.target.value] : f)))}
+                            value={fees[i] ?? ''}
+                            onChange={(e) => setFees(fees.map((f, j) => (j === i ? e.target.value : f)))}
                             className="w-full min-w-0 border-0 bg-transparent text-right text-16 outline-none"
                           />
                         </span>
@@ -185,13 +207,13 @@ export function ConfiguracoesPage() {
             <>
               <h2 className="m-0 text-20 font-semibold">Caixa por turno</h2>
               <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))' }}>
-                <MoneyField label="Fundo fixo" defaultValue="200,00" hint="Fica na gaveta de um turno para o outro." />
-                <MoneyField label="Limite por despesa paga pelo caixa" defaultValue="150,00" hint="Acima disso, só proprietários registram." />
+                <MoneyField label="Fundo fixo" value={fundo} onChange={(e) => setFundo(e.target.value)} hint="Fica na gaveta de um turno para o outro." />
+                <MoneyField label="Limite por despesa paga pelo caixa" value={limite} onChange={(e) => setLimite(e.target.value)} hint="Acima disso, só proprietários registram." />
               </div>
               <div className="flex flex-col gap-2">
                 <span className="text-14 font-semibold">Categorias de pequenas despesas</span>
                 <div className="flex flex-wrap gap-1.5">
-                  {['Gelo', 'Gás de cozinha', 'Hortifrúti', 'Embalagens', 'Limpeza'].map((c) => (
+                  {cfg.caixa.categorias.map((c) => (
                     <span key={c} className="rounded-full bg-chip px-3 py-1.5 text-14">
                       {c}
                     </span>
@@ -206,17 +228,14 @@ export function ConfiguracoesPage() {
           {tab === 'imp' && (
             <>
               <h2 className="m-0 text-20 font-semibold">Impressão</h2>
-              {[
-                { nome: 'Impressora da cozinha', uso: 'Comandas dos pedidos confirmados', ok: true, sit: 'Conectada' },
-                { nome: 'Impressora do balcão', uso: 'Cupom do cliente e resumo do caixa', ok: false, sit: 'Sem papel' },
-              ].map((p) => (
+              {cfg.impressoras.map((p) => (
                 <div key={p.nome} className="flex flex-wrap items-center gap-3 rounded-14 border border-line-2 px-4 py-3.5">
                   <Icon name="imprimir" size={22} />
                   <span className="flex min-w-[180px] flex-1 flex-col">
                     <strong className="font-semibold">{p.nome}</strong>
                     <span className="text-13 text-support">{p.uso}</span>
                   </span>
-                  <span className={cx('rounded-full px-2.5 py-[3px] text-12 font-bold', p.ok ? 'bg-ok-bg text-ok-ink' : 'bg-warn-bg text-warn-ink')}>{p.sit}</span>
+                  <span className={cx('rounded-full px-2.5 py-[3px] text-12 font-bold', p.ok ? 'bg-ok-bg text-ok-ink' : 'bg-warn-bg text-warn-ink')}>{p.situacao}</span>
                   <Button size="sm" onClick={() => pending('Imprimir teste')}>
                     Imprimir teste
                   </Button>
@@ -256,12 +275,13 @@ export function ConfiguracoesPage() {
                   <strong className="font-semibold">Confirmar pedidos do cardápio antes de preparar</strong>
                   <span className="text-13 text-support">O pedido entra como "Aguardando confirmação" para a equipe conferir.</span>
                 </span>
-                <Switch checked={confirmar} onChange={setConfirmar} label="Confirmar pedidos do cardápio antes de preparar" />
+                <Switch checked={cfg.cardapio.confirmarPedidos} onChange={(v) => setCfg({ ...cfg, cardapio: { confirmarPedidos: v } })} label="Confirmar pedidos do cardápio antes de preparar" />
               </div>
             </>
           )}
-          <div className="flex justify-end border-t border-line-2 pt-2">
-            <Button variant="primary" className="h-12 px-5" onClick={() => toast.show({ message: 'Configurações salvas nesta sessão (simulado: não são gravadas).', actionLabel: 'Ok' })}>
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line-2 pt-2">
+            {error && <span className="text-13 font-medium text-bad-ink">{error}</span>}
+            <Button variant="primary" className="h-12 px-5" onClick={() => void save()}>
               Salvar alterações
             </Button>
           </div>

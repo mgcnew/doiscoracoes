@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Avatar, Button, Card, Chips, Modal, MoneyField, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
-import { aplicarDesconto, saldoPendente, totalPorTipo, type Employee, type StaffMove, type StaffMoveKind } from '@/domain/funcionarios';
-import { EMPLOYEES } from '@/mocks/funcionarios';
+import { aplicarDesconto, saldoPendente, totalPorTipo, type StaffMove, type StaffMoveKind } from '@/domain/funcionarios';
+import { useLive } from '@/hooks/useLive';
+import { services } from '@/services';
 import { brl, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { FuncionarioForm } from '../cadastros/FuncionarioForm';
@@ -17,12 +18,12 @@ type Mes = StaffMove['mes'];
 
 /**
  * Funcionários: vales, consumos e acertos (artboard desktop 1440).
- * Estado local simulado: os registros somem ao recarregar.
+ * Dados em `services.funcionarios` (simulado: os registros somem ao recarregar).
  */
 export function FuncionariosPage() {
   const user = useUser();
   const toast = useToast();
-  const [people, setPeople] = useState<Employee[]>(EMPLOYEES);
+  const people = useLive(services.funcionarios).funcionarios;
   const [curId, setCurId] = useState('paulo');
   const [mes, setMes] = useState<Mes>('nov');
   const [ac, setAc] = useState(false);
@@ -35,7 +36,7 @@ export function FuncionariosPage() {
   const saldo = saldoPendente(p.movs);
   const movsMes = p.movs.filter((m) => m.mes === mes);
 
-  const addMove = (id: string, m: StaffMove) => setPeople((ps) => ps.map((x) => (x.id === id ? { ...x, movs: [...x.movs, m] } : x)));
+  const addMove = (id: string, m: StaffMove) => void services.funcionarios.registrar(id, m);
 
   const confirmAc = () => {
     const { desconto } = aplicarDesconto(saldo, parseBRL(descS) ?? 0);
@@ -178,10 +179,7 @@ export function FuncionariosPage() {
       <FuncionarioForm
         open={form}
         onClose={() => setForm(false)}
-        onSave={(e) => {
-          setPeople((ps) => [...ps, e]);
-          setCurId(e.id);
-        }}
+        onSave={(e) => setCurId(e.id)}
       />
     </Page>
   );

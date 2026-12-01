@@ -1,21 +1,4 @@
-export interface SupplierPurchase {
-  data: string;
-  titulo: string;
-  sub: string;
-  forma: string;
-  valor: number;
-}
-
-export interface Supplier {
-  id: string;
-  nome: string;
-  tipo: string;
-  aberto: string;
-  /** O design usa "[CNPJ DO FORNECEDOR]" como marcador: o dado real não foi informado. */
-  dados: string;
-  cards: Array<[string, string]>;
-  hist: SupplierPurchase[];
-}
+import type { Supplier, SupplierPurchase } from '@/domain/fornecedores';
 
 const H = (data: string, titulo: string, sub: string, forma: string, valor: number): SupplierPurchase => ({ data, titulo, sub, forma, valor });
 

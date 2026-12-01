@@ -1,18 +1,4 @@
-export type ProdCat = 'G' | 'M' | 'B' | 'R';
-export type Turno = 'almoco' | 'noite';
-
-export interface AdminProduct {
-  id: string;
-  cat: ProdCat;
-  nome: string;
-  desc: string;
-  preco: number;
-  hora: Turno[];
-  stock: string;
-  on: boolean;
-  low?: boolean;
-  auto?: boolean;
-}
+import type { AdminProduct, ProdCat, ProdCatInfo, Promo, Turno } from '@/domain/produtos';
 
 const P = (id: string, cat: ProdCat, nome: string, desc: string, preco: number, hora: Turno[], stock: string, on: boolean, extra: Partial<AdminProduct> = {}): AdminProduct => ({ id, cat, nome, desc, preco, hora, stock, on, ...extra });
 
@@ -31,7 +17,7 @@ export const ADMIN_PRODUCTS: AdminProduct[] = [
   P('r2', 'R', 'Marmitex grande', 'Duas misturas', 24.9, ['almoco'], 'Sem controle', true),
 ];
 
-export const PROD_CATS: Array<{ id: ProdCat; label: string }> = [
+export const PROD_CATS: ProdCatInfo[] = [
   { id: 'G', label: 'Pizzas grandes' },
   { id: 'M', label: 'Pizzas médias' },
   { id: 'B', label: 'Bebidas' },
@@ -39,14 +25,6 @@ export const PROD_CATS: Array<{ id: ProdCat; label: string }> = [
 ];
 
 export const TURNO_LABEL: Record<Turno, string> = { almoco: 'Almoço, 11h às 15h', noite: 'Noite, 18h às 23h30' };
-
-export interface Promo {
-  id: string;
-  nome: string;
-  desc: string;
-  datas: string;
-  st: 'ativa' | 'pausada' | 'encerrada' | 'agendada' | 'rascunho';
-}
 
 export const PROMOS: Promo[] = [
   { id: 'p1', nome: 'Pizza G calabresa por R$ 54,90', desc: 'Banner no topo do cardápio, só no horário da noite', datas: 'De 23/11 a 29/11', st: 'ativa' },

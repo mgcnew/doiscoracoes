@@ -42,6 +42,20 @@ export interface Order {
   timeline: TimelineEvent[];
 }
 
+/** Pedido já encerrado no dia (tela "Histórico de pedidos"). */
+export interface HistoryEntry {
+  id: number;
+  hora: string;
+  tipo: Order['tipo'];
+  onde: string;
+  quem: string;
+  pag: string;
+  total: number;
+  situacao: 'concluido' | 'recusado' | 'mesa_aberta';
+  itens: Array<{ descricao: string; valor: string }>;
+  timeline: Array<{ hora: string; evento: string }>;
+}
+
 export const LIVE_STAGES: Array<{ id: OrderStage; title: string; tone: Tone; empty: string }> = [
   { id: 'aguardando', title: 'Aguardando confirmação', tone: 'warning', empty: 'Nenhum pedido para confirmar.' },
   { id: 'preparo', title: 'Em preparo', tone: 'info', empty: 'A cozinha está livre.' },

@@ -3,15 +3,17 @@ import { Link } from 'react-router';
 import { Button, ButtonLink, Card, Icon, MoneyField, SelectField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { usePending } from '@/hooks/usePending';
-import { ADMIN_PRODUCTS, PROD_CATS, TURNO_LABEL, type AdminProduct, type ProdCat, type Turno } from '@/mocks/produtos';
+import { useLive } from '@/hooks/useLive';
+import { services } from '@/services';
+import type { AdminProduct, ProdCat, Turno } from '@/domain/produtos';
 import { brl, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 
-/** Produtos e cardápio (artboard desktop 1440). Estado local simulado. */
+/** Produtos e cardápio (artboard desktop 1440). Dados em `services.produtos`. */
 export function ProdutosPage() {
   const toast = useToast();
   const pending = usePending();
-  const [products, setProducts] = useState<AdminProduct[]>(ADMIN_PRODUCTS);
+  const { produtos: products, categorias, turnos } = useLive(services.produtos);
   const [cat, setCat] = useState<ProdCat>('B');
   const [sel, setSel] = useState('b1');
 
@@ -19,9 +21,8 @@ export function ProdutosPage() {
   const e = products.find((p) => p.id === sel);
 
   const toggle = (p: AdminProduct) => {
-    const before = products;
-    setProducts(products.map((x) => (x.id === p.id ? { ...x, on: !x.on } : x)));
-    toast.show({ message: `${p.nome}${p.on ? ' agora aparece como indisponível.' : ' voltou ao cardápio.'}`, undo: () => setProducts(before) });
+    void services.produtos.definirDisponivel(p.id, !p.on);
+    toast.show({ message: `${p.nome}${p.on ? ' agora aparece como indisponível.' : ' voltou ao cardápio.'}`, undo: () => void services.produtos.definirDisponivel(p.id, p.on) });
   };
 
   return (
@@ -41,7 +42,7 @@ export function ProdutosPage() {
         }
       />
       <div role="tablist" aria-label="Categorias" className="flex flex-wrap gap-2">
-        {PROD_CATS.map((c) => {
+        {categorias.map((c) => {
           const on = c.id === cat;
           return (
             <button
@@ -103,13 +104,13 @@ export function ProdutosPage() {
             </tbody>
           </table>
         </Card>
-        {e && <EditPanel key={e.id} p={e} onSave={(np) => setProducts(products.map((x) => (x.id === np.id ? np : x)))} />}
+        {e && <EditPanel key={e.id} p={e} turnos={turnos} />}
       </div>
     </Page>
   );
 }
 
-function EditPanel({ p, onSave }: { p: AdminProduct; onSave: (p: AdminProduct) => void }) {
+function EditPanel({ p, turnos }: { p: AdminProduct; turnos: Record<Turno, string> }) {
   const toast = useToast();
   const pending = usePending();
   const [nome, setNome] = useState(p.nome);
@@ -118,13 +119,13 @@ function EditPanel({ p, onSave }: { p: AdminProduct; onSave: (p: AdminProduct) =
   const [auto, setAuto] = useState(!!p.auto);
   const [error, setError] = useState('');
 
-  const save = () => {
+  const save = async () => {
     const v = parseBRL(preco);
     if (!nome.trim()) return setError('O produto precisa de um nome.');
     if (v === null || v <= 0) return setError('Informe um preço válido.');
     if (hora.length === 0) return setError('Escolha pelo menos um horário de venda.');
     setError('');
-    onSave({ ...p, nome: nome.trim(), preco: v, hora, auto });
+    await services.produtos.salvar({ ...p, nome: nome.trim(), preco: v, hora, auto });
     toast.show({ message: `${nome.trim()} salvo. No protótipo a alteração vale até recarregar a página.` });
   };
 
@@ -152,7 +153,7 @@ function EditPanel({ p, onSave }: { p: AdminProduct; onSave: (p: AdminProduct) =
       <div role="group" aria-label="Horário de venda" className="flex flex-col gap-1.5">
         <span className="text-14 font-semibold">Horário de venda</span>
         <div className="flex flex-wrap gap-1.5">
-          {(Object.keys(TURNO_LABEL) as Turno[]).map((h) => {
+          {(Object.keys(turnos) as Turno[]).map((h) => {
             const on = hora.includes(h);
             return (
               <button
@@ -162,7 +163,7 @@ function EditPanel({ p, onSave }: { p: AdminProduct; onSave: (p: AdminProduct) =
                 onClick={() => setHora(on ? hora.filter((x) => x !== h) : [...hora, h])}
                 className={cx('h-11 rounded-full px-3 text-13 font-semibold', on ? 'border-2 border-wine bg-[#FBF3F3] text-wine' : 'border border-line bg-surface text-body')}
               >
-                {TURNO_LABEL[h]}
+                {turnos[h]}
               </button>
             );
           })}
@@ -177,7 +178,7 @@ function EditPanel({ p, onSave }: { p: AdminProduct; onSave: (p: AdminProduct) =
         <Switch checked={auto} onChange={setAuto} label="Baixa automática no estoque" />
       </div>
       {error && <span className="text-13 font-medium text-bad-ink">{error}</span>}
-      <Button variant="primary" className="h-12" onClick={save}>
+      <Button variant="primary" className="h-12" onClick={() => void save()}>
         Salvar alterações
       </Button>
       <Link to="/promocoes" className="tap text-14 font-semibold no-underline">

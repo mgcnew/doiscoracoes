@@ -1,18 +1,26 @@
-import { useState } from 'react';
-import { Button, Card, Segmented } from '@/components/ui';
+import { useCallback, useState } from 'react';
+import { Button, Card, ErrorState, LoadingRows, Segmented } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
-import { REPORTS } from '@/mocks/relatorios';
-import { toCsv, totalAlmoco, variacao } from '@/domain/relatorios';
+import { useResource } from '@/hooks/useResource';
+import { services } from '@/services';
+import { toCsv, totalAlmoco, variacao, type ReportKey, type ReportPeriod } from '@/domain/relatorios';
 import { brl, int } from '@/lib/format';
 import { downloadText } from '@/lib/download';
 import { cx } from '@/lib/cx';
 
-type Key = keyof typeof REPORTS;
-
 /** Relatórios (artboard desktop 1440). "Baixar planilha" gera CSV dos dados simulados. */
 export function RelatoriosPage() {
-  const [key, setKey] = useState<Key>('semana');
-  const p = REPORTS[key];
+  const load = useCallback(() => services.relatorios.getRelatorios(), []);
+  const res = useResource(load);
+  const [key, setKey] = useState<ReportKey>('semana');
+
+  if (res.status === 'loading') return <Page><Card className="p-5"><LoadingRows label="Carregando relatórios" /></Card></Page>;
+  if (res.status === 'error') return <Page><ErrorState title="Os relatórios não carregaram" onRetry={res.reload} /></Page>;
+  return <Relatorio reports={res.data} periodo={key} onPeriodo={setKey} />;
+}
+
+function Relatorio({ reports, periodo: key, onPeriodo: setKey }: { reports: Record<ReportKey, ReportPeriod>; periodo: ReportKey; onPeriodo: (k: ReportKey) => void }) {
+  const p = reports[key];
   const recebido = p.fat - p.aberto;
   const max = Math.max(...p.rows.map((r) => r[3]));
   const alm = totalAlmoco(p);
@@ -32,7 +40,7 @@ export function RelatoriosPage() {
         description={p.sub}
         actions={
           <div className="flex flex-wrap items-center gap-2.5 print:hidden">
-            <Segmented label="Período" value={key} onChange={setKey} options={(Object.keys(REPORTS) as Key[]).map((k) => ({ value: k, label: REPORTS[k].label }))} />
+            <Segmented label="Período" value={key} onChange={setKey} options={(Object.keys(reports) as ReportKey[]).map((k) => ({ value: k, label: reports[k].label }))} />
             <Button icon="baixar" onClick={() => window.print()}>
               Baixar PDF
             </Button>

@@ -215,7 +215,7 @@ Nenhuma ação mostra mensagem de sucesso sem ter mudado o estado da tela. As a�
 | Elemento | Estado | Observação |
 |----------|--------|-----------|
 | Abas | FF | |
-| Campos de restaurante, horários por dia, taxas de entrega, caixa | SIM | Editáveis; "Salvar" avisa que não grava. |
+| Campos de restaurante, horários por dia, taxas de entrega, caixa | SIM | Editáveis e validados; "Salvar" guarda em `services.configuracoes` até recarregar a página. Não muda o resto do sistema. |
 | Impressoras e "Imprimir teste" | PB | |
 | Link do cardápio: copiar | FF | |
 | QR code / baixar QR | PB | |

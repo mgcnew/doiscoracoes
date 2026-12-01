@@ -1,21 +1,6 @@
-export interface ReportPeriod {
-  label: string;
-  sub: string;
-  fat: number;
-  prev: number;
-  prevLabel: string;
-  aberto: number;
-  desp: number;
-  pedidos: number;
-  tableTitle: string;
-  colLabel: string;
-  /** [rótulo, pedidos, almoço, total] */
-  rows: Array<[string, number, number, number]>;
-  receb: Array<[string, number]>;
-  top: Array<[string, number, number]>;
-}
+import type { ReportKey, ReportPeriod } from '@/domain/relatorios';
 
-export const REPORTS: Record<'semana' | 'mes', ReportPeriod> = {
+export const REPORTS: Record<ReportKey, ReportPeriod> = {
   semana: {
     label: 'Semana passada', sub: 'De 16 a 22 de novembro, comparado com 9 a 15 de novembro', fat: 29544.9, prev: 27902.4, prevLabel: 'semana anterior', aberto: 0, desp: 14236.9, pedidos: 538,
     tableTitle: 'Vendas por dia', colLabel: 'Dia',

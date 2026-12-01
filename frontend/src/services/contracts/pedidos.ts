@@ -1,6 +1,11 @@
-import type { Order, OrderItem, OrderType } from '@/domain/pedidos';
+import type { HistoryEntry, Order, OrderItem, OrderType } from '@/domain/pedidos';
 import type { Payment } from '@/domain/pagamento';
-import type { HistoryEntry } from '@/mocks/pedidos';
+
+export interface HistoricoDia {
+  pedidos: HistoryEntry[];
+  /** Total de pedidos do dia, inclusive os que não aparecem na lista. */
+  totalNoDia: number;
+}
 
 export interface NewOrderInput {
   tipo: OrderType;
@@ -27,5 +32,5 @@ export interface PedidosService {
   create(input: NewOrderInput): Promise<Order>;
   addItems(id: number, itens: OrderItem[]): Promise<void>;
   pay(id: number, pagamentos: Payment[]): Promise<void>;
-  history(): Promise<HistoryEntry[]>;
+  history(): Promise<HistoricoDia>;
 }

@@ -1,4 +1,21 @@
-import type { ReportPeriod } from '@/mocks/relatorios';
+export type ReportKey = 'semana' | 'mes';
+
+export interface ReportPeriod {
+  label: string;
+  sub: string;
+  fat: number;
+  prev: number;
+  prevLabel: string;
+  aberto: number;
+  desp: number;
+  pedidos: number;
+  tableTitle: string;
+  colLabel: string;
+  /** [rótulo, pedidos, almoço, total] */
+  rows: Array<[string, number, number, number]>;
+  receb: Array<[string, number]>;
+  top: Array<[string, number, number]>;
+}
 
 /** Variação percentual com 1 casa (ex.: 5,9). */
 export const variacao = (atual: number, anterior: number) => (anterior > 0 ? Math.round((atual / anterior - 1) * 1000) / 10 : 0);

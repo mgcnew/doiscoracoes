@@ -6,9 +6,7 @@ import { useResource } from '@/hooks/useResource';
 import { useOrders } from '@/hooks/useOrders';
 import { usePending } from '@/hooks/usePending';
 import { services } from '@/services';
-import type { HistoryEntry } from '@/mocks/pedidos';
-import { PEDIDOS_NO_DIA } from '@/mocks/pedidos';
-import type { TypeFilter } from '@/domain/pedidos';
+import type { HistoryEntry, TypeFilter } from '@/domain/pedidos';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
 
@@ -40,7 +38,7 @@ export function HistoricoPage() {
         itens: o.itens.map((i) => ({ descricao: `${i.q > 1 ? i.q + ' ' : ''}${i.nome}`, valor: i.preco ? brl(i.preco * i.q) : '' })),
         timeline: o.timeline,
       }));
-    return [...closed, ...(res.data ?? [])];
+    return [...closed, ...(res.data?.pedidos ?? [])];
   }, [live, res.data]);
 
   if (res.status === 'loading') return <Page><Card className="p-5"><LoadingRows label="Carregando histórico" /></Card></Page>;
@@ -83,7 +81,7 @@ export function HistoricoPage() {
           ]}
         />
         <span className="text-14 text-body">
-          {list.length} pedidos mostrados de {PEDIDOS_NO_DIA} no dia
+          {list.length} pedidos mostrados de {res.data.totalNoDia} no dia
         </span>
       </div>
       <div className="flex flex-wrap items-start gap-5">

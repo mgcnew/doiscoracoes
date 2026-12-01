@@ -1,5 +1,5 @@
 /** Pedidos fictícios do Claude Design (sábado 28/11, 20h40). */
-import type { Order, OrderItem } from '@/domain/pedidos';
+import type { HistoryEntry, Order, OrderItem } from '@/domain/pedidos';
 
 const I = (q: number, nome: string, obs?: string, preco?: number, status?: OrderItem['status']): OrderItem => ({ q, nome, obs, preco, status });
 
@@ -33,19 +33,6 @@ const HIST: H[] = [
   [1021, '13h12', 'balcao', 'Balcão', 'Sônia Ribeiro', 'Dinheiro', 24.9, 'concluido', [['Marmitex grande, sem farofa', 'R$ 24,90']], [['13h12', 'Recebido'], ['13h20', 'Retirado']]],
   [1015, '12h40', 'mesa', 'Mesa 6', 'Garçom Paulo', 'Vale-refeição', 63.7, 'concluido', [['2 pratos do dia', 'R$ 53,80'], ['Suco de laranja 500 ml', 'R$ 9,90']], [['12h40', 'Recebido'], ['13h25', 'Pago no vale-refeição']]],
 ];
-
-export interface HistoryEntry {
-  id: number;
-  hora: string;
-  tipo: Order['tipo'];
-  onde: string;
-  quem: string;
-  pag: string;
-  total: number;
-  situacao: 'concluido' | 'recusado' | 'mesa_aberta';
-  itens: Array<{ descricao: string; valor: string }>;
-  timeline: Array<{ hora: string; evento: string }>;
-}
 
 export const HISTORY: HistoryEntry[] = HIST.map(([id, hora, tipo, onde, quem, pag, total, situacao, itens, tl]) => ({
   id, hora, tipo, onde, quem, pag, total, situacao,

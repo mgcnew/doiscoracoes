@@ -3,7 +3,8 @@ import { Button, ButtonLink, Card, Icon, SearchField } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { usePending } from '@/hooks/usePending';
-import { CUSTOMERS, type Customer } from '@/mocks/clientes';
+import { useLive } from '@/hooks/useLive';
+import { services } from '@/services';
 import { cx } from '@/lib/cx';
 import { ClienteForm } from '../cadastros/ClienteForm';
 
@@ -11,7 +12,7 @@ import { ClienteForm } from '../cadastros/ClienteForm';
 export function ClientesPage() {
   const user = useUser();
   const privileged = user.profile === 'proprietario' || user.profile === 'gerente';
-  const [list, setList] = useState<Customer[]>(CUSTOMERS);
+  const list = useLive(services.clientes);
   const [cur, setCur] = useState('luciana');
   const [q, setQ] = useState('');
   const [form, setForm] = useState(false);
@@ -136,10 +137,7 @@ export function ClientesPage() {
         open={form}
         canSeeRestriction={privileged}
         onClose={() => setForm(false)}
-        onSave={(nc) => {
-          setList([nc, ...list]);
-          setCur(nc.id);
-        }}
+        onSave={(nc) => setCur(nc.id)}
       />
     </Page>
   );

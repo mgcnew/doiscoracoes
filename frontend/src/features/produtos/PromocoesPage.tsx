@@ -3,7 +3,9 @@ import { Button, Card, Icon, MoneyField, Radio, Switch, TextField, useToast } fr
 import { Logo } from '@/components/layout/Logo';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { usePending } from '@/hooks/usePending';
-import { PROMOS, type Promo } from '@/mocks/produtos';
+import { useLive } from '@/hooks/useLive';
+import { services } from '@/services';
+import type { PromoStatus } from '@/domain/produtos';
 import { brl, parseBRL } from '@/lib/format';
 import { isValidDate } from '@/lib/date';
 import { cx } from '@/lib/cx';
@@ -14,7 +16,7 @@ const PLACES: Array<{ id: Place; label: string; help: string }> = [
   { id: 'lista', label: 'Etiqueta na lista de produtos', help: 'Mais discreto, junto ao preço' },
   { id: 'entrada', label: 'Aviso ao abrir o cardápio', help: 'No máximo uma vez por dia para cada cliente' },
 ];
-const PILL: Record<Promo['st'], { label: string; cls: string }> = {
+const PILL: Record<PromoStatus, { label: string; cls: string }> = {
   ativa: { label: 'Ativa', cls: 'bg-ok-bg text-ok-ink' },
   pausada: { label: 'Pausada', cls: 'bg-warn-bg text-warn-ink' },
   encerrada: { label: 'Encerrada', cls: 'bg-chip text-body' },
@@ -24,11 +26,11 @@ const PILL: Record<Promo['st'], { label: string; cls: string }> = {
 
 const PRECO_NORMAL = 52.9;
 
-/** Promoções (artboard desktop 1440): campanhas + nova promoção com prévia. Estado local simulado. */
+/** Promoções (artboard desktop 1440): campanhas + nova promoção com prévia. Dados em `services.promocoes`. */
 export function PromocoesPage() {
   const toast = useToast();
   const pending = usePending();
-  const [promos, setPromos] = useState<Promo[]>(PROMOS);
+  const promos = useLive(services.promocoes);
   const [titulo, setTitulo] = useState('Pizza M marguerita por R$ 44,90');
   const [preco, setPreco] = useState('44,90');
   const [inicio, setInicio] = useState('01/12/2026');
@@ -38,20 +40,18 @@ export function PromocoesPage() {
 
   const precoN = parseBRL(preco);
 
-  const save = (st: 'agendada' | 'rascunho') => {
+  const save = async (st: 'agendada' | 'rascunho') => {
     if (!titulo.trim()) return setError('Escreva o texto do destaque.');
     if (precoN === null || precoN <= 0 || precoN >= PRECO_NORMAL) return setError('O preço da promoção precisa ser menor que o preço normal.');
     if (!isValidDate(inicio)) return setError('Data de início no formato dd/mm/aaaa.');
     if (fim && !isValidDate(fim)) return setError('Data final no formato dd/mm/aaaa, ou deixe em branco.');
     setError('');
-    const p: Promo = {
-      id: `n${Date.now()}`,
+    await services.promocoes.criar({
       nome: titulo.trim(),
       desc: `${PLACES.find((x) => x.id === place)?.label ?? ''}, Pizza M marguerita`,
       datas: `De ${inicio.slice(0, 5)}${fim ? ` a ${fim.slice(0, 5)}` : ', sem data final'}`,
       st,
-    };
-    setPromos([p, ...promos]);
+    });
     toast.show({ message: st === 'agendada' ? `Promoção agendada para ${inicio.slice(0, 5)}.` : 'Rascunho salvo.' });
   };
 
@@ -79,7 +79,7 @@ export function PromocoesPage() {
                   <Switch
                     checked={p.st === 'ativa'}
                     label={`Promoção ativa: ${p.nome}`}
-                    onChange={(v) => setPromos(promos.map((x) => (x.id === p.id ? { ...x, st: v ? 'ativa' : 'pausada' } : x)))}
+                    onChange={(v) => void services.promocoes.definirAtiva(p.id, v)}
                   />
                 )}
               </Card>
@@ -136,10 +136,10 @@ export function PromocoesPage() {
             </div>
             {error && <span className="text-13 font-medium text-bad-ink">{error}</span>}
             <div className="flex flex-wrap gap-2.5">
-              <Button className="h-12 px-[18px]" onClick={() => save('rascunho')}>
+              <Button className="h-12 px-[18px]" onClick={() => void save('rascunho')}>
                 Salvar rascunho
               </Button>
-              <Button variant="primary" className="h-12 flex-1" onClick={() => save('agendada')}>
+              <Button variant="primary" className="h-12 flex-1" onClick={() => void save('agendada')}>
                 Agendar para {inicio.slice(0, 5)}
               </Button>
             </div>

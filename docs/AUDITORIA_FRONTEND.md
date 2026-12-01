@@ -62,15 +62,16 @@ Severidade: **Alta** bloqueia uso real · **Média** afeta confiança, consistê
 | A-01 | **Alta** | Não há autenticação. O "código de 4 números" aceita qualquer valor, exceto `0000`. | `services/mock/auth.ts`. A tela avisa: "Demonstração: qualquer código entra, exceto 0000." | Backend com hash do PIN, limite de tentativas, sessão assinada e expiração. |
 | A-02 | **Alta** | Permissões só escondem itens do menu. Não há autorização. | `app/guards.tsx`, `domain/access.ts` | O backend deve validar cada operação. O frontend mantém só a organização visual. |
 | A-03 | **Alta** | Nenhum dado persiste. Recarregar a página restaura os dados do design. | `services/mock/*.ts` (memória) e estado local nas telas | Implementar API + PostgreSQL (ver PENDÊNCIAS). |
-| A-04 | Média | Várias telas leem os mocks direto, sem contrato de serviço: Produtos, Promoções, Clientes, Funcionários, Fornecedores, Permissões, Relatórios, Configurações e o histórico do dia. | imports de `@/mocks/*` nos componentes de `features/` | Criar contratos em `services/contracts` antes de integrar o backend. |
+| A-04 | ~~Média~~ **Resolvido** | Várias telas liam os mocks direto, sem contrato de serviço: Produtos, Promoções, Clientes, Funcionários, Fornecedores, Permissões, Relatórios, Configurações e o histórico do dia. | Branch `contratos-servicos`: 8 contratos novos em `services/contracts` e `history()` com o total do dia | Ver A-13 para o que ainda lê os mocks direto. |
 | A-05 | Média | Estoques simulados independentes: despachar em **Entregas** não altera o **Quadro de pedidos**, e vice-versa. O mesmo vale para Estoque × Compra XML. | `services/mock/entregas.ts` × `services/mock/pedidos.ts` | Unificar no backend (entrega = estado do pedido). |
 | A-06 | Média | Datas e horários são fixos no sábado 28/11/2026, 20h40. Nada usa o relógio real. | `mocks/*.ts` | Trocar por datas vindas da API e formatação com `Intl.DateTimeFormat`. |
 | A-07 | Média | Leitura de XML da NF-e, código de barras, impressão térmica, mapa, telefone, QR code e cálculo de taxa por rota estão **simulados** ou pendentes. | Avisos nas telas ("Protótipo: …") e `usePending` | Definir as integrações no Documento Mestre. |
 | A-08 | Média | O total "Contas a pagar até 02/12" do painel segue o design (R$ 9.878,55) e **exclui** a conta vencida (R$ 640,00), embora ela apareça na lista. | `domain/painel.ts` (`totalContas`) com teste | Decidir a regra (ver D-01). |
-| A-09 | Baixa | Pacote inicial de 397 KB (124 KB gzip), por causa de React, Router e mocks. As telas já são carregadas sob demanda. | `npm run build` | Com o backend, os mocks saem do pacote. Avaliar `manualChunks` depois. |
+| A-09 | Baixa | Pacote inicial de 412 KB (130 KB gzip), por causa de React, Router e mocks. As telas já são carregadas sob demanda. Os mocks dos contratos novos (A-04) passaram do pacote de cada tela para o inicial (+15 KB). | `npm run build` | Com o backend, os mocks saem do pacote. Avaliar `manualChunks` depois. |
 | A-10 | Baixa | Ordenar produtos arrastando aparece desenhado, mas não funciona. | `ProdutosPage.tsx` (ícone com dica) | Implementar com alternativa por teclado e toque. |
 | A-11 | Baixa | Nenhum teste de componente ou de ponta a ponta no repositório. Só regras puras (Vitest). Os fluxos foram verificados com scripts Playwright fora do repositório. | `src/**/*.test.ts` | Adicionar Playwright Test ao projeto, se aprovado (nova dependência). |
 | A-12 | Baixa | Os dados do restaurante (CNPJ, endereço, URL do cardápio) são marcadores do próprio design. | `[CNPJ DO RESTAURANTE]` e similares | Preencher com os dados reais. |
+| A-13 | Média | Telas fora da lista do A-04 ainda leem os mocks direto: catálogo e mesas (Novo pedido, Mesas), motivos de recusa (Pedidos), entregadores e acertos (Entregas, Entregador), histórico e listas do caixa (Caixa), contas a receber, despesas e movimentos (Financeiro), categorias e fornecedores dos formulários financeiros, nota de exemplo (Compra XML) e cardápio do cliente. | `grep -rn "@/mocks" src/features` | Criar os contratos restantes antes de integrar o backend. |
 
 Nenhum erro de TypeScript ou de lint, e nenhuma exceção em tempo de execução, foi encontrado na varredura final (ver RELATORIO_CONVERSAO).
 
@@ -113,6 +114,6 @@ O frontend **não decide regra de negócio**. Quando as telas discordam, segui a
 ## 5. Recomendações
 
 1. Confirmar as divergências **D-01 a D-13** no Documento Mestre antes de modelar o banco.
-2. Criar os contratos que faltam (A-04) e só então começar a API.
+2. Criar os contratos que faltam (A-13; o A-04 já foi feito) e só então começar a API.
 3. Implementar autenticação e autorização **no backend** antes de qualquer uso com dados reais (A-01, A-02).
 4. Testar em um tablet Android e num computador touch com Windows reais antes da implantação.

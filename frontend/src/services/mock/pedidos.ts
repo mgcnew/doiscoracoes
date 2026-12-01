@@ -2,7 +2,7 @@ import type { PedidosService } from '../contracts/pedidos';
 import type { Order } from '@/domain/pedidos';
 import { PAY_LABEL } from '@/domain/pagamento';
 import { brl } from '@/lib/format';
-import { HISTORY, LIVE_ORDERS } from '@/mocks/pedidos';
+import { HISTORY, LIVE_ORDERS, PEDIDOS_NO_DIA } from '@/mocks/pedidos';
 import { createStore } from './store';
 
 const store = createStore<Order[]>(structuredClone(LIVE_ORDERS));
@@ -62,6 +62,6 @@ export const mockPedidos: PedidosService = {
     patchOrder(id, (o) => ({ ...o, stage: 'concluido', pag: desc, timeline: [...o.timeline, { hora: '20h40', evento: `Pago: ${desc}` }] }));
   },
   async history() {
-    return HISTORY;
+    return { pedidos: HISTORY, totalNoDia: PEDIDOS_NO_DIA };
   },
 };

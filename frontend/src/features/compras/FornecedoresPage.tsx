@@ -3,43 +3,35 @@ import { Button, ButtonLink, Card, Modal, MoneyField, SelectField, TextField, us
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { usePending } from '@/hooks/usePending';
+import { useLive } from '@/hooks/useLive';
 import { services } from '@/services';
-import { SUPPLIERS, type SupplierPurchase } from '@/mocks/fornecedores';
+import { FORMA_COMPRA_LABEL, type FormaCompra } from '@/domain/fornecedores';
 import { brl, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
-
-type Way = 'caixa' | 'pix' | 'cartao';
-const WAY_LABEL: Record<Way, string> = { caixa: 'Dinheiro do caixa', pix: 'Pix', cartao: 'Cartão' };
 
 /** Fornecedores e compra paga na hora (artboard desktop 1440), lista + detalhe empilham no celular. */
 export function FornecedoresPage() {
   const user = useUser();
   const toast = useToast();
   const pending = usePending();
+  const suppliers = useLive(services.fornecedores);
   const [cur, setCur] = useState('serra');
-  const [extra, setExtra] = useState<Record<string, SupplierPurchase[]>>({});
   const [quick, setQuick] = useState(false);
   const [forn, setForn] = useState('horti');
   const [valor, setValor] = useState(brlInput(186.4));
   const [oque, setOque] = useState('Tomate, cebola, pimentão');
-  const [way, setWay] = useState<Way>('caixa');
+  const [way, setWay] = useState<FormaCompra>('caixa');
   const [error, setError] = useState('');
 
-  const c = SUPPLIERS.find((x) => x.id === cur) ?? SUPPLIERS[0];
+  const c = suppliers.find((x) => x.id === cur) ?? suppliers[0];
   if (!c) return null;
-  const hist = [...(extra[c.id] ?? []), ...c.hist];
 
   const save = async () => {
     const v = parseBRL(valor);
     if (v === null || v <= 0) return setError('Informe o valor pago.');
     if (!oque.trim()) return setError('Diga o que foi comprado.');
-    const nome = SUPPLIERS.find((s) => s.id === forn)?.nome ?? '';
-    if (way === 'caixa') {
-      await services.caixa.registrar({ hora: '20h41', kind: 'despesa', desc: `${oque.trim()}, ${nome}`, valor: -v });
-    } else {
-      await services.financeiro.registrarDespesa({ descricao: `${nome}: ${oque.trim()}`, valor: v, data: '28/11/2026', categoria: 'Alimentos', tipo: 'Variável', paga: true });
-    }
-    setExtra({ ...extra, [forn]: [{ data: '28/11', titulo: oque.trim(), sub: `Registrado por ${user.name} agora`, forma: WAY_LABEL[way], valor: v }, ...(extra[forn] ?? [])] });
+    const nome = suppliers.find((s) => s.id === forn)?.nome ?? '';
+    await services.fornecedores.registrarCompraNaHora({ fornecedorId: forn, valor: v, descricao: oque.trim(), forma: way, por: user.name });
     setCur(forn);
     setQuick(false);
     setError('');
@@ -63,7 +55,7 @@ export function FornecedoresPage() {
       />
       <div className="flex flex-wrap items-start gap-5">
         <Card as="section" radius={18} aria-label="Fornecedores" className="w-full flex-[1_1_280px] p-2 md:max-w-[340px]">
-          {SUPPLIERS.map((f) => (
+          {suppliers.map((f) => (
             <button
               key={f.id}
               type="button"
@@ -94,7 +86,7 @@ export function FornecedoresPage() {
           </div>
           <Card radius={18} className="flex flex-col px-4 py-4 md:px-5">
             <h3 className="m-0 mb-2 text-16 font-semibold">Compras</h3>
-            {hist.map((h, i) => (
+            {c.hist.map((h, i) => (
               <div key={i} className="flex flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-line-3 py-2.5">
                 <span className="w-12 flex-none text-13 text-meta">{h.data}</span>
                 <span className="flex min-w-[160px] flex-1 flex-col">
@@ -126,7 +118,7 @@ export function FornecedoresPage() {
           </>
         }
       >
-        <SelectField label="Fornecedor" value={forn} onChange={(e) => setForn(e.target.value)} options={SUPPLIERS.map((s) => ({ value: s.id, label: s.nome }))} />
+        <SelectField label="Fornecedor" value={forn} onChange={(e) => setForn(e.target.value)} options={suppliers.map((s) => ({ value: s.id, label: s.nome }))} />
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <MoneyField label="Valor" value={valor} onChange={(e) => setValor(e.target.value)} className="font-semibold" />
           <TextField label="O que foi comprado" value={oque} onChange={(e) => setOque(e.target.value)} />
@@ -134,7 +126,7 @@ export function FornecedoresPage() {
         <div role="radiogroup" aria-label="Pago com" className="flex flex-col gap-1.5">
           <span className="text-14 font-semibold">Pago com</span>
           <div className="grid grid-cols-3 gap-2">
-            {(Object.keys(WAY_LABEL) as Way[]).map((w) => (
+            {(Object.keys(FORMA_COMPRA_LABEL) as FormaCompra[]).map((w) => (
               <button
                 key={w}
                 type="button"
@@ -143,7 +135,7 @@ export function FornecedoresPage() {
                 onClick={() => setWay(w)}
                 className={cx('min-h-12 rounded-12 px-1 text-14 font-semibold', w === way ? 'border-2 border-wine bg-[#FBF3F3] text-wine' : 'border border-line bg-surface text-ink')}
               >
-                {WAY_LABEL[w]}
+                {FORMA_COMPRA_LABEL[w]}
               </button>
             ))}
           </div>

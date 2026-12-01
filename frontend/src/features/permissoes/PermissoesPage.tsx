@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Avatar, Button, Card, Segmented, Switch, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { usePending } from '@/hooks/usePending';
-import { PERM_DEFAULTS, PERM_GROUPS, PERM_PROFILES, PERM_USERS, type PermProfile } from '@/mocks/permissoes';
+import { useLive } from '@/hooks/useLive';
+import { services } from '@/services';
+import { alteracoes, type PermProfile } from '@/domain/permissoes';
 import { cx } from '@/lib/cx';
 
 /**
@@ -13,11 +15,11 @@ export function PermissoesPage() {
   const toast = useToast();
   const pending = usePending();
   const [prof, setProf] = useState<PermProfile>('op');
-  const [saved, setSaved] = useState(PERM_DEFAULTS);
-  const [perms, setPerms] = useState(PERM_DEFAULTS);
+  const { usuarios, grupos, perfis, salvas } = useLive(services.permissoes);
+  const [perms, setPerms] = useState(salvas);
   const cur = perms[prof];
-  const changed = Object.keys(cur).filter((k) => cur[k] !== saved[prof][k]).length;
-  const name = PERM_PROFILES.find((p) => p.id === prof)?.label ?? '';
+  const changed = alteracoes(cur, salvas[prof]);
+  const name = perfis.find((p) => p.id === prof)?.label ?? '';
 
   return (
     <Page className="xl:px-9 xl:pb-10">
@@ -35,7 +37,7 @@ export function PermissoesPage() {
           <h2 id="us-t" className="m-0 mb-2 text-16 font-semibold">
             Pessoas com acesso
           </h2>
-          {PERM_USERS.map((u) => (
+          {usuarios.map((u) => (
             <div key={u.nome} className="flex items-center gap-2.5 border-t border-line-3 py-[9px]">
               <Avatar initials={u.ini} tone={u.owner ? 'wine' : 'neutral'} size={36} />
               <span className="flex flex-1 flex-col">
@@ -51,10 +53,10 @@ export function PermissoesPage() {
             <h2 id="pf-t" className="m-0 text-18 font-semibold">
               O que cada perfil pode fazer
             </h2>
-            <Segmented label="Perfil" value={prof} onChange={setProf} className="flex-wrap [&>button]:h-[38px] [&>button]:px-3" options={PERM_PROFILES.map((p) => ({ value: p.id, label: p.label }))} />
+            <Segmented label="Perfil" value={prof} onChange={setProf} className="flex-wrap [&>button]:h-[38px] [&>button]:px-3" options={perfis.map((p) => ({ value: p.id, label: p.label }))} />
           </div>
           <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))' }}>
-            {PERM_GROUPS.map((g) => (
+            {grupos.map((g) => (
               <div key={g.nome} className="flex flex-col rounded-14 border border-line-2 px-3.5 py-3">
                 <h3 className="m-0 mb-1 text-14 font-semibold text-body">{g.nome}</h3>
                 {g.perms.map((p) => {
@@ -81,8 +83,8 @@ export function PermissoesPage() {
               variant="primary"
               className="h-12 px-5"
               disabled={!changed}
-              onClick={() => {
-                setSaved({ ...saved, [prof]: cur });
+              onClick={async () => {
+                await services.permissoes.salvar(prof, cur);
                 toast.show({ message: `Permissões de ${name} salvas (simulado: o acesso real depende do backend).` });
               }}
             >
