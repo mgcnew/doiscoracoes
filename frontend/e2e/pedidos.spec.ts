@@ -1,0 +1,55 @@
+import { test, expect, entrarComo } from './fixtures';
+
+test.describe('pedidos', () => {
+  test('recusar com motivo leva o pedido ao histórico', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/pedidos');
+    const card = page.locator('article', { hasText: '#1051' });
+    await card.getByRole('button', { name: 'Recusar', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('Motivo')).toHaveValue('Endereço fora da área de entrega');
+    await dialog.getByLabel('Motivo').selectOption('Pedido duplicado');
+    await dialog.getByRole('button', { name: 'Recusar pedido' }).click();
+    await expect(page.locator('article', { hasText: '#1051' })).toHaveCount(0);
+
+    await page.getByRole('link', { name: /Histórico/ }).first().click();
+    await page.getByRole('button', { name: '#1051' }).click();
+    await expect(page.getByText('Recusado: pedido duplicado')).toBeVisible();
+  });
+
+  test('novo pedido: mesas ocupadas do design e delivery da Luciana', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/pedidos/novo');
+    for (const n of [2, 3, 7]) await expect(page.getByRole('button', { name: `Mesa ${n}, ocupada` })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Mesa 5', exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Delivery', exact: true }).click();
+    await expect(page.getByText('Luciana Moraes, (35) 99812-4470')).toBeVisible();
+    await expect(page.getByText('Taxa calculada pela rota: R$ 8,00')).toBeVisible();
+    await page.getByRole('button', { name: /Enviar para preparo/ }).click();
+    await expect(page.getByText('#1053 enviado para a cozinha')).toBeVisible();
+  });
+
+  test('mesa 7: adicionar item soma no total da mesa', async ({ page }) => {
+    await entrarComo(page, 'paulo', '/mesas');
+    await expect(page.getByRole('button', { name: /^Mesa \d+/ })).toHaveCount(12);
+    await expect(page.getByRole('button', { name: 'Mesa 9, pediu a conta' })).toBeVisible();
+    await page.getByRole('button', { name: 'Mesa 7, ocupada, R$ 146,50' }).click();
+    await expect(page).toHaveURL(/\/mesas\/7$/);
+
+    await page.getByRole('button', { name: 'Adicionar itens' }).click();
+    await page.getByRole('button', { name: 'Adicionar Coca-Cola 2 L' }).click();
+    await page.getByRole('button', { name: /Voltar para a mesa com 1 item novo/ }).click();
+    await page.getByRole('button', { name: 'Enviar 1 item para a cozinha' }).click();
+    await expect(page.getByText('Itens da mesa 7 enviados. A comanda saiu na cozinha.')).toBeVisible();
+    await expect(page.getByText('R$ 160,50')).toBeVisible();
+  });
+
+  test('cardápio do cliente: faz o pedido com o endereço e o telefone do design', async ({ page }) => {
+    await page.goto('/cardapio');
+    await expect(page.getByText('R$ 54,90').first()).toBeVisible();
+    await page.getByRole('button', { name: /Ver carrinho/ }).click();
+    await expect(page.getByText('Rua Tiradentes, 1.120')).toBeVisible();
+    await page.getByRole('button', { name: 'Fazer pedido, R$ 94,90' }).click();
+    await expect(page.getByText(/Pedido #1053/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ligar para o restaurante, (35) 3221-4080' })).toHaveAttribute('href', 'tel:3532214080');
+  });
+});

@@ -1,0 +1,49 @@
+import { test, expect, entrarComo } from './fixtures';
+
+test.describe('compras e financeiro', () => {
+  test('nota fiscal: item novo bloqueia, e as 2 parcelas viram contas a pagar', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/compras/nota-fiscal');
+    await expect(page.getByText('NF-e 4907, Distribuidora Serra Bebidas').first()).toBeVisible();
+    await expect(page.getByText('1 item novo precisa ser criado no estoque antes de continuar.')).toBeVisible();
+    await page.getByRole('button', { name: 'Novo: criar no estoque' }).click();
+    await page.getByRole('button', { name: 'Registrar entrada no estoque' }).click();
+    await expect(page.getByText('A nota traz 2 parcelas em boleto')).toBeVisible();
+    // O checkbox do design esconde o input nativo atrás do desenho.
+    for (const box of await page.getByRole('checkbox').all()) await box.check({ force: true });
+    await page.getByRole('button', { name: 'Confirmar compra' }).click();
+    await expect(page.getByText('2 contas a pagar foram criadas, R$ 2.212,80, ligadas à NF-e 4907.')).toBeVisible();
+
+    await page.getByRole('link', { name: 'Financeiro', exact: true }).filter({ visible: true }).first().click();
+    await page.getByRole('button', { name: /^Todas/ }).click();
+    await expect(page.getByText('R$ 1.106,40')).toHaveCount(2);
+  });
+
+  test('compra paga na hora em dinheiro sai do caixa do turno', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/compras');
+    await page.getByRole('button', { name: 'Compra paga na hora' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Registrar compra' }).click();
+    await expect(page.getByRole('heading', { name: 'Hortifrúti Central' })).toBeVisible();
+    await expect(page.getByText('Registrado por Valdeci agora')).toBeVisible();
+
+    await page.getByRole('link', { name: 'Caixa do turno' }).filter({ visible: true }).first().click();
+    await expect(page.getByText('Tomate, cebola, pimentão, Hortifrúti Central')).toBeVisible();
+  });
+
+  test('financeiro: abas e listas de apoio dos formulários', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/financeiro');
+    await expect(page.getByText('R$ 38.212,40')).toBeVisible();
+    await page.getByRole('tab', { name: 'Contas a receber' }).click();
+    await expect(page.getByText('Evento da Igreja Matriz')).toBeVisible();
+    await page.getByRole('tab', { name: 'Despesas' }).click();
+    await expect(page.getByText('R$ 64.318,45')).toBeVisible();
+    await expect(page.getByText(/Gelo foi a mais frequente/)).toBeVisible();
+    await page.getByRole('tab', { name: 'Contas bancárias' }).click();
+    await expect(page.getByText('Retirada pessoal')).toBeVisible();
+
+    await page.getByRole('tab', { name: 'Contas a pagar' }).click();
+    await page.getByRole('button', { name: 'Nova conta a pagar' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('Fornecedor ou descrição').locator('option')).toHaveCount(8);
+    await expect(dialog.getByLabel('Categoria').locator('option')).toHaveCount(8);
+  });
+});
