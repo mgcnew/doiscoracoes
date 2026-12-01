@@ -1,10 +1,12 @@
 # Auditoria do frontend — Dois Corações
 
-Data: 01/12/2026 · Base: commit da branch `claude/modest-wright-q77gkr` · Escopo: `frontend/`
+Data: 01/12/2026 (revisão 2) · Base: commit `4b97535` da branch `contratos-servicos` · Escopo: `frontend/`
+
+Revisão 1: conversão do Claude Design (branch `claude/modest-wright-q77gkr`). Revisão 2: contratos de serviço do A-04 e novo achado A-13. O que mudou está na seção 6.
 
 Este documento inventaria **todas** as telas convertidas do Claude Design, os problemas encontrados e as divergências entre telas do próprio design. Ele descreve o código como está, não como deveria ficar.
 
-> **Leitura rápida.** As 29 telas de sistema e as 4 de referência do design foram convertidas. Todas abrem, sem erro de console e sem rolagem horizontal em 1440, 1024, 768 e 390 px. **Nenhum dado é real.** Tudo o que "salva" vive na memória da aba e se perde ao recarregar. Não existe autenticação, autorização, backend nem integração.
+> **Leitura rápida.** As 29 telas de sistema e as 4 de referência do design foram convertidas. Todas abrem, sem erro de console e sem rolagem horizontal em 1440, 1024, 768 e 390 px. **Nenhum dado é real.** Tudo o que "salva" vive na memória da aba e se perde ao recarregar. Não existe autenticação, autorização, backend nem integração. Para ligar o backend, ainda faltam contratos de serviço em 11 arquivos (A-13).
 
 ---
 
@@ -61,7 +63,7 @@ Severidade: **Alta** bloqueia uso real · **Média** afeta confiança, consistê
 |----|-----------|--------|-----------|--------------|
 | A-01 | **Alta** | Não há autenticação. O "código de 4 números" aceita qualquer valor, exceto `0000`. | `services/mock/auth.ts`. A tela avisa: "Demonstração: qualquer código entra, exceto 0000." | Backend com hash do PIN, limite de tentativas, sessão assinada e expiração. |
 | A-02 | **Alta** | Permissões só escondem itens do menu. Não há autorização. | `app/guards.tsx`, `domain/access.ts` | O backend deve validar cada operação. O frontend mantém só a organização visual. |
-| A-03 | **Alta** | Nenhum dado persiste. Recarregar a página restaura os dados do design. | `services/mock/*.ts` (memória) e estado local nas telas | Implementar API + PostgreSQL (ver PENDÊNCIAS). |
+| A-03 | **Alta** | Nenhum dado persiste. Recarregar a página restaura os dados do design. | `services/mock/*.ts` (memória) | Implementar API + PostgreSQL (ver PENDÊNCIAS). |
 | A-04 | ~~Média~~ **Resolvido** | Várias telas liam os mocks direto, sem contrato de serviço: Produtos, Promoções, Clientes, Funcionários, Fornecedores, Permissões, Relatórios, Configurações e o histórico do dia. | Branch `contratos-servicos`: 8 contratos novos em `services/contracts` e `history()` com o total do dia | Ver A-13 para o que ainda lê os mocks direto. |
 | A-05 | Média | Estoques simulados independentes: despachar em **Entregas** não altera o **Quadro de pedidos**, e vice-versa. O mesmo vale para Estoque × Compra XML. | `services/mock/entregas.ts` × `services/mock/pedidos.ts` | Unificar no backend (entrega = estado do pedido). |
 | A-06 | Média | Datas e horários são fixos no sábado 28/11/2026, 20h40. Nada usa o relógio real. | `mocks/*.ts` | Trocar por datas vindas da API e formatação com `Intl.DateTimeFormat`. |
@@ -71,9 +73,9 @@ Severidade: **Alta** bloqueia uso real · **Média** afeta confiança, consistê
 | A-10 | Baixa | Ordenar produtos arrastando aparece desenhado, mas não funciona. | `ProdutosPage.tsx` (ícone com dica) | Implementar com alternativa por teclado e toque. |
 | A-11 | Baixa | Nenhum teste de componente ou de ponta a ponta no repositório. Só regras puras (Vitest). Os fluxos foram verificados com scripts Playwright fora do repositório. | `src/**/*.test.ts` | Adicionar Playwright Test ao projeto, se aprovado (nova dependência). |
 | A-12 | Baixa | Os dados do restaurante (CNPJ, endereço, URL do cardápio) são marcadores do próprio design. | `[CNPJ DO RESTAURANTE]` e similares | Preencher com os dados reais. |
-| A-13 | Média | Telas fora da lista do A-04 ainda leem os mocks direto: catálogo e mesas (Novo pedido, Mesas), motivos de recusa (Pedidos), entregadores e acertos (Entregas, Entregador), histórico e listas do caixa (Caixa), contas a receber, despesas e movimentos (Financeiro), categorias e fornecedores dos formulários financeiros, nota de exemplo (Compra XML) e cardápio do cliente. | `grep -rn "@/mocks" src/features` | Criar os contratos restantes antes de integrar o backend. |
+| A-13 | Média | Telas fora da lista do A-04 ainda leem os mocks direto: catálogo, mesas ocupadas e cliente do delivery (Novo pedido), mapa de mesas (Mesas), motivos de recusa (Pedidos), motoboys e acertos anteriores (Entregas, Entregador), dados do turno, histórico de fechamentos e outras formas de pagamento (Caixa), contas a receber, despesas do mês e movimentos dos bancos (Financeiro), categorias e fornecedores dos formulários financeiros, nota de exemplo (Compra XML), cardápio, cliente e telefone (Cardápio do cliente). A sessão (`app/session.tsx`) também lê a equipe direto, em vez de usar `services.auth`. | `grep -rln "@/mocks" src/features src/app`: 11 arquivos | Criar os contratos restantes antes de integrar o backend. |
 
-Nenhum erro de TypeScript ou de lint, e nenhuma exceção em tempo de execução, foi encontrado na varredura final (ver RELATORIO_CONVERSAO).
+Nenhum erro de TypeScript ou de lint, e nenhuma exceção em tempo de execução, foi encontrado na varredura final (ver RELATORIO_CONVERSAO) nem na revisão 2 (seção 6).
 
 ---
 
@@ -101,8 +103,8 @@ O frontend **não decide regra de negócio**. Quando as telas discordam, segui a
 
 ## 4. Acessibilidade, toque e compatibilidade
 
-- **Rolagem horizontal:** 30 rotas × 4 larguras, nenhuma página rola na horizontal. Tabelas largas rolam dentro do próprio cartão.
-- **Alvos de toque:** em telas de toque (`pointer: coarse`), botões, abas, rádios e links marcados com `.tap` têm no mínimo 44 px. Os interruptores ganham área invisível de 44 px. Medido no Pixel 7 (emulado): nenhum alvo abaixo de 44 px. Com mouse, ficam as medidas do design (filtros de 40 px).
+- **Rolagem horizontal:** 30 rotas × 4 larguras, nenhuma página rola na horizontal (revisão 1). Na revisão 2, as 9 rotas alteradas foram medidas de novo nas 4 larguras, sem rolagem. Tabelas largas rolam dentro do próprio cartão.
+- **Alvos de toque** (medidos na revisão 1; não medidos de novo na revisão 2): em telas de toque (`pointer: coarse`), botões, abas, rádios e links marcados com `.tap` têm no mínimo 44 px. Os interruptores ganham área invisível de 44 px. Medido no Pixel 7 (emulado): nenhum alvo abaixo de 44 px. Com mouse, ficam as medidas do design (filtros de 40 px).
 - **Modais:** altura máxima de 92 % da tela, conteúdo rola por dentro; no celular abrem como folha inferior. Fecham com Esc, o foco fica preso dentro e volta ao elemento de origem.
 - **Situações:** sempre cor + texto (e ícone nos avisos), como pede o design.
 - **Semântica:** `button` e `a` reais, `role="switch"`, `role="tab"`, `aria-pressed`, `aria-current`, `aria-live` nas mensagens rápidas, rótulos em botões só com ícone.
@@ -117,3 +119,35 @@ O frontend **não decide regra de negócio**. Quando as telas discordam, segui a
 2. Criar os contratos que faltam (A-13; o A-04 já foi feito) e só então começar a API.
 3. Implementar autenticação e autorização **no backend** antes de qualquer uso com dados reais (A-01, A-02).
 4. Testar em um tablet Android e num computador touch com Windows reais antes da implantação.
+
+---
+
+## 6. Revisão 2 — o que mudou
+
+Branch `contratos-servicos`, commit `4b97535`.
+
+### 6.1 Achados
+| ID | Antes | Agora |
+|----|-------|-------|
+| A-03 | Parte das telas guardava as alterações no estado da própria tela | As 9 telas do A-04 guardam nos serviços simulados. Continua sem persistência ao recarregar. |
+| A-04 | Média, aberto | **Resolvido.** 8 contratos novos: produtos, promoções, clientes, funcionários, fornecedores, permissões, relatórios e configurações. O histórico de pedidos devolve também o total do dia. |
+| A-09 | 397 KB (124 KB gzip) | 412 KB (130 KB gzip). Os mocks dos contratos novos saíram do pacote de cada tela e foram para o inicial. |
+| A-13 | — | **Novo**, média. Telas que ainda leem os mocks direto (ver seção 2). |
+
+### 6.2 Comportamento das telas
+| Tela | Antes | Agora |
+|------|-------|-------|
+| Produtos, Promoções, Clientes, Funcionários, Fornecedores, Permissões | Alterações sumiam ao sair da tela | Ficam até recarregar a página, como Pedidos e Caixa |
+| Fornecedores | A tela lançava a compra no caixa ou no financeiro | O serviço de fornecedores faz esses lançamentos |
+| Configurações | Campos não guardavam nada; "Salvar" só avisava | Campos validados (taxa, fundo fixo, limite); "Salvar" guarda até recarregar. Não muda o resto do sistema. |
+| Relatórios, Configurações | Abriam direto | Mostram "carregando" e "erro", como Painel e Histórico |
+| Cadastro de cliente | Restrição enviada mesmo sem permissão para vê-la | Só vai para o serviço quando quem cadastra pode ver a restrição. O mock ainda devolve a restrição para todos; o backend deve filtrar por perfil (A-02). |
+
+### 6.3 Verificações da revisão 2
+| Verificação | Resultado |
+|-------------|-----------|
+| `npm run check` (typecheck, lint, testes, build) | **Passou.** 41 testes em 13 arquivos (1 teste novo: `domain/permissoes.test.ts`) |
+| Fluxos no navegador, Chromium, servidor de desenvolvimento | **9/9:** desligar produto e desfazer, editar preço; pausar promoção e salvar rascunho; cadastrar cliente com restrição; vale, acerto e cadastro de funcionário; compra paga na hora aparecendo no Caixa; salvar permissões; trocar período do relatório; total do dia no histórico; taxa inválida recusada e configuração mantida ao voltar à tela |
+| Rolagem horizontal, 9 rotas alteradas × 1440/1024/768/390 px | **36/36** sem rolagem; nenhum erro de console |
+| Não refeito | Varredura completa das 30 rotas, alvos de toque no Pixel 7, os 19 fluxos da revisão 1 e build de produção no `vite preview` |
+
