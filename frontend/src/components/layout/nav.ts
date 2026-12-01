@@ -1,0 +1,26 @@
+import { HOME_BY_PROFILE, MODULES, NAV_GROUPS, canSee, type ModuleId, type ProfileId } from '@/domain/access';
+import type { IconName } from '@/components/ui';
+
+export interface NavItem {
+  id: ModuleId;
+  label: string;
+  icon: IconName;
+  path: string;
+  badge?: string;
+}
+
+/** Contadores do menu (simulados; virão do backend). */
+export const NAV_BADGES: Partial<Record<ModuleId, string>> = { pedidos: '10' };
+
+export function navFor(profile: ProfileId): Array<{ label: string; items: NavItem[] }> {
+  return NAV_GROUPS.map((g) => ({
+    label: g.label,
+    items: g.items
+      .filter((id) => canSee(id, profile))
+      .map((id) => {
+        const m = MODULES[id];
+        const path = id === 'painel' ? HOME_BY_PROFILE[profile].path : m.path;
+        return { id, label: m.label, icon: m.icon, path, badge: NAV_BADGES[id] };
+      }),
+  })).filter((g) => g.items.length > 0);
+}

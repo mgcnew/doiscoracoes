@@ -1,0 +1,156 @@
+/** Tipos e regras puras do painel dos proprietários. */
+import type { Tone } from '@/components/ui';
+import type { IconName } from '@/components/ui';
+
+export type PeriodKey = 'hoje' | 'ontem' | 'semana' | 'mes';
+
+export type BarKind = 'value' | 'now' | 'closed' | 'future';
+
+export interface SalesBar {
+  label: string;
+  /** Rótulo curto para o celular (ex.: "Seg" em vez de "Seg 16"). */
+  labelShort: string;
+  value: number | null;
+  kind: BarKind;
+}
+
+export interface Shift {
+  nome: string;
+  sub: string;
+  valor: number;
+  pedidos: number;
+  status?: string;
+  live?: boolean;
+}
+
+export interface SalesPeriod {
+  key: PeriodKey;
+  label: string;
+  subtitle: string;
+  short: string;
+  faturamento: number;
+  pedidos: number;
+  comparacao: string;
+  comparacaoTexto: string;
+  turnos: Shift[];
+  recebimentos: Array<{ forma: string; valor: number }>;
+  emAberto: number;
+  canais: { mesa: number; balcao: number; delivery: number };
+  despesas: number;
+  chartTitle: string;
+  chartNote: string;
+  /** Mostra as faixas "Almoço" e "Noite" sob o gráfico por hora. */
+  bands: boolean;
+  unit: 'hora' | 'dia' | 'semana';
+  bars: SalesBar[];
+}
+
+export interface PipelineStage {
+  label: string;
+  labelShort: string;
+  count: number;
+  tone: Tone;
+}
+
+export interface LiveOrder {
+  id: string;
+  numero: string;
+  tipo: string;
+  quem: string;
+  itens: string;
+  valor: number;
+  situacao: string;
+  tempo: string;
+  tempoCurto: string;
+  tone: Tone;
+}
+
+export interface Alert {
+  title: string;
+  text: string;
+  textShort: string;
+  action: string;
+  to: string;
+  icon: IconName;
+  tone: Tone;
+}
+
+export interface BillRow {
+  fornecedor: string;
+  descricao: string;
+  valor: number;
+  boleto: boolean;
+}
+
+export interface BillGroup {
+  title: string;
+  titleShort: string;
+  late: boolean;
+  rows: BillRow[];
+}
+
+export interface Projection {
+  titulo: string;
+  contasAPagar: number;
+  saldoInformado: number;
+  saldoInformadoPor: string;
+  saldoInformadoEm: string;
+}
+
+export interface NowStatus {
+  pizzariaAberta: { titulo: string; detalhe: string; detalheCurto: string };
+  caixa: { titulo: string; tituloCurto: string; detalhe: string; detalheCurto: string };
+  pedidos: { titulo: string; detalhe: string };
+  entregas: { titulo: string; detalhe: string };
+  taxasAcertar: { total: number; detalhe: string };
+  atualizadoAs: string;
+}
+
+export interface PainelData {
+  saudacao: string;
+  dataHora: string;
+  agora: NowStatus;
+  periods: Record<PeriodKey, SalesPeriod>;
+  pipeline: PipelineStage[];
+  orders: LiveOrder[];
+  alerts: Alert[];
+  bills: { ate: string; ateCurto: string; groups: BillGroup[] };
+  projecao: Projection;
+}
+
+export const ticketMedio = (p: Pick<SalesPeriod, 'faturamento' | 'pedidos'>) => (p.pedidos > 0 ? p.faturamento / p.pedidos : 0);
+
+/** Resultado gerencial = faturamento − despesas registradas (não é lucro contábil). */
+export const resultadoGerencial = (p: Pick<SalesPeriod, 'faturamento' | 'despesas'>) => p.faturamento - p.despesas;
+
+/** Percentual inteiro de cada forma de pagamento sobre o total recebido. */
+export function recebimentosComPercentual(receb: SalesPeriod['recebimentos']) {
+  const total = receb.reduce((s, r) => s + r.valor, 0);
+  return {
+    total,
+    rows: receb.map((r) => ({ ...r, pct: total > 0 ? Math.round((r.valor / total) * 100) : 0 })),
+  };
+}
+
+/** Quanto falta para cobrir as contas com o saldo informado (estimativa). */
+export const faltaCobrir = (p: Projection) => Math.max(0, p.contasAPagar - p.saldoInformado);
+
+/**
+ * Total "a pagar até" a data do bloco. Segue o design: soma só as contas a
+ * vencer; a vencida aparece no grupo, mas fora do total (ver AUDITORIA, D-01).
+ */
+export const totalContas = (groups: BillGroup[]) =>
+  groups.filter((g) => !g.late).reduce((s, g) => s + g.rows.reduce((t, r) => t + r.valor, 0), 0);
+export const totalGrupo = (g: BillGroup) => g.rows.reduce((t, r) => t + r.valor, 0);
+
+/** Altura da barra proporcional ao maior valor do período (mínimo 4 px). */
+export function barHeight(value: number, max: number, full: number): number {
+  if (max <= 0) return 4;
+  return Math.max(4, Math.round((value / max) * full));
+}
+
+export function melhorBarra(bars: SalesBar[]): SalesBar | undefined {
+  return bars
+    .filter((b) => typeof b.value === 'number')
+    .reduce<SalesBar | undefined>((a, b) => (a === undefined || (b.value ?? 0) > (a.value ?? 0) ? b : a), undefined);
+}

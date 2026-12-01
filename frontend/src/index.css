@@ -1,0 +1,183 @@
+@import '@fontsource/figtree/400.css';
+@import '@fontsource/figtree/500.css';
+@import '@fontsource/figtree/600.css';
+@import '@fontsource/figtree/700.css';
+@import '@fontsource/bricolage-grotesque/500.css';
+@import '@fontsource/bricolage-grotesque/600.css';
+@import '@fontsource/bricolage-grotesque/700.css';
+@import 'tailwindcss';
+
+/*
+ * Tokens da "Direção visual" do Claude Design.
+ * Fundo claro e quente, texto escuro e firme. O vinho marca a ação principal
+ * e o item ativo; o dourado só indica o momento presente. Cores de alerta
+ * sempre acompanham ícone e texto.
+ */
+@theme {
+  --font-sans: Figtree, 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque', Figtree, sans-serif;
+  --font-mono: ui-monospace, monospace;
+
+  /* Base */
+  --color-bg: #f6f5f3;
+  --color-surface: #ffffff;
+  --color-band: #efebe8; /* faixa financeira */
+  --color-ink: #221b1b;
+  --color-ink-2: #3a3232;
+  --color-body: #4a4241;
+  --color-support: #5e5554;
+  --color-meta: #6b6261;
+  --color-label: #776e6c;
+  --color-icon: #8a807e;
+  --color-line: #e6e1de;
+  --color-line-2: #efeae8;
+  --color-line-3: #f3efed;
+  --color-field: #d9d2cf;
+  --color-dash: #bdb3b0;
+  --color-subtle: #faf8f7;
+  --color-chip: #f1edeb;
+  --color-hover: #f6f2f1;
+  --color-track: #ece7e4;
+  --color-bar-bg: #f1ecea;
+  --color-off: #ddd5d2;
+  --color-login: #fbfaf8;
+
+  /* Marca */
+  --color-wine: #8e1a22;
+  --color-wine-700: #6a1118;
+  --color-wine-50: #f6e7e7;
+  --color-gold: #e2a229;
+  --color-gold-50: #fbf1dc;
+  --color-gold-ink: #8a5b0a;
+  --color-gold-band: #ebc77a;
+  --color-gold-light: #f4c870;
+  --color-focus: #c98a12;
+
+  /* Situações */
+  --color-ok: #2b8a57;
+  --color-ok-bg: #e6f3ec;
+  --color-ok-ink: #19603a;
+  --color-ok-ring: #e2f1e8;
+  --color-ok-light: #7cd3a2;
+  --color-warn: #c77e0a;
+  --color-warn-bg: #fcf0da;
+  --color-warn-ink: #7a4a00;
+  --color-warn-surface: #fff8eb;
+  --color-warn-line: #f1d7a6;
+  --color-info: #2e6bc0;
+  --color-info-bg: #e8f0fb;
+  --color-info-ink: #1f4f91;
+  --color-est-bg: #f7fafe;
+  --color-est-line: #8fb0de;
+  --color-est-line-2: #bccfea;
+  --color-bad: #c83a2e;
+  --color-bad-bg: #fdecea;
+  --color-bad-ink: #9e2018;
+  --color-bad-line: #f2c4bf;
+
+  /* Tipografia em px, como no design (corpo 15 px, mínimo 11-12 px) */
+  --text-11: 11px;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-15: 15px;
+  --text-16: 16px;
+  --text-17: 17px;
+  --text-18: 18px;
+  --text-20: 20px;
+  --text-22: 22px;
+  --text-24: 24px;
+  --text-26: 26px;
+  --text-28: 28px;
+  --text-30: 30px;
+  --text-32: 32px;
+  --text-34: 34px;
+  --text-40: 40px;
+  --text-46: 46px;
+
+  /* Cantos: 10 campos/botões pequenos, 12 botões, 16 painéis, 20 faixas */
+  --radius-6: 6px;
+  --radius-9: 9px;
+  --radius-10: 10px;
+  --radius-12: 12px;
+  --radius-14: 14px;
+  --radius-16: 16px;
+  --radius-18: 18px;
+  --radius-20: 20px;
+  --radius-22: 22px;
+
+  --shadow-seg: 0 1px 2px rgba(34, 27, 27, 0.14);
+  --shadow-pop: 0 12px 32px rgba(34, 27, 27, 0.18);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+    -webkit-tap-highlight-color: transparent;
+  }
+  a {
+    color: var(--color-wine);
+  }
+  a:hover {
+    color: var(--color-wine-700);
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0px);
+}
+
+@keyframes dc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes dc-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+@utility animate-dc-spin {
+  animation: dc-spin 0.9s linear infinite;
+}
+@utility skeleton {
+  background: #ede8e5;
+  border-radius: 6px;
+  animation: dc-pulse 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-dc-spin,
+  .skeleton {
+    animation: none;
+  }
+}

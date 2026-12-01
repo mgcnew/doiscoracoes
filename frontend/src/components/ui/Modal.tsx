@@ -1,0 +1,136 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { cx } from '@/lib/cx';
+import { Icon } from './Icon';
+
+interface ModalProps {
+  open: boolean;
+  onClose: () => void;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  children: ReactNode;
+  footer?: ReactNode;
+  /** Largura máxima no desktop. No celular vira folha inferior. */
+  width?: number;
+  /** "sheet" força folha inferior em qualquer tamanho; "dialog" sempre centralizado. */
+  variant?: 'auto' | 'sheet' | 'dialog';
+  hideClose?: boolean;
+}
+
+/**
+ * Janela de confirmação/edição. No celular (< 640 px) abre como folha
+ * inferior com alça; no tablet/desktop, centralizada. Nunca ultrapassa a
+ * altura da tela: o conteúdo rola por dentro.
+ */
+export function Modal({ open, onClose, title, subtitle, children, footer, width = 480, variant = 'auto', hideClose }: ModalProps) {
+  const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    const focusable = panel?.querySelector<HTMLElement>('input, select, textarea, button:not([data-close]), [href]');
+    (focusable ?? panel)?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseRef.current();
+      if (e.key === 'Tab' && panel) {
+        const items = Array.from(
+          panel.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+        );
+        if (items.length === 0) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last?.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first?.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = overflow;
+      previous?.focus();
+    };
+  }, [open]);
+
+  if (!open) return null;
+
+  const sheet = variant === 'sheet';
+  const dialog = variant === 'dialog';
+
+  return createPortal(
+    <div
+      className={cx(
+        'fixed inset-0 z-50 flex bg-[rgba(34,27,27,.45)]',
+        sheet ? 'items-end' : dialog ? 'items-center justify-center p-4' : 'items-end sm:items-center sm:justify-center sm:p-4',
+      )}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        style={{ maxWidth: sheet ? undefined : width }}
+        className={cx(
+          'flex max-h-[92dvh] w-full flex-col bg-surface shadow-[0_20px_48px_rgba(34,27,27,.28)] outline-none',
+          sheet ? 'rounded-t-22' : dialog ? 'rounded-18' : 'rounded-t-22 sm:rounded-18',
+        )}
+      >
+        {!dialog && (
+          <span aria-hidden className={cx('mt-2.5 h-1 w-10 self-center rounded-full bg-field', !sheet && 'sm:hidden')} />
+        )}
+        <div className="flex items-start gap-3 px-[22px] pt-4 sm:pt-[22px]">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <h2 id={titleId} className="m-0 font-display text-20 font-semibold sm:text-22">
+              {title}
+            </h2>
+            {subtitle && <div className="text-14 text-body">{subtitle}</div>}
+          </div>
+          {!hideClose && (
+            <button
+              type="button"
+              data-close
+              aria-label="Fechar"
+              onClick={onClose}
+              className="-mt-1 -mr-2 flex size-11 flex-none items-center justify-center rounded-12 border-0 bg-transparent text-ink hover:bg-hover"
+            >
+              <Icon name="fechar" size={20} />
+            </button>
+          )}
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-[22px] pt-3.5 pb-[22px]">{children}</div>
+        {footer && (
+          <div className="flex flex-wrap justify-end gap-2.5 border-t border-line-2 px-[22px] pt-3.5 pb-[max(22px,env(safe-area-inset-bottom))]">
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** Linha "rótulo ... valor" usada nas confirmações. */
+export function SummaryRow({ label, value, strong, className }: { label: ReactNode; value: ReactNode; strong?: boolean; className?: string }) {
+  return (
+    <div className={cx('flex justify-between gap-2 text-14', className)}>
+      <span className={strong ? 'font-semibold' : 'text-body'}>{label}</span>
+      <strong className={strong ? 'font-bold' : 'font-semibold'}>{value}</strong>
+    </div>
+  );
+}
