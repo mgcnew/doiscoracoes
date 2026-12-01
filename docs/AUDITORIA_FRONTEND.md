@@ -71,7 +71,7 @@ Severidade: **Alta** bloqueia uso real · **Média** afeta confiança, consistê
 | A-08 | Média | O total "Contas a pagar até 02/12" do painel segue o design (R$ 9.878,55) e **exclui** a conta vencida (R$ 640,00), embora ela apareça na lista. | `domain/painel.ts` (`totalContas`) com teste | Decidir a regra (ver D-01). |
 | A-09 | Baixa | Pacote inicial de 416 KB (131 KB gzip), por causa de React, Router e mocks. As telas já são carregadas sob demanda. Com os contratos (A-04, A-13), todos os mocks passaram do pacote de cada tela para o inicial. | `npm run build` | Com o backend, os mocks saem do pacote. Avaliar `manualChunks` depois. |
 | A-10 | Baixa | Ordenar produtos arrastando aparece desenhado, mas não funciona. | `ProdutosPage.tsx` (ícone com dica) | Implementar com alternativa por teclado e toque. |
-| A-11 | Baixa | Nenhum teste de componente ou de ponta a ponta no repositório. Só regras puras (Vitest). Os fluxos foram verificados com scripts Playwright fora do repositório. | `src/**/*.test.ts` | Adicionar Playwright Test ao projeto, se aprovado (nova dependência). |
+| A-11 | ~~Baixa~~ **Resolvido em parte** (revisão 3) | Não havia testes de ponta a ponta no repositório. Agora há 149, com Playwright Test (decisão 12 aprovada). Continua sem teste de componente. | `frontend/e2e`, `npm run test:e2e` (ARQUITETURA 5.1) | Testes de componente, se forem úteis, ficam para depois. |
 | A-12 | Baixa | Os dados do restaurante (CNPJ, endereço, URL do cardápio) são marcadores do próprio design. | `[CNPJ DO RESTAURANTE]` e similares | Preencher com os dados reais. |
 | A-13 | ~~Média~~ **Resolvido** (revisão 3) | 11 arquivos de `features/` e `app/` liam os mocks direto: Novo pedido, Mesas, Pedidos, Entregas, Entregador, Caixa, Financeiro, formulários financeiros, Compra XML, Cardápio do cliente e a sessão. | `grep -rn "@/mocks" src` fora de `src/mocks` e `src/services/mock`: só 8 testes de `domain/*.test.ts` | Os 8 testes usam os mocks como dados de exemplo das regras puras. **Justificado:** não entram no pacote nem nas telas. |
 
@@ -105,12 +105,12 @@ O frontend **não decide regra de negócio**. Quando as telas discordam, segui a
 
 ## 4. Acessibilidade, toque e compatibilidade
 
-- **Rolagem horizontal:** 30 rotas × 4 larguras, nenhuma página rola na horizontal (revisão 1). Na revisão 2, as 9 rotas alteradas foram medidas de novo nas 4 larguras, sem rolagem. Na revisão 3, as 14 rotas alteradas e as abas do Financeiro foram comparadas com a versão anterior (seção 7.3). Tabelas largas rolam dentro do próprio cartão.
-- **Alvos de toque** (medidos na revisão 1; não medidos de novo na revisão 2): em telas de toque (`pointer: coarse`), botões, abas, rádios e links marcados com `.tap` têm no mínimo 44 px. Os interruptores ganham área invisível de 44 px. Medido no Pixel 7 (emulado): nenhum alvo abaixo de 44 px. Com mouse, ficam as medidas do design (filtros de 40 px).
+- **Rolagem horizontal:** 30 rotas × 4 larguras, nenhuma página rola na horizontal (revisão 1). Na revisão 2, as 9 rotas alteradas foram medidas de novo nas 4 larguras, sem rolagem. Na revisão 3, as 14 rotas alteradas e as abas do Financeiro foram comparadas com a versão anterior, e as 30 rotas foram medidas de novo nas 4 larguras pelo `e2e/responsivo.spec.ts` (seção 7.3). Tabelas largas rolam dentro do próprio cartão.
+- **Alvos de toque** (medidos na revisão 1 e de novo na revisão 3, por `e2e/toque.spec.ts`): em telas de toque (`pointer: coarse`), botões, abas, rádios e links marcados com `.tap` têm no mínimo 44 px. Os interruptores ganham área invisível de 44 px. Medido no Pixel 7 (emulado): nenhum alvo abaixo de 44 px. Com mouse, ficam as medidas do design (filtros de 40 px).
 - **Modais:** altura máxima de 92 % da tela, conteúdo rola por dentro; no celular abrem como folha inferior. Fecham com Esc, o foco fica preso dentro e volta ao elemento de origem.
 - **Situações:** sempre cor + texto (e ícone nos avisos), como pede o design.
 - **Semântica:** `button` e `a` reais, `role="switch"`, `role="tab"`, `aria-pressed`, `aria-current`, `aria-live` nas mensagens rápidas, rótulos em botões só com ícone.
-- **Navegadores:** testado só em Chromium (Playwright). Firefox, Safari/iOS e WebView Android **não** foram testados.
+- **Navegadores:** testado só em Chromium (Playwright). Firefox, Safari/iOS e WebView Android **não** foram testados. A suíte `e2e/` roda só no Chromium.
 - **Dispositivos reais:** nenhum. Windows touch e tablets Android foram emulados por viewport, não testados em hardware.
 
 ---
@@ -186,5 +186,6 @@ Nenhum cálculo financeiro mudou. Os valores e as regras de `domain/` são os me
 | Busca por imports de `@/mocks` fora de `src/mocks` e `src/services/mock` | Só os 8 testes de `domain/` (justificado no A-13) |
 | Fluxos no navegador, Chromium, servidor de desenvolvimento | **Todos passaram:** entrar, recarregar com a sessão mantida e trocar de pessoa; caixa com valores sugeridos, troco, conferência, fechamento, histórico e próximo turno; recusar pedido com motivo e ver no histórico; mapa de mesas e itens adicionados à mesa 7 (R$ 146,50 + R$ 14,00 = R$ 160,50); novo pedido com mesas 2, 3 e 7 ocupadas e delivery da Luciana; pedido pelo cardápio do cliente; nota fiscal com item novo e 2 parcelas criadas no Financeiro; abas e formulários do Financeiro; enviar entrega com Diego; Marcos marca entrega e vê os acertos anteriores |
 | Comparação com a versão anterior (commit `3089268`) | **64/64 iguais:** 16 telas e abas × 1440/1024/768/390 px, com o mesmo texto, a mesma altura e a mesma largura da página. Nenhum erro de console |
-| Não refeito | Varredura completa das 30 rotas, alvos de toque no Pixel 7 e build de produção no `vite preview` |
+| Suíte Playwright no repositório (`npm run test:e2e`, build de produção no `vite preview`) | **149/149**, duas execuções seguidas: 19 fluxos, 30 rotas × 4 larguras sem rolagem horizontal e com `h1`, 10 telas no Pixel 7 sem alvo de toque abaixo de 44 px; nenhum erro de console |
+| Não refeito | Testes em Firefox, Safari e aparelhos reais |
 

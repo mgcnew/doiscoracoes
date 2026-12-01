@@ -19,7 +19,7 @@ Estas decisões mudam regra de negócio ou escopo. O frontend **não** as tomou 
 | 9 | Escopo e telas do WhatsApp | D-13: não há telas no design | Nada implementado |
 | 10 | Como o funcionário recebe o código de acesso? | D-11 | Não gera código |
 | 11 | Taxa de entrega: por faixa de km (Configurações) ou valor fixo por endereço (Clientes e cardápio)? | Telas mostram as duas formas | Exibe as duas; o cálculo não existe |
-| 12 | Autorizar Playwright Test como dependência de desenvolvimento | Hoje os testes de fluxo rodaram por script fora do repositório | Não instalado |
+| 12 | ~~Autorizar Playwright Test como dependência de desenvolvimento~~ | **Aprovada.** | Instalado; 149 testes em `frontend/e2e` (ARQUITETURA 5.1) |
 | 13 | Autorizar o início do backend (Node.js + PostgreSQL) | Fora do escopo desta etapa | Não iniciado |
 | 14 | Qual é a lista única de produtos e preços? | D-15: catálogo do salão, Produtos e Cardápio do cliente diferem | Três contratos separados, cada um com os dados do seu artboard |
 | 15 | O vale de funcionário sai do caixa do turno? | O design registra "Vale em dinheiro, retirado do caixa da noite", mas o vale não aparece no Caixa | Fica só em Funcionários |
@@ -49,7 +49,7 @@ Estas decisões mudam regra de negócio ou escopo. O frontend **não** as tomou 
 17. QR code do cardápio e domínio definitivo.
 
 ### P2 — Melhorias e evolução
-18. Testes de componente e de ponta a ponta no repositório (com aprovação da dependência).
+18. Testes de componente (os de ponta a ponta já estão em `frontend/e2e`). Rodar a suíte `e2e` também em Firefox e WebKit, se for útil.
 19. Testes em dispositivos reais: tablet Android, celular Android, computador touch com Windows; navegadores Firefox e Edge; WebView Android.
 20. PWA e operação offline (fora do escopo contratado): manifest, service worker, fila local.
 21. Separar `manualChunks` do pacote inicial depois que os mocks saírem.

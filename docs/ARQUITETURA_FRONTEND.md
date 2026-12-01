@@ -11,7 +11,8 @@
 | React Router | 8.5 (`createBrowserRouter`) | Navegação e guardas. |
 | @fontsource (Figtree, Bricolage Grotesque) | 5.3 | Fontes locais: não dependem do Google Fonts e funcionam offline num futuro PWA. |
 | ESLint 10 + typescript-eslint (strict) + react-hooks + react-refresh | — | Verificação estática. |
-| Vitest | 5.1 | Testes das regras puras de `domain/` e `lib/`. |
+| Vitest | 5.1 | Testes das regras puras de `domain/` e `lib/` e dos contratos simulados. |
+| Playwright Test | 1.64.1 (fixa) | Testes de ponta a ponta no build de produção (`frontend/e2e`). Só desenvolvimento: não entra no pacote. Fixada na versão cujo Chromium já estava baixado na máquina de desenvolvimento. |
 
 **Dependências de execução:** só React, React DOM, React Router e as fontes. Não há biblioteca de estado, de ícones, de formulários, de datas nem de gráficos: os ícones são os paths SVG do próprio design e o gráfico é feito em HTML/CSS, como no artboard.
 
@@ -167,6 +168,22 @@ Decisões que **não atrapalham** uma evolução futura:
 | `npm run lint` | ESLint |
 | `npm run test` | Vitest (regras puras) |
 | `npm run check` | typecheck + lint + test + build |
+| `npm run test:e2e` | Playwright: gera o build, sobe o `vite preview` na porta 4173 e roda `e2e/` (projetos `desktop` e `pixel7`). Na primeira vez numa máquina nova: `npx playwright install chromium` |
+
+### 5.1 Testes de ponta a ponta (`frontend/e2e`)
+
+| Arquivo | O que cobre |
+|---------|-------------|
+| `acesso.spec.ts` | Entrar pelo teclado, manter a sessão ao recarregar, trocar de pessoa; erro do código `0000` |
+| `pedidos.spec.ts` | Recusar com motivo e ver no histórico; Novo pedido (mesas ocupadas, delivery); itens na mesa 7; pedido pelo cardápio do cliente |
+| `caixa.spec.ts` | Troco e despesa com valores sugeridos, conferência, fechamento, histórico e próximo turno |
+| `compras-financeiro.spec.ts` | Nota fiscal com item novo e 2 parcelas no Financeiro; compra paga na hora no Caixa; abas e formulários do Financeiro |
+| `entregas.spec.ts` | Enviar com o motoboy; entregador marca a entrega e vê os acertos (no celular) |
+| `gestao.spec.ts` | Produtos, Promoções, Clientes, Funcionários, Permissões, Relatórios, Histórico e Configurações |
+| `responsivo.spec.ts` | 30 rotas × 1440/1024/768/390 px: título `h1` e nenhuma rolagem horizontal |
+| `toque.spec.ts` | 10 telas no Pixel 7 emulado (`pointer: coarse`): botões, abas, rádios e links `.tap` com pelo menos 44 px |
+
+Todos os testes falham se houver erro de console ou exceção na página (`e2e/fixtures.ts`).
 
 ## 6. Implantação futura (VPS Hostinger, Docker Compose)
 O `dist/` é estático: pode ser servido por um contêiner Nginx ou pelo próprio backend Node. As rotas são do lado do cliente, então o servidor precisa devolver `index.html` para caminhos desconhecidos (`try_files $uri /index.html`). **Nada disso foi configurado nesta etapa.**

@@ -61,7 +61,7 @@ Mantive o conceito visual. Estes são os acréscimos e ajustes:
 | 19 fluxos de ponta a ponta (acesso, mesa, novo pedido, desfazer, pagamento, caixa, financeiro, duplicidade, bloqueio por perfil, cardápio, CSV) | **19/19 passaram** |
 | Comparação visual com os artboards | Por inspeção de capturas em 1440, 768 e 390 px de cada tela. Não houve comparação automática pixel a pixel |
 
-Os scripts Playwright usados ficaram fora do repositório, porque adicionar Playwright Test como dependência precisa de aprovação (PENDÊNCIAS, decisão 12).
+Os scripts Playwright usados ficaram fora do repositório, porque adicionar Playwright Test como dependência precisava de aprovação (PENDÊNCIAS, decisão 12). A decisão foi aprovada depois e os fluxos viraram testes no repositório (seção 8).
 
 ## 5. Limitações
 
@@ -98,6 +98,7 @@ Este relatório descreve a conversão. As etapas seguintes estão na branch `con
 |-------|-------------|---------------------|
 | Contratos do A-04 (commit `4b97535`) | 8 contratos novos: produtos, promoções, clientes, funcionários, fornecedores, permissões, relatórios e configurações | AUDITORIA, seção 6 |
 | Auditoria, revisão 2 (commit `3089268`) | Base atualizada e novo achado A-13 | AUDITORIA, seção 6 |
-| Contratos do A-13 | 3 contratos novos (catálogo, cardápio, compras) e 5 ampliados (auth, caixa, entregas, financeiro, pedidos). Nenhuma tela lê os mocks direto | AUDITORIA, seção 7; ARQUITETURA 3.3 e 3.4.1 |
+| Contratos do A-13 (commit `d055cc4`) | 3 contratos novos (catálogo, cardápio, compras) e 5 ampliados (auth, caixa, entregas, financeiro, pedidos). Nenhuma tela lê os mocks direto | AUDITORIA, seção 7; ARQUITETURA 3.3 e 3.4.1 |
+| Testes de ponta a ponta | Playwright Test 1.64.1 e 149 testes em `frontend/e2e`: os fluxos da conversão e da revisão 3, a varredura de 30 rotas × 4 larguras e os alvos de toque no Pixel 7 | ARQUITETURA 5.1; AUDITORIA, A-11 e seção 7.3 |
 
 Com isso, os números da seção 2 mudaram: são 18 contratos de serviço (eram 7) e 17 arquivos de mocks (eram 16, com `configuracoes.ts`). O pacote inicial passou de 397 KB para 416 KB (131 KB gzip), porque os mocks saíram do pacote de cada tela e foram para o inicial. O detalhe está na AUDITORIA, achado A-09.
