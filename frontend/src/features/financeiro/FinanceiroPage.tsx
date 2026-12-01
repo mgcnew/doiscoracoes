@@ -222,7 +222,7 @@ export function FinanceiroPage() {
               <span className="text-14 text-body">
                 {DESPESAS_MES.caixa.saidas} saídas em novembro, {brl(DESPESAS_MES.caixa.total)}. {DESPESAS_MES.caixa.maisFrequente} foi a mais frequente ({DESPESAS_MES.caixa.vezes} vezes).
               </span>
-              <Link to="/caixa" className="text-14 font-semibold no-underline">
+              <Link to="/caixa" className="tap text-14 font-semibold no-underline">
                 Ver saídas do caixa
               </Link>
             </Card>

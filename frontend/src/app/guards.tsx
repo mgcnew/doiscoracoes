@@ -25,6 +25,7 @@ export function RequireModule({ module, only, children }: { module: ModuleId; on
     return (
       <Page>
         <EmptyState
+          asPageTitle
           icon="permissoes"
           title={`${MODULES[module].label} não está no seu perfil`}
           action={

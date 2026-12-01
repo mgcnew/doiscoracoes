@@ -190,7 +190,7 @@ function OrderCard({ order: o, onAdvance, onRefuse }: { order: Order; onAdvance:
         </div>
       )}
       {o.tipo === 'mesa' && (o.stage === 'preparo' || o.stage === 'pronto') && (
-        <ButtonLink to={`/pedidos/${o.id}/pagamento`} variant="ghost" size="sm" className="self-start px-0 hover:bg-transparent">
+        <ButtonLink to={`/pedidos/${o.id}/pagamento`} variant="ghost" size="sm" className="tap self-start px-0 hover:bg-transparent">
           Receber pagamento
         </ButtonLink>
       )}

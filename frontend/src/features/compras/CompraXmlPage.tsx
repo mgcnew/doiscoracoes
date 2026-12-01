@@ -46,7 +46,7 @@ export function CompraXmlPage() {
   return (
     <Page className="xl:px-9 xl:pb-10">
       <header className="flex flex-col gap-1">
-        <Link to="/compras" className="text-14 font-semibold no-underline">
+        <Link to="/compras" className="tap text-14 font-semibold no-underline">
           Compras e fornecedores
         </Link>
         <h1 className="m-0 font-display text-24 font-semibold md:text-30">Receber mercadoria com nota fiscal</h1>

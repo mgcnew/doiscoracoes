@@ -5,6 +5,7 @@ export function NotFound() {
   return (
     <Page>
       <EmptyState
+          asPageTitle
         icon="alerta"
         title="Página não encontrada"
         action={

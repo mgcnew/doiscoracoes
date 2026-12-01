@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, ButtonLink, Card, Icon, SearchField } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
+import { usePending } from '@/hooks/usePending';
 import { CUSTOMERS, type Customer } from '@/mocks/clientes';
 import { cx } from '@/lib/cx';
 import { ClienteForm } from '../cadastros/ClienteForm';
@@ -14,6 +15,7 @@ export function ClientesPage() {
   const [cur, setCur] = useState('luciana');
   const [q, setQ] = useState('');
   const [form, setForm] = useState(false);
+  const pending = usePending();
 
   const t = q.trim().toLowerCase();
   const digits = q.replace(/\D/g, '');
@@ -65,6 +67,7 @@ export function ClientesPage() {
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
+                <Button onClick={() => pending('Editar cliente')}>Editar</Button>
                 <ButtonLink to={`/pedidos/novo`} variant="primary">
                   Novo pedido
                 </ButtonLink>

@@ -41,7 +41,7 @@ export function ConfiguracoesPage() {
         title="Configurações"
         description="Regras que valem para todo o sistema. Só os proprietários alteram."
         actions={
-          <Link to="/design-system" className="text-14 font-semibold no-underline">
+          <Link to="/design-system" className="tap text-14 font-semibold no-underline">
             Ver design system
           </Link>
         }

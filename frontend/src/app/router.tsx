@@ -1,34 +1,40 @@
 import { createBrowserRouter, type RouteObject } from 'react-router';
 import { AppShell } from '@/components/layout/AppShell';
 import { LoginPage } from '@/features/acesso/LoginPage';
-import { PainelPage } from '@/features/painel/PainelPage';
-import { PedidosPage } from '@/features/pedidos/PedidosPage';
-import { NovoPedidoPage } from '@/features/pedidos/NovoPedidoPage';
-import { HistoricoPage } from '@/features/pedidos/HistoricoPage';
-import { ReceberPagamentoPage } from '@/features/pedidos/ReceberPagamentoPage';
-import { CozinhaPage } from '@/features/cozinha/CozinhaPage';
-import { CaixaPage } from '@/features/caixa/CaixaPage';
-import { EntregasPage } from '@/features/entregas/EntregasPage';
-import { FinanceiroPage } from '@/features/financeiro/FinanceiroPage';
-import { ContasPage } from '@/features/financeiro/ContasPage';
-import { FornecedoresPage } from '@/features/compras/FornecedoresPage';
-import { CompraXmlPage } from '@/features/compras/CompraXmlPage';
-import { ContagemPage, EstoquePage } from '@/features/estoque/EstoquePage';
-import { FuncionariosPage } from '@/features/funcionarios/FuncionariosPage';
-import { CardapioClientePage } from '@/features/cardapio/CardapioClientePage';
-import { ProdutosPage } from '@/features/produtos/ProdutosPage';
-import { PromocoesPage } from '@/features/produtos/PromocoesPage';
-import { ClientesPage } from '@/features/clientes/ClientesPage';
-import { PermissoesPage } from '@/features/permissoes/PermissoesPage';
-import { RelatoriosPage } from '@/features/relatorios/RelatoriosPage';
-import { ConfiguracoesPage } from '@/features/configuracoes/ConfiguracoesPage';
-import { DesignSystemPage } from '@/features/designsystem/DesignSystemPage';
-import { EntregadorAcertoPage, EntregadorPage } from '@/features/entregas/EntregadorPage';
-import { MesaPage, MesasPage } from '@/features/mesas/MesasPage';
 import type { ModuleId } from '@/domain/access';
 import type { ReactNode } from 'react';
 import { HomeRedirect, RequireModule, RequireUser } from './guards';
 import { NotFound } from './NotFound';
+import { page } from './lazyPage';
+
+// Cada tela vira um pacote separado: o celular só baixa o que abrir.
+const PainelPage = page(() => import('@/features/painel/PainelPage'), 'PainelPage');
+const PedidosPage = page(() => import('@/features/pedidos/PedidosPage'), 'PedidosPage');
+const NovoPedidoPage = page(() => import('@/features/pedidos/NovoPedidoPage'), 'NovoPedidoPage');
+const HistoricoPage = page(() => import('@/features/pedidos/HistoricoPage'), 'HistoricoPage');
+const ReceberPagamentoPage = page(() => import('@/features/pedidos/ReceberPagamentoPage'), 'ReceberPagamentoPage');
+const CozinhaPage = page(() => import('@/features/cozinha/CozinhaPage'), 'CozinhaPage');
+const CaixaPage = page(() => import('@/features/caixa/CaixaPage'), 'CaixaPage');
+const EntregasPage = page(() => import('@/features/entregas/EntregasPage'), 'EntregasPage');
+const FinanceiroPage = page(() => import('@/features/financeiro/FinanceiroPage'), 'FinanceiroPage');
+const ContasPage = page(() => import('@/features/financeiro/ContasPage'), 'ContasPage');
+const FornecedoresPage = page(() => import('@/features/compras/FornecedoresPage'), 'FornecedoresPage');
+const CompraXmlPage = page(() => import('@/features/compras/CompraXmlPage'), 'CompraXmlPage');
+const ContagemPage = page(() => import('@/features/estoque/EstoquePage'), 'ContagemPage');
+const EstoquePage = page(() => import('@/features/estoque/EstoquePage'), 'EstoquePage');
+const FuncionariosPage = page(() => import('@/features/funcionarios/FuncionariosPage'), 'FuncionariosPage');
+const CardapioClientePage = page(() => import('@/features/cardapio/CardapioClientePage'), 'CardapioClientePage');
+const ProdutosPage = page(() => import('@/features/produtos/ProdutosPage'), 'ProdutosPage');
+const PromocoesPage = page(() => import('@/features/produtos/PromocoesPage'), 'PromocoesPage');
+const ClientesPage = page(() => import('@/features/clientes/ClientesPage'), 'ClientesPage');
+const PermissoesPage = page(() => import('@/features/permissoes/PermissoesPage'), 'PermissoesPage');
+const RelatoriosPage = page(() => import('@/features/relatorios/RelatoriosPage'), 'RelatoriosPage');
+const ConfiguracoesPage = page(() => import('@/features/configuracoes/ConfiguracoesPage'), 'ConfiguracoesPage');
+const DesignSystemPage = page(() => import('@/features/designsystem/DesignSystemPage'), 'DesignSystemPage');
+const EntregadorAcertoPage = page(() => import('@/features/entregas/EntregadorPage'), 'EntregadorAcertoPage');
+const EntregadorPage = page(() => import('@/features/entregas/EntregadorPage'), 'EntregadorPage');
+const MesaPage = page(() => import('@/features/mesas/MesasPage'), 'MesaPage');
+const MesasPage = page(() => import('@/features/mesas/MesasPage'), 'MesasPage');
 
 const internal: RouteObject[] = [
   { index: true, element: <HomeRedirect /> },

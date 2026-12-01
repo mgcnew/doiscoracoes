@@ -181,3 +181,22 @@
     animation: none;
   }
 }
+
+/*
+ * Toque: o design pede áreas de no mínimo 44 px, mas desenha filtros e botões
+ * secundários com 40 px. Em telas de toque (Android, tablets, monitores touch)
+ * elevamos para 44 px; com mouse, mantemos as medidas do design.
+ */
+@media (pointer: coarse) {
+  button:not([role='switch']),
+  a.tap,
+  [role='tab'],
+  [role='radio'] {
+    min-height: 44px;
+  }
+  .tap {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

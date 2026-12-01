@@ -54,7 +54,7 @@ export function HistoricoPage() {
     <Page className="xl:px-8 xl:pb-10">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <Link to="/pedidos" className="text-14 font-semibold no-underline">
+          <Link to="/pedidos" className="tap text-14 font-semibold no-underline">
             Pedidos
           </Link>
           <h1 className="m-0 font-display text-24 font-semibold md:text-30">Histórico de pedidos</h1>

@@ -9,19 +9,22 @@ export function EmptyState({
   children,
   action,
   className,
+  asPageTitle,
 }: {
   icon?: IconName;
   title: ReactNode;
   children?: ReactNode;
   action?: ReactNode;
   className?: string;
+  /** Usa <h1> quando o estado vazio é o conteúdo principal da página. */
+  asPageTitle?: boolean;
 }) {
   return (
     <div className={cx('flex flex-col items-center gap-2 px-5 py-6 text-center', className)}>
       <span aria-hidden className="flex size-[52px] items-center justify-center rounded-16 bg-hover text-wine">
         <Icon name={icon} size={26} />
       </span>
-      <strong className="text-16 font-semibold">{title}</strong>
+      {asPageTitle ? <h1 className="m-0 text-16 font-semibold">{title}</h1> : <strong className="text-16 font-semibold">{title}</strong>}
       {children && <span className="max-w-[420px] text-14 text-support">{children}</span>}
       {action && <div className="mt-1.5">{action}</div>}
     </div>

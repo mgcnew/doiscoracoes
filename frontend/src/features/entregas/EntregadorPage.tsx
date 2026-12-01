@@ -139,7 +139,7 @@ export function EntregadorAcertoPage() {
           </div>
         ))}
       </Card>
-      <Link to="/entregador" className="text-14 font-semibold no-underline md:hidden">
+      <Link to="/entregador" className="tap text-14 font-semibold no-underline md:hidden">
         Ver minhas entregas
       </Link>
     </Page>

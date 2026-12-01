@@ -180,7 +180,7 @@ function EditPanel({ p, onSave }: { p: AdminProduct; onSave: (p: AdminProduct) =
       <Button variant="primary" className="h-12" onClick={save}>
         Salvar alterações
       </Button>
-      <Link to="/promocoes" className="text-14 font-semibold no-underline">
+      <Link to="/promocoes" className="tap text-14 font-semibold no-underline">
         Ver promoções
       </Link>
     </Card>

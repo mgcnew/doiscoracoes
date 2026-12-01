@@ -88,7 +88,7 @@ export function LoginPage() {
                 ))}
               </div>
             )}
-            <Link to="/cardapio" className="mt-auto self-center text-14 font-semibold no-underline">
+            <Link to="/cardapio" className="tap mt-auto self-center text-14 font-semibold no-underline">
               Abrir o cardápio do cliente
             </Link>
           </div>

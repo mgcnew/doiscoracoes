@@ -69,7 +69,7 @@ export function ReceberPagamentoPage() {
   return (
     <Page className="xl:px-9">
       <header className="flex flex-col gap-1">
-        <Link to="/pedidos" className="text-14 font-semibold no-underline">
+        <Link to="/pedidos" className="tap text-14 font-semibold no-underline">
           Pedidos
         </Link>
         <h1 className="m-0 font-display text-24 font-semibold md:text-30">Receber pagamento, {label}</h1>

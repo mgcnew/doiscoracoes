@@ -277,7 +277,7 @@ function DesktopPainel({ data, p, period, setPeriod, onSaldo }: PeriodProps & { 
             </h2>
             <p className="m-0 text-14 text-support">Pedidos e avisos em tempo real, atualizado às {a.atualizadoAs}</p>
           </div>
-          <Link to="/pedidos" className="text-14 font-semibold no-underline">
+          <Link to="/pedidos" className="tap text-14 font-semibold no-underline">
             Ver todos os pedidos
           </Link>
         </div>
@@ -348,7 +348,7 @@ function DesktopPainel({ data, p, period, setPeriod, onSaldo }: PeriodProps & { 
               <span className="text-14 text-body">
                 Taxas de entrega a acertar hoje: <strong className="font-semibold text-ink">{brl(a.taxasAcertar.total)}</strong> {a.taxasAcertar.detalhe}
               </span>
-              <Link to="/entregas" className="text-14 font-semibold no-underline">
+              <Link to="/entregas" className="tap text-14 font-semibold no-underline">
                 Entregas e acertos
               </Link>
             </div>
@@ -362,7 +362,7 @@ function DesktopPainel({ data, p, period, setPeriod, onSaldo }: PeriodProps & { 
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-14 font-semibold">{al.title}</span>
                   <span className="text-13 text-support">{al.text}</span>
-                  <Link to={al.to} className="mt-0.5 text-13 font-semibold no-underline">
+                  <Link to={al.to} className="tap mt-0.5 text-13 font-semibold no-underline">
                     {al.action}
                   </Link>
                 </div>
@@ -381,7 +381,7 @@ function DesktopPainel({ data, p, period, setPeriod, onSaldo }: PeriodProps & { 
             </h2>
             <p className="m-0 text-14 text-body">Compromissos e resultado registrados no sistema. Para saldo real, confira o extrato do banco.</p>
           </div>
-          <Link to="/financeiro" className="text-14 font-semibold no-underline">
+          <Link to="/financeiro" className="tap text-14 font-semibold no-underline">
             Abrir financeiro
           </Link>
         </div>

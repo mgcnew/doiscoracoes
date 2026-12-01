@@ -12,3 +12,9 @@ cd frontend
 npm install
 npm run dev
 ```
+
+Acesso de demonstração: em `/entrar`, toque em uma pessoa e digite qualquer código de 4 números (exceto `0000`, que mostra o erro). **Não há segurança real.** O cardápio do cliente fica em `/cardapio`.
+
+Verificação completa: `npm run check` (typecheck, lint, testes e build).
+
+Documentação: [`docs/`](docs/) — auditoria, matriz de funcionalidades, arquitetura, pendências e relatório da conversão.
