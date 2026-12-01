@@ -15,6 +15,14 @@ import { FornecedoresPage } from '@/features/compras/FornecedoresPage';
 import { CompraXmlPage } from '@/features/compras/CompraXmlPage';
 import { ContagemPage, EstoquePage } from '@/features/estoque/EstoquePage';
 import { FuncionariosPage } from '@/features/funcionarios/FuncionariosPage';
+import { CardapioClientePage } from '@/features/cardapio/CardapioClientePage';
+import { ProdutosPage } from '@/features/produtos/ProdutosPage';
+import { PromocoesPage } from '@/features/produtos/PromocoesPage';
+import { ClientesPage } from '@/features/clientes/ClientesPage';
+import { PermissoesPage } from '@/features/permissoes/PermissoesPage';
+import { RelatoriosPage } from '@/features/relatorios/RelatoriosPage';
+import { ConfiguracoesPage } from '@/features/configuracoes/ConfiguracoesPage';
+import { DesignSystemPage } from '@/features/designsystem/DesignSystemPage';
 import { EntregadorAcertoPage, EntregadorPage } from '@/features/entregas/EntregadorPage';
 import { MesaPage, MesasPage } from '@/features/mesas/MesasPage';
 import type { ModuleId } from '@/domain/access';
@@ -56,6 +64,13 @@ const internal: RouteObject[] = [
   { path: 'estoque', element: m('estoque', <EstoquePage />) },
   { path: 'estoque/:id', element: m('estoque', <ContagemPage />) },
   { path: 'funcionarios', element: m('funcionarios', <FuncionariosPage />) },
+  { path: 'produtos', element: m('produtos', <ProdutosPage />) },
+  { path: 'promocoes', element: m('promocoes', <PromocoesPage />) },
+  { path: 'clientes', element: m('clientes', <ClientesPage />) },
+  { path: 'permissoes', element: m('permissoes', <PermissoesPage />) },
+  { path: 'relatorios', element: m('relatorios', <RelatoriosPage />) },
+  { path: 'configuracoes', element: m('configuracoes', <ConfiguracoesPage />) },
+  { path: 'design-system', element: m('configuracoes', <DesignSystemPage />) },
   { path: '*', element: <NotFound /> },
 ];
 
@@ -65,6 +80,7 @@ function m(module: ModuleId, el: ReactNode) {
 
 export const routes: RouteObject[] = [
   { path: '/entrar', element: <LoginPage /> },
+  { path: '/cardapio', element: <CardapioClientePage /> },
   {
     path: '/cozinha',
     element: (

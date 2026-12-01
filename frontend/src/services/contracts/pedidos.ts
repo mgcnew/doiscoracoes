@@ -9,6 +9,9 @@ export interface NewOrderInput {
   cliente?: { nome: string; tel: string; endereco: string; taxa: number };
   itens: Array<Required<Pick<OrderItem, 'q' | 'nome' | 'preco'>> & { obs?: string }>;
   imprimirComanda: boolean;
+  /** Pedidos do cardápio digital entram aguardando confirmação. */
+  origem?: 'salao' | 'cardapio';
+  pagamento?: string;
 }
 
 /**
