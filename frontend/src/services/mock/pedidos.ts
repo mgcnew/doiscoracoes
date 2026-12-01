@@ -1,0 +1,61 @@
+import type { PedidosService } from '../contracts/pedidos';
+import type { Order } from '@/domain/pedidos';
+import { PAY_LABEL } from '@/domain/pagamento';
+import { brl } from '@/lib/format';
+import { HISTORY, LIVE_ORDERS } from '@/mocks/pedidos';
+import { createStore } from './store';
+
+const store = createStore<Order[]>(structuredClone(LIVE_ORDERS));
+let nextId = 1053;
+
+const patchOrder = (id: number, fn: (o: Order) => Order) => store.set((list) => list.map((o) => (o.id === id ? fn(o) : o)));
+
+export const mockPedidos: PedidosService = {
+  snapshot: () => store.get(),
+  subscribe: (l) => store.subscribe(l),
+  async update(id, patch) {
+    patchOrder(id, (o) => ({ ...o, ...patch }));
+  },
+  async refuse(id, motivo) {
+    patchOrder(id, (o) => ({ ...o, stage: 'recusado', timeline: [...o.timeline, { hora: '20h40', evento: `Recusado: ${motivo.toLowerCase()}` }] }));
+  },
+  async create(input) {
+    const subtotal = input.itens.reduce((s, i) => s + i.preco * i.q, 0);
+    const taxa = input.tipo === 'delivery' ? (input.cliente?.taxa ?? 0) : 0;
+    const onde = input.tipo === 'mesa' ? `Mesa ${input.mesa}` : input.tipo === 'balcao' ? 'Balcão' : 'Delivery';
+    const quem = input.tipo === 'mesa' ? 'Garçom Paulo' : input.tipo === 'balcao' ? input.chamarPor || 'Balcão' : `${input.cliente?.nome ?? ''}, no balcão`;
+    const order: Order = {
+      id: nextId++,
+      stage: 'preparo',
+      tipo: input.tipo,
+      mesa: input.mesa,
+      onde,
+      quem,
+      cliente: input.cliente?.nome,
+      tel: input.cliente?.tel,
+      hora: '20h40',
+      tempo: 'agora',
+      minutos: 0,
+      itens: input.itens.map((i) => ({ q: i.q, nome: i.nome, obs: i.obs || undefined, preco: i.preco, status: 'cozinha' })),
+      pag: input.tipo === 'mesa' ? 'Paga ao fechar a mesa' : taxa ? `A receber, taxa ${brl(taxa)}` : 'A receber',
+      total: subtotal + taxa,
+      timeline: [{ hora: '20h40', evento: input.imprimirComanda ? 'Enviado para preparo, comanda impressa' : 'Enviado para preparo' }],
+    };
+    store.set((list) => [order, ...list]);
+    return order;
+  },
+  async addItems(id, itens) {
+    patchOrder(id, (o) => {
+      const add = itens.reduce((s, i) => s + (i.preco ?? 0) * i.q, 0);
+      const conta = o.conta ? [...o.conta, ...itens.map((i) => ({ descricao: `${i.q}x ${i.nome}`, valor: (i.preco ?? 0) * i.q, status: i.status }))] : undefined;
+      return { ...o, stage: o.stage === 'concluido' ? 'preparo' : o.stage, itens: [...o.itens, ...itens], conta, total: Math.round((o.total + add) * 100) / 100 };
+    });
+  },
+  async pay(id, pagamentos) {
+    const desc = pagamentos.map((p) => `${PAY_LABEL[p.metodo]} ${brl(p.valor)}`).join(', ');
+    patchOrder(id, (o) => ({ ...o, stage: 'concluido', pag: desc, timeline: [...o.timeline, { hora: '20h40', evento: `Pago: ${desc}` }] }));
+  },
+  async history() {
+    return HISTORY;
+  },
+};

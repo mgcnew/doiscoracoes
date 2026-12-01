@@ -2,6 +2,17 @@ import { createBrowserRouter, type RouteObject } from 'react-router';
 import { AppShell } from '@/components/layout/AppShell';
 import { LoginPage } from '@/features/acesso/LoginPage';
 import { PainelPage } from '@/features/painel/PainelPage';
+import { PedidosPage } from '@/features/pedidos/PedidosPage';
+import { NovoPedidoPage } from '@/features/pedidos/NovoPedidoPage';
+import { HistoricoPage } from '@/features/pedidos/HistoricoPage';
+import { ReceberPagamentoPage } from '@/features/pedidos/ReceberPagamentoPage';
+import { CozinhaPage } from '@/features/cozinha/CozinhaPage';
+import { CaixaPage } from '@/features/caixa/CaixaPage';
+import { EntregasPage } from '@/features/entregas/EntregasPage';
+import { EntregadorAcertoPage, EntregadorPage } from '@/features/entregas/EntregadorPage';
+import { MesaPage, MesasPage } from '@/features/mesas/MesasPage';
+import type { ModuleId } from '@/domain/access';
+import type { ReactNode } from 'react';
 import { HomeRedirect, RequireModule, RequireUser } from './guards';
 import { NotFound } from './NotFound';
 
@@ -15,11 +26,42 @@ const internal: RouteObject[] = [
       </RequireModule>
     ),
   },
+  { path: 'pedidos', element: m('pedidos', <PedidosPage />) },
+  { path: 'pedidos/novo', element: m('pedidos', <NovoPedidoPage />) },
+  { path: 'pedidos/historico', element: m('pedidos', <HistoricoPage />) },
+  { path: 'pedidos/:id/pagamento', element: m('pedidos', <ReceberPagamentoPage />) },
+  { path: 'mesas', element: m('pedidos', <MesasPage />) },
+  { path: 'mesas/:n', element: m('pedidos', <MesaPage />) },
+  { path: 'caixa', element: m('caixa', <CaixaPage />) },
+  {
+    path: 'entregas',
+    element: (
+      <RequireModule module="entregas" only={['proprietario', 'gerente', 'caixa']}>
+        <EntregasPage />
+      </RequireModule>
+    ),
+  },
+  { path: 'entregador', element: <RequireModule module="entregas" only={['entregador']}><EntregadorPage /></RequireModule> },
+  { path: 'entregador/acerto', element: <RequireModule module="entregas" only={['entregador']}><EntregadorAcertoPage /></RequireModule> },
   { path: '*', element: <NotFound /> },
 ];
 
+function m(module: ModuleId, el: ReactNode) {
+  return <RequireModule module={module}>{el}</RequireModule>;
+}
+
 export const routes: RouteObject[] = [
   { path: '/entrar', element: <LoginPage /> },
+  {
+    path: '/cozinha',
+    element: (
+      <RequireUser>
+        <RequireModule module="pedidos">
+          <CozinhaPage />
+        </RequireModule>
+      </RequireUser>
+    ),
+  },
   {
     path: '/',
     element: (

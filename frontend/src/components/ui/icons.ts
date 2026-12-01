@@ -59,6 +59,8 @@ export const ICONS = {
   pix: 'M12 3l9 9-9 9-9-9zM8 12l4-4 4 4-4 4z',
   troco: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 8v8M8 12h8',
   outro: 'M5 12h.01M12 12h.01M19 12h.01',
+  mesas: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  lixeira: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
 } as const;
 
 export type IconName = keyof typeof ICONS;

@@ -106,16 +106,18 @@ export const BOTTOM_TABS: Record<ProfileId, TabDef[]> = {
     { label: 'Novo', icon: 'novo', path: '/pedidos/novo' },
     { label: 'Entregas', icon: 'entregas', path: '/entregas' },
   ],
+  // A tela "Garçom" usa Mesas, Pedidos, Novo e Mais; a Arquitetura listava também
+  // "Cardápio". Seguimos a tela (ver AUDITORIA, D-03); Cardápio fica em "Mais".
   atendente: [
+    { label: 'Mesas', icon: 'mesas', path: '/mesas' },
     { label: 'Pedidos', icon: 'pedidos', path: '/pedidos' },
     { label: 'Novo', icon: 'novo', path: '/pedidos/novo' },
-    { label: 'Mesas', icon: 'home', path: '/mesas' },
-    { label: 'Cardápio', icon: 'produtos', path: '/produtos' },
   ],
+  // A tela do entregador tem 2 abas; a Arquitetura previa também "Perfil"
+  // (ver AUDITORIA, D-04). O perfil abre pelo avatar no topo.
   entregador: [
     { label: 'Minhas entregas', icon: 'entregas', path: '/entregador' },
-    { label: 'Acerto', icon: 'dinheiro', path: '/entregador/acerto' },
-    { label: 'Perfil', icon: 'pessoa', path: '/entregador/perfil' },
+    { label: 'Meu acerto', icon: 'venda', path: '/entregador/acerto' },
   ],
 };
 

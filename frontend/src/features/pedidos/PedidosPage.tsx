@@ -1,0 +1,199 @@
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { Button, ButtonLink, Dot, Modal, SearchField, SelectField, useToast } from '@/components/ui';
+import { Page, PageHeader } from '@/components/layout/Page';
+import { useOrders } from '@/hooks/useOrders';
+import { services } from '@/services';
+import { LIVE_STAGES, TYPE_TAG, isLive, matchesSearch, matchesType, nextStep, type Order, type TypeFilter } from '@/domain/pedidos';
+import { REFUSE_REASONS } from '@/mocks/pedidos';
+import { brl } from '@/lib/format';
+import { cx } from '@/lib/cx';
+
+const FILTERS: Array<{ value: TypeFilter; label: string }> = [
+  { value: 'todos', label: 'Todos' },
+  { value: 'mesa', label: 'Mesa' },
+  { value: 'balcao', label: 'Balcão' },
+  { value: 'delivery', label: 'Delivery' },
+];
+
+/** Quadro do salão e da cozinha: uma coluna por etapa (desktop, tablet e celular). */
+export function PedidosPage() {
+  const orders = useOrders();
+  const toast = useToast();
+  const [params] = useSearchParams();
+  const [filter, setFilter] = useState<TypeFilter>('todos');
+  const [q, setQ] = useState(params.get('pedido') ?? '');
+  const [refusing, setRefusing] = useState<Order | null>(null);
+  const [reason, setReason] = useState(REFUSE_REASONS[0] ?? '');
+
+  const live = useMemo(() => orders.filter(isLive), [orders]);
+  const visible = live.filter((o) => matchesType(o, filter) && matchesSearch(o, q));
+
+  const advance = async (o: Order) => {
+    const step = nextStep(o);
+    if (!step) return;
+    const before = { stage: o.stage, tempo: o.tempo, quem: o.quem, entregador: o.entregador };
+    await services.pedidos.update(o.id, step.patch);
+    toast.show({ message: step.message, undo: () => void services.pedidos.update(o.id, before) });
+  };
+
+  const confirmRefuse = async () => {
+    if (!refusing) return;
+    const o = refusing;
+    await services.pedidos.refuse(o.id, reason);
+    setRefusing(null);
+    toast.show({ message: `Pedido #${o.id} recusado e guardado no histórico.` });
+  };
+
+  return (
+    <Page className="xl:px-8 xl:pt-7 xl:pb-10" >
+      <PageHeader
+        title="Pedidos"
+        description="Sábado, 28/11, 20h40. Toque na ação do cartão para passar o pedido para a próxima etapa."
+        actions={
+          <>
+            <SearchField
+              label="Buscar pedido"
+              placeholder="Número, cliente ou mesa"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              wrapperClassName="w-full sm:w-[260px]"
+            />
+            <ButtonLink to="/cozinha" variant="quiet" title="Abre a tela da cozinha em tela cheia">
+              Cozinha
+            </ButtonLink>
+            <ButtonLink to="/pedidos/historico" variant="quiet">
+              Histórico
+            </ButtonLink>
+            <ButtonLink to="/pedidos/novo" variant="primary" icon="novo">
+              Novo pedido
+            </ButtonLink>
+          </>
+        }
+      />
+
+      <div role="group" aria-label="Filtrar por tipo" className="flex flex-wrap gap-2">
+        {FILTERS.map((f) => {
+          const on = f.value === filter;
+          const count = live.filter((o) => matchesType(o, f.value)).length;
+          return (
+            <button
+              key={f.value}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setFilter(f.value)}
+              className={cx(
+                'flex h-10 items-center gap-2 rounded-full border px-3.5 text-14',
+                on ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink',
+              )}
+            >
+              {f.label}
+              <span className={cx('rounded-full px-[7px] py-px text-12 font-bold', on ? 'bg-white/20' : 'bg-chip text-body')}>{count}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid items-start gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(250px, 100%), 1fr))' }}>
+        {LIVE_STAGES.map((s) => {
+          const cards = visible.filter((o) => o.stage === s.id);
+          return (
+            <section
+              key={s.id}
+              aria-label={s.title}
+              className={cx('flex flex-col gap-2.5 rounded-18 p-3', s.id === 'aguardando' && cards.length ? 'bg-[#FBEFD9]' : 'bg-band')}
+            >
+              <div className="flex items-center justify-between gap-2 px-1 pt-0.5 pb-1">
+                <h2 className="m-0 flex items-center gap-2 text-15 font-semibold">
+                  <Dot tone={s.tone} className="size-[9px]" />
+                  {s.title}
+                </h2>
+                <span className="text-14 font-semibold text-body">{cards.length}</span>
+              </div>
+              {cards.length === 0 && (
+                <p className="m-0 rounded-12 border-[1.5px] border-dashed border-field px-2.5 py-[18px] text-center text-14 text-meta">
+                  {q || filter !== 'todos' ? 'Nenhum pedido com esse filtro.' : s.empty}
+                </p>
+              )}
+              {cards.map((o) => (
+                <OrderCard key={o.id} order={o} onAdvance={() => void advance(o)} onRefuse={() => setRefusing(o)} />
+              ))}
+            </section>
+          );
+        })}
+      </div>
+
+      <Modal
+        open={!!refusing}
+        onClose={() => setRefusing(null)}
+        title={`Recusar o pedido #${refusing?.id ?? ''}?`}
+        width={440}
+        variant="dialog"
+        hideClose
+        footer={
+          <>
+            <Button onClick={() => setRefusing(null)}>Voltar</Button>
+            <Button variant="primary" className="bg-bad-ink hover:bg-bad-ink/90" onClick={() => void confirmRefuse()}>
+              Recusar pedido
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0 text-15 text-body">
+          O pedido de {refusing?.cliente ?? 'cliente'} sai do quadro e fica no histórico como recusado.
+          {refusing?.tel ? ` Avise a cliente pelo telefone ${refusing.tel}.` : ''}
+        </p>
+        <SelectField label="Motivo" value={reason} onChange={(e) => setReason(e.target.value)} options={REFUSE_REASONS.map((r) => ({ value: r, label: r }))} />
+      </Modal>
+    </Page>
+  );
+}
+
+function OrderCard({ order: o, onAdvance, onRefuse }: { order: Order; onAdvance: () => void; onRefuse: () => void }) {
+  const step = nextStep(o);
+  return (
+    <article className="flex flex-col gap-2.5 rounded-14 border border-line bg-surface p-3.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex items-center gap-2">
+            <strong className="text-16 font-bold">#{o.id}</strong>
+            <span className={cx('rounded-full px-2 py-0.5 text-12 font-bold', TYPE_TAG[o.tipo])}>{o.onde}</span>
+          </span>
+          <span className="text-13 text-support">{o.quem}</span>
+        </div>
+        <span className="text-13 whitespace-nowrap text-meta">{o.tempo}</span>
+      </div>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0 text-14">
+        {o.itens.map((i, idx) => (
+          <li key={idx} className="flex flex-col">
+            <span>
+              <strong className="font-semibold">{i.q}x</strong> {i.nome}
+            </span>
+            {i.obs && <span className="self-start rounded-6 bg-warn-surface px-1.5 py-px text-13 text-warn-ink">{i.obs}</span>}
+          </li>
+        ))}
+      </ul>
+      <div className="flex items-baseline justify-between gap-2 border-t border-line-3 pt-2">
+        <span className="text-13 text-support">{o.pag}</span>
+        <strong className="font-bold whitespace-nowrap">{brl(o.total)}</strong>
+      </div>
+      {step && (
+        <div className="flex gap-2">
+          {o.stage === 'aguardando' && (
+            <Button variant="danger" className="px-3" onClick={onRefuse}>
+              Recusar
+            </Button>
+          )}
+          <Button variant={step.primary ? 'primary' : 'secondary'} className="h-auto min-h-11 flex-1 px-3 py-2 leading-tight whitespace-normal!" onClick={onAdvance}>
+            {step.label}
+          </Button>
+        </div>
+      )}
+      {o.tipo === 'mesa' && (o.stage === 'preparo' || o.stage === 'pronto') && (
+        <ButtonLink to={`/pedidos/${o.id}/pagamento`} variant="ghost" size="sm" className="self-start px-0 hover:bg-transparent">
+          Receber pagamento
+        </ButtonLink>
+      )}
+    </article>
+  );
+}

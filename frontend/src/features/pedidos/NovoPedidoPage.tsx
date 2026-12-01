@@ -1,0 +1,327 @@
+import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Avatar, Button, ButtonLink, Checkbox, Icon, Modal, SearchField, Segmented } from '@/components/ui';
+import { services } from '@/services';
+import { CATALOG, CATALOG_CATS, DELIVERY_CLIENTE, MESAS_OCUPADAS, type CatalogCat, type CatalogProduct } from '@/mocks/catalogo';
+import type { Order, OrderType } from '@/domain/pedidos';
+import { brl } from '@/lib/format';
+import { cx } from '@/lib/cx';
+
+interface CartLine {
+  id: string;
+  q: number;
+  obs: string;
+}
+
+const INITIAL_CART: CartLine[] = [
+  { id: 'g1', q: 1, obs: 'Bem passada' },
+  { id: 'b2', q: 1, obs: '' },
+];
+
+const byId = (id: string) => CATALOG.find((p) => p.id === id);
+
+function flagInfo(p: CatalogProduct) {
+  if (p.flag === 'indisp') return { tag: 'Indisponível', cls: 'bg-bad-bg text-bad-ink', off: true };
+  if (p.flag === 'horario') return { tag: 'Só no almoço', cls: 'bg-chip text-body', off: true };
+  if (p.flag === 'baixo') return { tag: 'Estoque baixo', cls: 'bg-warn-bg text-warn-ink', off: false };
+  return { tag: '', cls: '', off: false };
+}
+
+/** Novo pedido (artboard tablet 768): produtos à esquerda, comanda à direita; empilha no celular. */
+export function NovoPedidoPage() {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [type, setType] = useState<OrderType>('mesa');
+  const [mesa, setMesa] = useState(() => Number(params.get('mesa')) || 5);
+  const [chamarPor, setChamarPor] = useState('Rodrigo');
+  const [cat, setCat] = useState<CatalogCat>('G');
+  const [q, setQ] = useState('');
+  const [cart, setCart] = useState<CartLine[]>(INITIAL_CART);
+  const [editing, setEditing] = useState('');
+  const [print, setPrint] = useState(true);
+  const [sent, setSent] = useState<Order | null>(null);
+  const [sending, setSending] = useState(false);
+
+  const qtyOf = (id: string) => cart.find((x) => x.id === id)?.q ?? 0;
+  const add = (id: string) =>
+    setCart((c) => (c.some((x) => x.id === id) ? c.map((x) => (x.id === id ? { ...x, q: x.q + 1 } : x)) : [...c, { id, q: 1, obs: '' }]));
+  const products = CATALOG.filter((p) => (q.trim() ? p.nome.toLowerCase().includes(q.trim().toLowerCase()) : p.cat === cat));
+
+  const subtotal = cart.reduce((s, c) => s + (byId(c.id)?.preco ?? 0) * c.q, 0);
+  const fee = type === 'delivery' ? DELIVERY_CLIENTE.taxa : 0;
+  const count = cart.reduce((s, c) => s + c.q, 0);
+  const empty = cart.length === 0;
+  const where = type === 'mesa' ? `Mesa ${mesa}` : type === 'balcao' ? `Balcão, ${chamarPor || 'sem nome'}` : `Delivery, ${DELIVERY_CLIENTE.nome}`;
+
+  const send = async () => {
+    if (empty) return;
+    setSending(true);
+    const order = await services.pedidos.create({
+      tipo: type,
+      mesa: type === 'mesa' ? mesa : undefined,
+      chamarPor: type === 'balcao' ? chamarPor : undefined,
+      cliente: type === 'delivery' ? { nome: DELIVERY_CLIENTE.nome, tel: DELIVERY_CLIENTE.tel, endereco: DELIVERY_CLIENTE.endereco, taxa: DELIVERY_CLIENTE.taxa } : undefined,
+      itens: cart.map((c) => {
+        const p = byId(c.id);
+        return { q: c.q, nome: p?.nome ?? c.id, preco: p?.preco ?? 0, obs: c.obs };
+      }),
+      imprimirComanda: print,
+    });
+    setSending(false);
+    setSent(order);
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-3 py-3 md:px-5">
+        <div className="flex items-center gap-1.5">
+          <Link to="/pedidos" aria-label="Voltar para pedidos" className="flex size-11 items-center justify-center rounded-12 text-ink hover:bg-hover hover:text-ink">
+            <Icon name="chevronEsquerda" size={22} />
+          </Link>
+          <h1 className="m-0 font-display text-22 font-semibold">Novo pedido</h1>
+        </div>
+        <Segmented
+          label="Tipo do pedido"
+          value={type}
+          onChange={setType}
+          className="[&>button]:h-10 [&>button]:px-4 [&>button]:text-15"
+          options={[
+            { value: 'mesa', label: 'Mesa' },
+            { value: 'balcao', label: 'Balcão' },
+            { value: 'delivery', label: 'Delivery' },
+          ]}
+        />
+      </header>
+
+      <div className="flex min-h-[72px] items-center border-b border-line bg-surface px-4 py-3 md:px-5">
+        {type === 'mesa' && (
+          <div className="flex w-full min-w-0 items-center gap-3">
+            <span className="flex-none text-14 font-semibold" id="mesa-label">
+              Mesa
+            </span>
+            <div role="group" aria-labelledby="mesa-label" className="no-scrollbar flex gap-1.5 overflow-x-auto">
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => {
+                const on = n === mesa;
+                const occ = MESAS_OCUPADAS.includes(n);
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={`Mesa ${n}${occ ? ', ocupada' : ''}`}
+                    onClick={() => setMesa(n)}
+                    className={cx(
+                      'size-11 flex-none rounded-12 text-15 font-semibold',
+                      on ? 'border-2 border-wine bg-[#FBF3F3] text-wine' : occ ? 'border border-[#C5D7F1] bg-info-bg text-info-ink' : 'border border-line bg-surface text-ink',
+                    )}
+                  >
+                    {n}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        {type === 'balcao' && (
+          <label className="flex w-full items-center gap-3 text-14 font-semibold">
+            Chamar por
+            <input
+              type="text"
+              value={chamarPor}
+              onChange={(e) => setChamarPor(e.target.value)}
+              className="h-11 min-w-0 flex-1 rounded-12 border-[1.5px] border-field px-3.5 text-16 font-normal outline-none focus:border-ink"
+            />
+          </label>
+        )}
+        {type === 'delivery' && (
+          <div className="flex w-full items-center gap-3">
+            <Avatar initials={DELIVERY_CLIENTE.iniciais} size={40} />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <strong className="font-semibold">
+                {DELIVERY_CLIENTE.nome}, {DELIVERY_CLIENTE.tel}
+              </strong>
+              <span className="text-13 text-support">
+                {DELIVERY_CLIENTE.endereco}. Taxa calculada pela rota: {brl(DELIVERY_CLIENTE.taxa)}
+              </span>
+            </span>
+            <ButtonLink to="/clientes" size="sm" variant="secondary">
+              Trocar
+            </ButtonLink>
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-1 flex-col md:flex-row">
+        <section aria-label="Produtos" className="flex min-w-0 flex-1 flex-col gap-3 px-4 py-4 md:pr-4 md:pl-5">
+          <SearchField label="Buscar produto" placeholder="Buscar produto" value={q} onChange={(e) => setQ(e.target.value)} wrapperClassName="border-[1.5px] border-field" />
+          {!q.trim() && (
+            <div role="group" aria-label="Categoria" className="flex flex-wrap gap-1.5">
+              {CATALOG_CATS.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  aria-pressed={c.id === cat}
+                  onClick={() => setCat(c.id)}
+                  className={cx(
+                    'h-10 rounded-full border px-3.5 text-14',
+                    c.id === cat ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink',
+                  )}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {cat === 'R' && !q.trim() && (
+            <p className="m-0 flex items-center gap-2 rounded-12 bg-chip px-3 py-2.5 text-14 text-body">
+              <Icon name="relogio" size={18} />
+              Refeições são vendidas das 11h às 15h. Agora aparecem só para consulta.
+            </p>
+          )}
+          {products.length === 0 && <p className="m-0 py-6 text-center text-14 text-meta">Nenhum produto encontrado.</p>}
+          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
+            {products.map((p) => {
+              const f = flagInfo(p);
+              const qty = qtyOf(p.id);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  disabled={f.off}
+                  aria-label={f.off ? `${p.nome}, ${f.tag}` : `Adicionar ${p.nome}`}
+                  onClick={() => add(p.id)}
+                  className={cx(
+                    'flex min-h-24 flex-col items-start justify-between gap-2.5 rounded-14 px-3.5 py-3 text-left',
+                    f.off ? 'border border-dashed border-field bg-bg text-meta' : qty ? 'border-2 border-wine bg-surface text-ink' : 'border border-line bg-surface text-ink hover:bg-subtle',
+                  )}
+                >
+                  <span className="text-15 leading-[1.3] font-semibold">{p.nome}</span>
+                  <span className="flex w-full items-center justify-between gap-1.5">
+                    <span className="font-bold">{brl(p.preco)}</span>
+                    {f.tag && <span className={cx('rounded-full px-2 py-0.5 text-12 font-bold', f.cls)}>{f.tag}</span>}
+                    {qty > 0 && (
+                      <span className="flex h-[26px] min-w-[26px] items-center justify-center rounded-[13px] bg-wine px-1.5 text-13 font-bold text-white">{qty}</span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <aside aria-label="Comanda" className="flex flex-col border-t border-line bg-surface md:sticky md:top-0 md:h-dvh md:w-[316px] md:flex-none md:border-t-0 md:border-l xl:w-[360px]">
+          <div className="flex items-baseline justify-between px-[18px] pt-4 pb-2">
+            <h2 className="m-0 text-17 font-semibold">{where}</h2>
+            <span className="text-13 text-meta">
+              {count} {count === 1 ? 'item' : 'itens'}
+            </span>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-[18px]">
+            {empty && <p className="my-6 text-center text-14 text-meta">Toque nos produtos para adicionar.</p>}
+            {cart.map((c) => {
+              const p = byId(c.id);
+              if (!p) return null;
+              const isEditing = editing === c.id;
+              return (
+                <div key={c.id} className="flex flex-col gap-2 border-b border-line-3 py-3">
+                  <div className="flex justify-between gap-2">
+                    <span className="font-semibold">{p.nome}</span>
+                    <span className="font-semibold whitespace-nowrap">{brl(p.preco * c.q)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center rounded-12 border-[1.5px] border-field">
+                      <button
+                        type="button"
+                        aria-label={c.q === 1 ? `Remover ${p.nome}` : 'Menos um'}
+                        onClick={() => setCart((cs) => (c.q === 1 ? cs.filter((x) => x.id !== c.id) : cs.map((x) => (x.id === c.id ? { ...x, q: x.q - 1 } : x))))}
+                        className="flex h-10 w-11 items-center justify-center border-0 bg-transparent text-ink"
+                      >
+                        <Icon name={c.q === 1 ? 'lixeira' : 'menos'} size={16} />
+                      </button>
+                      <span className="min-w-7 text-center font-bold">{c.q}</span>
+                      <button type="button" aria-label="Mais um" onClick={() => add(c.id)} className="flex h-10 w-11 items-center justify-center border-0 bg-transparent text-ink">
+                        <Icon name="novo" size={16} />
+                      </button>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setEditing(isEditing ? '' : c.id)}
+                      className="h-10 border-0 bg-transparent px-2.5 text-14 font-semibold text-wine"
+                    >
+                      {isEditing ? 'Pronto' : c.obs ? 'Editar obs.' : 'Observação'}
+                    </button>
+                  </div>
+                  {isEditing && (
+                    <label className="flex flex-col gap-1 text-13 font-semibold">
+                      Observação para a cozinha
+                      <input
+                        type="text"
+                        autoFocus
+                        value={c.obs}
+                        placeholder="Ex.: sem cebola"
+                        onChange={(e) => setCart((cs) => cs.map((x) => (x.id === c.id ? { ...x, obs: e.target.value } : x)))}
+                        className="h-11 rounded-10 border-[1.5px] border-field px-3 text-15 font-normal outline-none focus:border-ink"
+                      />
+                    </label>
+                  )}
+                  {c.obs && !isEditing && <span className="self-start rounded-6 bg-warn-surface px-2 py-0.5 text-13 text-warn-ink">{c.obs}</span>}
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex flex-col gap-2 border-t border-line px-[18px] pt-3.5 pb-[18px]">
+            <div className="flex justify-between text-14">
+              <span className="text-body">Produtos</span>
+              <span>{brl(subtotal)}</span>
+            </div>
+            {type === 'delivery' && (
+              <div className="flex justify-between text-14">
+                <span className="text-body">Taxa de entrega</span>
+                <span>{brl(fee)}</span>
+              </div>
+            )}
+            <div className="flex items-baseline justify-between pt-1">
+              <span className="font-semibold">Total</span>
+              <span className="font-display text-26 font-semibold">{brl(subtotal + fee)}</span>
+            </div>
+            <Checkbox checked={print} onChange={setPrint} className="text-14">
+              Imprimir comanda na cozinha
+            </Checkbox>
+            <Button variant="primary" size="lg" disabled={empty} loading={sending} onClick={() => void send()}>
+              Enviar para preparo
+            </Button>
+          </div>
+        </aside>
+      </div>
+
+      <Modal open={!!sent} onClose={() => setSent(null)} title={`Pedido #${sent?.id ?? ''} enviado para a cozinha`} width={420} variant="dialog" hideClose>
+        <div className="flex flex-col items-center gap-3 text-center">
+          <span aria-hidden className="flex size-14 items-center justify-center rounded-full bg-ok-bg text-ok-ink">
+            <Icon name="ok" size={28} />
+          </span>
+          <p className="m-0 text-body">
+            {sent?.onde}
+            {sent?.tipo === 'balcao' ? `, ${sent.quem}` : sent?.tipo === 'delivery' ? `, ${sent.cliente}` : ''}, {brl(sent?.total ?? 0)}.{' '}
+            {print ? 'A comanda foi para a impressora da cozinha e o pedido entrou em Em preparo.' : 'O pedido entrou em Em preparo.'}
+          </p>
+          <span className="text-12 text-meta">Impressão simulada: ainda não há impressora conectada.</span>
+          <div className="mt-1.5 flex w-full gap-2.5">
+            <Button
+              className="h-12 flex-1"
+              onClick={() => {
+                setSent(null);
+                setCart([]);
+                setEditing('');
+              }}
+            >
+              Outro pedido
+            </Button>
+            <Button variant="primary" className="h-12 flex-1" onClick={() => navigate('/pedidos')}>
+              Ver pedidos
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

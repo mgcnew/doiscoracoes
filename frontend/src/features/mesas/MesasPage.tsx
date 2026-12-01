@@ -1,0 +1,226 @@
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { Icon, IconButton, buttonClasses, useToast } from '@/components/ui';
+import { Page } from '@/components/layout/Page';
+import { useUser } from '@/app/session';
+import { useOrders } from '@/hooks/useOrders';
+import { services } from '@/services';
+import { CATALOG } from '@/mocks/catalogo';
+import { MESAS } from '@/mocks/pedidos';
+import { contaLinhas, type OrderItem } from '@/domain/pedidos';
+import { brl } from '@/lib/format';
+import { cx } from '@/lib/cx';
+
+/** Garçom: mapa de mesas (artboard celular 390), adaptado a telas maiores. */
+export function MesasPage() {
+  const user = useUser();
+  const orders = useOrders();
+  const navigate = useNavigate();
+  const toast = useToast();
+
+  return (
+    <Page className="max-w-[960px]">
+      <header className="flex flex-col">
+        <span className="text-14 text-support">
+          {user.name}, {user.roleLabel.toLowerCase()}
+        </span>
+        <h1 className="m-0 font-display text-26 font-semibold">Mesas</h1>
+      </header>
+      <div className="flex flex-wrap gap-3.5 text-13 text-body">
+        <Legend cls="border-[#9DB8E0] bg-info-bg" label="Ocupada" />
+        <Legend cls="border-field bg-surface" label="Livre" />
+        <Legend cls="border-[#E0B66A] bg-warn-bg" label="Pediu a conta" />
+      </div>
+      <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
+        {MESAS.map((m) => {
+          const order = orders.find((o) => o.mesa === m.n && o.stage !== 'concluido' && o.stage !== 'recusado');
+          const estado = order ? (m.estado === 'conta' ? 'conta' : 'ocupada') : m.pedidoId && orders.some((o) => o.id === m.pedidoId) ? 'livre' : m.estado;
+          const total = order ? order.total : m.total;
+          const info = estado === 'livre' ? 'Livre' : estado === 'conta' ? `Conta ${brl(total ?? 0)}` : brl(total ?? 0);
+          return (
+            <button
+              key={m.n}
+              type="button"
+              aria-label={`Mesa ${m.n}, ${estado === 'livre' ? 'livre' : estado === 'conta' ? 'pediu a conta' : 'ocupada, ' + brl(total ?? 0)}`}
+              onClick={() => {
+                if (order) navigate(`/mesas/${m.n}`);
+                else if (estado === 'livre') navigate(`/pedidos/novo?mesa=${m.n}`);
+                else toast.show({ message: `Mesa ${m.n}: o design não detalha os itens desta mesa.`, actionLabel: 'Ok' });
+              }}
+              className={cx(
+                'flex min-h-[88px] flex-col items-center justify-center gap-0.5 rounded-16',
+                estado === 'livre' ? 'border border-field bg-surface text-body' : estado === 'conta' ? 'border-[1.5px] border-[#E0B66A] bg-warn-bg text-warn-ink' : 'border-[1.5px] border-[#9DB8E0] bg-info-bg text-info-ink',
+              )}
+            >
+              <strong className="font-display text-24 font-semibold">{m.n}</strong>
+              <span className="text-12 font-semibold">{info}</span>
+            </button>
+          );
+        })}
+      </div>
+    </Page>
+  );
+}
+
+function Legend({ cls, label }: { cls: string; label: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span aria-hidden className={cx('size-3 rounded-[4px] border', cls)} />
+      {label}
+    </span>
+  );
+}
+
+type Draft = OrderItem & { id: string };
+
+/** Pedido aberto de uma mesa: itens enviados, itens novos e "pediu a conta". */
+export function MesaPage() {
+  const { n } = useParams();
+  const orders = useOrders();
+  const toast = useToast();
+  const order = orders.find((o) => o.mesa === Number(n) && o.stage !== 'concluido' && o.stage !== 'recusado');
+  const [view, setView] = useState<'mesa' | 'add'>('mesa');
+  const [extra, setExtra] = useState<Draft[]>([]);
+  const [cat, setCat] = useState<'pz' | 'bb'>('bb');
+
+  if (!order) {
+    return (
+      <Page className="max-w-[720px]">
+        <p className="m-0 text-body">Mesa {n} não tem pedido aberto.</p>
+        <Link to="/mesas" className={buttonClasses('secondary', 'md', false, 'self-start')}>
+          Voltar para mesas
+        </Link>
+      </Page>
+    );
+  }
+
+  const nNew = extra.reduce((t, e) => t + e.q, 0);
+  const sumNew = extra.reduce((t, e) => t + e.q * (e.preco ?? 0), 0);
+  const add = (id: string, nome: string, preco: number) =>
+    setExtra((x) => (x.some((e) => e.id === id) ? x.map((e) => (e.id === id ? { ...e, q: e.q + 1 } : e)) : [...x, { id, q: 1, nome, preco }]));
+
+  const send = async () => {
+    await services.pedidos.addItems(order.id, extra.map(({ q, nome, preco }) => ({ q, nome, preco, status: 'cozinha' })));
+    setExtra([]);
+    toast.show({ message: `Itens da mesa ${n} enviados. A comanda saiu na cozinha.` });
+  };
+
+  if (view === 'add') {
+    const products = CATALOG.filter((p) => (cat === 'pz' ? p.cat === 'G' || p.cat === 'M' : p.cat === 'B') && !p.flag.match(/indisp|horario/));
+    return (
+      <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col">
+        <div className="flex items-center gap-1 px-2 py-2.5">
+          <IconButton icon="chevronEsquerda" label="Voltar para a mesa" className="border-0 bg-transparent" iconSize={22} onClick={() => setView('mesa')} />
+          <h1 className="m-0 font-display text-22 font-semibold">Adicionar na mesa {n}</h1>
+        </div>
+        <div role="group" aria-label="Categorias" className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-2">
+          {(
+            [
+              ['pz', 'Pizzas'],
+              ['bb', 'Bebidas'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={id === cat}
+              onClick={() => setCat(id)}
+              className={cx('h-10 flex-none rounded-full border px-4 text-14', id === cat ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface text-ink')}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-col px-4 pb-28">
+          {products.map((p) => {
+            const q = extra.find((e) => e.id === p.id)?.q ?? 0;
+            return (
+              <div key={p.id} className="flex items-center gap-3 border-b border-line-2 py-3">
+                <span className="flex flex-1 flex-col">
+                  <span className="font-semibold">{p.nome}</span>
+                  <span className="text-14 text-body">{brl(p.preco)}</span>
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Adicionar ${p.nome}`}
+                  onClick={() => add(p.id, p.nome, p.preco)}
+                  className={cx('h-12 min-w-12 rounded-12 text-20 font-bold', q ? 'border-0 bg-wine text-white' : 'border-[1.5px] border-wine bg-surface text-wine')}
+                >
+                  {q || '+'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="sticky bottom-[84px] mx-3 mb-5 md:bottom-5">
+          <button type="button" onClick={() => setView('mesa')} className="h-14 w-full rounded-16 border-0 bg-ink text-16 font-semibold text-white">
+            {nNew ? `Voltar para a mesa com ${nNew} ${nNew === 1 ? 'item novo' : 'itens novos'}` : 'Voltar para a mesa'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col">
+      <div className="flex items-center gap-1 px-2 py-2.5">
+        <Link to="/mesas" aria-label="Voltar para mesas" className="flex size-11 items-center justify-center text-ink hover:text-ink">
+          <Icon name="chevronEsquerda" size={22} />
+        </Link>
+        <div className="flex flex-col">
+          <h1 className="m-0 font-display text-24 font-semibold">Mesa {n}</h1>
+          <span className="text-13 text-support">
+            Pedido #{order.id}, aberta às {order.hora}
+          </span>
+        </div>
+      </div>
+      <div className="flex flex-col gap-3 px-4 pb-6">
+        <section className="rounded-16 border border-line bg-surface px-3.5 py-1.5">
+          {contaLinhas(order).map((l, i) => (
+            <div key={i} className="flex items-center gap-2.5 border-b border-line-3 py-2.5">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="font-semibold">{l.descricao}</span>
+                <span className={cx('text-13', l.status === 'servido' ? 'text-ok-ink' : 'text-info-ink')}>{l.status === 'servido' ? 'Servido' : 'Na cozinha'}</span>
+              </span>
+              <strong className="font-semibold whitespace-nowrap">{brl(l.valor)}</strong>
+            </div>
+          ))}
+          {extra.map((e, i) => (
+            <div key={e.id} className="flex items-center gap-2.5 border-b border-line-3 py-2.5">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="font-semibold">
+                  {e.q}x {e.nome}
+                </span>
+                <span className="text-13 font-semibold text-warn-ink">Ainda não enviado</span>
+              </span>
+              <strong className="font-semibold whitespace-nowrap">{brl((e.preco ?? 0) * e.q)}</strong>
+              <IconButton icon="fechar" size={40} iconSize={16} className="rounded-10 text-body" label={`Remover ${e.nome}`} onClick={() => setExtra(extra.filter((_, j) => j !== i))} />
+            </div>
+          ))}
+          <div className="flex justify-between py-3">
+            <strong className="font-semibold">Total da mesa</strong>
+            <strong className="font-display text-22 font-semibold">{brl(order.total + sumNew)}</strong>
+          </div>
+        </section>
+        <button
+          type="button"
+          onClick={() => setView('add')}
+          className="flex h-[52px] items-center justify-center gap-2 rounded-14 border-[1.5px] border-wine bg-surface font-bold text-wine"
+        >
+          <Icon name="novo" size={20} />
+          Adicionar itens
+        </button>
+        <Link to={`/pedidos/${order.id}/pagamento`} className={buttonClasses('secondary', 'md', true, 'h-12')}>
+          Mesa pediu a conta
+        </Link>
+      </div>
+      {nNew > 0 && (
+        <div className="sticky bottom-[84px] border-t border-line bg-surface px-4 pt-3 pb-4 md:bottom-0 md:pb-6">
+          <button type="button" onClick={() => void send()} className="h-14 w-full rounded-14 border-0 bg-wine text-17 font-bold text-white">
+            Enviar {nNew} {nNew === 1 ? 'item' : 'itens'} para a cozinha
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

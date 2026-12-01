@@ -1,0 +1,178 @@
+import { useCallback, useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { Card, Chips, ErrorState, Icon, LoadingRows, SearchField } from '@/components/ui';
+import { Page } from '@/components/layout/Page';
+import { useResource } from '@/hooks/useResource';
+import { useOrders } from '@/hooks/useOrders';
+import { usePending } from '@/hooks/usePending';
+import { services } from '@/services';
+import type { HistoryEntry } from '@/mocks/pedidos';
+import { PEDIDOS_NO_DIA } from '@/mocks/pedidos';
+import type { TypeFilter } from '@/domain/pedidos';
+import { brl } from '@/lib/format';
+import { cx } from '@/lib/cx';
+
+const SIT_LABEL = { concluido: 'Concluído', recusado: 'Recusado', mesa_aberta: 'Mesa aberta' } as const;
+const SIT_CLS = { concluido: 'bg-ok-bg text-ok-ink', recusado: 'bg-bad-bg text-bad-ink', mesa_aberta: 'bg-info-bg text-info-ink' } as const;
+
+export function HistoricoPage() {
+  const load = useCallback(() => services.pedidos.history(), []);
+  const res = useResource(load);
+  const live = useOrders();
+  const pending = usePending();
+  const [f, setF] = useState<TypeFilter>('todos');
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState(1041);
+
+  // Pedidos encerrados nesta sessão (concluídos/recusados no quadro) entram no topo.
+  const all = useMemo<HistoryEntry[]>(() => {
+    const closed: HistoryEntry[] = live
+      .filter((o) => o.stage === 'concluido' || o.stage === 'recusado')
+      .map((o) => ({
+        id: o.id,
+        hora: o.hora,
+        tipo: o.tipo,
+        onde: o.onde,
+        quem: o.quem,
+        pag: o.pag,
+        total: o.total,
+        situacao: o.stage === 'recusado' ? 'recusado' : 'concluido',
+        itens: o.itens.map((i) => ({ descricao: `${i.q > 1 ? i.q + ' ' : ''}${i.nome}`, valor: i.preco ? brl(i.preco * i.q) : '' })),
+        timeline: o.timeline,
+      }));
+    return [...closed, ...(res.data ?? [])];
+  }, [live, res.data]);
+
+  if (res.status === 'loading') return <Page><Card className="p-5"><LoadingRows label="Carregando histórico" /></Card></Page>;
+  if (res.status === 'error') return <Page><ErrorState title="O histórico não carregou" onRetry={res.reload} /></Page>;
+
+  const t = q.trim().toLowerCase();
+  const list = all.filter((o) => (f === 'todos' || o.tipo === f) && (!t || [String(o.id), o.quem, o.onde].some((v) => v.toLowerCase().includes(t))));
+  const d = all.find((o) => o.id === sel) ?? list[0];
+
+  return (
+    <Page className="xl:px-8 xl:pb-10">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <Link to="/pedidos" className="text-14 font-semibold no-underline">
+            Pedidos
+          </Link>
+          <h1 className="m-0 font-display text-24 font-semibold md:text-30">Histórico de pedidos</h1>
+        </div>
+        <SearchField label="Buscar pedido" placeholder="Número, cliente ou telefone" value={q} onChange={(e) => setQ(e.target.value)} wrapperClassName="w-full sm:w-[300px]" />
+      </header>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={() => pending('Escolher outra data')}
+          className="flex h-10 items-center gap-2 rounded-10 border border-line bg-surface px-3.5 text-14 font-semibold text-ink"
+        >
+          <Icon name="calendario" size={16} />
+          Hoje, 28/11
+        </button>
+        <Chips
+          label="Tipo"
+          size="md"
+          value={f}
+          onChange={setF}
+          options={[
+            { value: 'todos', label: 'Todos' },
+            { value: 'mesa', label: 'Mesa' },
+            { value: 'balcao', label: 'Balcão' },
+            { value: 'delivery', label: 'Delivery' },
+          ]}
+        />
+        <span className="text-14 text-body">
+          {list.length} pedidos mostrados de {PEDIDOS_NO_DIA} no dia
+        </span>
+      </div>
+      <div className="flex flex-wrap items-start gap-5">
+        <Card as="section" className="min-w-0 flex-[2_1_560px] overflow-x-auto px-3 py-1.5">
+          <table className="w-full min-w-[620px] border-collapse text-14">
+            <thead>
+              <tr>
+                {['Pedido', 'Hora', 'Onde e quem', 'Pagamento', 'Total', 'Situação'].map((h) => (
+                  <th key={h} scope="col" className={cx('border-b border-line-2 px-2 py-3 text-13 font-semibold text-meta', h === 'Total' ? 'text-right' : 'text-left')}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {list.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-meta">
+                    Nenhum pedido encontrado.
+                  </td>
+                </tr>
+              )}
+              {list.map((o) => (
+                <tr key={o.id} className={cx('hover:bg-[#FBF9F8]', o.id === d?.id && 'bg-[#FBF3F3]')}>
+                  <td className="border-b border-line-3 px-2 py-2.5">
+                    <button
+                      type="button"
+                      aria-pressed={o.id === d?.id}
+                      onClick={() => setSel(o.id)}
+                      className="min-h-11 border-0 bg-transparent p-0 font-bold text-ink underline underline-offset-[3px]"
+                    >
+                      #{o.id}
+                    </button>
+                  </td>
+                  <td className="border-b border-line-3 px-2 py-2.5 text-body">{o.hora}</td>
+                  <td className="border-b border-line-3 px-2 py-2.5">
+                    <span className="flex flex-col">
+                      <span className="font-medium">{o.onde}</span>
+                      <span className="text-13 text-meta">{o.quem}</span>
+                    </span>
+                  </td>
+                  <td className="border-b border-line-3 px-2 py-2.5 text-body">{o.pag}</td>
+                  <td className="border-b border-line-3 px-2 py-2.5 text-right font-bold">{brl(o.total)}</td>
+                  <td className="border-b border-line-3 px-2 py-2.5">
+                    <span className={cx('inline-flex rounded-full px-2.5 py-[3px] text-13 font-semibold whitespace-nowrap', SIT_CLS[o.situacao])}>{SIT_LABEL[o.situacao]}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+        {d && (
+          <Card as="aside" aria-labelledby="dt-t" className="flex w-full flex-[1_1_300px] flex-col gap-3 p-5 md:max-w-[380px]">
+            <div className="flex items-baseline justify-between">
+              <h2 id="dt-t" className="m-0 text-18 font-semibold">
+                Pedido #{d.id}
+              </h2>
+              <span className={cx('inline-flex rounded-full px-2.5 py-[3px] text-13 font-semibold', SIT_CLS[d.situacao])}>{SIT_LABEL[d.situacao]}</span>
+            </div>
+            <span className="text-14 text-body">
+              {d.onde}, {d.quem}
+            </span>
+            <div className="flex flex-col border-t border-line-2">
+              {d.itens.map((i, k) => (
+                <div key={k} className="flex justify-between gap-2 border-b border-hover py-1.5 text-14">
+                  <span>{i.descricao}</span>
+                  <span>{i.valor}</span>
+                </div>
+              ))}
+              <div className="flex justify-between py-2">
+                <strong className="font-semibold">Total</strong>
+                <strong className="font-bold">{brl(d.total)}</strong>
+              </div>
+            </div>
+            <span className="text-13 font-semibold text-meta">Linha do tempo</span>
+            <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
+              {d.timeline.map((e, k) => (
+                <li key={k} className="flex gap-2.5 text-14">
+                  <span className="w-[46px] flex-none text-meta">{e.hora}</span>
+                  <span>{e.evento}</span>
+                </li>
+              ))}
+            </ol>
+            <button type="button" onClick={() => pending('Reimprimir comanda')} className="h-11 rounded-12 border border-field bg-surface font-semibold text-ink hover:bg-hover">
+              Reimprimir comanda
+            </button>
+          </Card>
+        )}
+      </div>
+    </Page>
+  );
+}

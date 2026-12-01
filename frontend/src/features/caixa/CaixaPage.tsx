@@ -1,0 +1,591 @@
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { Button, Card, Checkbox, Icon, Modal, Radio, SelectField, StatusPill, TextField, useToast, type IconName } from '@/components/ui';
+import { Page } from '@/components/layout/Page';
+import { usePending } from '@/hooks/usePending';
+import { services } from '@/services';
+import {
+  FUNDO_FIXO,
+  KIND_INFO,
+  diferenca,
+  esperadoNaGaveta,
+  movimentoARetirar,
+  podeFechar,
+  rotuloDiferenca,
+  temDiferenca,
+  type CashStep,
+  type Motivo,
+} from '@/domain/caixa';
+import { CAIXA_HISTORICO, CAIXA_OUTROS, CAIXA_TURNO, CASH_FORMS, CATEGORIAS_DESPESA, type CashFormKind } from '@/mocks/caixa';
+import { brl, brlInput, parseBRL } from '@/lib/format';
+import { cx } from '@/lib/cx';
+import { TONE_CLASSES } from '@/components/ui/tone';
+
+const STEPS: Array<{ id: CashStep; label: string }> = [
+  { id: 'abrir', label: 'Abrir' },
+  { id: 'turno', label: 'Movimentar' },
+  { id: 'fechar', label: 'Conferir' },
+  { id: 'fechado', label: 'Fechado' },
+];
+
+const KIND_ICON: Record<string, IconName> = {
+  abertura: 'abertura',
+  venda: 'venda',
+  devolucao: 'devolucao',
+  troco: 'troco',
+  sangria: 'sangria',
+  despesa: 'despesa',
+};
+
+function useCaixa() {
+  return useSyncExternalStore(services.caixa.subscribe, services.caixa.snapshot);
+}
+
+/**
+ * Caixa do turno (artboards desktop 1440 e celular 390): abrir com fundo fixo,
+ * movimentar (troco, sangria, despesa), conferir e fechar.
+ */
+export function CaixaPage() {
+  const { step, moves, fechamento } = useCaixa();
+  const toast = useToast();
+  const pending = usePending();
+  const [form, setForm] = useState<CashFormKind | null>(null);
+  const [counted, setCounted] = useState(CAIXA_TURNO.contadoPadrao);
+  const [motivo, setMotivo] = useState<Motivo>('');
+  const [ciente, setCiente] = useState(false);
+  const [just, setJust] = useState('');
+
+  const esperado = esperadoNaGaveta(moves);
+  const encontrado = parseBRL(counted) ?? 0;
+  const dif = diferenca(encontrado, esperado);
+  const hasDif = temDiferenca(dif);
+  const canClose = podeFechar(dif, motivo, ciente, just);
+  const retirar = movimentoARetirar(encontrado);
+  const idx = STEPS.findIndex((s) => s.id === step);
+  const difText = hasDif ? `${dif < 0 ? '− ' : '+ '}${brl(Math.abs(dif))}` : 'R$ 0,00';
+  const outrosTotal = CAIXA_OUTROS.reduce((s, o) => s + o.valor, 0);
+
+  const close = async () => {
+    if (!canClose) return;
+    const registro = !hasDif ? 'Conferiu' : motivo === 'sei' ? `Justificada: ${just}` : 'Motivo desconhecido, ciência confirmada';
+    await services.caixa.fechar(encontrado, registro);
+  };
+
+  const restart = () => {
+    services.caixa.novoTurno();
+    setCounted(CAIXA_TURNO.contadoPadrao);
+    setMotivo('');
+    setCiente(false);
+    setJust('');
+  };
+
+  return (
+    <Page className="xl:px-9 xl:pb-10">
+      {/* Etapas (tablet/desktop) */}
+      <ol aria-label="Etapas do turno" className="m-0 hidden list-none flex-wrap gap-2 p-0 md:flex">
+        {STEPS.map((s, i) => (
+          <li
+            key={s.id}
+            aria-current={i === idx ? 'step' : undefined}
+            className={cx(
+              'flex h-9 items-center gap-2 rounded-full pr-3.5 pl-1.5 text-14',
+              i === idx ? 'bg-ink font-semibold text-white' : i < idx ? 'border border-line bg-surface font-semibold text-ok-ink' : 'border border-line bg-surface text-meta',
+            )}
+          >
+            <span
+              aria-hidden
+              className={cx(
+                'flex size-6 items-center justify-center rounded-full text-12 font-bold',
+                i === idx ? 'bg-surface text-ink' : i < idx ? 'bg-ok-bg text-ok-ink' : 'bg-chip text-body',
+              )}
+            >
+              {i + 1}
+            </span>
+            {s.label}
+          </li>
+        ))}
+      </ol>
+
+      {step === 'abrir' && <AbrirCaixa />}
+
+      {step === 'turno' && (
+        <div className="flex flex-col gap-3.5 md:gap-5">
+          <header className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-col gap-1">
+              <span className="text-14 text-support md:hidden">
+                {CAIXA_TURNO.operador}, turno da {CAIXA_TURNO.turno}
+              </span>
+              <h1 className="m-0 font-display text-26 font-semibold md:text-30">Caixa do turno</h1>
+              <span className="hidden items-center gap-2.5 text-14 text-body md:flex">
+                <StatusPill tone="success">Aberto</StatusPill>
+                {CAIXA_TURNO.operador}, {CAIXA_TURNO.turno}, desde {CAIXA_TURNO.abertoAs}
+              </span>
+            </div>
+            <span className="md:hidden">
+              <StatusPill tone="success" size="md">
+                Aberto {CAIXA_TURNO.abertoAs}
+              </StatusPill>
+            </span>
+            <a href="#historico" className="hidden text-14 font-semibold no-underline md:inline">
+              Histórico de fechamentos
+            </a>
+          </header>
+
+          <div className="flex flex-wrap items-stretch gap-2.5 md:gap-5">
+            <Card as="section" radius={18} aria-labelledby="esp-t" className="flex w-full flex-[1_1_300px] flex-col gap-1 p-[18px] md:gap-1.5 md:p-[22px]">
+              <h2 id="esp-t" className="m-0 text-14 font-semibold text-body">
+                Dinheiro que deve estar na gaveta
+              </h2>
+              <span className="font-display text-40 leading-[1.05] font-semibold md:text-[44px]">{brl(esperado)}</span>
+              <span className="text-13 text-support">
+                Inclui o fundo fixo de {brl(FUNDO_FIXO)}
+                <span className="hidden md:inline">. Pix e cartões não entram na gaveta.</span>
+              </span>
+            </Card>
+            <div className="grid w-full flex-[2_1_520px] grid-cols-2 gap-2.5 md:gap-3 lg:grid-cols-4">
+              <Tile icon="troco" tone="info" label="Adicionar troco" sub="Entra dinheiro na gaveta" onClick={() => setForm('troco')} />
+              <Tile icon="sangria" tone="warning" label="Sangria" sub="Retirar dinheiro para o cofre" onClick={() => setForm('sangria')} />
+              <Tile icon="despesa" tone="danger" label="Pagar despesa" sub="Pequena compra com dinheiro do caixa" onClick={() => setForm('despesa')} />
+              <Tile icon="cadeado" strong label="Fechar caixa" sub="Contar a gaveta e encerrar o turno" onClick={() => services.caixa.irParaConferencia()} />
+            </div>
+          </div>
+
+          <Card as="section" radius={18} className="flex items-center justify-between gap-2.5 px-4 py-3.5 md:hidden">
+            <span className="flex flex-col">
+              <span className="text-14 font-semibold">Pix e cartões no turno</span>
+              <span className="text-13 text-support">Não entram na gaveta</span>
+            </span>
+            <strong className="font-bold">{brl(outrosTotal)}</strong>
+          </Card>
+
+          <div className="flex flex-wrap items-start gap-5">
+            <Card as="section" radius={18} aria-labelledby="mov-t" className="flex min-w-0 flex-[2_1_560px] flex-col gap-1 px-4 py-3.5 md:px-[22px] md:py-5">
+              <h2 id="mov-t" className="m-0 mb-1.5 text-15 font-semibold md:mb-2 md:text-16">
+                <span className="md:hidden">Movimentos na gaveta</span>
+                <span className="hidden md:inline">Movimentos de dinheiro na gaveta</span>
+              </h2>
+              {[...moves].reverse().map((m, i) => {
+                const info = KIND_INFO[m.kind];
+                return (
+                  <div key={i} className="flex items-center gap-2.5 border-t border-line-3 py-2.5 md:gap-3.5">
+                    <span className="hidden w-12 flex-none text-13 text-meta md:inline">{m.hora}</span>
+                    <span aria-hidden className={cx('flex size-9 flex-none items-center justify-center rounded-12', TONE_CLASSES[info.tone].pill)}>
+                      <Icon name={KIND_ICON[m.kind] ?? 'dinheiro'} size={18} />
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-14 font-semibold">{info.tipo}</span>
+                      <span className="text-13 text-support">
+                        <span className="md:hidden">{m.hora}, </span>
+                        {m.desc}
+                      </span>
+                    </span>
+                    <span className={cx('font-bold whitespace-nowrap', m.valor >= 0 ? 'text-ok-ink' : 'text-bad-ink')}>
+                      {m.valor >= 0 ? '+ ' : '− '}
+                      {brl(Math.abs(m.valor))}
+                    </span>
+                  </div>
+                );
+              })}
+            </Card>
+            <Card as="section" radius={18} aria-labelledby="out-t" className="hidden flex-[1_1_300px] flex-col gap-2.5 px-[22px] py-5 md:flex">
+              <h2 id="out-t" className="m-0 text-16 font-semibold">
+                Recebido no turno por outros meios
+              </h2>
+              {CAIXA_OUTROS.map((o) => (
+                <div key={o.nome} className="flex justify-between gap-2 text-14">
+                  <span className="text-body">{o.nome}</span>
+                  <strong className="font-semibold">{brl(o.valor)}</strong>
+                </div>
+              ))}
+              <p className="m-0 mt-1 text-13 text-support">
+                Esses valores vão para a conta do restaurante e são conferidos com o relatório da maquininha no fechamento.
+              </p>
+            </Card>
+          </div>
+          <div id="historico" className="hidden md:block">
+            <History />
+          </div>
+        </div>
+      )}
+
+      {step === 'fechar' && (
+        <div className="flex flex-col gap-3.5 md:gap-5">
+          <header className="flex items-start gap-1">
+            <button
+              type="button"
+              aria-label="Voltar ao turno"
+              onClick={() => services.caixa.voltarAoTurno()}
+              className="-ml-3 flex size-11 flex-none items-center justify-center border-0 bg-transparent text-ink md:hidden"
+            >
+              <Icon name="chevronEsquerda" size={22} />
+            </button>
+            <div className="flex flex-col gap-1 max-md:mt-1.5">
+              <h1 className="m-0 font-display text-24 font-semibold md:text-30">
+                <span className="md:hidden">Conferir e fechar</span>
+                <span className="hidden md:inline">Conferir e fechar o caixa</span>
+              </h1>
+              <p className="m-0 hidden text-body md:block">Conte todo o dinheiro da gaveta, inclusive o fundo fixo, e digite o total.</p>
+            </div>
+          </header>
+          <div className="flex flex-wrap items-start gap-5">
+            <section className="flex w-full flex-[1_1_440px] flex-col gap-4 md:rounded-18 md:border md:border-line md:bg-surface md:p-6">
+              <label className="flex flex-col gap-1.5 text-14 font-semibold">
+                Dinheiro contado na gaveta
+                <span className="flex h-[60px] items-center gap-2 rounded-14 border-2 border-ink bg-surface px-4 md:h-16">
+                  <span className="text-18 font-medium text-support md:text-20">R$</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={counted}
+                    onChange={(e) => setCounted(e.target.value)}
+                    aria-describedby="dif-box"
+                    className="w-full min-w-0 border-0 bg-transparent p-0 text-[26px] font-bold text-ink outline-none md:text-30"
+                  />
+                </span>
+              </label>
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-3 md:gap-2.5">
+                <Metric label="Esperado" value={brl(esperado)} />
+                <Metric label="Encontrado" value={brl(encontrado)} className="hidden md:flex" />
+                <div className={cx('flex flex-col rounded-12 px-3 py-2.5 md:px-3.5 md:py-3', hasDif ? 'bg-warn-bg text-warn-ink' : 'bg-ok-bg text-ok-ink')}>
+                  <span className="text-13">Diferença</span>
+                  <strong className="font-bold md:text-18">{difText}</strong>
+                </div>
+              </div>
+              {hasDif ? (
+                <div id="dif-box" className="flex flex-col gap-3 rounded-14 border border-warn-line bg-warn-surface p-3.5 md:p-4">
+                  <span className="flex items-start gap-2 text-14 text-body">
+                    <Icon name="alerta" size={18} className="mt-px hidden text-warn-ink md:block" />
+                    <span>
+                      A diferença não impede o fechamento.<span className="hidden md:inline"> Conte de novo se quiser; depois registre o que aconteceu.</span>
+                      <span className="md:hidden"> Registre o que aconteceu.</span>
+                    </span>
+                  </span>
+                  <div role="radiogroup" aria-label="Motivo da diferença" className="flex flex-col gap-2">
+                    <Radio name="motivo" checked={motivo === 'sei'} onChange={() => setMotivo('sei')} className={radioBox(motivo === 'sei')}>
+                      Sei o motivo
+                    </Radio>
+                    {motivo === 'sei' && (
+                      <TextField
+                        label="Justificativa"
+                        value={just}
+                        onChange={(e) => setJust(e.target.value)}
+                        placeholder="Ex.: troco a mais para a mesa 4"
+                        className="h-11 rounded-10 text-15"
+                        wrapperClassName="pl-1 [&>label]:text-13"
+                      />
+                    )}
+                    <Radio name="motivo" checked={motivo === 'nao'} onChange={() => setMotivo('nao')} className={radioBox(motivo === 'nao')}>
+                      Não sei o motivo
+                    </Radio>
+                  </div>
+                  <Checkbox checked={ciente} onChange={setCiente} className="text-14 font-semibold">
+                    Estou ciente da diferença de {rotuloDiferenca(dif, brl)} no meu turno
+                  </Checkbox>
+                </div>
+              ) : (
+                <div id="dif-box" className="flex items-center gap-2 rounded-14 bg-ok-bg px-4 py-3.5 font-semibold text-ok-ink">
+                  <Icon name="ok" size={18} />
+                  Os valores conferem.
+                </div>
+              )}
+              <div className="flex justify-between px-1 text-14 md:hidden">
+                <span className="text-body">Movimento a retirar</span>
+                <strong>{brl(retirar)}</strong>
+              </div>
+            </section>
+            <Card as="section" radius={18} className="hidden flex-[1_1_320px] flex-col gap-3 p-[22px] md:flex">
+              <h2 className="m-0 text-16 font-semibold">O que acontece ao fechar</h2>
+              <div className="flex justify-between gap-2 text-14">
+                <span className="text-body">Fundo fixo que fica na gaveta</span>
+                <strong className="font-semibold">{brl(FUNDO_FIXO)}</strong>
+              </div>
+              <div className="flex justify-between gap-2 border-b border-line-2 pb-2.5 text-14">
+                <span className="text-body">Movimento a retirar</span>
+                <strong className="text-18 font-bold">{brl(retirar)}</strong>
+              </div>
+              <span className="text-13 font-semibold text-meta">Conferido com a maquininha</span>
+              {CAIXA_OUTROS.map((o) => (
+                <div key={o.nome} className="flex items-center justify-between gap-2 text-14">
+                  <span className="flex items-center gap-2">
+                    <Icon name="ok" size={16} className="text-ok-ink" />
+                    {o.nome}
+                  </span>
+                  <span>{brl(o.valor)}</span>
+                </div>
+              ))}
+              <Button variant="primary" size="lg" className="mt-1.5" disabled={!canClose} onClick={() => void close()}>
+                Fechar caixa
+              </Button>
+              <Button onClick={() => services.caixa.voltarAoTurno()}>Voltar ao turno</Button>
+              {!canClose && <span className="text-center text-13 text-support">Escolha o motivo e confirme a ciência para fechar.</span>}
+            </Card>
+          </div>
+          <div className="sticky bottom-[84px] -mx-4 border-t border-line bg-surface px-4 pt-3 pb-4 md:hidden">
+            <Button variant="primary" size="lg" block disabled={!canClose} onClick={() => void close()}>
+              Fechar caixa
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {step === 'fechado' && fechamento && (
+        <div className="flex flex-wrap items-start gap-6">
+          <Card as="section" radius={18} className="flex max-w-[600px] flex-[1_1_460px] flex-col gap-3.5 p-6 md:p-7">
+            <span aria-hidden className="flex size-[52px] items-center justify-center rounded-full bg-ok-bg text-ok-ink">
+              <Icon name="ok" size={26} />
+            </span>
+            <h1 className="m-0 font-display text-26 font-semibold md:text-28">Caixa fechado</h1>
+            <p className="m-0 text-body">
+              Turno da {CAIXA_TURNO.turno} de {CAIXA_TURNO.operador}, das {CAIXA_TURNO.abertoAs} às {CAIXA_TURNO.fechaAs}. Retire{' '}
+              {brl(movimentoARetirar(fechamento.encontrado))} e deixe o fundo fixo de {brl(FUNDO_FIXO)} na gaveta para o próximo turno.
+            </p>
+            <div className="flex flex-col gap-2 rounded-14 bg-bg p-4 text-14">
+              <Row label="Esperado na gaveta" value={brl(esperado)} />
+              <Row label="Encontrado" value={brl(fechamento.encontrado)} />
+              <Row label="Movimento retirado" value={brl(movimentoARetirar(fechamento.encontrado))} />
+              <Row label="Diferença" value={rotuloDiferenca(diferenca(fechamento.encontrado, esperado), brl)} />
+              <Row label="Registro" value={fechamento.registro} />
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              <Button className="h-12 flex-1" icon="imprimir" onClick={() => pending('Imprimir resumo')}>
+                Imprimir resumo
+              </Button>
+              <Button variant="primary" className="h-12 flex-1" onClick={restart}>
+                Abrir próximo turno
+              </Button>
+            </div>
+          </Card>
+          <div className="flex-[1_1_340px]">
+            <History extra={{ quando: 'Sáb 28/11, noite', quem: `${CAIXA_TURNO.operador}, agora`, dif: diferenca(fechamento.encontrado, esperado) }} />
+          </div>
+        </div>
+      )}
+
+      <MoveDialog
+        kind={form}
+        onClose={() => setForm(null)}
+        onDone={(msg) => {
+          setForm(null);
+          toast.show({ message: msg, undo: () => void services.caixa.desfazerUltimo() });
+        }}
+      />
+    </Page>
+  );
+}
+
+const radioBox = (on: boolean) =>
+  cx('rounded-12 bg-surface px-3 text-15 font-medium', on ? 'border-2 border-wine' : 'border border-line');
+
+function Metric({ label, value, className }: { label: string; value: string; className?: string }) {
+  return (
+    <div className={cx('flex flex-col rounded-12 border border-line bg-surface px-3 py-2.5 md:border-0 md:bg-bg md:px-3.5 md:py-3', className)}>
+      <span className="text-13 text-support">{label}</span>
+      <strong className="font-semibold md:text-18">{value}</strong>
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="flex justify-between gap-3">
+      <span className="text-body">{label}</span>
+      <strong className="text-right font-semibold">{value}</strong>
+    </div>
+  );
+}
+
+function Tile({ icon, tone, label, sub, onClick, strong }: { icon: IconName; tone?: 'info' | 'warning' | 'danger'; label: string; sub: string; onClick: () => void; strong?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cx(
+        'flex min-h-[88px] flex-col items-start gap-2 rounded-16 p-3.5 text-left md:min-h-[150px] md:p-4',
+        strong ? 'border-0 bg-wine text-white hover:bg-wine-700' : 'border-[1.5px] border-line bg-surface text-ink hover:bg-subtle',
+      )}
+    >
+      <span
+        aria-hidden
+        className={cx('flex size-10 items-center justify-center rounded-12 md:size-11', strong ? 'bg-white/15 text-white' : tone && TONE_CLASSES[tone].pill)}
+      >
+        <Icon name={icon} size={22} />
+      </span>
+      <span className="text-15 font-bold md:text-16">{label}</span>
+      <span className={cx('hidden text-13 leading-[1.35] md:block', strong ? 'text-[#F3D9DB]' : 'text-support')}>{sub}</span>
+    </button>
+  );
+}
+
+function History({ extra }: { extra?: { quando: string; quem: string; dif: number } }) {
+  const rows = extra ? [extra, ...CAIXA_HISTORICO] : CAIXA_HISTORICO;
+  return (
+    <Card as="section" radius={18} className="flex flex-col gap-1.5 p-[22px]">
+      <h2 className="m-0 mb-1.5 text-16 font-semibold">{extra ? 'Histórico de fechamentos' : 'Últimos fechamentos'}</h2>
+      {rows.map((h) => (
+        <div key={h.quando + h.quem} className="flex items-center justify-between gap-2.5 border-t border-line-3 py-2.5">
+          <span className="flex flex-col">
+            <span className="text-14 font-semibold">{h.quando}</span>
+            <span className="text-13 text-meta">{h.quem}</span>
+          </span>
+          <span
+            className={cx(
+              'inline-flex items-center rounded-full px-2.5 py-[3px] text-13 font-semibold whitespace-nowrap',
+              temDiferenca(h.dif) ? 'bg-warn-bg text-warn-ink' : 'bg-ok-bg text-ok-ink',
+            )}
+          >
+            {rotuloDiferenca(h.dif, brl)}
+          </span>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
+function AbrirCaixa() {
+  const [fundo, setFundo] = useState(brlInput(FUNDO_FIXO));
+  const value = parseBRL(fundo);
+  const confere = value !== null && Math.abs(value - FUNDO_FIXO) < 0.005;
+  const a = CAIXA_TURNO.anterior;
+  return (
+    <div className="flex flex-wrap items-start gap-6">
+      <Card as="section" radius={18} aria-labelledby="ab-t" className="flex max-w-[560px] flex-[1_1_460px] flex-col gap-[18px] p-6 md:p-7">
+        <div className="flex flex-col gap-1">
+          <h1 id="ab-t" className="m-0 font-display text-26 font-semibold md:text-28">
+            Abrir caixa
+          </h1>
+          <p className="m-0 text-body">Turno da noite, sábado 28/11. Você fica responsável por tudo o que entrar e sair da gaveta até fechar.</p>
+        </div>
+        <div className="flex gap-3 rounded-14 bg-bg px-4 py-3.5">
+          <Icon name="caixaSimples" size={20} className="mt-0.5 text-body" />
+          <span className="text-14 text-body">
+            {a.quem} fechou o turno da {a.turno} às {a.fechouAs} e deixou o fundo fixo de <strong className="text-ink">{brl(FUNDO_FIXO)}</strong> na gaveta.
+          </span>
+        </div>
+        <label className="flex flex-col gap-1.5 text-14 font-semibold">
+          Confira o fundo fixo na gaveta
+          <span className="flex h-[60px] items-center gap-2 rounded-14 border-2 border-ink px-4">
+            <span className="text-18 font-medium text-support">R$</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={fundo}
+              onChange={(e) => setFundo(e.target.value)}
+              aria-describedby="fundo-hint"
+              className="w-full min-w-0 border-0 bg-transparent p-0 text-26 font-bold text-ink outline-none"
+            />
+          </span>
+          {confere ? (
+            <span id="fundo-hint" className="flex items-center gap-1.5 text-13 font-normal text-ok-ink">
+              <Icon name="ok" size={14} />
+              Confere com o valor deixado pelo turno anterior.
+            </span>
+          ) : (
+            <span id="fundo-hint" className="flex items-center gap-1.5 text-13 font-medium text-warn-ink">
+              <Icon name="alerta" size={14} />
+              Diferente dos {brl(FUNDO_FIXO)} deixados. Avise um proprietário antes de abrir.
+            </span>
+          )}
+        </label>
+        <Button variant="primary" size="lg" disabled={value === null} onClick={() => void services.caixa.abrir(value ?? FUNDO_FIXO)}>
+          Abrir caixa às 17h48
+        </Button>
+      </Card>
+      <div className="flex-[1_1_340px]">
+        <History />
+      </div>
+    </div>
+  );
+}
+
+function MoveDialog({ kind, onClose, onDone }: { kind: CashFormKind | null; onClose: () => void; onDone: (msg: string) => void }) {
+  const f = kind ? CASH_FORMS[kind] : null;
+  const [valor, setValor] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const [categoria, setCategoria] = useState(CATEGORIAS_DESPESA[0] ?? '');
+  const [error, setError] = useState('');
+  const [lastKind, setLastKind] = useState<CashFormKind | null>(null);
+
+  // Ao abrir outro tipo, carrega os valores sugeridos do design.
+  if (kind !== lastKind) {
+    setLastKind(kind);
+    if (kind) {
+      setValor(CASH_FORMS[kind].valor);
+      setMotivo(CASH_FORMS[kind].motivo);
+      setError('');
+    }
+  }
+  if (!f || !kind) return null;
+  const info = KIND_INFO[kind];
+
+  const confirm = async () => {
+    const v = parseBRL(valor);
+    if (v === null || v <= 0) {
+      setError(kind === 'despesa' ? 'Informe quanto saiu do caixa.' : 'Informe o valor.');
+      return;
+    }
+    await services.caixa.registrar({ hora: '20h41', kind, desc: kind === 'despesa' ? `${motivo}, ${categoria.toLowerCase()}` : motivo, valor: v * f.sign });
+    const msg = { troco: `Troco de ${brl(v)} adicionado.`, sangria: `Sangria de ${brl(v)} registrada.`, despesa: `Despesa registrada. ${brl(v)} saiu do caixa.` }[kind];
+    onDone(msg);
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      width={460}
+      title={
+        <span className="flex items-center gap-3">
+          <span aria-hidden className={cx('hidden size-12 flex-none items-center justify-center rounded-12 sm:flex', TONE_CLASSES[info.tone].pill)}>
+            <Icon name={KIND_ICON[kind] ?? 'dinheiro'} size={22} />
+          </span>
+          {f.title}
+        </span>
+      }
+      subtitle={f.help}
+      footer={
+        <>
+          <Button className="h-12 px-[18px]" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button variant="primary" className="h-12 px-5" onClick={() => void confirm()}>
+            {f.cta}
+          </Button>
+        </>
+      }
+    >
+      <label className="flex flex-col gap-1.5 text-14 font-semibold">
+        Valor
+        <span className={cx('flex h-[60px] items-center gap-2 rounded-14 border-2 px-4', error ? 'border-bad bg-[#FFFBFA]' : 'border-ink')}>
+          <span className="text-18 font-medium text-support">R$</span>
+          <input
+            type="text"
+            inputMode="decimal"
+            value={valor}
+            aria-invalid={error ? true : undefined}
+            onChange={(e) => {
+              setValor(e.target.value);
+              setError('');
+            }}
+            className="w-full min-w-0 border-0 bg-transparent p-0 text-26 font-bold text-ink outline-none"
+          />
+        </span>
+        {error && (
+          <span className="flex items-center gap-1.5 text-13 font-medium text-bad-ink">
+            <Icon name="infoAlerta" size={14} />
+            {error}
+          </span>
+        )}
+      </label>
+      <TextField label={f.motivoLabel} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+      {kind === 'despesa' && (
+        <SelectField label="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} options={CATEGORIAS_DESPESA.map((c) => ({ value: c, label: c }))} />
+      )}
+      <p className="m-0 rounded-12 bg-bg px-3.5 py-3 text-14 text-body">{f.effect}</p>
+      {kind === 'despesa' && (
+        <p className="m-0 text-13 text-meta">
+          No protótipo a despesa fica só neste caixa; o envio ao <Link to="/financeiro">financeiro</Link> depende do backend.
+        </p>
+      )}
+    </Modal>
+  );
+}

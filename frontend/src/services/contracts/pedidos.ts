@@ -1,0 +1,28 @@
+import type { Order, OrderItem, OrderType } from '@/domain/pedidos';
+import type { Payment } from '@/domain/pagamento';
+import type { HistoryEntry } from '@/mocks/pedidos';
+
+export interface NewOrderInput {
+  tipo: OrderType;
+  mesa?: number;
+  chamarPor?: string;
+  cliente?: { nome: string; tel: string; endereco: string; taxa: number };
+  itens: Array<Required<Pick<OrderItem, 'q' | 'nome' | 'preco'>> & { obs?: string }>;
+  imprimirComanda: boolean;
+}
+
+/**
+ * Pedidos de salão, balcão e delivery.
+ * Futuro: REST + atualização em tempo real (WebSocket/SSE) para quadro e cozinha.
+ */
+export interface PedidosService {
+  /** Lista síncrona do estado atual (para useSyncExternalStore). */
+  snapshot(): Order[];
+  subscribe(listener: () => void): () => void;
+  update(id: number, patch: Partial<Order>): Promise<void>;
+  refuse(id: number, motivo: string): Promise<void>;
+  create(input: NewOrderInput): Promise<Order>;
+  addItems(id: number, itens: OrderItem[]): Promise<void>;
+  pay(id: number, pagamentos: Payment[]): Promise<void>;
+  history(): Promise<HistoryEntry[]>;
+}

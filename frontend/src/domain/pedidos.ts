@@ -1,0 +1,109 @@
+/** Pedidos: tipos e regras puras (etapas do quadro, totais, filtros). */
+import type { Tone } from '@/components/ui';
+
+export type OrderStage = 'aguardando' | 'preparo' | 'pronto' | 'entrega' | 'concluido' | 'recusado';
+export type OrderType = 'mesa' | 'balcao' | 'delivery';
+
+export interface OrderItem {
+  q: number;
+  nome: string;
+  obs?: string;
+  /** Preço unitário, quando conhecido. */
+  preco?: number;
+  /** Situação do item no salão (garçom). */
+  status?: 'cozinha' | 'servido';
+}
+
+export interface TimelineEvent {
+  hora: string;
+  evento: string;
+}
+
+export interface Order {
+  id: number;
+  stage: OrderStage;
+  tipo: OrderType;
+  /** "Mesa 7", "Balcão", "Delivery". */
+  onde: string;
+  mesa?: number;
+  quem: string;
+  cliente?: string;
+  tel?: string;
+  hora: string;
+  tempo: string;
+  /** Minutos desde que entrou em preparo (tela da cozinha). */
+  minutos?: number;
+  itens: OrderItem[];
+  /** Linhas da conta quando diferem dos itens (ex.: borda cobrada à parte). */
+  conta?: Array<{ descricao: string; valor: number; status?: OrderItem['status'] }>;
+  pag: string;
+  total: number;
+  entregador?: string;
+  timeline: TimelineEvent[];
+}
+
+export const LIVE_STAGES: Array<{ id: OrderStage; title: string; tone: Tone; empty: string }> = [
+  { id: 'aguardando', title: 'Aguardando confirmação', tone: 'warning', empty: 'Nenhum pedido para confirmar.' },
+  { id: 'preparo', title: 'Em preparo', tone: 'info', empty: 'A cozinha está livre.' },
+  { id: 'pronto', title: 'Pronto', tone: 'success', empty: 'Nada esperando retirada.' },
+  { id: 'entrega', title: 'Em entrega', tone: 'neutral', empty: 'Nenhuma entrega na rua.' },
+];
+
+export const isLive = (o: Order) => LIVE_STAGES.some((s) => s.id === o.stage);
+
+export type TypeFilter = 'todos' | OrderType;
+
+export const matchesType = (o: Order, f: TypeFilter) => f === 'todos' || o.tipo === f;
+
+export function matchesSearch(o: Order, q: string): boolean {
+  const t = q.trim().toLowerCase();
+  if (!t) return true;
+  return [String(o.id), '#' + o.id, o.onde, o.quem, o.cliente ?? '', o.tel ?? ''].some((v) => v.toLowerCase().includes(t));
+}
+
+export interface NextStep {
+  label: string;
+  primary: boolean;
+  patch: Partial<Order>;
+  message: string;
+}
+
+/** Ação do cartão no quadro: qual é a próxima etapa do pedido. */
+export function nextStep(o: Order, entregadorPadrao = 'Diego'): NextStep | null {
+  const n = '#' + o.id;
+  switch (o.stage) {
+    case 'aguardando':
+      return { label: 'Confirmar e enviar à cozinha', primary: true, patch: { stage: 'preparo', tempo: 'agora', minutos: 0 }, message: `Pedido ${n} confirmado e enviado para a cozinha.` };
+    case 'preparo':
+      return { label: 'Marcar como pronto', primary: false, patch: { stage: 'pronto', tempo: 'pronto agora' }, message: `Pedido ${n} marcado como pronto.` };
+    case 'pronto':
+      if (o.tipo === 'delivery') {
+        const nome = o.quem.split(',')[0] ?? o.quem;
+        return {
+          label: `Enviar com ${entregadorPadrao}`,
+          primary: true,
+          patch: { stage: 'entrega', tempo: 'saiu agora', quem: `${nome}, com ${entregadorPadrao}`, entregador: entregadorPadrao },
+          message: `Pedido ${n} saiu para entrega com ${entregadorPadrao}.`,
+        };
+      }
+      if (o.tipo === 'mesa') return { label: 'Servido na mesa', primary: true, patch: { stage: 'concluido' }, message: `Pedido ${n} concluído.` };
+      return { label: 'Retirado pelo cliente', primary: true, patch: { stage: 'concluido' }, message: `Pedido ${n} retirado e concluído.` };
+    default:
+      return null;
+  }
+}
+
+export const TYPE_TAG: Record<OrderType, string> = {
+  delivery: 'bg-wine-50 text-wine',
+  mesa: 'bg-info-bg text-info-ink',
+  balcao: 'bg-chip text-body',
+};
+
+export function contaLinhas(o: Order): Array<{ descricao: string; valor: number; status?: OrderItem['status'] }> {
+  if (o.conta) return o.conta;
+  return o.itens.map((i) => ({ descricao: `${i.q}x ${i.nome}`, valor: (i.preco ?? 0) * i.q, status: i.status }));
+}
+
+/** Pedidos em preparo há 12 minutos ou mais ficam destacados na cozinha. */
+export const COZINHA_ATRASO_MIN = 12;
+export const isLate = (o: Order) => (o.minutos ?? 0) >= COZINHA_ATRASO_MIN;
