@@ -43,7 +43,7 @@ test.describe('compras e financeiro', () => {
     await page.getByRole('tab', { name: 'Contas a pagar' }).click();
     await page.getByRole('button', { name: 'Nova conta a pagar' }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByLabel('Fornecedor ou descrição').locator('option')).toHaveCount(8);
+    await expect(dialog.locator('#fornecedores-conta option')).toHaveCount(8);
     await expect(dialog.getByLabel('Categoria').locator('option')).toHaveCount(8);
   });
 });

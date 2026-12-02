@@ -8,6 +8,7 @@ import * as m0006 from './0006_alteracoes_pedido.ts';
 import * as m0007 from './0007_caixa.ts';
 import * as m0008 from './0008_pagamentos.ts';
 import * as m0009 from './0009_entregas.ts';
+import * as m0010 from './0010_financeiro.ts';
 
 /** Lista explícita, em ordem. Uma migração nova entra aqui com o próximo número. */
 export const migrations: Record<string, Migration> = {
@@ -20,4 +21,5 @@ export const migrations: Record<string, Migration> = {
   '0007_caixa': m0007,
   '0008_pagamentos': m0008,
   '0009_entregas': m0009,
+  '0010_financeiro': m0010,
 };

@@ -1,6 +1,6 @@
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
-import { pode, type Ator } from '../acesso/permissoes.ts';
+import { pode, temAcessoTotal, type Ator } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
 import type { Db } from '../db/index.ts';
 import type { Canal, Database, DestinoPagamento, EtapaPedido, MeioPagamento } from '../db/schema.ts';
@@ -73,6 +73,8 @@ export interface Conta {
   total: number;
   totalPago: number;
   devolvido: number;
+  /** Saldo convertido em conta a receber (fiado, FIN-005): não é pagamento. */
+  fiado: number;
   /** Quanto ainda falta receber. */
   falta: number;
   /** Pago acima do total, ainda sem devolução pedida (FIN-063, FIN-016). */
@@ -180,7 +182,10 @@ export async function buscarConta(db: Kysely<Database>, ref: RefConta): Promise<
   const pendentes = devolucoes.filter((d) => !d.confirmadoEm).reduce((t, d) => t + d.valor, 0);
   const total = somar(devido);
   const totalPago = somar(pago);
-  const liquido = totalPago - devolvido - total;
+  const fiado = Number(
+    (await db.selectFrom('conta_receber').select((eb) => eb.fn.sum<number>('valor_centavos').as('v')).where(filtro, '=', ref.id).executeTakeFirst())?.v ?? 0,
+  );
+  const liquido = totalPago - devolvido + fiado - total;
 
   return {
     ref,
@@ -199,6 +204,7 @@ export async function buscarConta(db: Kysely<Database>, ref: RefConta): Promise<
     total,
     totalPago,
     devolvido,
+    fiado,
     falta: Math.max(0, -liquido),
     aDevolver: Math.max(0, liquido - pendentes),
     pagamentos,
@@ -578,4 +584,51 @@ export async function confirmarDevolucao(db: Db, ator: Ator, devolucaoId: string
     return ref;
   });
   return buscarConta(db, ref);
+}
+
+// ── Fiado ──────────────────────────────────────────────────────────────────
+
+export const fiadoSchema = z.object({
+  clienteNome: texto,
+  clienteTelefone: z.string().trim().nullish().transform((v) => v || null),
+  vencimento: z.iso.date().nullish(),
+  motivo: z.string().trim().nullish().transform((v) => v || null),
+});
+
+/**
+ * FIN-004, FIN-005: o que falta na conta vira conta a receber do cliente, sem pagamento fictício;
+ * a mesa fecha. Só com acesso total enquanto não há cadastro de clientes com limite (C-Q06).
+ */
+export async function converterEmFiado(db: Db, ator: Ator, ref: RefConta, entrada: z.input<typeof fiadoSchema>, instante = new Date()): Promise<Conta> {
+  if (!temAcessoTotal(ator.perfil)) throw semPermissao('Só os proprietários deixam conta no fiado');
+  const d = fiadoSchema.parse(entrada);
+  await db.transaction().execute(async (trx) => {
+    const estado = await travarConta(trx, ref);
+    if (estado.fechada) throw new ErroDeRegra('conta_fechada', 'Esta conta já foi fechada', 409);
+    if (estado.encerrado) throw new ErroDeRegra('conta_fechada', 'Pedido recusado ou cancelado não vai para o fiado', 409);
+    const conta = await buscarConta(trx, ref);
+    if (conta.falta <= 0) throw new ErroDeRegra('sem_saldo', 'Não falta nada nesta conta');
+    const { id } = await trx
+      .insertInto('conta_receber')
+      .values({
+        cliente_nome: d.clienteNome,
+        cliente_telefone: d.clienteTelefone,
+        descricao: `Fiado, ${conta.titulo} (${conta.pedidos.map((p) => `#${p.numero}`).join(', ')})`,
+        valor_centavos: conta.falta,
+        vencimento: d.vencimento ?? null,
+        ...colunaDa(ref),
+        autorizado_por: ator.id,
+        motivo: d.motivo,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    for (const p of conta.pedidos) {
+      await trx.insertInto('pedido_evento').values({ pedido_id: p.id, autor_id: ator.id, evento: `Fiado para ${d.clienteNome}: ${(conta.falta / 100).toFixed(2).replace('.', ',')}` }).execute();
+    }
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'conta.fiado', entidade: 'conta_receber', entidade_id: id, motivo: d.motivo, depois: { conta: ref, valor: conta.falta, cliente: d.clienteNome } });
+  });
+  avisarPedidos();
+  return ref.tipo === 'comanda' && (await buscarConta(db, ref)).pedidos.every((p) => p.etapa !== 'aguardando' && p.etapa !== 'preparo')
+    ? fecharComanda(db, ator, ref.id, instante)
+    : buscarConta(db, ref);
 }

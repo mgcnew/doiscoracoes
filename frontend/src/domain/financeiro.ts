@@ -2,7 +2,7 @@
 import type { Tone } from '@/components/ui';
 
 export interface Bill {
-  id: number;
+  id: string;
   data: string;
   dia: string;
   /** Dias a partir de hoje (28/11 no protótipo). Negativo = vencida. */
@@ -10,7 +10,11 @@ export interface Bill {
   fornecedor: string;
   descricao: string;
   categoria: string;
+  /** O que ainda falta pagar; numa conta quitada, o total. */
   valor: number;
+  /** Com a API: valor da conta e quanto já foi pago (FIN-017, pagamento parcial). */
+  total?: number;
+  pago?: number;
   boleto: boolean;
   linhaDigitavel?: string;
   pagaEm?: string;
@@ -66,11 +70,15 @@ export interface BankAccount {
   informadoEm: string;
   /** Dias desde a última informação; acima de 7 o design pede atualização. */
   diasDesde: number;
+  /** Com a API: saldo inicial mais os lançamentos registrados (FIN-014). */
+  calculado?: number;
 }
 
 export const SALDO_DESATUALIZADO_DIAS = 7;
 
 export interface ContaReceber {
+  /** Com a API: fiado e outros recebíveis que se baixam aqui (FIN-006). */
+  id?: string;
   nome: string;
   desc: string;
   valor: number;
@@ -78,6 +86,8 @@ export interface ContaReceber {
 }
 
 export interface DespesasMes {
+  /** "novembro". */
+  mes: string;
   total: number;
   fixas: number;
   variaveis: number;

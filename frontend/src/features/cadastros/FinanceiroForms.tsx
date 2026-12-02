@@ -4,7 +4,7 @@ import { usePending } from '@/hooks/usePending';
 import { services } from '@/services';
 import { possivelDuplicada } from '@/domain/financeiro';
 import { brl, parseBRL } from '@/lib/format';
-import { isValidDate } from '@/lib/date';
+import { hojeDdMmAaaa, isValidDate } from '@/lib/date';
 import { cx } from '@/lib/cx';
 import { useFinanceiro } from '../financeiro/useFinanceiro';
 
@@ -16,11 +16,12 @@ interface FormProps {
 /** Cadastro "Registrar despesa" (painel lateral). */
 export function DespesaForm({ open, onClose }: FormProps) {
   const toast = useToast();
-  const { categorias } = useFinanceiro();
+  const { categorias, origens } = useFinanceiro();
   const pending = usePending();
+  const [origem, setOrigem] = useState('');
   const [descricao, setDescricao] = useState('');
   const [valor, setValor] = useState('');
-  const [data, setData] = useState('28/11/2026');
+  const [data, setData] = useState(hojeDdMmAaaa);
   const [categoria, setCategoria] = useState('Manutenção');
   const [tipo, setTipo] = useState<'Fixa' | 'Variável'>('Variável');
   const [paga, setPaga] = useState(true);
@@ -34,7 +35,11 @@ export function DespesaForm({ open, onClose }: FormProps) {
     if (!isValidDate(data)) e.data = 'Use o formato dd/mm/aaaa.';
     setErrors(e);
     if (Object.keys(e).length || v === null) return;
-    await services.financeiro.registrarDespesa({ descricao: descricao.trim(), valor: v, data, categoria, tipo, paga });
+    try {
+      await services.financeiro.registrarDespesa({ descricao: descricao.trim(), valor: v, data, categoria, tipo, paga, origem: origem || origens[0]?.value });
+    } catch (err) {
+      return setErrors({ valor: err instanceof Error ? err.message : 'Não foi possível registrar.' });
+    }
     toast.show({ message: paga ? `Despesa de ${brl(v)} registrada como paga.` : `Despesa de ${brl(v)} registrada. Virou conta a pagar.` });
     setDescricao('');
     setValor('');
@@ -74,13 +79,14 @@ export function DespesaForm({ open, onClose }: FormProps) {
         <span className="text-14 font-semibold">Já foi paga?</span>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Radio name="paga" checked={paga} onChange={() => setPaga(true)} className={radioCls(paga)}>
-            Sim, pela conta principal
+            Sim, já foi paga
           </Radio>
           <Radio name="paga" checked={!paga} onChange={() => setPaga(false)} className={radioCls(!paga)}>
             Não, vira conta a pagar
           </Radio>
         </div>
       </div>
+      {paga && <SelectField label="Pago com" value={origem || origens[0]?.value || ''} onChange={(e) => setOrigem(e.target.value)} options={origens} />}
       <div className="flex flex-col gap-1.5">
         <span className="text-14 font-semibold">
           Comprovante <span className="font-normal text-meta">(opcional)</span>
@@ -104,7 +110,7 @@ const radioCls = (on: boolean) => cx('rounded-12 bg-surface px-3 text-15', on ? 
 export function ContaForm({ open, onClose }: FormProps) {
   const toast = useToast();
   const { bills, categorias, fornecedoresConta } = useFinanceiro();
-  const [fornecedor, setFornecedor] = useState(fornecedoresConta[0] ?? '');
+  const [fornecedor, setFornecedor] = useState('');
   const [valor, setValor] = useState('');
   const [venc, setVenc] = useState('');
   const [parcelas, setParcelas] = useState('1');
@@ -119,13 +125,18 @@ export function ContaForm({ open, onClose }: FormProps) {
   const submit = async () => {
     const e: Record<string, string> = {};
     const n = Number(parcelas);
+    if (!fornecedor.trim()) e.fornecedor = 'Diga de quem é a conta.';
     if (v === null || v <= 0) e.valor = 'Informe o valor.';
     if (!isValidDate(venc)) e.venc = 'Use o formato dd/mm/aaaa.';
     if (!Number.isInteger(n) || n < 1 || n > 48) e.parcelas = 'De 1 a 48.';
     if (linha && linha.replace(/\D/g, '').length < 44) e.linha = 'A linha digitável tem 47 ou 48 números.';
     setErrors(e);
     if (Object.keys(e).length || v === null) return;
-    await services.financeiro.novaConta({ fornecedor, valor: v, vencimento: venc, parcelas: n, linhaDigitavel: linha.replace(/\D/g, '') || undefined, repetirMensal: repetir, categoria });
+    try {
+      await services.financeiro.novaConta({ fornecedor: fornecedor.trim(), valor: v, vencimento: venc, parcelas: n, linhaDigitavel: linha.replace(/\D/g, '') || undefined, repetirMensal: repetir, categoria });
+    } catch (err) {
+      return setErrors({ valor: err instanceof Error ? err.message : 'Não foi possível salvar.' });
+    }
     toast.show({ message: `Conta de ${brl(v)} de ${fornecedor} salva.` });
     setValor('');
     setVenc('');
@@ -147,7 +158,12 @@ export function ContaForm({ open, onClose }: FormProps) {
         </Button>
       }
     >
-      <SelectField label="Fornecedor ou descrição" value={fornecedor} onChange={(e) => setFornecedor(e.target.value)} options={fornecedoresConta.map((f) => ({ value: f, label: f }))} />
+      <TextField label="Fornecedor ou descrição" value={fornecedor} list="fornecedores-conta" placeholder="Ex.: Energia elétrica" onChange={(e) => setFornecedor(e.target.value)} error={errors.fornecedor} />
+      <datalist id="fornecedores-conta">
+        {fornecedoresConta.map((f) => (
+          <option key={f} value={f} />
+        ))}
+      </datalist>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <MoneyField label="Valor" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" error={errors.valor} />
         <TextField label="Vencimento" value={venc} onChange={(e) => setVenc(e.target.value)} placeholder="dd/mm/aaaa" inputMode="numeric" error={errors.venc} />

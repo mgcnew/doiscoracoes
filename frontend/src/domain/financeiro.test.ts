@@ -21,7 +21,7 @@ describe('contas a pagar', () => {
     expect(g.map((x) => x.rows.length)).toEqual([1, 3, 3]);
   });
   it('detecta conta possivelmente duplicada', () => {
-    expect(possivelDuplicada(BILLS, 'Escritório de contabilidade', 650, '05/12/2026')?.id).toBe(7);
+    expect(possivelDuplicada(BILLS, 'Escritório de contabilidade', 650, '05/12/2026')?.id).toBe('7');
     expect(possivelDuplicada(BILLS, 'Escritório de contabilidade', 600, '05/12/2026')).toBeUndefined();
   });
 });

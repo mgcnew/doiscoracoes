@@ -55,4 +55,6 @@ export const httpContas: ContasService = {
   fechar: async (ref) => paraConta(await api<ContaApi>('POST', `/contas/comanda/${ref.id}/fechar`)),
   pedirDevolucao: async (ref, d) => paraConta(await api<ContaApi>('POST', `${base(ref)}/devolucoes`, d)),
   confirmarDevolucao: async (id) => paraConta(await api<ContaApi>('POST', `/devolucoes/${id}/confirmar`)),
+  deixarNoFiado: async (ref, f) =>
+    paraConta(await api<ContaApi>('POST', `${base(ref)}/fiado`, { clienteNome: f.clienteNome, clienteTelefone: f.clienteTelefone || null, vencimento: f.vencimento || null })),
 };

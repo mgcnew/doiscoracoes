@@ -22,6 +22,6 @@ export const acessoTeste = { sessaoHoras: 12, tentativas: 3, bloqueioMinutos: 15
 
 /** Apaga os dados de todas as tabelas, menos a auditoria (que não aceita apagar) e os parâmetros. */
 export async function limparBanco(db: Db): Promise<void> {
-  await sql`truncate remuneracao_lancamento, repasse_item, repasse_entregador, devolucao, pagamento, movimento_caixa, turno_caixa, pedido_evento, pedido_item, pedido, periodo_entregador, comanda, promocao_alvo, promocao, complemento_categoria, complemento_preco, complemento, variacao, produto, tamanho, categoria, pessoa_permissao, sessao, pessoa cascade`.execute(db);
+  await sql`truncate lancamento_conta, conta_receber_recebimento, conta_receber, conta_pagar_pagamento, conta_pagar, saldo_informado, conta_financeira, remuneracao_lancamento, repasse_item, repasse_entregador, devolucao, pagamento, movimento_caixa, turno_caixa, pedido_evento, pedido_item, pedido, periodo_entregador, comanda, promocao_alvo, promocao, complemento_categoria, complemento_preco, complemento, variacao, produto, tamanho, categoria, pessoa_permissao, sessao, pessoa cascade`.execute(db);
   await sql`update contador set valor = 1000 where nome = 'pedido'`.execute(db);
 }

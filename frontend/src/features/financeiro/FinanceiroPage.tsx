@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Button, Card, EstimateCard, Icon, IconButton, Modal, MoneyField, SelectField, StatusPill, TextField, useToast } from '@/components/ui';
+import { Button, Card, Checkbox, EstimateCard, Icon, IconButton, Modal, MoneyField, SelectField, StatusPill, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
-import { usePending } from '@/hooks/usePending';
 import { services } from '@/services';
-import { SALDO_DESATUALIZADO_DIAS, billStatus, isPaid, matchesBill, pendentes, proximos7, soma, vencidas, type Bill, type BillFilter } from '@/domain/financeiro';
+import { SALDO_DESATUALIZADO_DIAS, billStatus, isPaid, matchesBill, pendentes, proximos7, soma, vencidas, type Bill, type BillFilter, type ContaReceber } from '@/domain/financeiro';
 import { brl, brlInput, parseBRL } from '@/lib/format';
-import { isValidDate } from '@/lib/date';
+import { hojeDdMmAaaa, isValidDate } from '@/lib/date';
 import { cx } from '@/lib/cx';
 import { ContaForm, DespesaForm } from '../cadastros/FinanceiroForms';
 import { useFinanceiro } from './useFinanceiro';
@@ -29,16 +28,18 @@ const FILTERS: Array<{ id: BillFilter; label: string }> = [
 
 export function FinanceiroPage() {
   const { bills, banks, pagoNoMes, receber, despesasMes, movimentosBanco } = useFinanceiro();
+  const [recebendo, setRecebendo] = useState<ContaReceber | null>(null);
+  const [transferindo, setTransferindo] = useState(false);
+  const [novaConta, setNovaConta] = useState(false);
+  const user = useUser();
   const [tab, setTab] = useState<Tab>('pagar');
   const [filter, setFilter] = useState<BillFilter>('sete');
   const [paying, setPaying] = useState<Bill | null>(null);
   const [form, setForm] = useState<'despesa' | 'conta' | null>(null);
   const [saldoBank, setSaldoBank] = useState<string | null>(null);
   const { copy } = useBillActions();
-  const pending = usePending();
 
   const shown = bills.filter((b) => matchesBill(b, filter));
-  const paidNow = soma(bills.filter(isPaid));
 
   return (
     <Page className="xl:px-9 xl:pb-10">
@@ -83,8 +84,8 @@ export function FinanceiroPage() {
               <strong className="text-22 font-semibold">{brl(soma(vencidas(bills)))}</strong>
             </Card>
             <Summary label="A pagar nos próximos 7 dias" value={brl(soma(proximos7(bills)))} />
-            <Summary label="Ainda pendente até 10/12" value={brl(soma(pendentes(bills)))} />
-            <Summary label="Pago em novembro" value={brl(pagoNoMes + paidNow)} />
+            <Summary label="Total pendente" value={brl(soma(pendentes(bills)))} />
+            <Summary label={`Pago em ${despesasMes.mes}`} value={brl(pagoNoMes)} />
           </div>
           <div role="group" aria-label="Filtrar contas" className="flex flex-wrap gap-2">
             {FILTERS.map((f) => {
@@ -142,7 +143,12 @@ export function FinanceiroPage() {
                         </span>
                       </td>
                       <td className="border-b border-line-3 px-2 py-3 text-body">{b.categoria}</td>
-                      <td className="border-b border-line-3 px-2 py-3 text-right font-bold whitespace-nowrap">{brl(b.valor)}</td>
+                      <td className="border-b border-line-3 px-2 py-3 text-right whitespace-nowrap">
+                        <span className="flex flex-col items-end">
+                          <strong className="font-bold">{brl(b.valor)}</strong>
+                          {!isPaid(b) && b.pago ? <span className="text-13 text-meta">de {brl(b.total ?? b.valor)}, já pago {brl(b.pago)}</span> : null}
+                        </span>
+                      </td>
                       <td className="border-b border-line-3 px-2 py-3">
                         <StatusPill tone={st.tone}>{st.label}</StatusPill>
                       </td>
@@ -174,12 +180,20 @@ export function FinanceiroPage() {
                 <span className="font-semibold">{r.nome}</span>
                 <span className="text-13 text-meta">{r.desc}</span>
               </span>
-              <span className="flex flex-col items-end">
-                <strong className="font-bold whitespace-nowrap">{brl(r.valor)}</strong>
-                <span className="text-13 whitespace-nowrap text-meta">{r.quando}</span>
+              <span className="flex items-center gap-3">
+                <span className="flex flex-col items-end">
+                  <strong className="font-bold whitespace-nowrap">{brl(r.valor)}</strong>
+                  <span className="text-13 whitespace-nowrap text-meta">{r.quando}</span>
+                </span>
+                {r.id && (
+                  <Button size="sm" className="rounded-10" onClick={() => setRecebendo(r)}>
+                    Receber
+                  </Button>
+                )}
               </span>
             </div>
           ))}
+          {receber.length === 0 && <p className="m-0 py-4 text-center text-14 text-meta">Nada a receber. O fiado aparece aqui quando um proprietário deixa a conta de um cliente para depois.</p>}
         </Card>
       )}
 
@@ -187,9 +201,9 @@ export function FinanceiroPage() {
         <div role="tabpanel" className="flex flex-wrap items-start gap-5">
           <Card as="section" className="flex w-full flex-[2_1_520px] flex-col gap-3.5 p-[22px]">
             <div className="flex flex-col gap-0.5">
-              <h2 className="m-0 text-16 font-semibold">Quanto já gastamos em novembro</h2>
+              <h2 className="m-0 text-16 font-semibold">Quanto já gastamos em {despesasMes.mes}</h2>
               <span className="font-display text-40 font-semibold">{brl(despesasMes.total)}</span>
-              <span className="text-14 text-body">Despesas lançadas de 1 a 28/11, pagas ou não.</span>
+              <span className="text-14 text-body">Despesas do mês, pagas ou não.</span>
             </div>
             {despesasMes.categorias.map((c) => {
               const max = despesasMes.categorias[0]?.valor ?? 1;
@@ -200,7 +214,7 @@ export function FinanceiroPage() {
                       {c.nome} <span className="text-meta">{c.tipo}</span>
                     </span>
                     <span className="whitespace-nowrap">
-                      <strong className="font-semibold">{brl(c.valor)}</strong> <span className="text-meta">{Math.round((c.valor / despesasMes.total) * 100)}%</span>
+                      <strong className="font-semibold">{brl(c.valor)}</strong> <span className="text-meta">{despesasMes.total ? Math.round((c.valor / despesasMes.total) * 100) : 0}%</span>
                     </span>
                   </div>
                   <div className="h-2 overflow-hidden rounded-[4px] bg-bar-bg">
@@ -219,7 +233,8 @@ export function FinanceiroPage() {
             <Card className="flex flex-col gap-1.5 p-[18px]">
               <span className="text-14 font-semibold">Pequenas despesas pagas pelo caixa</span>
               <span className="text-14 text-body">
-                {despesasMes.caixa.saidas} saídas em novembro, {brl(despesasMes.caixa.total)}. {despesasMes.caixa.maisFrequente} foi a mais frequente ({despesasMes.caixa.vezes} vezes).
+                {despesasMes.caixa.saidas} saídas em {despesasMes.mes}, {brl(despesasMes.caixa.total)}.
+                {despesasMes.caixa.maisFrequente ? ` ${despesasMes.caixa.maisFrequente} foi a mais frequente (${despesasMes.caixa.vezes} vezes).` : ''}
               </span>
               <Link to="/caixa" className="tap text-14 font-semibold no-underline">
                 Ver saídas do caixa
@@ -237,10 +252,18 @@ export function FinanceiroPage() {
               return (
                 <EstimateCard key={k.id} className="flex flex-col gap-0.5 p-[18px]">
                   <span className="font-semibold">{k.nome}</span>
+                  {k.calculado !== undefined && (
+                    <>
+                      <span className="text-13 font-semibold text-body">Saldo calculado pelo sistema</span>
+                      <strong className="font-display text-28 font-semibold">{brl(k.calculado)}</strong>
+                    </>
+                  )}
                   <span className="text-13 font-semibold text-info-ink">Saldo informado</span>
-                  <strong className="font-display text-28 font-semibold">{brl(k.saldo)}</strong>
+                  <strong className={cx('font-display font-semibold', k.calculado !== undefined ? 'text-20' : 'text-28')}>{k.informadoEm === 'nunca' ? '—' : brl(k.saldo)}</strong>
                   <span className={cx('text-13', stale ? 'font-semibold text-warn-ink' : 'text-body')}>
-                    {stale
+                    {k.informadoEm === 'nunca'
+                      ? 'Ainda não informado. Digite o saldo do extrato para comparar.'
+                      : stale
                       ? `Informado em ${k.informadoEm}, há ${k.diasDesde} dias. Atualize antes de decidir.`
                       : `Informado${k.informadoPor ? ` por ${k.informadoPor}` : ''} em ${k.informadoEm}`}
                   </span>
@@ -258,9 +281,16 @@ export function FinanceiroPage() {
           <Card as="section" className="flex flex-col gap-1 px-5 py-[18px]">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="m-0 mb-2 text-16 font-semibold">Transferências e retiradas registradas</h2>
-              <Button size="sm" className="rounded-10" onClick={() => pending('Registrar movimento entre contas')}>
-                Registrar movimento
-              </Button>
+              <span className="flex flex-wrap gap-2">
+                {user.profile === 'proprietario' && (
+                  <Button size="sm" className="rounded-10" onClick={() => setNovaConta(true)}>
+                    Nova conta
+                  </Button>
+                )}
+                <Button size="sm" className="rounded-10" disabled={banks.length < 2} onClick={() => setTransferindo(true)}>
+                  Transferir entre contas
+                </Button>
+              </span>
             </div>
             {movimentosBanco.map((m) => (
               <div key={m.desc} className="flex justify-between gap-3 border-t border-line-3 py-3">
@@ -276,6 +306,9 @@ export function FinanceiroPage() {
       )}
 
       <PayDialog bill={paying} onClose={() => setPaying(null)} />
+      {recebendo && <ReceberDialog conta={recebendo} onClose={() => setRecebendo(null)} />}
+      {transferindo && <TransferDialog onClose={() => setTransferindo(false)} />}
+      {novaConta && <NovaContaDialog onClose={() => setNovaConta(false)} />}
       <SaldoDialog bankId={saldoBank} onClose={() => setSaldoBank(null)} />
       <DespesaForm open={form === 'despesa'} onClose={() => setForm(null)} />
       <ContaForm open={form === 'conta'} onClose={() => setForm(null)} />
@@ -301,20 +334,17 @@ function Line({ label, value, className }: { label: string; value: string; class
   );
 }
 
-const CONTAS = [
-  { value: 'Conta principal', label: 'Conta principal' },
-  { value: 'Conta da maquininha', label: 'Conta da maquininha' },
-  { value: 'Conta reserva', label: 'Conta reserva' },
-];
-
 /** "Marcar como paga" com valor, data e conta de saída. Desfazer pela mensagem rápida. */
 export function PayDialog({ bill, onClose }: { bill: Bill | null; onClose: () => void }) {
   const toast = useToast();
+  const { origens } = useFinanceiro();
   const [valor, setValor] = useState('');
-  const [data, setData] = useState('28/11/2026');
-  const [conta, setConta] = useState('Conta principal');
+  const [data, setData] = useState(hojeDdMmAaaa);
+  const [escolhida, setConta] = useState('');
+  const conta = escolhida || origens[0]?.value || 'caixa';
+  const nomeConta = origens.find((o) => o.value === conta)?.label ?? conta;
   const [error, setError] = useState('');
-  const [lastId, setLastId] = useState<number | null>(null);
+  const [lastId, setLastId] = useState<string | null>(null);
 
   if (bill && bill.id !== lastId) {
     setLastId(bill.id);
@@ -327,8 +357,16 @@ export function PayDialog({ bill, onClose }: { bill: Bill | null; onClose: () =>
     const v = parseBRL(valor);
     if (v === null || v <= 0) return setError('Informe o valor pago.');
     if (!isValidDate(data)) return setError('Use a data no formato dd/mm/aaaa.');
-    await services.financeiro.marcarPaga(bill.id, conta, data.slice(0, 5), v);
-    toast.show({ message: `${bill.fornecedor} marcada como paga. ${brl(v)} saiu da ${conta.toLowerCase()}.`, undo: () => void services.financeiro.desmarcarPaga(bill.id) });
+    try {
+      await services.financeiro.marcarPaga(bill.id, conta, data, v);
+    } catch (e) {
+      return setError(e instanceof Error ? e.message : 'Não foi possível registrar o pagamento.');
+    }
+    const parcial = v < bill.valor;
+    toast.show({
+      message: `${bill.fornecedor}: ${brl(v)} ${parcial ? `pagos, faltam ${brl(bill.valor - v)}` : 'pago'}. Saiu de ${nomeConta.toLowerCase()}.`,
+      undo: () => void services.financeiro.desmarcarPaga(bill.id),
+    });
     onClose();
   };
 
@@ -353,10 +391,11 @@ export function PayDialog({ bill, onClose }: { bill: Bill | null; onClose: () =>
         {bill.fornecedor}, {bill.descricao.toLowerCase()}. Venceu ou vence em {bill.data}.
       </p>
       <div className="grid grid-cols-2 gap-2.5">
-        <MoneyField label="Valor pago" value={valor} onChange={(e) => setValor(e.target.value)} className="font-semibold" />
+        <MoneyField label="Valor pago agora" value={valor} onChange={(e) => setValor(e.target.value)} className="font-semibold" />
         <TextField label="Data do pagamento" value={data} onChange={(e) => setData(e.target.value)} inputMode="numeric" />
       </div>
-      <SelectField label="Saiu de qual conta" value={conta} onChange={(e) => setConta(e.target.value)} options={CONTAS} error={error || undefined} />
+      <SelectField label="Saiu de qual conta" value={conta} onChange={(e) => setConta(e.target.value)} options={origens} error={error || undefined} />
+      <p className="m-0 text-13 text-support">Pode pagar só uma parte: o resto continua em aberto, com o mesmo vencimento.</p>
     </Modal>
   );
 }
@@ -394,6 +433,168 @@ function SaldoDialog({ bankId, onClose }: { bankId: string | null; onClose: () =
       }
     >
       <MoneyField label="Saldo no extrato" value={valor} placeholder="0,00" onChange={(e) => setValor(e.target.value)} error={error || undefined} />
+    </Modal>
+  );
+}
+
+/** FIN-006: baixa parcial ou total de um recebível, como o fiado. */
+function ReceberDialog({ conta, onClose }: { conta: ContaReceber; onClose: () => void }) {
+  const toast = useToast();
+  const [valor, setValor] = useState(brlInput(conta.valor));
+  const [meio, setMeio] = useState<'dinheiro' | 'pix'>('dinheiro');
+  const [error, setError] = useState('');
+  const confirm = async () => {
+    const v = parseBRL(valor);
+    if (v === null || v <= 0) return setError('Informe o valor recebido.');
+    if (!conta.id) return;
+    try {
+      await services.financeiro.receber(conta.id, v, meio);
+      toast.show({ message: `${brl(v)} de ${conta.nome} recebidos.` });
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível registrar.');
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Receber de ${conta.nome}`}
+      subtitle={conta.desc}
+      width={440}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button variant="primary" onClick={() => void confirm()}>
+            Registrar recebimento
+          </Button>
+        </>
+      }
+    >
+      <MoneyField label="Valor recebido agora" value={valor} onChange={(e) => setValor(e.target.value)} hint={`Falta receber ${brl(conta.valor)}. Pode ser só uma parte.`} error={error || undefined} />
+      <SelectField
+        label="Como pagou"
+        value={meio}
+        onChange={(e) => setMeio(e.target.value === 'pix' ? 'pix' : 'dinheiro')}
+        options={[
+          { value: 'dinheiro', label: 'Dinheiro, no caixa do turno' },
+          { value: 'pix', label: 'Pix, na conta que recebe Pix' },
+        ]}
+      />
+    </Modal>
+  );
+}
+
+/** FIN-013: uma operação com saída e entrada ligadas; não é receita nem despesa. */
+function TransferDialog({ onClose }: { onClose: () => void }) {
+  const { banks } = useFinanceiro();
+  const toast = useToast();
+  const [de, setDe] = useState(banks[0]?.id ?? '');
+  const [para, setPara] = useState(banks[1]?.id ?? '');
+  const [valor, setValor] = useState('');
+  const [desc, setDesc] = useState('');
+  const [error, setError] = useState('');
+  const opcoes = banks.map((b) => ({ value: b.id, label: b.nome }));
+  const confirm = async () => {
+    const v = parseBRL(valor);
+    if (v === null || v <= 0) return setError('Informe o valor.');
+    if (de === para) return setError('Escolha contas diferentes.');
+    try {
+      await services.financeiro.transferir(de, para, v, desc.trim());
+      toast.show({ message: `Transferência de ${brl(v)} registrada.` });
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível registrar.');
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Transferir entre contas"
+      subtitle="Registre depois de fazer a transferência no banco."
+      width={440}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button variant="primary" onClick={() => void confirm()}>
+            Registrar transferência
+          </Button>
+        </>
+      }
+    >
+      <div className="grid grid-cols-2 gap-2.5">
+        <SelectField label="De" value={de} onChange={(e) => setDe(e.target.value)} options={opcoes} />
+        <SelectField label="Para" value={para} onChange={(e) => setPara(e.target.value)} options={opcoes} />
+      </div>
+      <MoneyField label="Valor" value={valor} placeholder="0,00" onChange={(e) => setValor(e.target.value)} error={error || undefined} />
+      <TextField label="Descrição (opcional)" value={desc} onChange={(e) => setDesc(e.target.value)} />
+    </Modal>
+  );
+}
+
+/** FIN-014: conta financeira com saldo inicial; o sistema calcula o resto pelos lançamentos. */
+function NovaContaDialog({ onClose }: { onClose: () => void }) {
+  const { banks } = useFinanceiro();
+  const toast = useToast();
+  const [nome, setNome] = useState('');
+  const [tipo, setTipo] = useState<'banco' | 'maquininha' | 'outra'>('banco');
+  const [saldo, setSaldo] = useState('');
+  const [desde, setDesde] = useState(hojeDdMmAaaa);
+  const [pix, setPix] = useState(banks.length === 0);
+  const [error, setError] = useState('');
+  const confirm = async () => {
+    const v = parseBRL(saldo || '0');
+    if (!nome.trim()) return setError('Dê um nome à conta.');
+    if (v === null) return setError('Informe o saldo inicial.');
+    if (!isValidDate(desde)) return setError('Use a data no formato dd/mm/aaaa.');
+    try {
+      await services.financeiro.criarConta({ nome: nome.trim(), tipo, saldoInicial: v, desde, recebePix: pix });
+      toast.show({ message: `${nome.trim()} cadastrada.` });
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível cadastrar.');
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Nova conta financeira"
+      subtitle="O saldo de partida é o do extrato no dia escolhido. Daí em diante o sistema soma o que for registrado."
+      width={460}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button variant="primary" onClick={() => void confirm()}>
+            Cadastrar conta
+          </Button>
+        </>
+      }
+    >
+      <TextField label="Nome" value={nome} placeholder="Ex.: Conta principal" onChange={(e) => setNome(e.target.value)} />
+      <SelectField
+        label="Tipo"
+        value={tipo}
+        onChange={(e) => setTipo(e.target.value as typeof tipo)}
+        options={[
+          { value: 'banco', label: 'Conta de banco' },
+          { value: 'maquininha', label: 'Conta da maquininha' },
+          { value: 'outra', label: 'Outra' },
+        ]}
+      />
+      <div className="grid grid-cols-2 gap-2.5">
+        <MoneyField label="Saldo inicial" value={saldo} placeholder="0,00" onChange={(e) => setSaldo(e.target.value)} />
+        <TextField label="Saldo do dia" value={desde} inputMode="numeric" onChange={(e) => setDesde(e.target.value)} />
+      </div>
+      <Checkbox checked={pix} onChange={setPix}>
+        É nesta conta que cai o Pix dos clientes
+      </Checkbox>
+      {error && (
+        <span role="alert" className="text-13 font-medium text-bad-ink">
+          {error}
+        </span>
+      )}
     </Modal>
   );
 }

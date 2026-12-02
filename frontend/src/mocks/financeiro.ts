@@ -1,20 +1,20 @@
 /** Financeiro fictício do Claude Design (hoje = sábado 28/11). */
 import type { BankAccount, Bill, ContaReceber, DespesasMes, MovimentoBanco } from '@/domain/financeiro';
 
-const B = (id: number, data: string, dia: string, d: number, fornecedor: string, descricao: string, categoria: string, valor: number, boleto = false): Bill => ({
+const B = (id: string, data: string, dia: string, d: number, fornecedor: string, descricao: string, categoria: string, valor: number, boleto = false): Bill => ({
   id, data, dia, d, fornecedor, descricao, categoria, valor, boleto,
 });
 
 export const BILLS: Bill[] = [
-  B(1, '26/11', 'quinta', -2, 'Gás Fácil Distribuidora', 'Boleto, gás GLP', 'Gás e energia', 640.0, true),
-  B(2, '30/11', 'segunda', 2, 'Distribuidora Serra Bebidas', 'Boleto da NF 4821', 'Bebidas', 1840.0, true),
-  B(3, '30/11', 'segunda', 2, 'Laticínios Bom Pasto', 'Boleto, parcela 2 de 3', 'Alimentos', 2160.0, true),
-  B(4, '30/11', 'segunda', 2, 'Energia elétrica', 'Conta de novembro', 'Gás e energia', 1378.55, true),
-  B(5, '02/12', 'quarta', 4, 'Aluguel do salão', 'Transferência mensal', 'Aluguel e fixas', 4500.0),
-  B(6, '05/12', 'sábado', 7, 'Internet e telefone', 'Débito automático', 'Aluguel e fixas', 149.9),
-  B(7, '05/12', 'sábado', 7, 'Escritório de contabilidade', 'Boleto mensal', 'Aluguel e fixas', 650.0, true),
-  B(8, '10/12', 'quinta', 12, 'Simples Nacional', 'Guia DAS de novembro', 'Impostos', 3412.18, true),
-  B(9, '10/12', 'quinta', 12, 'Laticínios Bom Pasto', 'Boleto, parcela 3 de 3', 'Alimentos', 2160.0, true),
+  B('1', '26/11', 'quinta', -2, 'Gás Fácil Distribuidora', 'Boleto, gás GLP', 'Gás e energia', 640.0, true),
+  B('2', '30/11', 'segunda', 2, 'Distribuidora Serra Bebidas', 'Boleto da NF 4821', 'Bebidas', 1840.0, true),
+  B('3', '30/11', 'segunda', 2, 'Laticínios Bom Pasto', 'Boleto, parcela 2 de 3', 'Alimentos', 2160.0, true),
+  B('4', '30/11', 'segunda', 2, 'Energia elétrica', 'Conta de novembro', 'Gás e energia', 1378.55, true),
+  B('5', '02/12', 'quarta', 4, 'Aluguel do salão', 'Transferência mensal', 'Aluguel e fixas', 4500.0),
+  B('6', '05/12', 'sábado', 7, 'Internet e telefone', 'Débito automático', 'Aluguel e fixas', 149.9),
+  B('7', '05/12', 'sábado', 7, 'Escritório de contabilidade', 'Boleto mensal', 'Aluguel e fixas', 650.0, true),
+  B('8', '10/12', 'quinta', 12, 'Simples Nacional', 'Guia DAS de novembro', 'Impostos', 3412.18, true),
+  B('9', '10/12', 'quinta', 12, 'Laticínios Bom Pasto', 'Boleto, parcela 3 de 3', 'Alimentos', 2160.0, true),
 ];
 
 export const PAGO_NOVEMBRO = 38212.4;
@@ -27,6 +27,7 @@ export const RECEBER: ContaReceber[] = [
 ];
 
 export const DESPESAS_MES: DespesasMes = {
+  mes: 'novembro',
   total: 64318.45,
   fixas: 23130.55,
   variaveis: 41187.9,

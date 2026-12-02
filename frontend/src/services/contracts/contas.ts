@@ -96,4 +96,6 @@ export interface ContasService {
   fechar(ref: RefConta): Promise<Conta>;
   pedirDevolucao(ref: RefConta, d: { valor: number; meio: PayMethod; motivo: string }): Promise<Conta>;
   confirmarDevolucao(id: string): Promise<Conta>;
+  /** FIN-005: o que falta vira conta a receber do cliente, sem pagamento; a mesa fecha. Só proprietários. */
+  deixarNoFiado(ref: RefConta, f: { clienteNome: string; clienteTelefone?: string; vencimento?: string }): Promise<Conta>;
 }

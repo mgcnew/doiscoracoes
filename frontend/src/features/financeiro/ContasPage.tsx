@@ -5,16 +5,18 @@ import { services } from '@/services';
 import { gruposCelular, isPaid, soma, type Bill } from '@/domain/financeiro';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { hojeDdMmAaaa } from '@/lib/date';
 import { useBillActions } from './useBillActions';
 import { useFinanceiro } from './useFinanceiro';
 
 /** Contas a pagar no celular (artboard 390): até 7 dias, agrupadas por data. */
 export function ContasPage() {
-  const { bills } = useFinanceiro();
+  const { bills, origens } = useFinanceiro();
   const toast = useToast();
   const { copy } = useBillActions();
   const [cur, setCur] = useState<Bill | null>(null);
-  const [conta, setConta] = useState('Conta principal');
+  const [escolhida, setConta] = useState('');
+  const conta = escolhida || origens[0]?.value || 'caixa';
 
   const list = bills.filter((b) => b.d <= 7);
   const groups = gruposCelular(list);
@@ -23,9 +25,13 @@ export function ContasPage() {
   const pay = async () => {
     if (!cur) return;
     const b = cur;
-    await services.financeiro.marcarPaga(b.id, conta, '28/11', b.valor);
-    setCur(null);
-    toast.show({ message: `${b.fornecedor} marcada como paga.`, undo: () => void services.financeiro.desmarcarPaga(b.id) });
+    try {
+      await services.financeiro.marcarPaga(b.id, conta, hojeDdMmAaaa(), b.valor);
+      setCur(null);
+      toast.show({ message: `${b.fornecedor} marcada como paga.`, undo: () => void services.financeiro.desmarcarPaga(b.id) });
+    } catch (e) {
+      toast.show({ message: e instanceof Error ? e.message : 'Não foi possível marcar como paga.' });
+    }
   };
 
   return (
@@ -88,7 +94,7 @@ export function ContasPage() {
                   label="Pago pela conta"
                   value={conta}
                   onChange={(e) => setConta(e.target.value)}
-                  options={['Conta principal', 'Conta da maquininha', 'Conta reserva'].map((c) => ({ value: c, label: c }))}
+                  options={origens}
                 />
                 <Button variant="primary" size="lg" onClick={() => void pay()}>
                   Marcar como paga

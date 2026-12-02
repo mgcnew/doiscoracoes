@@ -7,6 +7,7 @@ import { rotasAcesso } from './routes/acesso.ts';
 import { rotasCaixa } from './routes/caixa.ts';
 import { rotasPagamentos } from './routes/pagamentos.ts';
 import { rotasEntregas } from './routes/entregas.ts';
+import { rotasFinanceiro } from './routes/financeiro.ts';
 import { rotasCatalogo } from './routes/catalogo.ts';
 import { rotasPedidos } from './routes/pedidos.ts';
 import { rotasPessoas } from './routes/pessoas.ts';
@@ -57,5 +58,6 @@ export function buildApp({ db, acesso, logger = false }: AppDeps) {
   rotasCaixa(app, db);
   rotasPagamentos(app, db);
   rotasEntregas(app, db);
+  rotasFinanceiro(app, db);
   return app;
 }

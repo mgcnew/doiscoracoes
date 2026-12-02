@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { Button, Card, Checkbox, EmptyState, Icon, LoadingRows, Modal, MoneyField, PayPicker, Segmented, SelectField, TextField, buttonClasses, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { usePending } from '@/hooks/usePending';
+import { useUser } from '@/app/session';
 import { services } from '@/services';
 import type { Conta, DestinoPagamento, NovoPagamento, PagamentoConta } from '@/services/contracts/contas';
 import { PAY_LABEL, type PayMethod } from '@/domain/pagamento';
@@ -66,6 +67,8 @@ export function ReceberPagamentoPage() {
   const [desfazer, setDesfazer] = useState<PagamentoConta | null>(null);
   const [tirarServico, setTirarServico] = useState(false);
   const [devolver, setDevolver] = useState(false);
+  const [fiado, setFiado] = useState(false);
+  const user = useUser();
   // FIN-051: a mesma chave enquanto a tentativa não der certo; nova depois de gravar.
   const chave = useRef(novaChave());
 
@@ -381,6 +384,11 @@ export function ReceberPagamentoPage() {
               </div>
             )}
 
+            {conta.falta > 0 && user.profile === 'proprietario' && (
+              <button type="button" className="tap self-start border-0 bg-transparent p-0 text-14 font-semibold text-wine" onClick={() => setFiado(true)}>
+                Deixar {brlCentavos(conta.falta)} no fiado
+              </button>
+            )}
             {ehMesa ? (
               <Button
                 variant="primary"
@@ -437,6 +445,12 @@ export function ReceberPagamentoPage() {
         confirmar="Remover taxa"
         onClose={() => setTirarServico(false)}
         onConfirm={async (motivo) => (await acao(() => services.contas.removerServico(conta.ref, motivo), 'Taxa de serviço removida', 'Não foi possível remover.')) && setTirarServico(false)}
+      />
+      <FiadoModal
+        open={fiado}
+        valor={conta.falta}
+        onClose={() => setFiado(false)}
+        onConfirm={async (f) => (await acao(() => services.contas.deixarNoFiado(conta.ref, f), `${brlCentavos(conta.falta)} no fiado de ${f.clienteNome}. Aparece em Financeiro, Contas a receber.`, 'Não foi possível deixar no fiado.')) && setFiado(false)}
       />
       <DevolucaoModal
         open={devolver}
@@ -540,6 +554,35 @@ function DevolucaoModal({
         <p className="m-0 text-body">A devolução fica pendente até o dinheiro sair de verdade. Em dinheiro, sai do caixa quando você confirmar.</p>
         <SelectField label="Devolver em" value={m} onChange={(e) => setMeio(e.target.value as PayMethod)} options={METHODS.map((x) => ({ value: x.value, label: x.label }))} />
         <TextField label="Motivo" value={motivo} placeholder="Ex.: pedido cancelado" onChange={(e) => setMotivo(e.target.value)} />
+      </div>
+    </Modal>
+  );
+}
+
+/** FIN-004, FIN-005: o saldo vira conta a receber do cliente; não é pagamento. */
+function FiadoModal({ open, valor, onClose, onConfirm }: { open: boolean; valor: number; onClose: () => void; onConfirm: (f: { clienteNome: string; clienteTelefone?: string; vencimento?: string }) => Promise<unknown> }) {
+  const [nome, setNome] = useState('');
+  const [tel, setTel] = useState('');
+  const [venc, setVenc] = useState('');
+  const vencIso = /^\d{2}\/\d{2}\/\d{4}$/.test(venc) ? `${venc.slice(6)}-${venc.slice(3, 5)}-${venc.slice(0, 2)}` : undefined;
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`Deixar ${brlCentavos(valor)} no fiado`}
+      footer={
+        <Button variant="primary" className="h-12 w-full" disabled={!nome.trim() || (!!venc && !vencIso)} onClick={() => void onConfirm({ clienteNome: nome.trim(), clienteTelefone: tel.trim() || undefined, vencimento: vencIso })}>
+          Deixar no fiado
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="m-0 text-body">Não é pagamento: vira conta a receber do cliente, e a conta fecha. Fica registrado que você autorizou.</p>
+        <TextField label="Nome do cliente" value={nome} onChange={(e) => setNome(e.target.value)} />
+        <div className="grid grid-cols-2 gap-2.5">
+          <TextField label="Telefone (opcional)" value={tel} inputMode="tel" onChange={(e) => setTel(e.target.value)} />
+          <TextField label="Combinado para (opcional)" value={venc} placeholder="dd/mm/aaaa" inputMode="numeric" onChange={(e) => setVenc(e.target.value)} />
+        </div>
       </div>
     </Modal>
   );

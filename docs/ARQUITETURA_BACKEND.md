@@ -170,6 +170,21 @@ Erros: `400 dados_invalidos`, `401 sem_sessao` ou `codigo_errado`, `403 sem_perm
 | `POST /entregadores/:id/repasses` | `en_dev` |
 | `POST /entregadores/:id/periodo`, `POST /periodos/:id/encerrar`, `/remuneracao`, `/ajustes` | `en_acerto` |
 
+### 3.9 Financeiro (`src/financeiro/`, etapa 9a)
+
+- **Contas financeiras** (`conta_financeira`): saldo inicial com data; uma delas marcada como a que recebe o Pix (seção 5.2). O **saldo calculado** vem de `extratoDe`, que junta os lançamentos manuais (`lancamento_conta`: transferência em par ligado, retirada pessoal, ajuste), as contas pagas e o fiado recebido pela conta e, na conta do Pix, o que pagamentos, repasses, remuneração e devoluções já registram. Nada é copiado: cada fato fica onde nasceu. O saldo do extrato é só informado (`saldo_informado`).
+- **Contas a pagar** (`conta_pagar` + `conta_pagar_pagamento`): parcelas pelo `dividirParcelas` (C-Q08), pagamento parcial idempotente pela chave, desfazer por reversão ligada, pelo caixa como `despesa` no turno aberto, recorrente cria o mês seguinte ao quitar, aviso de conta igual (FIN-017).
+- **Contas a receber** (`conta_receber` + `conta_receber_recebimento`): o fiado nasce de `converterEmFiado` (`src/pagamentos/`), que soma na conta como `fiado` e fecha a mesa; recebimento parcial em dinheiro (caixa, `recebimento_fiado`) ou Pix (conta do Pix).
+- **Despesas do mês** (`resumoDespesas`): contas por categoria (fixa ou variável no parâmetro `categorias_financeiro`), pequenas despesas lançadas direto no caixa e remuneração de entregadores.
+- **Permissões:** FNC-001 do Documento Mestre.
+
+| Rota | Quem |
+|------|------|
+| `GET /financeiro/contas-financeiras`, `/contas-pagar`, `/contas-receber`, `/despesas?mes=AAAA-MM` | `fin_ver` |
+| `POST /financeiro/contas-pagar`, `/contas-pagar/:id/pagamentos`, `/contas-pagar/:id/cancelar`, `/pagamentos-conta/:id/desfazer`, `/contas-financeiras/:id/saldo-informado` | `fin_ver` (pelo caixa: `cx_despesa`) |
+| `POST /financeiro/contas-financeiras`, `/transferencias`, `/retiradas`, `/contas-financeiras/:id/ajustes`, `POST /contas/:tipo/:id/fiado` | Acesso total |
+| `POST /financeiro/contas-receber/:id/recebimentos` | `fin_ver`, ou `cx_proprio` em dinheiro |
+
 Dados de exemplo (produtos e preços do design, bordas e promoção inventadas; só com o catálogo vazio):
 
 ```bash

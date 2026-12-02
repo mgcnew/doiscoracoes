@@ -122,6 +122,15 @@ export const mockContas: ContasService = {
     estadoDe(n).devolucoes.push({ id: `dev-${++seq}`, ...d, pedidoPor: 'Rafael', pendente: true });
     return montar(n);
   },
+  async deixarNoFiado(ref) {
+    const n = numeroDe(ref);
+    const e = estadoDe(n);
+    const conta = montar(n);
+    // Na demonstração não há contas a receber: o fiado só quita a conta, sem aparecer nos pagamentos.
+    e.pagamentos.push({ id: `fiado-${++seq}`, meio: 'dinheiro', destino: 'conta', valor: conta.falta, componentes: { produtos: conta.falta, entrega: 0, servico: 0, gorjeta: 0 }, troco: 0, autor: 'Valdeci', hora: '20h40', lancadoDepois: false, revertido: false, reversao: true, motivo: 'Fiado' });
+    if (conta.ref.tipo === 'comanda') e.fechada = true;
+    return montar(n);
+  },
   async confirmarDevolucao(id) {
     for (const [n, e] of estados) {
       const d = e.devolucoes.find((x) => x.id === id);
