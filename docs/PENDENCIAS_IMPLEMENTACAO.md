@@ -20,7 +20,7 @@ Estas decisões mudam regra de negócio ou escopo. O frontend **não** as tomou 
 | 10 | Como o funcionário recebe o código de acesso? | D-11 | Não gera código |
 | 11 | Taxa de entrega: por faixa de km (Configurações) ou valor fixo por endereço (Clientes e cardápio)? | Telas mostram as duas formas | Exibe as duas; o cálculo não existe |
 | 12 | ~~Autorizar Playwright Test como dependência de desenvolvimento~~ | **Aprovada.** | Instalado; 149 testes em `frontend/e2e` (ARQUITETURA 5.1) |
-| 13 | Autorizar o início do backend (Node.js + PostgreSQL) | Fora do escopo desta etapa | Não iniciado |
+| 13 | ~~Autorizar o início do backend (Node.js + PostgreSQL)~~ | **Aprovada em 02/12/2026** (DEC-13) | Fundação em `backend/` (ARQUITETURA_BACKEND) |
 | 14 | Qual é a lista única de produtos e preços? | D-15: catálogo do salão, Produtos e Cardápio do cliente diferem | Três contratos separados, cada um com os dados do seu artboard |
 | 15 | O vale de funcionário sai do caixa do turno? | O design registra "Vale em dinheiro, retirado do caixa da noite", mas o vale não aparece no Caixa | Fica só em Funcionários |
 | 16 | O pagamento em dinheiro de um pedido entra como venda no caixa do turno? | Hoje o Caixa mostra um total fixo de vendas em dinheiro | Não entra |

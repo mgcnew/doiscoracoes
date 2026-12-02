@@ -1,0 +1,48 @@
+# Ambiente local (EST-04). A mesma base será usada na VPS, com outro .env.
+# Uso: cp .env.example .env && docker compose up -d --build
+name: doiscoracoes
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: doiscoracoes
+      POSTGRES_USER: doiscoracoes
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      TZ: America/Sao_Paulo
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    # Só nesta máquina, para os testes e ferramentas locais; nunca exposto à rede (EST-04).
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U doiscoracoes -d doiscoracoes"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://doiscoracoes:${POSTGRES_PASSWORD}@db:5432/doiscoracoes
+      HOST: 0.0.0.0
+      PORT: 3333
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TZ: America/Sao_Paulo
+    # Aberta na rede local para testar nos aparelhos do restaurante pelo Wi-Fi (EST-04).
+    ports:
+      - "${API_PORT:-3333}:3333"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3333/saude"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  db-data:

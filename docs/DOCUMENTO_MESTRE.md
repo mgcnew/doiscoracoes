@@ -6,7 +6,7 @@
 | Data | 02/12/2026 |
 | Aprovação | Proprietário, nas conversas de planejamento, na reconciliação de 01/12/2026 e nas respostas de 02/12/2026 |
 | Repositório na escrita | branch `contratos-servicos`, commit `22a5db9` |
-| Estado do sistema | Frontend simulado; backend autorizado em 02/12/2026 (DEC-13), ainda sem persistência nem autenticação. **Nenhuma regra deste documento está implementada só por estar aqui** (ver seção 9) |
+| Estado do sistema | Frontend simulado; backend autorizado em 02/12/2026 (DEC-13), com a fundação pronta (`docs/ARQUITETURA_BACKEND.md`): banco, migrações e auditoria, ainda sem regras de negócio nem autenticação. **Nenhuma regra deste documento está implementada só por estar aqui** (ver seção 9) |
 
 Este documento é a **fonte única das regras de negócio** do sistema. Quando o código, um mock, um teste ou outro documento discordar dele, vale este documento, e a divergência é registrada na seção 9. Nenhuma regra é herdada de comportamento do protótipo (invariante 12).
 

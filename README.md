@@ -4,8 +4,15 @@ Restaurante e Pizzaria Dois Corações.
 
 - `frontend/` — aplicação web React + TypeScript + Vite + Tailwind (convertida do Claude Design).
 - `docs/` — auditoria, matriz de funcionalidades, arquitetura, pendências e relatório de conversão.
+- `backend/` — API Node.js + TypeScript + PostgreSQL (fundação: banco, migrações, auditoria, saúde). Ver [`docs/ARQUITETURA_BACKEND.md`](docs/ARQUITETURA_BACKEND.md).
 
-O backend (Node.js + PostgreSQL, Docker Compose na VPS) ainda não existe. Todos os dados do frontend são simulados.
+O frontend ainda usa dados simulados; os módulos serão ligados à API um a um.
+
+```bash
+cp .env.example .env      # troque a senha
+docker compose up -d --build
+curl localhost:3333/saude
+```
 
 ```bash
 cd frontend
