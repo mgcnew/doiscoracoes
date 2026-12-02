@@ -15,14 +15,19 @@ import { testDatabaseUrl } from './db.ts';
 
 const db = createDb(testDatabaseUrl());
 
+/** Cadastra e devolve só a pessoa; o PIN inicial é testado em acesso.test.ts. */
+async function cadastrar(ator: Ator, dados: Parameters<typeof criarPessoa>[2]) {
+  return (await criarPessoa(db, ator, dados)).pessoa;
+}
+
 afterAll(() => db.destroy());
 
 let valdeci: Ator;
 
 beforeEach(async () => {
-  await sql`truncate pessoa, pessoa_permissao`.execute(db);
-  const v = await criarPrimeiroProprietario(db, { nome: 'Valdeci' });
-  valdeci = await carregarAtor(db, v.id);
+  await sql`truncate pessoa, pessoa_permissao, sessao`.execute(db);
+  const { pessoa } = await criarPrimeiroProprietario(db, { nome: 'Valdeci' });
+  valdeci = await carregarAtor(db, pessoa.id);
 });
 
 describe('instalação', () => {
@@ -34,7 +39,7 @@ describe('instalação', () => {
 
 describe('cadastro da equipe (EST-06, D-06)', () => {
   it('Vanessa: cargo exibido gerente, acesso total de proprietária', async () => {
-    const vanessa = await criarPessoa(db, valdeci, { nome: 'Vanessa', cargo: 'Gerente', perfil: 'proprietario' });
+    const vanessa = await cadastrar(valdeci, { nome: 'Vanessa', cargo: 'Gerente', perfil: 'proprietario' });
     expect(vanessa).toMatchObject({ cargo: 'Gerente', perfil: 'proprietario', acessoTotal: true });
     const ator = await carregarAtor(db, vanessa.id);
     expect(pode(ator, 'gerir_equipe')).toBe(true);
@@ -42,21 +47,21 @@ describe('cadastro da equipe (EST-06, D-06)', () => {
   });
 
   it('cada perfil começa com o padrão da tela de Permissões', async () => {
-    const caixa = await criarPessoa(db, valdeci, { nome: 'Rafael Lima', cargo: 'Operador de caixa', perfil: 'caixa' });
+    const caixa = await cadastrar(valdeci, { nome: 'Rafael Lima', cargo: 'Operador de caixa', perfil: 'caixa' });
     expect(caixa.permissoes).toEqual(['ped_criar', 'ped_cancel', 'cx_proprio', 'cx_despesa', 'en_dev', 'en_acerto', 'pr_disp']);
-    const entregador = await criarPessoa(db, valdeci, { nome: 'Marcos Vieira', cargo: 'Entregador', perfil: 'entregador' });
+    const entregador = await cadastrar(valdeci, { nome: 'Marcos Vieira', cargo: 'Entregador', perfil: 'entregador' });
     expect(entregador.permissoes).toEqual([]);
   });
 
   it('gerente com acesso limitado (C-09) não vê financeiro até receber a permissão', async () => {
-    const g = await criarPessoa(db, valdeci, { nome: 'Futuro gerente', cargo: 'Gerente', perfil: 'gerente' });
+    const g = await cadastrar(valdeci, { nome: 'Futuro gerente', cargo: 'Gerente', perfil: 'gerente' });
     expect(pode(await carregarAtor(db, g.id), 'fin_ver')).toBe(false);
     await alterarPessoa(db, valdeci, g.id, { permissoes: [...g.permissoes, 'fin_ver'] });
     expect(pode(await carregarAtor(db, g.id), 'fin_ver')).toBe(true);
   });
 
   it('só quem tem acesso total cadastra ou altera; nem o gerente com todas as permissões', async () => {
-    const g = await criarPessoa(db, valdeci, {
+    const g = await cadastrar(valdeci, {
       nome: 'Gerente',
       cargo: 'Gerente',
       perfil: 'gerente',
@@ -64,7 +69,7 @@ describe('cadastro da equipe (EST-06, D-06)', () => {
     });
     const gerente = await carregarAtor(db, g.id);
     expect(pode(gerente, 'gerir_equipe')).toBe(false);
-    await expect(criarPessoa(db, gerente, { nome: 'X', cargo: 'Atendente', perfil: 'atendente' })).rejects.toMatchObject({
+    await expect(cadastrar(gerente, { nome: 'X', cargo: 'Atendente', perfil: 'atendente' })).rejects.toMatchObject({
       code: 'sem_permissao',
       statusCode: 403,
     });
@@ -72,15 +77,15 @@ describe('cadastro da equipe (EST-06, D-06)', () => {
   });
 
   it('dados inválidos são recusados antes de gravar', async () => {
-    await expect(criarPessoa(db, valdeci, { nome: '  ', cargo: 'Atendente', perfil: 'atendente' })).rejects.toThrow();
-    await expect(criarPessoa(db, valdeci, { nome: 'A', cargo: 'A', perfil: 'atendente', permissoes: ['inventada' as never] })).rejects.toThrow();
+    await expect(cadastrar(valdeci, { nome: '  ', cargo: 'Atendente', perfil: 'atendente' })).rejects.toThrow();
+    await expect(cadastrar(valdeci, { nome: 'A', cargo: 'A', perfil: 'atendente', permissoes: ['inventada' as never] })).rejects.toThrow();
     expect(await listarPessoas(db)).toHaveLength(1);
   });
 });
 
 describe('perfil-base e permissões individuais (C-06, D-05)', () => {
   it('atendente escolhe a tela inicial entre Mesas e Pedidos; outros perfis não', async () => {
-    const at = await criarPessoa(db, valdeci, { nome: 'Camila', cargo: 'Atendente', perfil: 'atendente' });
+    const at = await cadastrar(valdeci, { nome: 'Camila', cargo: 'Atendente', perfil: 'atendente' });
     expect(at.telaInicial).toBe('mesas');
     expect((await alterarPessoa(db, valdeci, at.id, { telaInicial: 'pedidos' })).telaInicial).toBe('pedidos');
     await expect(
@@ -89,7 +94,7 @@ describe('perfil-base e permissões individuais (C-06, D-05)', () => {
   });
 
   it('cozinha usa o perfil de atendente com a permissão de preparo, sem preços nem descontos', async () => {
-    const coz = await criarPessoa(db, valdeci, {
+    const coz = await cadastrar(valdeci, {
       nome: 'Aparecida Souza',
       cargo: 'Cozinha',
       perfil: 'atendente',
@@ -102,12 +107,12 @@ describe('perfil-base e permissões individuais (C-06, D-05)', () => {
   });
 
   it('o operador de caixa sempre mantém o próprio turno', async () => {
-    const c = await criarPessoa(db, valdeci, { nome: 'Juliana', cargo: 'Operador de caixa', perfil: 'caixa', permissoes: [] });
+    const c = await cadastrar(valdeci, { nome: 'Juliana', cargo: 'Operador de caixa', perfil: 'caixa', permissoes: [] });
     expect(c.permissoes).toEqual(['cx_proprio']);
   });
 
   it('trocar o perfil recomeça pelo padrão do novo perfil', async () => {
-    const p = await criarPessoa(db, valdeci, { nome: 'Paulo', cargo: 'Garçom', perfil: 'atendente' });
+    const p = await cadastrar(valdeci, { nome: 'Paulo', cargo: 'Garçom', perfil: 'atendente' });
     const caixa = await alterarPessoa(db, valdeci, p.id, { perfil: 'caixa', cargo: 'Operador de caixa' });
     expect(caixa).toMatchObject({ perfil: 'caixa', telaInicial: null });
     expect(caixa.permissoes).toContain('cx_despesa');
@@ -123,14 +128,14 @@ describe('última conta com acesso total (EST-06, critério 30)', () => {
   });
 
   it('com duas contas, uma pode sair; a que sobra fica protegida', async () => {
-    const v = await criarPessoa(db, valdeci, { nome: 'Vanessa', cargo: 'Gerente', perfil: 'proprietario' });
+    const v = await cadastrar(valdeci, { nome: 'Vanessa', cargo: 'Gerente', perfil: 'proprietario' });
     const vanessa = await carregarAtor(db, v.id);
     await desativarPessoa(db, vanessa, valdeci.id, 'teste');
     await expect(alterarPessoa(db, vanessa, v.id, { perfil: 'caixa' })).rejects.toMatchObject({ code: 'ultima_conta_acesso_total' });
   });
 
   it('duas pessoas rebaixando as duas contas ao mesmo tempo: só uma consegue', async () => {
-    const v = await criarPessoa(db, valdeci, { nome: 'Vanessa', cargo: 'Gerente', perfil: 'proprietario' });
+    const v = await cadastrar(valdeci, { nome: 'Vanessa', cargo: 'Gerente', perfil: 'proprietario' });
     const vanessa = await carregarAtor(db, v.id);
     const resultados = await Promise.allSettled([
       alterarPessoa(db, valdeci, valdeci.id, { perfil: 'gerente' }),
@@ -142,7 +147,7 @@ describe('última conta com acesso total (EST-06, critério 30)', () => {
   });
 
   it('pessoa desativada não age, e reativar devolve o acesso', async () => {
-    const at = await criarPessoa(db, valdeci, { nome: 'Camila', cargo: 'Atendente', perfil: 'atendente' });
+    const at = await cadastrar(valdeci, { nome: 'Camila', cargo: 'Atendente', perfil: 'atendente' });
     await desativarPessoa(db, valdeci, at.id, 'saiu da equipe');
     await expect(carregarAtor(db, at.id)).rejects.toMatchObject({ code: 'sem_permissao' });
     await reativarPessoa(db, valdeci, at.id);
@@ -152,7 +157,7 @@ describe('última conta com acesso total (EST-06, critério 30)', () => {
 
 describe('auditoria das mudanças', () => {
   it('registra autor, motivo, antes e depois', async () => {
-    const at = await criarPessoa(db, valdeci, { nome: 'Camila', cargo: 'Atendente', perfil: 'atendente' });
+    const at = await cadastrar(valdeci, { nome: 'Camila', cargo: 'Atendente', perfil: 'atendente' });
     await desativarPessoa(db, valdeci, at.id, 'saiu da equipe');
     const reg = await db
       .selectFrom('auditoria')

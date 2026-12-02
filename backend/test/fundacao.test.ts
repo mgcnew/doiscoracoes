@@ -5,10 +5,10 @@ import { registrarAuditoria } from '../src/auditoria.ts';
 import { loadConfig } from '../src/config.ts';
 import { createDb } from '../src/db/index.ts';
 import { migrateToLatest } from '../src/db/migrate.ts';
-import { testDatabaseUrl } from './db.ts';
+import { acessoTeste, testDatabaseUrl } from './db.ts';
 
 const db = createDb(testDatabaseUrl());
-const app = buildApp({ db });
+const app = buildApp({ db, acesso: acessoTeste });
 
 afterAll(async () => {
   await app.close();
@@ -25,7 +25,7 @@ describe('saúde', () => {
 
   it('responde 503 quando o banco não responde', async () => {
     const semBanco = createDb('postgres://ninguem:x@127.0.0.1:1/nada');
-    const appSemBanco = buildApp({ db: semBanco });
+    const appSemBanco = buildApp({ db: semBanco, acesso: acessoTeste });
     const res = await appSemBanco.inject({ method: 'GET', url: '/saude' });
     expect(res.statusCode).toBe(503);
     expect(res.json()).toEqual({ status: 'erro', banco: 'indisponivel' });
@@ -100,6 +100,9 @@ describe('configuração', () => {
       HOST: '127.0.0.1',
       PORT: 3333,
       LOG_LEVEL: 'info',
+      SESSAO_HORAS: 12,
+      PIN_TENTATIVAS: 5,
+      PIN_BLOQUEIO_MINUTOS: 15,
     });
     expect(() => loadConfig({})).toThrow(/DATABASE_URL/);
     expect(() => loadConfig({ DATABASE_URL: 'mysql://u:p@h/d' })).toThrow(/Configuração inválida/);

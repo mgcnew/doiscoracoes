@@ -5,6 +5,10 @@ const schema = z.object({
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3333),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
+  // Acesso por PIN (D-11). Valores iniciais técnicos; ver Documento Mestre, seção 6.
+  SESSAO_HORAS: z.coerce.number().positive().default(12),
+  PIN_TENTATIVAS: z.coerce.number().int().min(1).default(5),
+  PIN_BLOQUEIO_MINUTOS: z.coerce.number().positive().default(15),
 });
 
 export type Config = z.infer<typeof schema>;
@@ -17,3 +21,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
   return result.data;
 }
+
+export const parametrosAcesso = (c: Config) => ({
+  sessaoHoras: c.SESSAO_HORAS,
+  tentativas: c.PIN_TENTATIVAS,
+  bloqueioMinutos: c.PIN_BLOQUEIO_MINUTOS,
+});

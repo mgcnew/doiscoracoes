@@ -2,20 +2,26 @@ import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { z } from 'zod';
 import type { Db } from './db/index.ts';
+import type { ParametrosAcesso } from './acesso/sessao.ts';
+import { rotasAcesso } from './routes/acesso.ts';
+import { rotasPessoas } from './routes/pessoas.ts';
 import { rotasSaude } from './routes/saude.ts';
 
 export interface AppDeps {
   db: Db;
+  acesso: ParametrosAcesso;
   logger?: FastifyServerOptions['logger'];
 }
 
 /** Monta a API sem abrir porta; os testes usam `app.inject`. */
-export function buildApp({ db, logger = false }: AppDeps) {
+export function buildApp({ db, acesso, logger = false }: AppDeps) {
   const app = Fastify({
     logger,
     genReqId: () => randomUUID(),
     requestIdHeader: false,
   });
+
+  app.decorateRequest('sessao', null);
 
   app.addHook('onSend', async (request, reply) => {
     reply.header('x-request-id', request.id);
@@ -37,5 +43,7 @@ export function buildApp({ db, logger = false }: AppDeps) {
   });
 
   rotasSaude(app, db);
+  rotasAcesso(app, db, acesso);
+  rotasPessoas(app, db);
   return app;
 }

@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |-------|-------|
-| Versão | **1.2** |
+| Versão | **1.3** |
 | Data | 02/12/2026 |
 | Aprovação | Proprietário, nas conversas de planejamento, na reconciliação de 01/12/2026 e nas respostas de 02/12/2026 |
 | Repositório na escrita | branch `contratos-servicos`, commit `22a5db9` |
@@ -17,6 +17,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.0 | 01/12/2026 | Primeira versão. Consolida a Base (`docs/BASE_DOCUMENTO_MESTRE.md`), o pacote de transferência (FIN-001 a FIN-056, decisões estruturais), o pacote de decisões aprovadas (C-Q01 a C-Q16, FIN-057, REG-*) e as respostas e aceites do proprietário em 01/12/2026 (alocação de pagamento, gorjeta ao entregador, vale-refeição, consumo de funcionário, promoções sobrepostas e interpretações I-1 a I-8). Atribui IDs definitivos às regras REG-* |
 | 1.1 | 01/12/2026 | Decisões de preparação para a implementação: infraestrutura (EST-04), sem contingência de internet (EST-05) e lançamento posterior com horário real (FIN-067), acesso total de Valdeci e Vanessa (EST-06), fórmula da taxa de entrega mantida (EST-02), taxa de serviço por canal (FIN-068), cadastros iniciais pelas telas. Seção 8 passa a listar todas as pendências, com dono e prazo |
 | 1.2 | 02/12/2026 | **Backend autorizado** (DEC-13), começando pela fundação local. Backup diário no Google Drive (EST-07), virada com 3 a 7 dias em paralelo (EST-08), impressora já existente, perto do caixa, sem impressora na cozinha no início (EST-09). Novo item 17 (uso do PDV Elgin). Escala e cupons com código passam para fora da V1. Saem da seção 8 os itens 1, 8, 15 e 16; os itens 6 e 9 ficam com o que ainda falta |
+| 1.3 | 02/12/2026 | Acesso por PIN no backend (D-11): valores iniciais de tentativas, bloqueio e duração da sessão na seção 6; entrega do PIN pela tela do proprietário |
 
 ### Limites de integridade desta versão
 
@@ -151,7 +152,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 | D-04 | Entregador acessa dados pessoais, PIN, histórico e acertos pelo avatar, sem aba inferior Perfil. | [PT] | aprovada |
 | D-05 | A cozinha usa o **perfil-base de atendente**, com permissões próprias para ver pedidos e atualizar o preparo; não altera preços, descontos nem pagamentos; restrição aplicada no backend. | [PT]; texto confirmado em [R01] (S-2) | aprovada |
 | D-06 | Valdeci e Vanessa têm Configurações completas; só os proprietários alteram permissões, parâmetros financeiros sensíveis e integrações; seções não sensíveis podem ser delegadas por permissão; tudo com auditoria e controle no backend. | [PT] | aprovada |
-| D-11 | PIN inicial de 4 dígitos gerado automaticamente; troca obrigatória no primeiro acesso; reset autorizado; guardado como hash; limite de tentativas. | [PT] | aprovada |
+| D-11 | PIN inicial de 4 dígitos gerado automaticamente; troca obrigatória no primeiro acesso; reset autorizado; guardado como hash; limite de tentativas. O PIN gerado aparece **uma vez** na tela de quem cadastrou ou redefiniu, que o entrega à pessoa; PINs com números todos iguais ou em sequência são recusados. | [PT]; entrega e PIN fraco definidos na implementação (v1.3) | aprovada |
 | C-Q16.4 | Procedimento administrativo controlado para pedidos da LGPD (acesso, correção, exportação quando cabível, avaliação de eliminação ou anonimização, revogação), com verificação de identidade, protocolo e auditoria, respeitando retenção legal e integridade financeira; sem portal automatizado na V1. | [PD] | aprovada |
 
 > **Nota sobre D-05.** O pacote de decisões aprovadas menciona "perfis-base atendente/garçom e cozinha". Prevalece o texto da D-05 original: não existe perfil-base próprio da cozinha. Como as permissões são individuais, o efeito prático é o mesmo.
@@ -437,6 +438,9 @@ São **dados**, não decisões: o sistema tem de permitir configurá-los, e nenh
 | Limite de crédito por cliente | FIN-005 | **a informar** | — |
 | Fatores de embalagem por apresentação | FIN-026 | **a informar** | — |
 | Tempo para alerta de atraso na cozinha | — | **a informar** | 12 min |
+| Erros de PIN seguidos antes do bloqueio | D-11 | 5 (valor inicial técnico) | — |
+| Duração do bloqueio por PIN errado | D-11 | 15 min (valor inicial técnico); um proprietário libera antes redefinindo o PIN | — |
+| Duração máxima de uma sessão | D-11 | 12 h, um turno (valor inicial técnico) | — |
 | Modelos de mensagem do WhatsApp | D-13 | **a informar** | — |
 
 **Quem configura e quando.** Os parâmetros acima são preenchidos pelos proprietários em Configurações, na virada; contas financeiras e saldos iniciais só fazem sentido na data da virada. Os cadastros iniciais (produtos, variações, bordas e adicionais; clientes e fornecedores opcionais) são feitos direto nas telas, sem importação, porque não existe planilha nem sistema anterior ([R01], B7). Durante o desenvolvimento usam-se valores e pessoas de exemplo.

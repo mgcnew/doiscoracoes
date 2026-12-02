@@ -14,3 +14,6 @@ export function testDatabaseUrl(): string {
   }
   return url;
 }
+
+/** Limites pequenos e explícitos, para os testes de bloqueio não dependerem do padrão. */
+export const acessoTeste = { sessaoHoras: 12, tentativas: 3, bloqueioMinutos: 15 };

@@ -15,9 +15,9 @@ O corpo deste relatório é um retrato do commit `22a5db9` e **não foi reescrit
 |------|-------|-------|------|
 | Tecnologia (backend) | `NÃO_VERIFICÁVEL` | Node 24, TypeScript, PostgreSQL 17, Docker Compose | `docker-compose.yml`, `backend/` |
 | D-T05 Trilha de auditoria | Pendente | Feita: tabela só de inserção, gravada na transação da operação | `backend/src/auditoria.ts`; migração `0001` |
-| C-06, C-09, D-05, D-06, EST-06 | `FRONTEND_SUPERADO` | **No backend:** permissões por pessoa, padrão do perfil-base, tela inicial do atendente, cozinha como atendente com `coz_preparo`, gestão da equipe só com acesso total, última conta com acesso total protegida (critério 30). **Sem rotas HTTP ainda** (dependem da sessão, D-T03); o frontend continua simulado | `backend/src/acesso/`; migração `0002`; `backend/test/pessoas.test.ts` |
+| C-06, C-09, D-05, D-06, EST-06 | `FRONTEND_SUPERADO` | **No backend:** permissões por pessoa, padrão do perfil-base, tela inicial do atendente, cozinha como atendente com `coz_preparo`, gestão da equipe só com acesso total, última conta com acesso total protegida (critério 30). Com rotas HTTP; o frontend continua simulado | `backend/src/acesso/`; migração `0002`; `backend/test/pessoas.test.ts` |
 | D-T04 Autorização por pessoa | Pendente | Parcial: catálogo com as 12 permissões da tela de Permissões mais `coz_preparo`. As permissões granulares de cada módulo (estornar, reverter, sangria, ajustar estoque, configurar por seção) entram com o módulo | `backend/src/acesso/permissoes.ts` |
-| D-11, D-T03 Autenticação | `NÃO_IMPLEMENTADO` | Sem mudança; é o próximo passo | — |
+| D-11, D-T03 Autenticação | `NÃO_IMPLEMENTADO` | **No backend:** PIN gerado, hash, troca obrigatória, reset por proprietário, bloqueio por tentativas, sessão com expiração e encerramento | `backend/src/acesso/sessao.ts`; migração `0003`; `backend/test/acesso.test.ts` |
 
 ---
 

@@ -33,6 +33,19 @@ export interface PessoaTable {
   ativo: Generated<boolean>;
   criado_em: ColumnType<Date, never, never>;
   atualizado_em: ColumnType<Date, never, Date>;
+  pin_hash: string | null;
+  pin_provisorio: Generated<boolean>;
+  tentativas_falhas: Generated<number>;
+  bloqueado_ate: Date | null;
+}
+
+export interface SessaoTable {
+  id: Generated<string>;
+  token_hash: string;
+  pessoa_id: string;
+  criada_em: ColumnType<Date, never, never>;
+  expira_em: Date;
+  encerrada_em: Date | null;
 }
 
 export interface PessoaPermissaoTable {
@@ -44,6 +57,7 @@ export interface Database {
   auditoria: AuditoriaTable;
   pessoa: PessoaTable;
   pessoa_permissao: PessoaPermissaoTable;
+  sessao: SessaoTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;

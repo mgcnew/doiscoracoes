@@ -4,6 +4,7 @@ import { registrarAuditoria } from '../auditoria.ts';
 import type { Db } from '../db/index.ts';
 import type { Database, Pessoa } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
+import { definirPinInicial, encerrarSessoes } from './sessao.ts';
 import {
   PADRAO_DO_PERFIL,
   PERFIS,
@@ -30,6 +31,11 @@ export interface PessoaComPermissoes {
   ativo: boolean;
   acessoTotal: boolean;
   permissoes: Permissao[];
+}
+
+export interface PessoaCriada {
+  pessoa: PessoaComPermissoes;
+  pinInicial: string;
 }
 
 const texto = z.string().trim().min(1);
@@ -93,7 +99,7 @@ export async function listarPessoas(db: Kysely<Database>): Promise<PessoaComPerm
 export async function criarPrimeiroProprietario(
   db: Db,
   dados: { nome: string; cargo?: string; celular?: string },
-): Promise<PessoaComPermissoes> {
+): Promise<PessoaCriada> {
   return db.transaction().execute(async (trx) => {
     await travarContasComAcessoTotal(trx);
     const existentes = await contasAtivasComAcessoTotal(trx);
@@ -102,20 +108,23 @@ export async function criarPrimeiroProprietario(
     }
     const dadosValidos = novaPessoaSchema.parse({ ...dados, cargo: dados.cargo ?? 'Proprietário', perfil: 'proprietario' });
     const id = await inserir(trx, dadosValidos);
-    const criada = await buscarPessoa(trx, id);
-    await registrarAuditoria(trx, { acao: 'pessoa.criar_primeiro_proprietario', entidade: 'pessoa', entidade_id: id, depois: criada });
-    return criada;
+    const pinInicial = await definirPinInicial(trx, id);
+    const pessoa = await buscarPessoa(trx, id);
+    await registrarAuditoria(trx, { acao: 'pessoa.criar_primeiro_proprietario', entidade: 'pessoa', entidade_id: id, depois: pessoa });
+    return { pessoa, pinInicial };
   });
 }
 
-export async function criarPessoa(db: Db, ator: Ator, entrada: NovaPessoa): Promise<PessoaComPermissoes> {
+/** Cadastra e gera o PIN inicial (D-11), que só aparece nesta resposta para ser entregue à pessoa. */
+export async function criarPessoa(db: Db, ator: Ator, entrada: NovaPessoa): Promise<PessoaCriada> {
   exigirGestaoDaEquipe(ator);
   const dados = novaPessoaSchema.parse(entrada);
   return db.transaction().execute(async (trx) => {
     const id = await inserir(trx, dados);
-    const criada = await buscarPessoa(trx, id);
-    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pessoa.criar', entidade: 'pessoa', entidade_id: id, depois: criada });
-    return criada;
+    const pinInicial = await definirPinInicial(trx, id);
+    const pessoa = await buscarPessoa(trx, id);
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pessoa.criar', entidade: 'pessoa', entidade_id: id, depois: pessoa });
+    return { pessoa, pinInicial };
   });
 }
 
@@ -171,6 +180,7 @@ export async function desativarPessoa(db: Db, ator: Ator, id: string, motivo: st
     if (!antes.ativo) return antes;
     if (antes.acessoTotal) await impedirRemoverUltimaContaComAcessoTotal(trx, id);
     await trx.updateTable('pessoa').set({ ativo: false, atualizado_em: new Date() }).where('id', '=', id).execute();
+    await encerrarSessoes(trx, id);
     const depois = await buscarPessoa(trx, id);
     await registrarAuditoria(trx, {
       autor_id: ator.id,

@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm run test"
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "instalar": "node --env-file-if-exists=.env src/cli/instalar.ts"
   },
   "dependencies": {
     "fastify": "^5.12.8",

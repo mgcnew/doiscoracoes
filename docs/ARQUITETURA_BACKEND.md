@@ -1,6 +1,6 @@
 # Arquitetura do backend — Dois Corações
 
-Autorizado em 02/12/2026 (DEC-13, Documento Mestre v1.2). Já existem a **fundação** (estrutura, banco, migrações, auditoria e verificação de saúde) e o módulo de **pessoas e permissões** (seção 3.1). As rotas HTTP desse módulo chegam junto com a autenticação.
+Autorizado em 02/12/2026 (DEC-13, Documento Mestre v1.2). Já existem a **fundação** (estrutura, banco, migrações, auditoria e verificação de saúde) o módulo de **pessoas e permissões** (seção 3.1) e o **acesso por PIN** (seção 3.2), com rotas HTTP. O frontend ainda não usa a API.
 
 ## 1. Stack
 
@@ -49,6 +49,29 @@ backend/
 - **Ninguém é apagado:** pessoa sai por desativação, com motivo, e pode ser reativada. Toda mudança gera auditoria com antes e depois.
 - **Instalação:** `criarPrimeiroProprietario` só funciona com o banco sem nenhuma conta com acesso total.
 
+### 3.2 Acesso por PIN (`src/acesso/sessao.ts`, `pin.ts`)
+
+- **PIN de 4 números** gerado pelo sistema ao cadastrar ou redefinir, mostrado uma vez para o proprietário entregar. Recusa todos iguais e sequências (1111, 1234, 4321). Guardado com `scrypt` e sal próprio.
+- **Troca obrigatória** no primeiro acesso e depois de uma redefinição: com o PIN provisório, a sessão só serve para `trocar-pin`, `eu` e `sair`; o resto responde `troca_pin_obrigatoria`.
+- **Bloqueio:** 5 erros seguidos bloqueiam a pessoa por 15 min (`PIN_TENTATIVAS`, `PIN_BLOQUEIO_MINUTOS`). A contagem é gravada com a linha da pessoa travada, para tentativas simultâneas não escaparem do limite. Redefinir o PIN desbloqueia.
+- **Sessão:** token aleatório de 32 bytes no cabeçalho `Authorization: Bearer`. O banco guarda só o hash; o token vale até 12 h (`SESSAO_HORAS`) ou até sair. Desativar a pessoa, redefinir o PIN ou trocá-lo derruba as outras sessões dela. Diferente de um token assinado (JWT), dá para encerrar uma sessão na hora.
+- **Trocar de pessoa no aparelho** é só entrar de novo; cada pessoa tem a própria sessão.
+- **Respostas iguais** para código errado, pessoa inexistente ou desativada, para não revelar quem existe.
+- **Permissões lidas a cada requisição:** mudar as permissões de alguém vale na próxima ação, sem sair.
+- A tela de entrada (`GET /acesso/pessoas`) é pública e mostra só nome, apelido, cargo e perfil das pessoas ativas, como no design.
+
+### 3.3 Rotas
+
+| Rota | Quem |
+|------|------|
+| `GET /saude` | Público |
+| `GET /acesso/pessoas`, `POST /acesso/entrar` | Público |
+| `GET /acesso/eu`, `POST /acesso/sair`, `POST /acesso/trocar-pin` | Com sessão, mesmo com PIN provisório |
+| `GET /pessoas/:id` | A própria pessoa ou acesso total |
+| `GET /pessoas`, `POST /pessoas`, `PATCH /pessoas/:id`, `POST /pessoas/:id/desativar`, `/reativar`, `/redefinir-pin` | Acesso total |
+
+Erros: `400 dados_invalidos`, `401 sem_sessao` ou `codigo_errado`, `403 sem_permissao` ou `troca_pin_obrigatoria`, `409 ultima_conta_acesso_total`, `423 bloqueado`.
+
 ## 4. Como rodar
 
 ```bash
@@ -66,11 +89,17 @@ npm run dev                       # recarrega ao salvar
 npm run check                     # tipos, lint e testes
 ```
 
+Instalação (uma vez por ambiente): cria a primeira conta com acesso total e mostra o código provisório.
+
+```bash
+docker compose exec api node src/cli/instalar.ts --nome Valdeci
+```
+
 ## 5. Próximos passos
 
 Na ordem de dependência das Pendências (P0):
 1. ~~Pessoas, perfis e permissões por pessoa~~ (feito, seção 3.1).
-2. Autenticação por PIN com hash, limite de tentativas e sessão assinada (D-11), com as rotas de pessoas e permissões e o comando de instalação do primeiro proprietário.
+2. ~~Autenticação por PIN, rotas de pessoas e instalação~~ (feito, seções 3.2 e 3.3).
 3. Catálogo único de produtos (D-02, C-10) e depois pedidos com número sequencial no backend (D-12, C-Q10).
 4. Caixa por turno e pagamentos (seção 5 do Documento Mestre), com idempotência (FIN-051).
 5. Trocar os serviços simulados do frontend por `services/http/*`, módulo a módulo (ARQUITETURA_FRONTEND 3.3).
