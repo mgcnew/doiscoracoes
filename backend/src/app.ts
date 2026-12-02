@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Db } from './db/index.ts';
 import type { ParametrosAcesso } from './acesso/sessao.ts';
 import { rotasAcesso } from './routes/acesso.ts';
+import { rotasCatalogo } from './routes/catalogo.ts';
 import { rotasPessoas } from './routes/pessoas.ts';
 import { rotasSaude } from './routes/saude.ts';
 
@@ -45,5 +46,6 @@ export function buildApp({ db, acesso, logger = false }: AppDeps) {
   rotasSaude(app, db);
   rotasAcesso(app, db, acesso);
   rotasPessoas(app, db);
+  rotasCatalogo(app, db);
   return app;
 }

@@ -53,11 +53,104 @@ export interface PessoaPermissaoTable {
   permissao: Permissao;
 }
 
+export type Canal = 'salao' | 'balcao' | 'retirada' | 'delivery';
+export type TurnoVenda = 'almoco' | 'noite';
+
+export interface CategoriaTable {
+  id: Generated<string>;
+  nome: string;
+  ordem: Generated<number>;
+  ativo: Generated<boolean>;
+}
+
+export interface TamanhoTable {
+  id: Generated<string>;
+  nome: string;
+  fatias: number | null;
+  ordem: Generated<number>;
+  ativo: Generated<boolean>;
+}
+
+export interface ProdutoTable {
+  id: Generated<string>;
+  categoria_id: string;
+  nome: string;
+  descricao: string | null;
+  tipo: 'pizza' | 'item';
+  disponivel: Generated<boolean>;
+  controla_estoque: Generated<boolean>;
+  turnos: ColumnType<TurnoVenda[], TurnoVenda[] | undefined, TurnoVenda[]>;
+  ordem: Generated<number>;
+  ativo: Generated<boolean>;
+  criado_em: ColumnType<Date, never, never>;
+  atualizado_em: ColumnType<Date, never, Date>;
+}
+
+export interface VariacaoTable {
+  id: Generated<string>;
+  produto_id: string;
+  tamanho_id: string | null;
+  preco_centavos: number;
+  ativo: Generated<boolean>;
+}
+
+export interface ComplementoTable {
+  id: Generated<string>;
+  tipo: 'borda' | 'adicional';
+  nome: string;
+  disponivel: Generated<boolean>;
+  ativo: Generated<boolean>;
+}
+
+export interface ComplementoPrecoTable {
+  complemento_id: string;
+  tamanho_id: string | null;
+  preco_centavos: number;
+}
+
+export interface ComplementoCategoriaTable {
+  complemento_id: string;
+  categoria_id: string;
+}
+
+export interface PromocaoTable {
+  id: Generated<string>;
+  nome: string;
+  descricao: string | null;
+  tipo: 'percentual' | 'preco_fixo';
+  valor: number;
+  /** `date` lido como texto "aaaa-mm-dd", sem fuso. */
+  inicio: string;
+  fim: string | null;
+  dias_semana: ColumnType<number[], number[] | undefined, number[]>;
+  /** `time` lido como texto "hh:mm:ss". */
+  hora_inicio: string | null;
+  hora_fim: string | null;
+  canais: Canal[];
+  estado: Generated<'ativa' | 'pausada' | 'rascunho'>;
+  criado_em: ColumnType<Date, never, never>;
+}
+
+export interface PromocaoAlvoTable {
+  promocao_id: string;
+  produto_id: string;
+  variacao_id: string | null;
+}
+
 export interface Database {
   auditoria: AuditoriaTable;
   pessoa: PessoaTable;
   pessoa_permissao: PessoaPermissaoTable;
   sessao: SessaoTable;
+  categoria: CategoriaTable;
+  tamanho: TamanhoTable;
+  produto: ProdutoTable;
+  variacao: VariacaoTable;
+  complemento: ComplementoTable;
+  complemento_preco: ComplementoPrecoTable;
+  complemento_categoria: ComplementoCategoriaTable;
+  promocao: PromocaoTable;
+  promocao_alvo: PromocaoAlvoTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;

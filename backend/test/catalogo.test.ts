@@ -1,0 +1,190 @@
+import { sql } from 'kysely';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app.ts';
+import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/acesso/pessoas.ts';
+import type { Ator } from '../src/acesso/permissoes.ts';
+import { hashPin } from '../src/acesso/pin.ts';
+import { entrar } from '../src/acesso/sessao.ts';
+import {
+  calcularItem,
+  criarCategoria,
+  criarComplemento,
+  criarProduto,
+  criarPromocao,
+  criarTamanho,
+  definirDisponivel,
+  definirPrecos,
+  montarCatalogo,
+} from '../src/catalogo/catalogo.ts';
+import { createDb } from '../src/db/index.ts';
+import { acessoTeste, testDatabaseUrl } from './db.ts';
+
+const db = createDb(testDatabaseUrl());
+const app = buildApp({ db, acesso: acessoTeste });
+
+afterAll(async () => {
+  await app.close();
+  await db.destroy();
+});
+
+// Sexta, 27/11/2026, 20h30 em São Paulo.
+const noite = new Date('2026-11-27T23:30:00Z');
+const almoco = new Date('2026-11-27T15:00:00Z');
+
+let dono: Ator;
+let ids: { pizzas: string; bebidas: string; m: string; g: string; calabresa: string; mussarela: string; coca: string; borda: string; bacon: string; calabresaG: string };
+
+beforeEach(async () => {
+  await sql`truncate promocao_alvo, promocao, complemento_categoria, complemento_preco, complemento, variacao, produto, tamanho, categoria, pessoa_permissao, sessao, pessoa cascade`.execute(db);
+  const { pessoa } = await criarPrimeiroProprietario(db, { nome: 'Valdeci' });
+  dono = await carregarAtor(db, pessoa.id);
+  const pizzas = await criarCategoria(db, dono, { nome: 'Pizzas', ordem: 1 });
+  const bebidas = await criarCategoria(db, dono, { nome: 'Bebidas', ordem: 2 });
+  const m = await criarTamanho(db, dono, { nome: 'Média', fatias: 6, ordem: 1 });
+  const g = await criarTamanho(db, dono, { nome: 'Grande', fatias: 8, ordem: 2 });
+  const precos = (media: number, grande: number) => [
+    { tamanhoId: m.id, centavos: media },
+    { tamanhoId: g.id, centavos: grande },
+  ];
+  const calabresa = await criarProduto(db, dono, { categoriaId: pizzas.id, nome: 'Calabresa', tipo: 'pizza', precos: precos(4990, 6490) });
+  const mussarela = await criarProduto(db, dono, { categoriaId: pizzas.id, nome: 'Mussarela', tipo: 'pizza', precos: precos(4490, 5990) });
+  const coca = await criarProduto(db, dono, { categoriaId: bebidas.id, nome: 'Coca-Cola 2 L', tipo: 'item', precos: [{ tamanhoId: null, centavos: 1400 }] });
+  const borda = await criarComplemento(db, dono, { tipo: 'borda', nome: 'Catupiry', categorias: [pizzas.id], precos: [{ tamanhoId: m.id, centavos: 800 }, { tamanhoId: g.id, centavos: 1000 }] });
+  const bacon = await criarComplemento(db, dono, { tipo: 'adicional', nome: 'Bacon', categorias: [pizzas.id], precos: [{ tamanhoId: null, centavos: 600 }] });
+  const calabresaG = await db.selectFrom('variacao').select('id').where('produto_id', '=', calabresa.id).where('tamanho_id', '=', g.id).executeTakeFirstOrThrow();
+  ids = { pizzas: pizzas.id, bebidas: bebidas.id, m: m.id, g: g.id, calabresa: calabresa.id, mussarela: mussarela.id, coca: coca.id, borda: borda.id, bacon: bacon.id, calabresaG: calabresaG.id };
+});
+
+const promoNoite = () =>
+  criarPromocao(db, dono, {
+    nome: 'Calabresa G por R$ 54,90',
+    tipo: 'preco_fixo',
+    valor: 5490,
+    inicio: '2026-11-23',
+    fim: '2026-11-29',
+    horaInicio: '18:00',
+    horaFim: '23:30',
+    canais: ['salao', 'delivery'],
+    alvos: [{ produtoId: ids.calabresa, variacaoId: ids.calabresaG }],
+  });
+
+describe('catálogo único (D-02)', () => {
+  it('a mesma lista e o mesmo preço para cada canal, com a promoção de agora', async () => {
+    await promoNoite();
+    const salao = await montarCatalogo(db, { canal: 'salao', instante: noite });
+    const cal = salao.categorias[0]!.produtos.find((p) => p.nome === 'Calabresa')!;
+    expect(cal.variacoes.map((v) => [v.tamanho?.nome, v.base, v.preco])).toEqual([
+      ['Média', 4990, 4990],
+      ['Grande', 6490, 5490],
+    ]);
+    expect(cal.variacoes[1]!.promocao?.nome).toBe('Calabresa G por R$ 54,90');
+
+    // Balcão não está nos canais da promoção; no almoço ela não vale.
+    const balcao = await montarCatalogo(db, { canal: 'balcao', instante: noite });
+    expect(balcao.categorias[0]!.produtos.find((p) => p.nome === 'Calabresa')!.variacoes[1]!.preco).toBe(6490);
+    const deDia = await montarCatalogo(db, { canal: 'salao', instante: almoco });
+    expect(deDia.categorias[0]!.produtos.find((p) => p.nome === 'Calabresa')!.variacoes[1]!.preco).toBe(6490);
+  });
+
+  it('bordas e adicionais vêm com preço por tamanho e categorias compatíveis', async () => {
+    const c = await montarCatalogo(db, { canal: 'salao', instante: noite });
+    expect(c.complementos.find((x) => x.nome === 'Catupiry')).toMatchObject({ tipo: 'borda', categorias: [ids.pizzas] });
+  });
+});
+
+describe('preço de um item (seção 5.1)', () => {
+  it('meio a meio grande com borda, na promoção da noite (C-Q13)', async () => {
+    await promoNoite();
+    const r = await calcularItem(db, { canal: 'salao', sabores: [ids.calabresa, ids.mussarela], tamanhoId: ids.g, complementos: [ids.borda] }, noite);
+    // Calabresa G 64,90 → 54,90; mussarela G 59,90. Vale a maior: 59,90 + borda 10,00.
+    expect(r).toMatchObject({ precoProduto: 5990, complementos: 1000, unitario: 6990 });
+    expect(r.descricao).toBe('meio Calabresa e meio Mussarela, Grande + Catupiry');
+  });
+
+  it('item de preço único, sem tamanho', async () => {
+    expect((await calcularItem(db, { canal: 'balcao', sabores: [ids.coca] }, noite)).unitario).toBe(1400);
+  });
+
+  it('recusa o que não pode entrar no pedido', async () => {
+    const casos: Array<[Parameters<typeof calcularItem>[1], string]> = [
+      [{ canal: 'salao', sabores: [ids.calabresa] }, 'tamanho_obrigatorio'],
+      [{ canal: 'salao', sabores: [ids.calabresa, ids.coca], tamanhoId: ids.g }, 'meio_a_meio_invalido'],
+      [{ canal: 'salao', sabores: [ids.coca], complementos: [ids.borda] }, 'complemento_incompativel'],
+    ];
+    for (const [item, codigo] of casos) await expect(calcularItem(db, item, noite)).rejects.toMatchObject({ code: codigo });
+
+    const borda2 = await criarComplemento(db, dono, { tipo: 'borda', nome: 'Cheddar', categorias: [ids.pizzas], precos: [{ tamanhoId: null, centavos: 900 }] });
+    await expect(calcularItem(db, { canal: 'salao', sabores: [ids.calabresa], tamanhoId: ids.g, complementos: [ids.borda, borda2.id] }, noite)).rejects.toMatchObject({
+      code: 'borda_repetida',
+    });
+  });
+
+  it('produto desligado no cardápio não entra em canal nenhum (C-Q11)', async () => {
+    await definirDisponivel(db, dono, ids.calabresa, false);
+    await expect(calcularItem(db, { canal: 'salao', sabores: [ids.calabresa], tamanhoId: ids.m }, noite)).rejects.toMatchObject({ code: 'indisponivel' });
+  });
+});
+
+describe('administração', () => {
+  it('mudar o preço mantém a variação do tamanho (pedidos antigos continuam ligados) e audita', async () => {
+    await definirPrecos(db, dono, ids.calabresa, [
+      { tamanhoId: ids.m, centavos: 5190 },
+      { tamanhoId: ids.g, centavos: 6690 },
+    ]);
+    const g = await db.selectFrom('variacao').selectAll().where('id', '=', ids.calabresaG).executeTakeFirstOrThrow();
+    expect(g.preco_centavos).toBe(6690);
+    const reg = await db.selectFrom('auditoria').select(['acao', 'autor_id']).where('entidade_id', '=', ids.calabresa).where('acao', '=', 'produto.precos').executeTakeFirstOrThrow();
+    expect(reg.autor_id).toBe(dono.id);
+  });
+
+  it('pizza tem preço por tamanho; item tem preço único', async () => {
+    await expect(criarProduto(db, dono, { categoriaId: ids.pizzas, nome: 'X', tipo: 'pizza', precos: [{ tamanhoId: null, centavos: 100 }] })).rejects.toMatchObject({
+      code: 'tamanho_obrigatorio',
+    });
+    await expect(criarProduto(db, dono, { categoriaId: ids.bebidas, nome: 'Y', tipo: 'item', precos: [{ tamanhoId: ids.g, centavos: 100 }] })).rejects.toMatchObject({
+      code: 'preco_unico',
+    });
+  });
+
+  it('promoção inválida é recusada', async () => {
+    const base = { nome: 'P', tipo: 'percentual' as const, inicio: '2026-11-23', canais: ['salao' as const], alvos: [{ produtoId: ids.calabresa }] };
+    await expect(criarPromocao(db, dono, { ...base, valor: 15_000 })).rejects.toThrow(/100%/);
+    await expect(criarPromocao(db, dono, { ...base, valor: 1000, fim: '2026-11-01' })).rejects.toThrow(/fim/);
+    await expect(criarPromocao(db, dono, { ...base, valor: 1000, horaInicio: '18:00' })).rejects.toThrow(/horário/);
+  });
+
+  it('permissões: atendente liga e desliga no cardápio, mas não muda preço (pr_disp × pr_preco)', async () => {
+    const { pessoa } = await criarPessoa(db, dono, { nome: 'Camila', cargo: 'Atendente', perfil: 'atendente' });
+    const camila = await carregarAtor(db, pessoa.id);
+    await expect(definirDisponivel(db, camila, ids.coca, false)).resolves.toMatchObject({ disponivel: false });
+    await expect(definirPrecos(db, camila, ids.coca, [{ tamanhoId: null, centavos: 1 }])).rejects.toMatchObject({ code: 'sem_permissao' });
+    await expect(criarPromocao(db, camila, { nome: 'P', tipo: 'percentual', valor: 1000, inicio: '2026-11-23', canais: ['salao'], alvos: [{ produtoId: ids.coca }] })).rejects.toMatchObject({
+      code: 'sem_permissao',
+    });
+  });
+});
+
+describe('pela API', () => {
+  async function tokenDoDono(): Promise<string> {
+    const pin = '2580';
+    await db.updateTable('pessoa').set({ pin_hash: await hashPin(pin), pin_provisorio: false }).where('id', '=', dono.id).execute();
+    return (await entrar(db, acessoTeste, dono.id, pin)).token;
+  }
+
+  it('catálogo e preço exigem sessão', async () => {
+    expect((await app.inject({ method: 'GET', url: '/catalogo' })).statusCode).toBe(401);
+    const token = await tokenDoDono();
+    const res = await app.inject({ method: 'GET', url: '/catalogo?canal=delivery', headers: { authorization: `Bearer ${token}` } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().canal).toBe('delivery');
+    const preco = await app.inject({
+      method: 'POST',
+      url: '/catalogo/preco',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { canal: 'balcao', sabores: [ids.coca] },
+    });
+    expect(preco.json().unitario).toBe(1400);
+    const ruim = await app.inject({ method: 'GET', url: '/catalogo?canal=ifood', headers: { authorization: `Bearer ${token}` } });
+    expect(ruim.statusCode).toBe(400);
+  });
+});

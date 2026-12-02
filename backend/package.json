@@ -15,7 +15,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm run test",
-    "instalar": "node --env-file-if-exists=.env src/cli/instalar.ts"
+    "instalar": "node --env-file-if-exists=.env src/cli/instalar.ts",
+    "exemplo": "node --env-file-if-exists=.env src/cli/exemplo.ts"
   },
   "dependencies": {
     "fastify": "^5.12.8",

@@ -72,6 +72,32 @@ backend/
 
 Erros: `400 dados_invalidos`, `401 sem_sessao` ou `codigo_errado`, `403 sem_permissao` ou `troca_pin_obrigatoria`, `409 ultima_conta_acesso_total`, `423 bloqueado`.
 
+### 3.4 Catálogo (`src/catalogo/`, etapa 5)
+
+- **Uma lista só** (D-02): categorias, produtos, variações (preço), tamanhos, bordas e adicionais, promoções. Salão, balcão, delivery e cardápio leem a mesma.
+- **Pizza × item:** pizza tem um preço por tamanho (tamanhos são do restaurante, para o meio a meio juntar sabores do mesmo tamanho); item tem um preço só.
+- **Preço em um lugar só:** `catalogo/preco.ts`, funções puras e testadas. `melhorPreco` aplica só a promoção de menor preço (PRC-002); `precoItem` faz o meio a meio pelo maior preço já com as promoções (C-Q13) e soma bordas e adicionais; `aplicarDescontoManual` vem depois (PRC-001). Detalhes em PRC-003.
+- **Data e hora no fuso de São Paulo** para vigência, dia da semana e horário da promoção; horário que passa da meia-noite é aceito.
+- **Mudar preço não recria a variação:** pedidos antigos continuam ligados à mesma variação; tamanho que sai fica inativo.
+- **Disponível** (C-12) é ligar e desligar no cardápio, sem mexer no estoque; produto desligado não entra em pedido de nenhum canal (C-Q11). Estoque e proteção do cardápio contra zerados ficam para a etapa 10.
+- **Permissões:** ler e calcular, qualquer sessão; produtos, preços, bordas e promoções, `pr_preco`; ligar e desligar, `pr_disp`. Tudo com auditoria.
+- **Ainda não:** os turnos de venda (almoço, noite) ficam gravados no produto, mas o sistema ainda não esconde o produto fora do turno, porque os horários (seção 6 do Mestre) não estão configurados.
+
+| Rota | Quem |
+|------|------|
+| `GET /catalogo?canal=salao` | Com sessão |
+| `POST /catalogo/preco` (`{ canal, sabores, tamanhoId, complementos }`) | Com sessão |
+| `POST /categorias`, `/tamanhos`, `/complementos`, `/produtos`; `PATCH /produtos/:id`; `PUT /produtos/:id/precos` | `pr_preco` |
+| `POST /produtos/:id/disponibilidade` | `pr_disp` |
+| `GET /promocoes` | Com sessão |
+| `POST /promocoes`, `POST /promocoes/:id/estado` | `pr_preco` |
+
+Dados de exemplo (produtos e preços do design, bordas e promoção inventadas; só com o catálogo vazio):
+
+```bash
+docker compose exec api node src/cli/exemplo.ts
+```
+
 ## 4. Como rodar
 
 ```bash
@@ -100,6 +126,6 @@ docker compose exec api node src/cli/instalar.ts --nome Valdeci
 Na ordem de dependência das Pendências (P0):
 1. ~~Pessoas, perfis e permissões por pessoa~~ (feito, seção 3.1).
 2. ~~Autenticação por PIN, rotas de pessoas e instalação~~ (feito, seções 3.2 e 3.3). A tela de entrada do frontend já usa a API (`npm run dev:api`).
-3. Catálogo único de produtos (D-02, C-10) e depois pedidos com número sequencial no backend (D-12, C-Q10).
+3. ~~Catálogo único de produtos~~ (backend feito, seção 3.4); falta ligar as telas de Produtos e Promoções. Depois, pedidos com número sequencial no backend (D-12, C-Q10).
 4. Caixa por turno e pagamentos (seção 5 do Documento Mestre), com idempotência (FIN-051).
 5. Trocar os serviços simulados do frontend por `services/http/*`, módulo a módulo (ARQUITETURA_FRONTEND 3.3).

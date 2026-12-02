@@ -10,7 +10,7 @@ Plano aprovado pelo proprietário em 02/12/2026. As etapas seguem a ordem em que
 | 2 | Protótipo do frontend | Todas as telas do design, com testes | ✅ Concluída (comportamentos a corrigir na seção 9 do Mestre) |
 | 3 | Fundação do backend | Docker Compose, PostgreSQL, migrações, auditoria | ✅ Concluída |
 | 4 | Acesso e equipe | Pessoas, permissões individuais, PIN, sessão; telas de entrada e de permissões ligadas à API; menu pelas permissões | ✅ Concluída (falta você conferir no navegador com a API) |
-| 5 | Catálogo | Produto único, variações, meio a meio, bordas e adicionais, promoções, disponibilidade | ⬜ |
+| 5 | Catálogo | Produto único, variações, meio a meio, bordas e adicionais, promoções, disponibilidade | 🔶 ~50%: backend pronto; faltam as telas de Produtos e Promoções |
 | 6 | Pedidos e comandas | Salão, balcão, retirada e delivery, número do pedido, cozinha, mesas, tempo real entre aparelhos | ⬜ |
 | 7 | Pagamentos e caixa do turno | Pagamento misto e parcial, taxa de serviço e gorjeta, sangria, fechamento | ⬜ |
 | 8 | Entregas e acerto do entregador | Despacho, dinheiro e Pix com o entregador, remuneração, acerto parcial | ⬜ |
@@ -32,4 +32,5 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 02/12/2026 | 3 | Fundação do backend (`cdc202d`) |
 | 02/12/2026 | 4 | Pessoas e permissões no backend (`622fd36`); acesso por PIN (`f7f7b79`); tela de entrada ligada à API |
 | 02/12/2026 | 4 | Tela "Usuários e permissões" por pessoa e ligada à API: cadastrar com código provisório, perfil, cargo, tela inicial, permissões, desativar, reativar e gerar código novo (`958e925`) |
-| 02/12/2026 | 4 | Menu, abas e rotas seguem as permissões da pessoa (C-09, D-05); sessão relida ao voltar ao aparelho |
+| 02/12/2026 | 4 | Menu, abas e rotas seguem as permissões da pessoa (C-09, D-05); sessão relida ao voltar ao aparelho (`33762ab`) |
+| 02/12/2026 | 5 | Catálogo no backend: modelo, cálculo de preço único (PRC-001 a 003, C-Q13), rotas, permissões, auditoria e dados de exemplo |

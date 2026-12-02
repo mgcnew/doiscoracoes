@@ -10,6 +10,9 @@ pg.types.setTypeParser(pg.types.builtins.INT8, (value) => {
   return n;
 });
 
+// `date` sem fuso: lido como texto "aaaa-mm-dd", para o dia não mudar com o fuso do servidor.
+pg.types.setTypeParser(pg.types.builtins.DATE, (value) => value);
+
 export type Db = Kysely<Database>;
 
 export function createDb(connectionString: string): Db {

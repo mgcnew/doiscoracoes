@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |-------|-------|
-| Versão | **1.3** |
+| Versão | **1.4** |
 | Data | 02/12/2026 |
 | Aprovação | Proprietário, nas conversas de planejamento, na reconciliação de 01/12/2026 e nas respostas de 02/12/2026 |
 | Repositório na escrita | branch `contratos-servicos`, commit `22a5db9` |
@@ -18,6 +18,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.1 | 01/12/2026 | Decisões de preparação para a implementação: infraestrutura (EST-04), sem contingência de internet (EST-05) e lançamento posterior com horário real (FIN-067), acesso total de Valdeci e Vanessa (EST-06), fórmula da taxa de entrega mantida (EST-02), taxa de serviço por canal (FIN-068), cadastros iniciais pelas telas. Seção 8 passa a listar todas as pendências, com dono e prazo |
 | 1.2 | 02/12/2026 | **Backend autorizado** (DEC-13), começando pela fundação local. Backup diário no Google Drive (EST-07), virada com 3 a 7 dias em paralelo (EST-08), impressora já existente, perto do caixa, sem impressora na cozinha no início (EST-09). Novo item 17 (uso do PDV Elgin). Escala e cupons com código passam para fora da V1. Saem da seção 8 os itens 1, 8, 15 e 16; os itens 6 e 9 ficam com o que ainda falta |
 | 1.3 | 02/12/2026 | Acesso por PIN no backend (D-11): valores iniciais de tentativas, bloqueio e duração da sessão na seção 6; entrega do PIN pela tela do proprietário |
+| 1.4 | 02/12/2026 | Catálogo no backend (etapa 5): detalhes do cálculo de preço registrados como PRC-003, a confirmar |
 
 ### Limites de integridade desta versão
 
@@ -128,6 +129,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 - **[PD]** pacote de decisões aprovadas;
 - **[R01]** resposta ou aceite do proprietário na reconciliação de 01/12/2026;
 - **[R02]** resposta do proprietário no chat de 02/12/2026;
+- **[IMPL]** detalhe decidido na implementação, onde as regras não dizem; fica marcado até o proprietário confirmar;
 - **[Base]** `docs/BASE_DOCUMENTO_MESTRE.md`.
 
 ---
@@ -183,6 +185,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 | C-Q13 | Pizza meio a meio custa o **maior dos preços efetivamente elegíveis** dos dois sabores no tamanho escolhido, incluindo promoções válidas para aquele canal, horário e produto, sem aplicar a mesma promoção duas vezes. Desconto manual posterior é separado, autorizado, com motivo e auditoria. | [PD] | aprovada |
 | PRC-001 | Aplica-se primeiro a promoção elegível e depois o desconto manual autorizado (em R$ ou %) sobre o preço promocional efetivamente aplicado, com motivo e auditoria, sem total negativo nem dupla aplicação. Exemplo: preço R$ 60, promoção R$ 50, desconto manual de 10% → R$ 45. | [PD] (REG-DESC-01) | aprovada |
 | PRC-002 | Quando duas ou mais promoções automáticas valem para o mesmo item, aplica-se **só a que der o menor preço ao cliente**. Promoções automáticas nunca se somam. | [R01] (P5) | aprovada |
+| PRC-003 | **Detalhes do cálculo de preço** (interpretação da implementação, a confirmar): uma promoção de preço fixo **nunca sobe** o preço (se o fixo for maior que o normal, vale o normal); o percentual é arredondado ao centavo mais próximo; bordas e adicionais **não entram** em promoção e somam por fora; cada pizza leva **no máximo uma borda**; as promoções valem por canal entre salão, balcão, retirada e delivery, e o pedido do cardápio do cliente usa o canal de retirada ou delivery. | [IMPL] (v1.4) | aprovada pelo desenvolvimento; confirmar com o proprietário |
 | C-Q16.5 | Sem fidelidade, cashback, pontos ou carteira de créditos promocionais na V1. Mantêm-se o histórico do cliente e as promoções comuns. | [PD] | aprovada |
 
 ### 4.4 Estoque e disponibilidade
