@@ -28,7 +28,7 @@ export const CAIXA_TURNO: CaixaTurno = {
   turno: 'noite',
   abertoAs: '17h48',
   fechaAs: '23h52',
-  anterior: { quem: 'Juliana', turno: 'tarde', fechouAs: '15h22' },
+  anterior: { quem: 'Juliana', turno: 'tarde', fechouAs: '15h22', deixou: 200 },
   contadoPadrao: '371,50',
 };
 

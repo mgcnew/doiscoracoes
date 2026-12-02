@@ -1,15 +1,15 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Button, Card, Checkbox, Icon, Modal, Radio, SelectField, StatusPill, TextField, useToast, type IconName } from '@/components/ui';
+import { Button, Card, Checkbox, Icon, Modal, MoneyField, Radio, SelectField, StatusPill, TextField, useToast, type IconName } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { usePending } from '@/hooks/usePending';
 import { services } from '@/services';
 import {
-  FUNDO_FIXO,
   KIND_INFO,
   diferenca,
   esperadoNaGaveta,
-  movimentoARetirar,
+  ficaNaGaveta,
+  fundoDeAbertura,
   podeFechar,
   rotuloDiferenca,
   temDiferenca,
@@ -43,6 +43,7 @@ const KIND_ICON: Record<string, IconName> = {
   troco: 'troco',
   sangria: 'sangria',
   despesa: 'despesa',
+  reversao: 'devolucao',
 };
 
 function useCaixa() {
@@ -50,8 +51,8 @@ function useCaixa() {
 }
 
 /**
- * Caixa do turno (artboards desktop 1440 e celular 390): abrir com fundo fixo,
- * movimentar (troco, sangria, despesa), conferir e fechar.
+ * Caixa do turno (artboards desktop 1440 e celular 390): abrir contando o fundo (FIN-009),
+ * movimentar (troco, sangria, despesa), conferir e fechar com sangria opcional (C-Q07).
  */
 export function CaixaPage() {
   const { step, moves, fechamento, info } = useCaixa();
@@ -63,21 +64,36 @@ export function CaixaPage() {
   const [motivo, setMotivo] = useState<Motivo>('');
   const [ciente, setCiente] = useState(false);
   const [just, setJust] = useState('');
+  const [sangria, setSangria] = useState('');
+  const [destino, setDestino] = useState('Cofre');
+  const [erro, setErro] = useState('');
 
   const esperado = esperadoNaGaveta(moves);
   const encontrado = parseBRL(counted) ?? 0;
   const dif = diferenca(encontrado, esperado);
   const hasDif = temDiferenca(dif);
-  const canClose = podeFechar(dif, motivo, ciente, just);
-  const retirar = movimentoARetirar(encontrado);
+  const valorSangria = parseBRL(sangria) ?? 0;
+  const sangriaOk = valorSangria >= 0 && valorSangria <= encontrado && (valorSangria === 0 || destino.trim().length > 0);
+  const canClose = podeFechar(dif, motivo, ciente, just) && sangriaOk;
+  const fica = ficaNaGaveta(encontrado, valorSangria);
+  const fundo = fundoDeAbertura(moves);
   const idx = STEPS.findIndex((s) => s.id === step);
   const difText = hasDif ? `${dif < 0 ? '− ' : '+ '}${brl(Math.abs(dif))}` : 'R$ 0,00';
   const outrosTotal = info.outrasFormas.reduce((s, o) => s + o.valor, 0);
 
   const close = async () => {
     if (!canClose) return;
-    const registro = !hasDif ? 'Conferiu' : motivo === 'sei' ? `Justificada: ${just}` : 'Motivo desconhecido, ciência confirmada';
-    await services.caixa.fechar(encontrado, registro);
+    try {
+      await services.caixa.fechar({
+        encontrado,
+        motivo: hasDif ? (motivo === 'sei' ? 'sei' : 'nao') : null,
+        justificativa: hasDif && motivo === 'sei' ? just.trim() : '',
+        sangria: valorSangria > 0 ? { valor: valorSangria, destino: destino.trim() } : null,
+      });
+      setErro('');
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível fechar o caixa.');
+    }
   };
 
   const restart = () => {
@@ -86,6 +102,7 @@ export function CaixaPage() {
     setMotivo('');
     setCiente(false);
     setJust('');
+    setSangria('');
   };
 
   return (
@@ -147,7 +164,7 @@ export function CaixaPage() {
               </h2>
               <span className="font-display text-40 leading-[1.05] font-semibold md:text-[44px]">{brl(esperado)}</span>
               <span className="text-13 text-support">
-                Inclui o fundo fixo de {brl(FUNDO_FIXO)}
+                Inclui o fundo de abertura de {brl(fundo)}
                 <span className="hidden md:inline">. Pix e cartões não entram na gaveta.</span>
               </span>
             </Card>
@@ -188,7 +205,7 @@ export function CaixaPage() {
                         {m.desc}
                       </span>
                     </span>
-                    <span className={cx('font-bold whitespace-nowrap', m.valor >= 0 ? 'text-ok-ink' : 'text-bad-ink')}>
+                    <span className={cx('font-bold whitespace-nowrap', m.valor >= 0 ? 'text-ok-ink' : 'text-bad-ink', m.revertido && 'line-through opacity-60')} title={m.revertido ? 'Desfeito' : undefined}>
                       {m.valor >= 0 ? '+ ' : '− '}
                       {brl(Math.abs(m.valor))}
                     </span>
@@ -233,7 +250,7 @@ export function CaixaPage() {
                 <span className="md:hidden">Conferir e fechar</span>
                 <span className="hidden md:inline">Conferir e fechar o caixa</span>
               </h1>
-              <p className="m-0 hidden text-body md:block">Conte todo o dinheiro da gaveta, inclusive o fundo fixo, e digite o total.</p>
+              <p className="m-0 hidden text-body md:block">Conte todo o dinheiro da gaveta, inclusive o fundo, e digite o total.</p>
             </div>
           </header>
           <div className="flex flex-wrap items-start gap-5">
@@ -297,20 +314,33 @@ export function CaixaPage() {
                   Os valores conferem.
                 </div>
               )}
-              <div className="flex justify-between px-1 text-14 md:hidden">
-                <span className="text-body">Movimento a retirar</span>
-                <strong>{brl(retirar)}</strong>
+              <div className="flex flex-col gap-2.5 rounded-14 border border-line bg-surface p-3.5 md:border-0 md:bg-bg md:p-4">
+                <span className="text-14 font-semibold">Sangria no fechamento (opcional)</span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <MoneyField label="Retirar agora" value={sangria} placeholder="0,00" onChange={(e) => setSangria(e.target.value)} />
+                  <TextField label="Para onde vai" value={destino} onChange={(e) => setDestino(e.target.value)} />
+                </div>
+                {!sangriaOk && <span className="text-13 font-medium text-bad-ink">A sangria não pode passar do dinheiro contado e precisa do destino.</span>}
+                <div className="flex justify-between text-14">
+                  <span className="text-body">Fica na gaveta para o próximo turno</span>
+                  <strong>{brl(fica)}</strong>
+                </div>
               </div>
+              {erro && (
+                <span role="alert" className="text-13 font-medium text-bad-ink">
+                  {erro}
+                </span>
+              )}
             </section>
             <Card as="section" radius={18} className="hidden flex-[1_1_320px] flex-col gap-3 p-[22px] md:flex">
               <h2 className="m-0 text-16 font-semibold">O que acontece ao fechar</h2>
               <div className="flex justify-between gap-2 text-14">
-                <span className="text-body">Fundo fixo que fica na gaveta</span>
-                <strong className="font-semibold">{brl(FUNDO_FIXO)}</strong>
+                <span className="text-body">Sangria agora</span>
+                <strong className="font-semibold">{brl(valorSangria)}</strong>
               </div>
               <div className="flex justify-between gap-2 border-b border-line-2 pb-2.5 text-14">
-                <span className="text-body">Movimento a retirar</span>
-                <strong className="text-18 font-bold">{brl(retirar)}</strong>
+                <span className="text-body">Fica na gaveta</span>
+                <strong className="text-18 font-bold">{brl(fica)}</strong>
               </div>
               <span className="text-13 font-semibold text-meta">Conferido com a maquininha</span>
               {info.outrasFormas.map((o) => (
@@ -326,7 +356,7 @@ export function CaixaPage() {
                 Fechar caixa
               </Button>
               <Button onClick={() => services.caixa.voltarAoTurno()}>Voltar ao turno</Button>
-              {!canClose && <span className="text-center text-13 text-support">Escolha o motivo e confirme a ciência para fechar.</span>}
+              {!canClose && <span className="text-center text-13 text-support">{sangriaOk ? 'Escolha o motivo e confirme a ciência para fechar.' : 'Confira a sangria.'}</span>}
             </Card>
           </div>
           <div className="sticky bottom-[84px] -mx-4 border-t border-line bg-surface px-4 pt-3 pb-4 md:hidden">
@@ -345,13 +375,15 @@ export function CaixaPage() {
             </span>
             <h1 className="m-0 font-display text-26 font-semibold md:text-28">Caixa fechado</h1>
             <p className="m-0 text-body">
-              Turno da {turno.turno} de {turno.operador}, das {turno.abertoAs} às {turno.fechaAs}. Retire{' '}
-              {brl(movimentoARetirar(fechamento.encontrado))} e deixe o fundo fixo de {brl(FUNDO_FIXO)} na gaveta para o próximo turno.
+              Turno da {turno.turno} de {turno.operador}, das {turno.abertoAs} às {turno.fechaAs}.{' '}
+              {fechamento.sangria > 0 ? `Leve ${brl(fechamento.sangria)} da sangria e deixe ` : 'Deixe '}
+              {brl(ficaNaGaveta(fechamento.encontrado, fechamento.sangria))} na gaveta para o próximo turno.
             </p>
             <div className="flex flex-col gap-2 rounded-14 bg-bg p-4 text-14">
               <Row label="Esperado na gaveta" value={brl(esperado)} />
               <Row label="Encontrado" value={brl(fechamento.encontrado)} />
-              <Row label="Movimento retirado" value={brl(movimentoARetirar(fechamento.encontrado))} />
+              <Row label="Sangria no fechamento" value={brl(fechamento.sangria)} />
+              <Row label="Fica na gaveta" value={brl(ficaNaGaveta(fechamento.encontrado, fechamento.sangria))} />
               <Row label="Diferença" value={rotuloDiferenca(diferenca(fechamento.encontrado, esperado), brl)} />
               <Row label="Registro" value={fechamento.registro} />
             </div>
@@ -365,7 +397,11 @@ export function CaixaPage() {
             </div>
           </Card>
           <div className="flex-[1_1_340px]">
-            <History historico={info.historico} extra={{ quando: 'Sáb 28/11, noite', quem: `${turno.operador}, agora`, dif: diferenca(fechamento.encontrado, esperado) }} />
+            <History
+              historico={info.historico}
+              // Na demonstração o fechamento de agora não está no histórico; com a API, já está.
+              extra={services.auth.demo ? { quando: 'Sáb 28/11, noite', quem: `${turno.operador}, agora`, dif: diferenca(fechamento.encontrado, esperado) } : undefined}
+            />
           </div>
         </div>
       )}
@@ -375,7 +411,7 @@ export function CaixaPage() {
         onClose={() => setForm(null)}
         onDone={(msg) => {
           setForm(null);
-          toast.show({ message: msg, undo: () => void services.caixa.desfazerUltimo() });
+          toast.show({ message: msg, undo: () => void services.caixa.desfazerUltimo().catch((e: unknown) => toast.show({ message: e instanceof Error ? e.message : 'Não foi possível desfazer.' })) });
         }}
       />
     </Page>
@@ -451,11 +487,26 @@ function History({ historico, extra }: { historico: Fechamento[]; extra?: Fecham
 }
 
 function AbrirCaixa() {
-  const [fundo, setFundo] = useState(brlInput(FUNDO_FIXO));
-  const value = parseBRL(fundo);
-  const confere = value !== null && Math.abs(value - FUNDO_FIXO) < 0.005;
   const { info } = useCaixa();
+  const toast = useToast();
   const a = info.turno.anterior;
+  const deixou = a?.deixou ?? null;
+  const [fundo, setFundo] = useState(deixou === null ? '' : brlInput(deixou));
+  const [justificativa, setJustificativa] = useState('');
+  const value = parseBRL(fundo);
+  const confere = value !== null && deixou !== null && Math.abs(value - deixou) < 0.005;
+  // FIN-009: diferente do que ficou exige justificativa, mas não bloqueia a abertura.
+  const precisaJustificar = value !== null && deixou !== null && !confere;
+  const agora = new Date();
+  const hora = services.auth.demo ? '17h48' : new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' }).format(agora).replace(':', 'h');
+  const abrir = async () => {
+    if (value === null) return;
+    try {
+      await services.caixa.abrir(value, precisaJustificar ? justificativa.trim() : undefined);
+    } catch (e) {
+      toast.show({ message: e instanceof Error ? e.message : 'Não foi possível abrir o caixa.' });
+    }
+  };
   return (
     <div className="flex flex-wrap items-start gap-6">
       <Card as="section" radius={18} aria-labelledby="ab-t" className="flex max-w-[560px] flex-[1_1_460px] flex-col gap-[18px] p-6 md:p-7">
@@ -463,16 +514,24 @@ function AbrirCaixa() {
           <h1 id="ab-t" className="m-0 font-display text-26 font-semibold md:text-28">
             Abrir caixa
           </h1>
-          <p className="m-0 text-body">Turno da noite, sábado 28/11. Você fica responsável por tudo o que entrar e sair da gaveta até fechar.</p>
+          <p className="m-0 text-body">
+            {services.auth.demo ? 'Turno da noite, sábado 28/11.' : 'Conte o dinheiro da gaveta antes de começar.'} Você fica responsável por tudo o que entrar e sair da gaveta até fechar.
+          </p>
         </div>
         <div className="flex gap-3 rounded-14 bg-bg px-4 py-3.5">
           <Icon name="caixaSimples" size={20} className="mt-0.5 text-body" />
           <span className="text-14 text-body">
-            {a.quem} fechou o turno da {a.turno} às {a.fechouAs} e deixou o fundo fixo de <strong className="text-ink">{brl(FUNDO_FIXO)}</strong> na gaveta.
+            {a ? (
+              <>
+                {a.quem} fechou o turno da {a.turno} às {a.fechouAs} e deixou <strong className="text-ink">{brl(deixou ?? 0)}</strong> na gaveta.
+              </>
+            ) : (
+              'Primeiro turno do sistema: conte o dinheiro que está na gaveta.'
+            )}
           </span>
         </div>
         <label className="flex flex-col gap-1.5 text-14 font-semibold">
-          Confira o fundo fixo na gaveta
+          Dinheiro contado na gaveta
           <span className="flex h-[60px] items-center gap-2 rounded-14 border-2 border-ink px-4">
             <span className="text-18 font-medium text-support">R$</span>
             <input
@@ -484,20 +543,22 @@ function AbrirCaixa() {
               className="w-full min-w-0 border-0 bg-transparent p-0 text-26 font-bold text-ink outline-none"
             />
           </span>
-          {confere ? (
+          {confere && (
             <span id="fundo-hint" className="flex items-center gap-1.5 text-13 font-normal text-ok-ink">
               <Icon name="ok" size={14} />
               Confere com o valor deixado pelo turno anterior.
             </span>
-          ) : (
+          )}
+          {precisaJustificar && (
             <span id="fundo-hint" className="flex items-center gap-1.5 text-13 font-medium text-warn-ink">
               <Icon name="alerta" size={14} />
-              Diferente dos {brl(FUNDO_FIXO)} deixados. Avise um proprietário antes de abrir.
+              Diferente dos {brl(deixou ?? 0)} deixados. Explique a diferença; a abertura não fica bloqueada.
             </span>
           )}
         </label>
-        <Button variant="primary" size="lg" disabled={value === null} onClick={() => void services.caixa.abrir(value ?? FUNDO_FIXO)}>
-          Abrir caixa às 17h48
+        {precisaJustificar && <TextField label="O que aconteceu" value={justificativa} placeholder="Ex.: faltou uma nota de R$ 10" onChange={(e) => setJustificativa(e.target.value)} />}
+        <Button variant="primary" size="lg" disabled={value === null || (precisaJustificar && !justificativa.trim())} onClick={() => void abrir()}>
+          Abrir caixa às {hora}
         </Button>
       </Card>
       <div className="flex-[1_1_340px]">
@@ -534,9 +595,14 @@ function MoveDialog({ kind, onClose, onDone }: { kind: CashFormKind | null; onCl
       setError(kind === 'despesa' ? 'Informe quanto saiu do caixa.' : 'Informe o valor.');
       return;
     }
-    await services.caixa.registrar({ hora: '20h41', kind, desc: kind === 'despesa' ? `${motivo}, ${categoria.toLowerCase()}` : motivo, valor: v * f.sign });
-    const msg = { troco: `Troco de ${brl(v)} adicionado.`, sangria: `Sangria de ${brl(v)} registrada.`, despesa: `Despesa registrada. ${brl(v)} saiu do caixa.` }[kind];
-    onDone(msg);
+    if (!motivo.trim()) return setError(kind === 'sangria' ? 'Diga para onde vai o dinheiro.' : 'Descreva o movimento.');
+    try {
+      const aviso = await services.caixa.registrar({ hora: '20h41', kind, desc: motivo.trim(), valor: v * f.sign, ...(kind === 'despesa' && { categoria }) });
+      const msg = { troco: `Troco de ${brl(v)} adicionado.`, sangria: `Sangria de ${brl(v)} registrada.`, despesa: `Despesa registrada. ${brl(v)} saiu do caixa.` }[kind];
+      onDone(aviso ? `${msg} ${aviso}.` : msg);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível registrar.');
+    }
   };
 
   return (
@@ -592,7 +658,7 @@ function MoveDialog({ kind, onClose, onDone }: { kind: CashFormKind | null; onCl
         <SelectField label="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} options={caixa.categoriasDespesa.map((c) => ({ value: c, label: c }))} />
       )}
       <p className="m-0 rounded-12 bg-bg px-3.5 py-3 text-14 text-body">{f.effect}</p>
-      {kind === 'despesa' && (
+      {kind === 'despesa' && services.auth.demo && (
         <p className="m-0 text-13 text-meta">
           No protótipo a despesa fica só neste caixa; o envio ao <Link to="/financeiro">financeiro</Link> depende do backend.
         </p>

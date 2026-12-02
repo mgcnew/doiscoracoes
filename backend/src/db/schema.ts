@@ -209,6 +209,41 @@ export interface PedidoEventoTable {
   evento: string;
 }
 
+export interface TurnoCaixaTable {
+  id: Generated<string>;
+  periodo: 'dia' | 'noite';
+  aberto_por: string;
+  aberto_em: ColumnType<Date, Date | undefined, never>;
+  fundo_contado_centavos: number;
+  fundo_esperado_centavos: number | null;
+  justificativa_abertura: string | null;
+  fechado_por: string | null;
+  fechado_em: Date | null;
+  esperado_centavos: number | null;
+  encontrado_centavos: number | null;
+  motivo_diferenca: 'sei' | 'nao' | null;
+  justificativa_fechamento: string | null;
+  reconhecido_por: string | null;
+  reconhecido_em: Date | null;
+}
+
+export type TipoMovimentoCaixa = 'suprimento' | 'sangria' | 'despesa' | 'venda' | 'devolucao_entregador' | 'reversao';
+
+export interface MovimentoCaixaTable {
+  id: Generated<string>;
+  turno_id: string;
+  tipo: TipoMovimentoCaixa;
+  valor_centavos: number;
+  descricao: string;
+  categoria: string | null;
+  destino: string | null;
+  autor_id: string;
+  ocorrido_em: Date;
+  lancado_em: ColumnType<Date, never, never>;
+  lancado_depois: Generated<boolean>;
+  reverte_id: string | null;
+}
+
 export interface Database {
   auditoria: AuditoriaTable;
   pessoa: PessoaTable;
@@ -229,6 +264,8 @@ export interface Database {
   pedido: PedidoTable;
   pedido_item: PedidoItemTable;
   pedido_evento: PedidoEventoTable;
+  turno_caixa: TurnoCaixaTable;
+  movimento_caixa: MovimentoCaixaTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;

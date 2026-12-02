@@ -30,3 +30,22 @@ test('caixa: troco, despesa, conferência, fechamento e próximo turno', async (
   await expect(page.getByRole('heading', { name: 'Abrir caixa' })).toBeVisible();
   await expect(page.getByText(/Juliana fechou o turno da tarde às 15h22/)).toBeVisible();
 });
+
+test('caixa: desfazer vira lançamento oposto, sangria opcional no fechamento (C-Q07)', async ({ page }) => {
+  await entrarComo(page, 'rafael', '/caixa');
+  const dialog = page.getByRole('dialog');
+  await page.getByRole('button', { name: /^Adicionar troco/ }).click();
+  await dialog.getByRole('button', { name: 'Adicionar troco' }).click();
+  await page.getByRole('button', { name: 'Desfazer' }).click();
+  // Nada é apagado: o troco continua na lista e aparece o lançamento desfeito (invariante 9).
+  await expect(page.getByText('Lançamento desfeito')).toBeVisible();
+  await expect(page.getByText('Desfeito: Cofre')).toBeVisible();
+
+  // 378,40 esperados no design; leva 178,40 e deixa 200,00 para o próximo turno.
+  await page.getByRole('button', { name: /^Fechar caixa/ }).click();
+  await page.getByLabel('Dinheiro contado na gaveta').fill('378,40');
+  await page.getByLabel('Retirar agora').fill('178,40');
+  await expect(page.getByText('Fica na gaveta para o próximo turno')).toBeVisible();
+  await page.getByRole('button', { name: 'Fechar caixa', exact: true }).last().click();
+  await expect(page.getByText('Leve R$ 178,40 da sangria e deixe R$ 200,00 na gaveta para o próximo turno.')).toBeVisible();
+});

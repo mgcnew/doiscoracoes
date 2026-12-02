@@ -116,6 +116,23 @@ Erros: `400 dados_invalidos`, `401 sem_sessao` ou `codigo_errado`, `403 sem_perm
 | `POST /pedidos/:id/itens` (acrescentar) | `ped_criar` |
 | `GET /eventos/pedidos` (SSE) | Com sessão |
 
+### 3.6 Caixa do turno (`src/caixa/`, etapa 7a)
+
+- **Um caixa físico, um turno aberto** (EST-01): índice único parcial em `turno_caixa`.
+- **Fundo variável** (FIN-009): quem abre conta o dinheiro. O esperado é o que o último fechamento deixou na gaveta; se não bater, a justificativa é obrigatória, mas a abertura não é bloqueada.
+- **Movimentos** em `movimento_caixa`, com o valor positivo quando entra e negativo quando sai: suprimento, sangria (com destino, C-Q07) e despesa (com categoria; acima do limite, R$ 150 de exemplo, só avisa, FIN-010). Sangria e suprimento são movimentos internos (FIN-008, invariante 7). Os tipos `venda` e `devolucao_entregador` já existem para as etapas 7b e 8.
+- **Nada é apagado** (invariante 9): "desfazer" lança a reversão vinculada (`reverte_id`, único), com motivo.
+- **Lançamento posterior** (FIN-067): `ocorridoEm` entre a abertura e agora, marcado `lancado_depois`.
+- **Fechar** (FIN-007): esperado = fundo + movimentos; com diferença, motivo "sei" (com justificativa) ou "não sei". Sangria do excedente opcional no fechamento (C-Q07); o que sobra é o fundo esperado da próxima abertura. Não bloqueia o próximo turno.
+- **Permissões:** operar, `cx_proprio`, só no próprio turno (quem tem acesso total, em qualquer um); despesa, `cx_despesa`; ver fechamentos de outros, `cx_outros`; dar ciência de diferença, só acesso total.
+- **Ainda não:** a despesa ainda não vira lançamento no Financeiro (etapa 9); vendas em dinheiro entram com o Receber pagamento (7b).
+
+| Rota | Quem |
+|------|------|
+| `GET /caixa`, `GET /caixa/fechamentos` | Com sessão (fechamentos: os próprios, ou todos com `cx_outros`) |
+| `POST /caixa/abrir`, `/caixa/movimentos`, `/caixa/movimentos/:id/reverter`, `/caixa/fechar` | `cx_proprio` (despesa: `cx_despesa`) |
+| `POST /caixa/fechamentos/:id/reconhecer` | Acesso total |
+
 Dados de exemplo (produtos e preços do design, bordas e promoção inventadas; só com o catálogo vazio):
 
 ```bash

@@ -1,10 +1,11 @@
 /**
  * Ponto único de escolha das implementações de serviço.
- * Com VITE_API_URL definido (`npm run dev:api`), o acesso, a equipe, o catálogo e os pedidos usam a API; o resto ainda é
+ * Com VITE_API_URL definido (`npm run dev:api`), o acesso, a equipe, o catálogo, os pedidos e o caixa usam a API; o resto ainda é
  * simulado em memória (dados do Claude Design) e muda para HTTP módulo a módulo.
  */
 import { httpAuth } from './http/auth';
 import { httpEquipe } from './http/equipe';
+import { httpCaixa } from './http/caixa';
 import { httpCatalogo, httpPedidos } from './http/pedidos';
 import { httpProdutos, httpPromocoes } from './http/produtos';
 import { mockAuth } from './mock/auth';
@@ -30,7 +31,7 @@ export const services = {
   auth: import.meta.env.VITE_API_URL ? httpAuth : mockAuth,
   painel: mockPainel,
   pedidos: import.meta.env.VITE_API_URL ? httpPedidos : mockPedidos,
-  caixa: mockCaixa,
+  caixa: import.meta.env.VITE_API_URL ? httpCaixa : mockCaixa,
   entregas: mockEntregas,
   financeiro: mockFinanceiro,
   estoque: mockEstoque,

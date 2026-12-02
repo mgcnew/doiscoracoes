@@ -516,8 +516,8 @@ O frontend atual foi feito a partir do design, antes destas decisões. Os compor
 
 | Comportamento do protótipo | Onde | Regra vigente |
 |----------------------------|------|---------------|
-| Fundo de troco fixo de R$ 200; "movimento a retirar" = tudo acima disso | `frontend/src/domain/caixa.ts:14,36` | FIN-009, C-Q07 |
-| "Desfazer" apaga o último movimento do caixa | `frontend/src/services/mock/caixa.ts:17-19` | FIN-050, invariante 9 |
+| ~~Fundo de troco fixo de R$ 200; "movimento a retirar" = tudo acima disso~~ (corrigido em 02/12/2026: fundo contado na abertura e sangria opcional no fechamento) | `frontend/src/domain/caixa.ts:14,36` | FIN-009, C-Q07 |
+| ~~"Desfazer" apaga o último movimento do caixa~~ (corrigido em 02/12/2026: desfazer lança a reversão vinculada) | `frontend/src/services/mock/caixa.ts:17-19` | FIN-050, invariante 9 |
 | Taxa de entrega fixa de R$ 8 e remuneração = entregas × R$ 8 | `frontend/src/domain/entregas.ts:3,43` | EST-02, FIN-047, C-Q04 |
 | Acerto bloqueado enquanto houver pendência; recebe tudo ou nada | `frontend/src/domain/entregas.ts:48-53`; `frontend/src/services/mock/entregas.ts:22-31` | FIN-044, FIN-057, C-Q16.3 |
 | "Pix, já pago" sem confirmação | `frontend/src/domain/entregas.ts:29` | FIN-035, FIN-053 |
@@ -555,7 +555,7 @@ Devem ser atualizados junto com o código correspondente, nunca antes.
 |-------|--------------|---------------|
 | `frontend/src/domain/painel.test.ts:43` | Total sem vencidas | FIN-017 |
 | `frontend/src/domain/entregas.test.ts:12,15` | Entregas × R$ 8; acerto bloqueado | FIN-044, FIN-047, C-Q04 |
-| `frontend/src/domain/caixa.test.ts:6` | Esperado que depende do fundo de R$ 200 do mock | FIN-009 |
+| `frontend/src/domain/caixa.test.ts:6` | ~~Esperado que depende do fundo de R$ 200 do mock~~ (atualizado em 02/12/2026) | FIN-009 |
 | `frontend/e2e/entregas.spec.ts:7` | "Enviar com Diego" | C-07 |
 | `frontend/e2e/pedidos.spec.ts:26` | Taxa de R$ 8,00 | EST-02 |
 | `frontend/e2e/compras-financeiro.spec.ts:4-14` | Parcelas viram contas pelo valor integral, sem estoque | FIN-018, C-Q05 |

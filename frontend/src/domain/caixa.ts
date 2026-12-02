@@ -1,6 +1,6 @@
-/** Caixa do turno: regras puras (fundo fixo, movimentos, conferência). */
+/** Caixa do turno: regras puras (fundo variável, movimentos, conferência). */
 
-export type CashKind = 'abertura' | 'venda' | 'devolucao' | 'troco' | 'sangria' | 'despesa';
+export type CashKind = 'abertura' | 'venda' | 'devolucao' | 'troco' | 'sangria' | 'despesa' | 'reversao';
 export type CashStep = 'abrir' | 'turno' | 'fechar' | 'fechado';
 
 export interface CashMove {
@@ -9,22 +9,28 @@ export interface CashMove {
   desc: string;
   /** Positivo entra na gaveta, negativo sai. */
   valor: number;
+  /** Com a API: id do movimento, para desfazer por reversão (invariante 9). */
+  id?: string;
+  categoria?: string;
+  /** Já corrigido por uma reversão. */
+  revertido?: boolean;
+  /** Lançado depois, com o horário real (FIN-067). */
+  lancadoDepois?: boolean;
 }
 
-export const FUNDO_FIXO = 200;
-
 export const KIND_INFO: Record<CashKind, { tipo: string; tone: 'neutral' | 'success' | 'info' | 'warning' | 'danger' }> = {
-  abertura: { tipo: 'Abertura com fundo fixo', tone: 'neutral' },
+  abertura: { tipo: 'Abertura com o fundo contado', tone: 'neutral' },
   venda: { tipo: 'Vendas em dinheiro', tone: 'success' },
   devolucao: { tipo: 'Dinheiro devolvido por motoboy', tone: 'success' },
   troco: { tipo: 'Adição de troco', tone: 'info' },
   sangria: { tipo: 'Sangria', tone: 'warning' },
   despesa: { tipo: 'Pagamento de despesa', tone: 'danger' },
+  reversao: { tipo: 'Lançamento desfeito', tone: 'neutral' },
 };
 
 const c = (v: number) => Math.round(v * 100);
 
-/** Dinheiro que deve estar na gaveta: soma dos movimentos (inclui fundo fixo). */
+/** Dinheiro que deve estar na gaveta: soma dos movimentos (inclui o fundo de abertura). */
 export const esperadoNaGaveta = (moves: CashMove[]) => moves.reduce((s, m) => s + c(m.valor), 0) / 100;
 
 /** Encontrado − esperado (negativo = faltou dinheiro). */
@@ -32,8 +38,11 @@ export const diferenca = (encontrado: number, esperado: number) => (c(encontrado
 
 export const temDiferenca = (dif: number) => Math.abs(c(dif)) >= 1;
 
-/** Movimento a retirar: tudo o que passa do fundo fixo. */
-export const movimentoARetirar = (encontrado: number) => Math.max(0, c(encontrado) - c(FUNDO_FIXO)) / 100;
+/** Fundo com que o turno abriu (FIN-009: variável, contado por quem assume). */
+export const fundoDeAbertura = (moves: CashMove[]) => moves.find((m) => m.kind === 'abertura')?.valor ?? 0;
+
+/** C-Q07: a sangria no fechamento é opcional; o que sobra fica na gaveta para o próximo turno. */
+export const ficaNaGaveta = (encontrado: number, sangria: number) => Math.max(0, c(encontrado) - c(sangria)) / 100;
 
 export type Motivo = '' | 'sei' | 'nao';
 
@@ -57,7 +66,8 @@ export interface CaixaTurno {
   turno: string;
   abertoAs: string;
   fechaAs: string;
-  anterior: { quem: string; turno: string; fechouAs: string };
+  /** Último fechamento: quem, quando e quanto deixou na gaveta (o fundo esperado da abertura). */
+  anterior: { quem: string; turno: string; fechouAs: string; deixou: number | null } | null;
   /** Valor contado já preenchido no design; a API real pode não ter. */
   contadoPadrao: string;
 }
