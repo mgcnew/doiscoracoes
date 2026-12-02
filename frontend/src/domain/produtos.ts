@@ -1,32 +1,136 @@
-/** Produtos do cardápio e promoções (tela de administração). */
+/**
+ * Catálogo único (D-02, C-10, C-11), no formato do backend (`backend/src/catalogo`).
+ * Valores em **centavos** (invariante 13); a tela formata com `brlCentavos`.
+ */
 
-export type ProdCat = 'G' | 'M' | 'B' | 'R';
+export type Canal = 'salao' | 'balcao' | 'retirada' | 'delivery';
 export type Turno = 'almoco' | 'noite';
 
-export interface AdminProduct {
+export const CANAIS: Array<{ id: Canal; label: string }> = [
+  { id: 'salao', label: 'Salão' },
+  { id: 'balcao', label: 'Balcão' },
+  { id: 'retirada', label: 'Retirada' },
+  { id: 'delivery', label: 'Delivery' },
+];
+
+export const TURNO_LABEL: Record<Turno, string> = { almoco: 'Almoço', noite: 'Noite' };
+
+export interface Tamanho {
   id: string;
-  cat: ProdCat;
   nome: string;
-  desc: string;
+  fatias: number | null;
+}
+
+export interface Variacao {
+  id: string;
+  /** Nulo no item de preço único. */
+  tamanho: Tamanho | null;
+  /** Preço normal. */
+  base: number;
+  /** Preço de agora, com a melhor promoção que vale (PRC-002). */
   preco: number;
-  hora: Turno[];
-  stock: string;
-  on: boolean;
-  low?: boolean;
-  auto?: boolean;
+  promocao: { id: string; nome: string } | null;
 }
 
-export interface ProdCatInfo {
-  id: ProdCat;
-  label: string;
-}
-
-export type PromoStatus = 'ativa' | 'pausada' | 'encerrada' | 'agendada' | 'rascunho';
-
-export interface Promo {
+export interface Produto {
   id: string;
   nome: string;
-  desc: string;
-  datas: string;
-  st: PromoStatus;
+  descricao: string | null;
+  /** Pizza: preço por tamanho e meio a meio. Item: preço único. */
+  tipo: 'pizza' | 'item';
+  disponivel: boolean;
+  controlaEstoque: boolean;
+  turnos: Turno[];
+  variacoes: Variacao[];
+}
+
+export interface CategoriaCatalogo {
+  id: string;
+  nome: string;
+  produtos: Produto[];
+}
+
+export interface Catalogo {
+  canal: Canal;
+  tamanhos: Tamanho[];
+  categorias: CategoriaCatalogo[];
+}
+
+export interface PrecoDe {
+  /** Nulo no item de preço único. */
+  tamanhoId: string | null;
+  centavos: number;
+}
+
+export interface DadosProduto {
+  nome: string;
+  descricao: string | null;
+  turnos: Turno[];
+  controlaEstoque: boolean;
+}
+
+export interface NovoProduto extends DadosProduto {
+  categoriaId: string;
+  tipo: 'pizza' | 'item';
+  precos: PrecoDe[];
+}
+
+export type SituacaoPromocao = 'ativa' | 'pausada' | 'rascunho' | 'agendada' | 'encerrada';
+
+export interface Promocao {
+  id: string;
+  nome: string;
+  tipo: 'percentual' | 'preco_fixo';
+  /** Percentual em centésimos de ponto (1000 = 10%); preço fixo em centavos. */
+  valor: number;
+  /** aaaa-mm-dd */
+  inicio: string;
+  fim: string | null;
+  diasSemana: number[];
+  /** hh:mm:ss */
+  horaInicio: string | null;
+  horaFim: string | null;
+  canais: Canal[];
+  estado: 'ativa' | 'pausada' | 'rascunho';
+  /** Pelas datas: agendada antes do início, encerrada depois do fim. */
+  situacao: SituacaoPromocao;
+  alvos: Array<{ produtoId: string; variacaoId: string | null }>;
+}
+
+export interface NovaPromocao {
+  nome: string;
+  tipo: 'percentual' | 'preco_fixo';
+  valor: number;
+  inicio: string;
+  fim: string | null;
+  /** hh:mm */
+  horaInicio: string | null;
+  horaFim: string | null;
+  canais: Canal[];
+  estado: 'ativa' | 'rascunho';
+  alvos: Array<{ produtoId: string; variacaoId: string | null }>;
+}
+
+/** "Calabresa, Grande" ou só o nome no item de preço único. */
+export function nomeDaVariacao(p: Produto, v: Variacao): string {
+  return v.tamanho ? `${p.nome}, ${v.tamanho.nome}` : p.nome;
+}
+
+/** dd/mm/aaaa → aaaa-mm-dd */
+export function dataISO(br: string): string {
+  const [d, m, a] = br.split('/');
+  return `${a}-${m}-${d}`;
+}
+
+/** aaaa-mm-dd → dd/mm */
+export function dataCurta(iso: string): string {
+  const [, m, d] = iso.split('-');
+  return `${d}/${m}`;
+}
+
+/** Resumo da vigência: "De 23/11 a 29/11, das 18h00 às 23h30". */
+export function vigencia(p: Pick<Promocao, 'inicio' | 'fim' | 'horaInicio' | 'horaFim'>): string {
+  const datas = `De ${dataCurta(p.inicio)}${p.fim ? ` a ${dataCurta(p.fim)}` : ', sem data final'}`;
+  const h = (x: string) => x.slice(0, 5).replace(':', 'h');
+  return p.horaInicio && p.horaFim ? `${datas}, das ${h(p.horaInicio)} às ${h(p.horaFim)}` : datas;
 }

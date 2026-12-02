@@ -1,19 +1,14 @@
-import type { AdminProduct, ProdCatInfo, Turno } from '@/domain/produtos';
-
-export interface ProdutosState {
-  produtos: AdminProduct[];
-  categorias: ProdCatInfo[];
-  /** Rótulo de cada turno de venda, com o horário (vem das Configurações). */
-  turnos: Record<Turno, string>;
-}
+import type { Catalogo, DadosProduto, NovoProduto, PrecoDe } from '@/domain/produtos';
 
 /**
- * Produtos e cardápio. Futuro: API + ligação com o estoque (baixa automática)
- * e com o cardápio do cliente; foto, novo produto e ordenação.
+ * Produtos e cardápio: o catálogo único (D-02). Com a API, quem tem "Alterar preços"
+ * edita e cadastra; quem tem "Ligar e desligar produtos" só liga e desliga. Erros
+ * chegam como Error com a mensagem para a tela.
  */
 export interface ProdutosService {
-  snapshot(): ProdutosState;
-  subscribe(listener: () => void): () => void;
+  /** Catálogo com o preço de agora (canal salão, para a administração). */
+  catalogo(): Promise<Catalogo>;
   definirDisponivel(id: string, disponivel: boolean): Promise<void>;
-  salvar(produto: AdminProduct): Promise<void>;
+  salvar(id: string, dados: DadosProduto, precos: PrecoDe[]): Promise<void>;
+  criar(produto: NovoProduto): Promise<void>;
 }

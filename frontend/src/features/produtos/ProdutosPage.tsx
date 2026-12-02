@@ -1,48 +1,81 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
-import { Button, ButtonLink, Card, Icon, MoneyField, SelectField, Switch, TextField, useToast } from '@/components/ui';
+import { Button, ButtonLink, Card, ErrorState, LoadingRows, MoneyField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { usePending } from '@/hooks/usePending';
-import { useLive } from '@/hooks/useLive';
+import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import type { AdminProduct, ProdCat, Turno } from '@/domain/produtos';
-import { brl, brlInput, parseBRL } from '@/lib/format';
+import { TURNO_LABEL, type Catalogo, type PrecoDe, type Produto, type Turno } from '@/domain/produtos';
+import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 
-/** Produtos e cardápio (artboard desktop 1440). Dados em `services.produtos`. */
+const msg = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível salvar. Tente de novo.');
+const TURNOS: Turno[] = ['almoco', 'noite'];
+
+/**
+ * Produtos e cardápio (artboard desktop 1440): o catálogo único (D-02). Pizza tem preço
+ * por tamanho; bebidas e refeições, preço único. O preço com promoção vem do backend.
+ */
 export function ProdutosPage() {
+  const load = useCallback(() => services.produtos.catalogo(), []);
+  const catalogo = useResource(load);
+  return (
+    <Page className="xl:px-8 xl:pb-10">
+      {catalogo.status === 'loading' && <LoadingRows label="Carregando produtos" />}
+      {catalogo.status === 'error' && <ErrorState title="Não foi possível carregar os produtos" onRetry={catalogo.reload} />}
+      {catalogo.status === 'ready' && <Produtos inicial={catalogo.data} />}
+    </Page>
+  );
+}
+
+type Selecao = { tipo: 'editar'; id: string } | { tipo: 'novo' };
+
+function Produtos({ inicial }: { inicial: Catalogo }) {
   const toast = useToast();
-  const pending = usePending();
-  const { produtos: products, categorias, turnos } = useLive(services.produtos);
-  const [cat, setCat] = useState<ProdCat>('B');
-  const [sel, setSel] = useState('b1');
+  const [catalogo, setCatalogo] = useState(inicial);
+  const [cat, setCat] = useState(inicial.categorias[0]?.id ?? '');
+  const [sel, setSel] = useState<Selecao | null>(() => {
+    const first = inicial.categorias[0]?.produtos[0];
+    return first ? { tipo: 'editar', id: first.id } : null;
+  });
 
-  const rows = products.filter((p) => p.cat === cat);
-  const e = products.find((p) => p.id === sel);
+  const categoria = catalogo.categorias.find((c) => c.id === cat);
+  const rows = categoria?.produtos ?? [];
+  const editando = sel?.tipo === 'editar' ? catalogo.categorias.flatMap((c) => c.produtos).find((p) => p.id === sel.id) : undefined;
 
-  const toggle = (p: AdminProduct) => {
-    void services.produtos.definirDisponivel(p.id, !p.on);
-    toast.show({ message: `${p.nome}${p.on ? ' agora aparece como indisponível.' : ' voltou ao cardápio.'}`, undo: () => void services.produtos.definirDisponivel(p.id, p.on) });
+  const recarregar = async () => setCatalogo(await services.produtos.catalogo());
+
+  const toggle = async (p: Produto) => {
+    try {
+      await services.produtos.definirDisponivel(p.id, !p.disponivel);
+      await recarregar();
+      toast.show({
+        message: `${p.nome}${p.disponivel ? ' agora aparece como indisponível.' : ' voltou ao cardápio.'}`,
+        undo: () => void services.produtos.definirDisponivel(p.id, p.disponivel).then(recarregar),
+      });
+    } catch (e) {
+      toast.show({ message: msg(e) });
+    }
   };
 
   return (
-    <Page className="xl:px-8 xl:pb-10">
+    <>
       <PageHeader
         title="Produtos e cardápio"
-        description="Ligue ou desligue a venda com um toque. Arraste as linhas para mudar a ordem no cardápio."
+        description="Ligue ou desligue a venda com um toque. Pizzas têm preço por tamanho; o preço com promoção aparece ao lado."
         actions={
           <>
             <ButtonLink to="/cardapio" target="_blank" rel="noopener">
               Ver como o cliente vê
             </ButtonLink>
-            <Button variant="primary" icon="novo" onClick={() => pending('Novo produto')}>
+            <Button variant="primary" icon="novo" onClick={() => setSel({ tipo: 'novo' })}>
               Novo produto
             </Button>
           </>
         }
       />
       <div role="tablist" aria-label="Categorias" className="flex flex-wrap gap-2">
-        {categorias.map((c) => {
+        {catalogo.categorias.map((c) => {
           const on = c.id === cat;
           return (
             <button
@@ -52,13 +85,13 @@ export function ProdutosPage() {
               aria-selected={on}
               onClick={() => {
                 setCat(c.id);
-                const first = products.find((p) => p.cat === c.id);
-                if (first) setSel(first.id);
+                const first = c.produtos[0];
+                setSel(first ? { tipo: 'editar', id: first.id } : null);
               }}
               className={cx('flex h-10 items-center gap-2 rounded-full border px-3.5 text-14', on ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink')}
             >
-              {c.label}
-              <span className={cx('rounded-full px-[7px] py-px text-12 font-bold', on ? 'bg-white/20' : 'bg-chip text-body')}>{products.filter((p) => p.cat === c.id).length}</span>
+              {c.nome}
+              <span className={cx('rounded-full px-[7px] py-px text-12 font-bold', on ? 'bg-white/20' : 'bg-chip text-body')}>{c.produtos.length}</span>
             </button>
           );
         })}
@@ -68,9 +101,6 @@ export function ProdutosPage() {
           <table className="w-full min-w-[640px] border-collapse text-14">
             <thead>
               <tr>
-                <th scope="col" className="relative w-7 border-b border-line-2">
-                  <span className="sr-only">Ordem</span>
-                </th>
                 {['Produto', 'Preço', 'Vende em', 'Estoque', 'No cardápio'].map((h) => (
                   <th key={h} scope="col" className={cx('border-b border-line-2 px-2 py-3 text-13 font-semibold text-meta', h === 'Preço' ? 'text-right' : 'text-left')}>
                     {h}
@@ -80,23 +110,35 @@ export function ProdutosPage() {
             </thead>
             <tbody>
               {rows.map((p) => (
-                <tr key={p.id} className={cx('hover:bg-[#FBF9F8]', p.id === sel && 'bg-[#FBF3F3]')}>
-                  <td className="border-b border-line-3 px-1 py-2.5 text-dash" title="Reordenar: ainda não disponível no protótipo">
-                    <Icon name="arrastar" size={18} strokeWidth={3} />
-                  </td>
+                <tr key={p.id} className={cx('hover:bg-[#FBF9F8]', editando?.id === p.id && 'bg-[#FBF3F3]')}>
                   <td className="border-b border-line-3 px-2 py-2.5">
-                    <button type="button" aria-pressed={p.id === sel} onClick={() => setSel(p.id)} className="flex min-h-11 flex-col items-start justify-center border-0 bg-transparent p-0 text-left text-ink">
+                    <button
+                      type="button"
+                      aria-pressed={editando?.id === p.id}
+                      onClick={() => setSel({ tipo: 'editar', id: p.id })}
+                      className="flex min-h-11 flex-col items-start justify-center border-0 bg-transparent p-0 text-left text-ink"
+                    >
                       <span className="font-semibold">{p.nome}</span>
-                      <span className="text-13 text-meta">{p.desc}</span>
+                      {p.descricao && <span className="text-13 text-meta">{p.descricao}</span>}
                     </button>
                   </td>
-                  <td className="border-b border-line-3 px-2 py-2.5 text-right font-semibold whitespace-nowrap">{brl(p.preco)}</td>
-                  <td className="border-b border-line-3 px-2 py-2.5 text-body">{p.hora.map((h) => (h === 'almoco' ? 'Almoço' : 'Noite')).join(' e ')}</td>
-                  <td className={cx('border-b border-line-3 px-2 py-2.5 text-13', p.low ? 'font-semibold text-warn-ink' : 'text-body')}>{p.stock}</td>
+                  <td className="border-b border-line-3 px-2 py-2.5 text-right whitespace-nowrap">
+                    {p.variacoes.map((v) => (
+                      <span key={v.id} className="flex items-baseline justify-end gap-1.5">
+                        {v.tamanho && <span className="text-13 text-meta">{v.tamanho.nome}</span>}
+                        {v.promocao && <span className="text-13 text-meta line-through">{brlCentavos(v.base)}</span>}
+                        <span className={cx('font-semibold', v.promocao && 'text-wine')} title={v.promocao ? `Promoção: ${v.promocao.nome}` : undefined}>
+                          {brlCentavos(v.preco)}
+                        </span>
+                      </span>
+                    ))}
+                  </td>
+                  <td className="border-b border-line-3 px-2 py-2.5 text-body">{p.turnos.map((t) => TURNO_LABEL[t]).join(' e ')}</td>
+                  <td className="border-b border-line-3 px-2 py-2.5 text-13 text-body">{p.controlaEstoque ? 'Baixa automática' : 'Sem controle'}</td>
                   <td className="border-b border-line-3 px-2 py-2.5">
                     <span className="flex items-center gap-2.5">
-                      <Switch checked={p.on} onChange={() => toggle(p)} label={`Disponível no cardápio: ${p.nome}`} />
-                      <span className={cx('text-14 font-semibold', p.on ? 'text-ok-ink' : 'text-bad-ink')}>{p.on ? 'Disponível' : 'Indisponível'}</span>
+                      <Switch checked={p.disponivel} onChange={() => void toggle(p)} label={`Disponível no cardápio: ${p.nome}`} />
+                      <span className={cx('text-14 font-semibold', p.disponivel ? 'text-ok-ink' : 'text-bad-ink')}>{p.disponivel ? 'Disponível' : 'Indisponível'}</span>
                     </span>
                   </td>
                 </tr>
@@ -104,82 +146,168 @@ export function ProdutosPage() {
             </tbody>
           </table>
         </Card>
-        {e && <EditPanel key={e.id} p={e} turnos={turnos} />}
+        {sel?.tipo === 'novo' && (
+          <EditPanel
+            key="novo"
+            catalogo={catalogo}
+            categoriaInicial={cat}
+            onSalvo={async (nome) => {
+              await recarregar();
+              toast.show({ message: `${nome} cadastrado.` });
+            }}
+          />
+        )}
+        {editando && (
+          <EditPanel
+            key={editando.id}
+            catalogo={catalogo}
+            produto={editando}
+            onSalvo={async (nome) => {
+              await recarregar();
+              toast.show({ message: `${nome} salvo.` });
+            }}
+          />
+        )}
       </div>
-    </Page>
+    </>
   );
 }
 
-function EditPanel({ p, turnos }: { p: AdminProduct; turnos: Record<Turno, string> }) {
+/** Editar um produto, ou cadastrar um novo quando não recebe `produto`. */
+function EditPanel({
+  catalogo,
+  produto,
+  categoriaInicial,
+  onSalvo,
+}: {
+  catalogo: Catalogo;
+  produto?: Produto;
+  categoriaInicial?: string;
+  onSalvo: (nome: string) => Promise<void>;
+}) {
   const toast = useToast();
   const pending = usePending();
-  const [nome, setNome] = useState(p.nome);
-  const [preco, setPreco] = useState(brlInput(p.preco));
-  const [hora, setHora] = useState<Turno[]>(p.hora);
-  const [auto, setAuto] = useState(!!p.auto);
+  const novo = !produto;
+  const [categoriaId, setCategoriaId] = useState(categoriaInicial ?? catalogo.categorias[0]?.id ?? '');
+  const [tipo, setTipo] = useState<'pizza' | 'item'>(produto?.tipo ?? 'item');
+  const [nome, setNome] = useState(produto?.nome ?? '');
+  const [descricao, setDescricao] = useState(produto?.descricao ?? '');
+  // Um campo por tamanho na pizza; a chave '' é o preço único do item.
+  const [precos, setPrecos] = useState<Record<string, string>>(() =>
+    Object.fromEntries((produto?.variacoes ?? []).map((v) => [v.tamanho?.id ?? '', brlInput(v.base / 100)])),
+  );
+  const [turnos, setTurnos] = useState<Turno[]>(produto?.turnos ?? ['almoco', 'noite']);
+  const [estoque, setEstoque] = useState(produto?.controlaEstoque ?? false);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const campos = tipo === 'pizza' ? catalogo.tamanhos.map((t) => ({ key: t.id, label: `Preço ${t.nome.toLowerCase()}` })) : [{ key: '', label: 'Preço' }];
 
   const save = async () => {
-    const v = parseBRL(preco);
     if (!nome.trim()) return setError('O produto precisa de um nome.');
-    if (v === null || v <= 0) return setError('Informe um preço válido.');
-    if (hora.length === 0) return setError('Escolha pelo menos um horário de venda.');
+    const lista: PrecoDe[] = [];
+    for (const c of campos) {
+      const texto = (precos[c.key] ?? '').trim();
+      if (!texto) continue;
+      const v = parseBRL(texto);
+      if (v === null || v <= 0) return setError(`${c.label}: informe um valor válido.`);
+      lista.push({ tamanhoId: c.key || null, centavos: Math.round(v * 100) });
+    }
+    if (lista.length === 0) return setError(tipo === 'pizza' ? 'Informe o preço de pelo menos um tamanho.' : 'Informe o preço.');
+    if (turnos.length === 0) return setError('Escolha pelo menos um horário de venda.');
     setError('');
-    await services.produtos.salvar({ ...p, nome: nome.trim(), preco: v, hora, auto });
-    toast.show({ message: `${nome.trim()} salvo. No protótipo a alteração vale até recarregar a página.` });
+    setBusy(true);
+    const dados = { nome: nome.trim(), descricao: descricao.trim() || null, turnos, controlaEstoque: estoque };
+    try {
+      if (produto) await services.produtos.salvar(produto.id, dados, lista);
+      else await services.produtos.criar({ ...dados, categoriaId, tipo, precos: lista });
+      await onSalvo(dados.nome);
+    } catch (e) {
+      toast.show({ message: msg(e) });
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <Card as="aside" aria-labelledby="ed-t" className="flex w-full flex-[1_1_300px] flex-col gap-3.5 p-5 lg:max-w-[380px]">
       <h2 id="ed-t" className="m-0 text-17 font-semibold">
-        Editar {p.nome}
+        {novo ? 'Novo produto' : `Editar ${produto.nome}`}
       </h2>
-      <div className="flex items-center gap-3">
-        <span aria-hidden className="flex size-16 items-center justify-center rounded-14 bg-gold-50 text-focus">
-          <svg viewBox="0 0 40 40" width="44" height="44" fill="none" stroke="currentColor">
-            <circle cx="20" cy="20" r="15" strokeWidth="2.5" />
-            <path d="M20 20V5M20 20l13 7.5M20 20L7 27.5" strokeWidth="2" />
-          </svg>
-        </span>
-        <Button size="sm" onClick={() => pending('Trocar foto do produto')}>
-          Trocar foto
-        </Button>
-      </div>
+      {!novo && (
+        <div className="flex items-center gap-3">
+          <span aria-hidden className="flex size-16 items-center justify-center rounded-14 bg-gold-50 text-focus">
+            <svg viewBox="0 0 40 40" width="44" height="44" fill="none" stroke="currentColor">
+              <circle cx="20" cy="20" r="15" strokeWidth="2.5" />
+              <path d="M20 20V5M20 20l13 7.5M20 20L7 27.5" strokeWidth="2" />
+            </svg>
+          </span>
+          <Button size="sm" onClick={() => pending('Trocar foto do produto')}>
+            Trocar foto
+          </Button>
+        </div>
+      )}
+      {novo && (
+        <>
+          <SelectField label="Categoria" value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} options={catalogo.categorias.map((c) => ({ value: c.id, label: c.nome }))} />
+          <div className="flex flex-col gap-1.5">
+            <span className="text-14 font-semibold">Como é vendido</span>
+            <Segmented<'pizza' | 'item'>
+              label="Como é vendido"
+              value={tipo}
+              onChange={setTipo}
+              options={[
+                { value: 'item', label: 'Preço único' },
+                { value: 'pizza', label: 'Pizza, por tamanho' },
+              ]}
+            />
+          </div>
+        </>
+      )}
       <TextField label="Nome" value={nome} onChange={(ev) => setNome(ev.target.value)} />
+      <TextField label="Descrição" value={descricao} onChange={(ev) => setDescricao(ev.target.value)} placeholder="Opcional, aparece no cardápio" />
       <div className="grid grid-cols-2 gap-2.5">
-        <MoneyField label="Preço" value={preco} onChange={(ev) => setPreco(ev.target.value)} />
-        <SelectField label="Unidade" value="un" onChange={() => undefined} options={[{ value: 'un', label: p.cat === 'B' ? 'Unidade' : 'Unidade (pizza)' }]} />
+        {campos.map((c) => (
+          <MoneyField
+            key={c.key}
+            label={c.label}
+            value={precos[c.key] ?? ''}
+            placeholder={tipo === 'pizza' ? 'Não vende' : undefined}
+            onChange={(ev) => setPrecos({ ...precos, [c.key]: ev.target.value })}
+          />
+        ))}
       </div>
+      {tipo === 'pizza' && <span className="-mt-2 text-13 text-support">Deixe em branco o tamanho que não é vendido.</span>}
       <div role="group" aria-label="Horário de venda" className="flex flex-col gap-1.5">
         <span className="text-14 font-semibold">Horário de venda</span>
         <div className="flex flex-wrap gap-1.5">
-          {(Object.keys(turnos) as Turno[]).map((h) => {
-            const on = hora.includes(h);
+          {TURNOS.map((h) => {
+            const on = turnos.includes(h);
             return (
               <button
                 key={h}
                 type="button"
                 aria-pressed={on}
-                onClick={() => setHora(on ? hora.filter((x) => x !== h) : [...hora, h])}
+                onClick={() => setTurnos(on ? turnos.filter((x) => x !== h) : [...turnos, h])}
                 className={cx('h-11 rounded-full px-3 text-13 font-semibold', on ? 'border-2 border-wine bg-[#FBF3F3] text-wine' : 'border border-line bg-surface text-body')}
               >
-                {turnos[h]}
+                {TURNO_LABEL[h]}
               </button>
             );
           })}
         </div>
-        <span className="text-13 text-support">Fora do horário, o cliente vê o produto mas não consegue pedir.</span>
+        <span className="text-13 text-support">O cardápio passa a seguir o horário quando os horários de cada turno forem configurados.</span>
       </div>
       <div className="flex items-center justify-between gap-2.5 border-t border-line-2 py-3">
         <span className="flex flex-col">
           <span className="text-14 font-semibold">Baixa automática no estoque</span>
-          <span className="text-13 text-support">{auto ? 'Cada venda tira 1 un do estoque' : 'Desligado: produto feito na cozinha'}</span>
+          <span className="text-13 text-support">{estoque ? 'Cada venda tira 1 un do estoque' : 'Desligado: produto feito na cozinha'}</span>
         </span>
-        <Switch checked={auto} onChange={setAuto} label="Baixa automática no estoque" />
+        <Switch checked={estoque} onChange={setEstoque} label="Baixa automática no estoque" />
       </div>
       {error && <span className="text-13 font-medium text-bad-ink">{error}</span>}
-      <Button variant="primary" className="h-12" onClick={() => void save()}>
-        Salvar alterações
+      <Button variant="primary" className="h-12" disabled={busy} onClick={() => void save()}>
+        {novo ? 'Cadastrar produto' : 'Salvar alterações'}
       </Button>
       <Link to="/promocoes" className="tap text-14 font-semibold no-underline">
         Ver promoções

@@ -187,4 +187,33 @@ describe('pela API', () => {
     const ruim = await app.inject({ method: 'GET', url: '/catalogo?canal=ifood', headers: { authorization: `Bearer ${token}` } });
     expect(ruim.statusCode).toBe(400);
   });
+
+  it('aceita exatamente o que as telas de Produtos e Promoções enviam', async () => {
+    const token = await tokenDoDono();
+    const h = { authorization: `Bearer ${token}` };
+    const patch = await app.inject({ method: 'PATCH', url: `/produtos/${ids.calabresa}`, headers: h, payload: { nome: 'Calabresa', descricao: null, turnos: ['noite'], controlaEstoque: false } });
+    expect(patch.statusCode).toBe(200);
+    const put = await app.inject({ method: 'PUT', url: `/produtos/${ids.calabresa}/precos`, headers: h, payload: [{ tamanhoId: ids.g, centavos: 6690 }] });
+    expect(put.statusCode).toBe(200);
+    const novo = await app.inject({
+      method: 'POST',
+      url: '/produtos',
+      headers: h,
+      payload: { nome: 'Bacon com milho', descricao: null, turnos: ['noite'], controlaEstoque: false, categoriaId: ids.pizzas, tipo: 'pizza', precos: [{ tamanhoId: ids.g, centavos: 6890 }] },
+    });
+    expect(novo.statusCode).toBe(201);
+    const promo = await app.inject({
+      method: 'POST',
+      url: '/promocoes',
+      headers: h,
+      payload: { nome: 'Teste', tipo: 'percentual', valor: 1000, inicio: '2026-11-23', fim: null, horaInicio: '18:00', horaFim: '23:30', canais: ['salao'], estado: 'rascunho', alvos: [{ produtoId: ids.calabresa, variacaoId: ids.calabresaG }] },
+    });
+    expect(promo.statusCode).toBe(201);
+    const lista = await app.inject({ method: 'GET', url: '/promocoes', headers: h });
+    expect(lista.json().promocoes[0]).toMatchObject({ nome: 'Teste', situacao: 'rascunho', horaInicio: '18:00:00' });
+    // A calabresa média saiu dos preços: some do catálogo.
+    const cat = (await app.inject({ method: 'GET', url: '/catalogo', headers: h })).json();
+    const cal = cat.categorias[0].produtos.find((p: { nome: string }) => p.nome === 'Calabresa');
+    expect(cal.variacoes.map((v: { tamanho: { nome: string } }) => v.tamanho.nome)).toEqual(['Grande']);
+  });
 });

@@ -1,20 +1,19 @@
 import type { PromocoesService } from '../contracts/promocoes';
-import type { Promo } from '@/domain/produtos';
-import { PROMOS } from '@/mocks/produtos';
-import { createStore } from './store';
+import type { Promocao } from '@/domain/produtos';
+import { PROMOCOES } from '@/mocks/produtos';
 
-const store = createStore<Promo[]>(structuredClone(PROMOS));
-let nextId = 1;
+/** SIMULADO: guarda na memória da aba e não muda os preços do catálogo. */
+let promocoes: Promocao[] = structuredClone(PROMOCOES);
+let seq = 0;
 
 export const mockPromocoes: PromocoesService = {
-  snapshot: () => store.get(),
-  subscribe: (l) => store.subscribe(l),
-  async definirAtiva(id, ativa) {
-    store.set((list) => list.map((p) => (p.id === id && (p.st === 'ativa' || p.st === 'pausada') ? { ...p, st: ativa ? 'ativa' : 'pausada' } : p)));
+  async listar() {
+    return structuredClone(promocoes);
   },
-  async criar(input) {
-    const promo: Promo = { ...input, id: `n${nextId++}` };
-    store.set((list) => [promo, ...list]);
-    return promo;
+  async definirEstado(id, estado) {
+    promocoes = promocoes.map((p) => (p.id === id ? { ...p, estado, situacao: estado } : p));
+  },
+  async criar(n) {
+    promocoes = [{ ...n, id: `nova-${++seq}`, diasSemana: [], situacao: n.estado }, ...promocoes];
   },
 };

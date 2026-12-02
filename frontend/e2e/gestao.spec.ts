@@ -3,24 +3,44 @@ import { test, expect, entrarComo } from './fixtures';
 test.describe('gestão', () => {
   test('produtos: desligar, desfazer e salvar preço', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/produtos');
+    await page.getByRole('tab', { name: /Bebidas/ }).click();
     const coca = page.getByRole('switch', { name: 'Disponível no cardápio: Coca-Cola 2 L' });
     await coca.click();
     await expect(coca).toHaveAttribute('aria-checked', 'false');
     await page.getByRole('button', { name: 'Desfazer' }).click();
     await expect(coca).toHaveAttribute('aria-checked', 'true');
 
-    await page.getByLabel('Preço').fill('15,50');
+    await page.getByLabel('Preço', { exact: true }).fill('15,50');
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(page.getByRole('row', { name: /Coca-Cola 2 L/ })).toContainText('R$ 15,50');
   });
 
+  test('produtos: pizza com preço por tamanho e produto novo', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/produtos');
+    await expect(page.getByRole('row', { name: /Calabresa/ })).toContainText(/Média\s*R\$ 49,90/);
+    await expect(page.getByRole('row', { name: /Calabresa/ })).toContainText(/Grande\s*R\$ 64,90/);
+
+    await page.getByRole('button', { name: 'Novo produto' }).click();
+    await page.getByRole('button', { name: 'Pizza, por tamanho' }).click();
+    await page.getByLabel('Nome').fill('Bacon com milho');
+    await page.getByLabel('Preço grande').fill('68,90');
+    await page.getByRole('button', { name: 'Cadastrar produto' }).click();
+    await expect(page.getByRole('row', { name: /Bacon com milho/ })).toContainText('R$ 68,90');
+  });
+
   test('promoções: pausar e salvar rascunho', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/promocoes');
-    await expect(page.locator('article')).toHaveCount(4);
-    await page.getByRole('switch', { name: /Promoção ativa: Pizza G calabresa/ }).click();
-    await expect(page.locator('article', { hasText: 'Pizza G calabresa' })).toContainText('Pausada');
+    await expect(page.locator('article')).toHaveCount(3);
+    await page.getByRole('switch', { name: /Promoção ativa: Calabresa grande/ }).click();
+    await expect(page.locator('article', { hasText: 'Calabresa grande' })).toContainText('Pausada');
+    await page.getByLabel('Texto do destaque').fill('Marguerita média por R$ 44,90');
+    await page.getByLabel('Produto', { exact: true }).selectOption({ label: 'Marguerita, Média' });
+    await page.getByLabel('Preço na promoção').fill('60,00');
     await page.getByRole('button', { name: 'Salvar rascunho' }).click();
-    await expect(page.locator('article')).toHaveCount(5);
+    await expect(page.getByRole('alert')).toContainText('menor que o preço normal');
+    await page.getByLabel('Preço na promoção').fill('44,90');
+    await page.getByRole('button', { name: 'Salvar rascunho' }).click();
+    await expect(page.locator('article')).toHaveCount(4);
     await expect(page.locator('article').first()).toContainText('Rascunho');
   });
 

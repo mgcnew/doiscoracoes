@@ -1,16 +1,54 @@
-import type { ProdutosService, ProdutosState } from '../contracts/produtos';
-import { ADMIN_PRODUCTS, PROD_CATS, TURNO_LABEL } from '@/mocks/produtos';
-import { createStore } from './store';
+import type { ProdutosService } from '../contracts/produtos';
+import type { Catalogo, Produto } from '@/domain/produtos';
+import { CATALOGO } from '@/mocks/produtos';
 
-const store = createStore<ProdutosState>({ produtos: structuredClone(ADMIN_PRODUCTS), categorias: PROD_CATS, turnos: TURNO_LABEL });
+/** SIMULADO: guarda na memória da aba. O preço de promoção não é recalculado aqui. */
+let catalogo: Catalogo = structuredClone(CATALOGO);
+let seq = 0;
+
+function mudar(id: string, f: (p: Produto) => Produto) {
+  catalogo = {
+    ...catalogo,
+    categorias: catalogo.categorias.map((c) => ({ ...c, produtos: c.produtos.map((p) => (p.id === id ? f(p) : p)) })),
+  };
+}
 
 export const mockProdutos: ProdutosService = {
-  snapshot: () => store.get(),
-  subscribe: (l) => store.subscribe(l),
-  async definirDisponivel(id, disponivel) {
-    store.set((s) => ({ ...s, produtos: s.produtos.map((p) => (p.id === id ? { ...p, on: disponivel } : p)) }));
+  async catalogo() {
+    return structuredClone(catalogo);
   },
-  async salvar(produto) {
-    store.set((s) => ({ ...s, produtos: s.produtos.map((p) => (p.id === produto.id ? produto : p)) }));
+  async definirDisponivel(id, disponivel) {
+    mudar(id, (p) => ({ ...p, disponivel }));
+  },
+  async salvar(id, dados, precos) {
+    mudar(id, (p) => ({
+      ...p,
+      ...dados,
+      variacoes: precos.map((x) => {
+        const v = p.variacoes.find((y) => (y.tamanho?.id ?? null) === x.tamanhoId);
+        const tamanho = catalogo.tamanhos.find((t) => t.id === x.tamanhoId) ?? null;
+        return { id: v?.id ?? `${id}-${x.tamanhoId ?? 'u'}`, tamanho, base: x.centavos, preco: x.centavos, promocao: null };
+      }),
+    }));
+  },
+  async criar(n) {
+    const id = `novo-${++seq}`;
+    const produto: Produto = {
+      id,
+      nome: n.nome,
+      descricao: n.descricao,
+      tipo: n.tipo,
+      disponivel: true,
+      controlaEstoque: n.controlaEstoque,
+      turnos: n.turnos,
+      variacoes: n.precos.map((x) => ({
+        id: `${id}-${x.tamanhoId ?? 'u'}`,
+        tamanho: catalogo.tamanhos.find((t) => t.id === x.tamanhoId) ?? null,
+        base: x.centavos,
+        preco: x.centavos,
+        promocao: null,
+      })),
+    };
+    catalogo = { ...catalogo, categorias: catalogo.categorias.map((c) => (c.id === n.categoriaId ? { ...c, produtos: [...c.produtos, produto] } : c)) };
   },
 };

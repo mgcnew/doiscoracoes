@@ -126,6 +126,6 @@ docker compose exec api node src/cli/instalar.ts --nome Valdeci
 Na ordem de dependência das Pendências (P0):
 1. ~~Pessoas, perfis e permissões por pessoa~~ (feito, seção 3.1).
 2. ~~Autenticação por PIN, rotas de pessoas e instalação~~ (feito, seções 3.2 e 3.3). A tela de entrada do frontend já usa a API (`npm run dev:api`).
-3. ~~Catálogo único de produtos~~ (backend feito, seção 3.4); falta ligar as telas de Produtos e Promoções. Depois, pedidos com número sequencial no backend (D-12, C-Q10).
+3. ~~Catálogo único de produtos~~ (seção 3.4; telas de Produtos e Promoções ligadas). Depois, pedidos com número sequencial no backend (D-12, C-Q10).
 4. Caixa por turno e pagamentos (seção 5 do Documento Mestre), com idempotência (FIN-051).
 5. Trocar os serviços simulados do frontend por `services/http/*`, módulo a módulo (ARQUITETURA_FRONTEND 3.3).

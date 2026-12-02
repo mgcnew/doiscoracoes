@@ -92,8 +92,8 @@ Os valores monetários são `number` em reais, e as operações sensíveis a cen
 
 | Formato | Serviços |
 |---------|----------|
-| `snapshot/subscribe` (estado compartilhado) | pedidos, caixa, entregas, financeiro, estoque, produtos, promoções, clientes, funcionários, fornecedores |
-| `Promise` (leitura) | auth, equipe (com mudanças que devolvem a pessoa salva), painel, relatórios, configurações, catálogo, cardápio, compras; em pedidos: `history`, `mesas`, `motivosRecusa`, `contextoNovoPedido` |
+| `snapshot/subscribe` (estado compartilhado) | pedidos, caixa, entregas, financeiro, estoque, clientes, funcionários, fornecedores |
+| `Promise` (leitura) | auth, equipe (com mudanças que devolvem a pessoa salva), produtos e promoções (catálogo único em centavos, `domain/produtos.ts`), painel, relatórios, configurações, catálogo, cardápio, compras; em pedidos: `history`, `mesas`, `motivosRecusa`, `contextoNovoPedido` |
 
 Dados de apoio que não mudam com as operações (dados do turno, motoboys, contas a receber, categorias) ficam no estado do serviço do próprio módulo, para a tela não precisar de outra chamada.
 - **Não existem endpoints fictícios nem `fetch` falso.**

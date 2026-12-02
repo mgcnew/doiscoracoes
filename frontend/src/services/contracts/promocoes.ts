@@ -1,11 +1,8 @@
-import type { Promo } from '@/domain/produtos';
+import type { NovaPromocao, Promocao } from '@/domain/produtos';
 
-export type NovaPromocao = Omit<Promo, 'id'> & { st: 'agendada' | 'rascunho' };
-
-/** Promoções do cardápio. Futuro: API + regra de vigência aplicada no backend. */
+/** Promoções (C-11). A vigência e o preço são aplicados no backend, para todas as telas. */
 export interface PromocoesService {
-  snapshot(): Promo[];
-  subscribe(listener: () => void): () => void;
-  definirAtiva(id: string, ativa: boolean): Promise<void>;
-  criar(p: NovaPromocao): Promise<Promo>;
+  listar(): Promise<Promocao[]>;
+  definirEstado(id: string, estado: 'ativa' | 'pausada'): Promise<void>;
+  criar(p: NovaPromocao): Promise<void>;
 }

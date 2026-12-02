@@ -36,3 +36,8 @@ export function parseBRL(text: string): number | null {
 export function brlInput(value: number): string {
   return brlFormat.format(value);
 }
+
+/** Centavos inteiros (como o backend guarda) em reais formatados. */
+export function brlCentavos(centavos: number): string {
+  return brl(centavos / 100);
+}
