@@ -92,6 +92,24 @@ Erros: `400 dados_invalidos`, `401 sem_sessao` ou `codigo_errado`, `403 sem_perm
 | `GET /promocoes` | Com sessão |
 | `POST /promocoes`, `POST /promocoes/:id/estado` | `pr_preco` |
 
+### 3.5 Pedidos e comandas (`src/pedidos/`, etapa 6a)
+
+- **Pedido único** (D-08) com etapas `aguardando → preparo → pronto → entrega → concluido`, ou `recusado`. Os caminhos permitidos estão em `TRANSICOES`; voltar uma etapa existe para o "Desfazer" e fica na linha do tempo como evento próprio (invariante 9).
+- **Número** (D-12, C-Q10): contador com trava na tabela `contador`, não `sequence`, para uma transação desfeita não deixar buraco. Tudo é validado e o preço calculado **antes** de tirar o número: envio inválido não consome número (critério 25). Há teste com seis pedidos ao mesmo tempo.
+- **Preço:** cada item é calculado pelo catálogo (`calcularItem`), nunca pelo valor que a tela manda; o pedido guarda uma cópia da descrição, das variações e do preço do momento. Desconto manual por item com `ped_desc` e motivo (PRC-001).
+- **Comanda** (D-10): uma aberta por mesa (índice único parcial). Acrescentar itens na mesa é um pedido novo na mesma comanda; o mapa do salão vem das comandas abertas. A comanda fecha no pagamento (etapa 7).
+- **Delivery:** nome e endereço obrigatórios; a taxa é informada pela equipe e marcada como manual (FIN-040) até o cálculo por rota (etapa 11). O entregador é escolhido ao despachar (C-07); ele mesmo pode concluir a entrega.
+- **Permissões:** criar e mover, `ped_criar`; a cozinha (`coz_preparo`) só marca pronto e desfaz (D-05); recusar, `ped_cancel`, só pedido aguardando, com motivo, e o número fica (C-Q10).
+- **Parâmetros** na tabela `parametro`: quantidade de mesas (12, exemplo) e motivos de recusa.
+- **Ainda não (6b):** alteração de pedido já enviado (FIN-037, FIN-038), cancelamento parcial (C-Q03, FIN-001), transferência de itens entre mesas (D-10), tempo real por SSE (hoje a tela relê a cada 5 s), meio a meio e bordas na tela do Novo pedido (o backend já aceita).
+
+| Rota | Quem |
+|------|------|
+| `GET /pedidos/andamento`, `/pedidos/historico`, `/pedidos/motivos-recusa`, `/pedidos/:id`, `/mesas`, `/entregadores` | Com sessão |
+| `POST /pedidos` | `ped_criar` (desconto: `ped_desc`) |
+| `POST /pedidos/:id/etapa` (`{ para, entregadorId }`) | `ped_criar`; cozinha: `coz_preparo`; entregador: a própria entrega |
+| `POST /pedidos/:id/recusar` | `ped_cancel` |
+
 Dados de exemplo (produtos e preços do design, bordas e promoção inventadas; só com o catálogo vazio):
 
 ```bash
@@ -126,6 +144,6 @@ docker compose exec api node src/cli/instalar.ts --nome Valdeci
 Na ordem de dependência das Pendências (P0):
 1. ~~Pessoas, perfis e permissões por pessoa~~ (feito, seção 3.1).
 2. ~~Autenticação por PIN, rotas de pessoas e instalação~~ (feito, seções 3.2 e 3.3). A tela de entrada do frontend já usa a API (`npm run dev:api`).
-3. ~~Catálogo único de produtos~~ (seção 3.4; telas de Produtos e Promoções ligadas). Depois, pedidos com número sequencial no backend (D-12, C-Q10).
+3. ~~Catálogo único de produtos~~ (seção 3.4; telas de Produtos e Promoções ligadas). Pedidos com número sequencial no backend: feito na etapa 6a (seção 3.5).
 4. Caixa por turno e pagamentos (seção 5 do Documento Mestre), com idempotência (FIN-051).
 5. Trocar os serviços simulados do frontend por `services/http/*`, módulo a módulo (ARQUITETURA_FRONTEND 3.3).

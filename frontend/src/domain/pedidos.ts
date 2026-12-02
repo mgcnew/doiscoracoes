@@ -12,6 +12,8 @@ export interface OrderItem {
   preco?: number;
   /** Situação do item no salão (garçom). */
   status?: 'cozinha' | 'servido';
+  /** Item do catálogo de onde veio (`CatalogProduct.id`); com a API, o preço é refeito no servidor. */
+  ref?: string;
 }
 
 export interface TimelineEvent {
@@ -39,6 +41,8 @@ export interface Order {
   pag: string;
   total: number;
   entregador?: string;
+  /** Com a API: quem leva o delivery (C-07), escolhido ao despachar. */
+  entregadorId?: string;
   timeline: TimelineEvent[];
 }
 

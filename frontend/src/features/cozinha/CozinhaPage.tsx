@@ -16,7 +16,11 @@ export function CozinhaPage() {
   const list = orders.filter((o) => o.stage === 'preparo').sort((a, b) => (b.minutos ?? 0) - (a.minutos ?? 0));
 
   const done = async (id: number, onde: string) => {
-    await services.pedidos.update(id, { stage: 'pronto', tempo: 'pronto agora' });
+    try {
+      await services.pedidos.update(id, { stage: 'pronto', tempo: 'pronto agora' });
+    } catch (e) {
+      return toast.show({ message: e instanceof Error ? e.message : 'Não foi possível marcar como pronto.' });
+    }
     toast.show({
       message: `${onde} (#${id}) pronto. O atendimento vê na hora.`,
       undo: () => void services.pedidos.update(id, { stage: 'preparo', tempo: 'agora' }),

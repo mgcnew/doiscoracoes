@@ -1,13 +1,13 @@
 import { useCallback, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Avatar, Button, ButtonLink, Card, Checkbox, ErrorState, Icon, LoadingRows, Modal, SearchField, Segmented } from '@/components/ui';
+import { Avatar, Button, ButtonLink, Card, Checkbox, ErrorState, Icon, LoadingRows, Modal, MoneyField, SearchField, Segmented, TextField } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
 import type { CatalogCat, CatalogProduct, Catalogo } from '@/domain/catalogo';
 import type { ContextoNovoPedido } from '@/services/contracts/pedidos';
 import type { Order, OrderType } from '@/domain/pedidos';
-import { brl } from '@/lib/format';
+import { brl, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 
 interface CartLine {
@@ -16,10 +16,13 @@ interface CartLine {
   obs: string;
 }
 
-const INITIAL_CART: CartLine[] = [
-  { id: 'g1', q: 1, obs: 'Bem passada' },
-  { id: 'b2', q: 1, obs: '' },
-];
+// A comanda de exemplo do design só existe na demonstração; com a API começa vazia.
+const INITIAL_CART: CartLine[] = services.auth.demo
+  ? [
+      { id: 'g1', q: 1, obs: 'Bem passada' },
+      { id: 'b2', q: 1, obs: '' },
+    ]
+  : [];
 
 function flagInfo(p: CatalogProduct) {
   if (p.flag === 'indisp') return { tag: 'Indisponível', cls: 'bg-bad-bg text-bad-ink', off: true };
@@ -40,7 +43,11 @@ export function NovoPedidoPage() {
 
 function NovoPedido({ catalogo, contexto }: { catalogo: Catalogo; contexto: ContextoNovoPedido }) {
   const { produtos, categorias } = catalogo;
-  const { mesasOcupadas, clienteDelivery: cliente } = contexto;
+  const { mesasOcupadas, clienteDelivery } = contexto;
+  // Com a API, o cliente do delivery é digitado; o cadastro de clientes entra na etapa 11.
+  const [cliente, setCliente] = useState(clienteDelivery);
+  const [taxaTexto, setTaxaTexto] = useState(clienteDelivery.taxa ? brlInput(clienteDelivery.taxa) : '');
+  const [erro, setErro] = useState('');
   const byId = (id: string) => produtos.find((p) => p.id === id);
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -61,27 +68,34 @@ function NovoPedido({ catalogo, contexto }: { catalogo: Catalogo; contexto: Cont
   const products = produtos.filter((p) => (q.trim() ? p.nome.toLowerCase().includes(q.trim().toLowerCase()) : p.cat === cat));
 
   const subtotal = cart.reduce((s, c) => s + (byId(c.id)?.preco ?? 0) * c.q, 0);
-  const fee = type === 'delivery' ? cliente.taxa : 0;
+  const fee = type === 'delivery' ? (services.auth.demo ? cliente.taxa : (parseBRL(taxaTexto) ?? 0)) : 0;
   const count = cart.reduce((s, c) => s + c.q, 0);
   const empty = cart.length === 0;
   const where = type === 'mesa' ? `Mesa ${mesa}` : type === 'balcao' ? `Balcão, ${chamarPor || 'sem nome'}` : `Delivery, ${cliente.nome}`;
 
   const send = async () => {
     if (empty) return;
+    if (type === 'delivery' && (!cliente.nome.trim() || !cliente.endereco.trim())) return setErro('Informe o nome do cliente e o endereço.');
+    setErro('');
     setSending(true);
-    const order = await services.pedidos.create({
-      tipo: type,
-      mesa: type === 'mesa' ? mesa : undefined,
-      chamarPor: type === 'balcao' ? chamarPor : undefined,
-      cliente: type === 'delivery' ? { nome: cliente.nome, tel: cliente.tel, endereco: cliente.endereco, taxa: cliente.taxa } : undefined,
-      itens: cart.map((c) => {
-        const p = byId(c.id);
-        return { q: c.q, nome: p?.nome ?? c.id, preco: p?.preco ?? 0, obs: c.obs };
-      }),
-      imprimirComanda: print,
-    });
-    setSending(false);
-    setSent(order);
+    try {
+      const order = await services.pedidos.create({
+        tipo: type,
+        mesa: type === 'mesa' ? mesa : undefined,
+        chamarPor: type === 'balcao' ? chamarPor : undefined,
+        cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), taxa: fee } : undefined,
+        itens: cart.map((c) => {
+          const p = byId(c.id);
+          return { q: c.q, nome: p?.nome ?? c.id, preco: p?.preco ?? 0, obs: c.obs, ref: c.id };
+        }),
+        imprimirComanda: print,
+      });
+      setSent(order);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível enviar. Tente de novo.');
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -146,7 +160,15 @@ function NovoPedido({ catalogo, contexto }: { catalogo: Catalogo; contexto: Cont
             />
           </label>
         )}
-        {type === 'delivery' && (
+        {type === 'delivery' && !services.auth.demo && (
+          <div className="grid w-full gap-2 sm:grid-cols-[1fr_1fr_2fr_120px]">
+            <TextField label="Cliente" value={cliente.nome} onChange={(e) => setCliente({ ...cliente, nome: e.target.value })} />
+            <TextField label="Telefone" value={cliente.tel} inputMode="tel" onChange={(e) => setCliente({ ...cliente, tel: e.target.value })} />
+            <TextField label="Endereço" value={cliente.endereco} onChange={(e) => setCliente({ ...cliente, endereco: e.target.value })} />
+            <MoneyField label="Taxa de entrega" value={taxaTexto} onChange={(e) => setTaxaTexto(e.target.value)} />
+          </div>
+        )}
+        {type === 'delivery' && services.auth.demo && (
           <div className="flex w-full items-center gap-3">
             <Avatar initials={cliente.iniciais} size={40} />
             <span className="flex min-w-0 flex-1 flex-col">
@@ -300,6 +322,11 @@ function NovoPedido({ catalogo, contexto }: { catalogo: Catalogo; contexto: Cont
             <Checkbox checked={print} onChange={setPrint} className="text-14">
               Imprimir comanda na cozinha
             </Checkbox>
+            {erro && (
+              <span role="alert" className="text-13 font-medium text-bad-ink">
+                {erro}
+              </span>
+            )}
             <Button variant="primary" size="lg" disabled={empty} loading={sending} onClick={() => void send()}>
               Enviar para preparo
             </Button>
@@ -317,7 +344,7 @@ function NovoPedido({ catalogo, contexto }: { catalogo: Catalogo; contexto: Cont
             {sent?.tipo === 'balcao' ? `, ${sent.quem}` : sent?.tipo === 'delivery' ? `, ${sent.cliente}` : ''}, {brl(sent?.total ?? 0)}.{' '}
             {print ? 'A comanda foi para a impressora da cozinha e o pedido entrou em Em preparo.' : 'O pedido entrou em Em preparo.'}
           </p>
-          <span className="text-12 text-meta">Impressão simulada: ainda não há impressora conectada.</span>
+          <span className="text-12 text-meta">Impressão simulada: a cozinha ainda não tem impressora.</span>
           <div className="mt-1.5 flex w-full gap-2.5">
             <Button
               className="h-12 flex-1"

@@ -137,6 +137,75 @@ export interface PromocaoAlvoTable {
   variacao_id: string | null;
 }
 
+export interface ParametroTable {
+  chave: string;
+  valor: ColumnType<unknown, string, string>;
+  atualizado_em: ColumnType<Date, never, Date>;
+}
+
+export interface ContadorTable {
+  nome: string;
+  valor: number;
+}
+
+export interface ComandaTable {
+  id: Generated<string>;
+  mesa: number;
+  aberta_por: string | null;
+  aberta_em: ColumnType<Date, never, never>;
+  fechada_em: Date | null;
+}
+
+export type EtapaPedido = 'aguardando' | 'preparo' | 'pronto' | 'entrega' | 'concluido' | 'recusado';
+
+export interface PedidoTable {
+  id: Generated<string>;
+  numero: number;
+  canal: Canal;
+  origem: Generated<'equipe' | 'cardapio'>;
+  comanda_id: string | null;
+  mesa: number | null;
+  cliente_nome: string | null;
+  cliente_telefone: string | null;
+  endereco: string | null;
+  taxa_entrega_centavos: Generated<number>;
+  taxa_entrega_manual: Generated<boolean>;
+  observacao: string | null;
+  etapa: EtapaPedido;
+  entregador_id: string | null;
+  motivo_recusa: string | null;
+  criado_por: string | null;
+  criado_em: ColumnType<Date, never, never>;
+  preparo_em: Date | null;
+  pronto_em: Date | null;
+  saiu_em: Date | null;
+  encerrado_em: Date | null;
+}
+
+export interface PedidoItemTable {
+  id: Generated<string>;
+  pedido_id: string;
+  ordem: number;
+  quantidade: number;
+  descricao: string;
+  variacoes: string[];
+  complementos: ColumnType<string[], string[] | undefined, string[]>;
+  unitario_centavos: number;
+  promocoes: ColumnType<unknown, string | undefined, string>;
+  desconto_centavos: Generated<number>;
+  desconto_motivo: string | null;
+  desconto_por: string | null;
+  observacao: string | null;
+}
+
+export interface PedidoEventoTable {
+  id: Generated<number>;
+  pedido_id: string;
+  ocorrido_em: ColumnType<Date, never, never>;
+  autor_id: string | null;
+  evento: string;
+}
+
 export interface Database {
   auditoria: AuditoriaTable;
   pessoa: PessoaTable;
@@ -151,6 +220,12 @@ export interface Database {
   complemento_categoria: ComplementoCategoriaTable;
   promocao: PromocaoTable;
   promocao_alvo: PromocaoAlvoTable;
+  parametro: ParametroTable;
+  contador: ContadorTable;
+  comanda: ComandaTable;
+  pedido: PedidoTable;
+  pedido_item: PedidoItemTable;
+  pedido_evento: PedidoEventoTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;

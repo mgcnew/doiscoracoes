@@ -1,0 +1,145 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/acesso/pessoas.ts';
+import type { Ator } from '../src/acesso/permissoes.ts';
+import { criarCategoria, criarComplemento, criarProduto, criarPromocao, criarTamanho, definirDisponivel } from '../src/catalogo/catalogo.ts';
+import { createDb } from '../src/db/index.ts';
+import { criarPedido, historicoDoDia, mesas, mudarEtapa, pedidosEmAndamento, recusarPedido } from '../src/pedidos/pedidos.ts';
+import { limparBanco, testDatabaseUrl } from './db.ts';
+
+const db = createDb(testDatabaseUrl());
+afterAll(() => db.destroy());
+
+// Sexta, 27/11/2026, 20h30 em São Paulo.
+const noite = new Date('2026-11-27T23:30:00Z');
+
+let dono: Ator;
+let camila: Ator;
+let cozinha: Ator;
+let marcos: Ator;
+let c: { g: string; calabresa: string; mussarela: string; coca: string; borda: string };
+
+const comPessoa = async (nome: string, perfil: 'atendente' | 'entregador', permissoes?: Array<'coz_preparo'>) =>
+  carregarAtor(db, (await criarPessoa(db, dono, { nome, cargo: nome, perfil, ...(permissoes && { permissoes }) })).pessoa.id);
+
+beforeEach(async () => {
+  await limparBanco(db);
+  dono = await carregarAtor(db, (await criarPrimeiroProprietario(db, { nome: 'Valdeci' })).pessoa.id);
+  camila = await comPessoa('Camila', 'atendente');
+  cozinha = await comPessoa('Aparecida', 'atendente', ['coz_preparo']);
+  marcos = await comPessoa('Marcos', 'entregador');
+  const pizzas = await criarCategoria(db, dono, { nome: 'Pizzas' });
+  const bebidas = await criarCategoria(db, dono, { nome: 'Bebidas' });
+  const g = await criarTamanho(db, dono, { nome: 'Grande' });
+  const calabresa = await criarProduto(db, dono, { categoriaId: pizzas.id, nome: 'Calabresa', tipo: 'pizza', precos: [{ tamanhoId: g.id, centavos: 6490 }] });
+  const mussarela = await criarProduto(db, dono, { categoriaId: pizzas.id, nome: 'Mussarela', tipo: 'pizza', precos: [{ tamanhoId: g.id, centavos: 5990 }] });
+  const coca = await criarProduto(db, dono, { categoriaId: bebidas.id, nome: 'Coca-Cola 2 L', tipo: 'item', precos: [{ tamanhoId: null, centavos: 1400 }] });
+  const borda = await criarComplemento(db, dono, { tipo: 'borda', nome: 'Catupiry', categorias: [pizzas.id], precos: [{ tamanhoId: null, centavos: 1000 }] });
+  c = { g: g.id, calabresa: calabresa.id, mussarela: mussarela.id, coca: coca.id, borda: borda.id };
+});
+
+const coca = (quantidade = 1) => ({ quantidade, sabores: [c.coca] });
+
+describe('criar pedido', () => {
+  it('número sequencial, contínuo e gerado no servidor (D-12)', async () => {
+    const a = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Sônia', itens: [coca()] }, noite);
+    const b = await criarPedido(db, camila, { canal: 'retirada', itens: [coca()] }, noite);
+    expect([a.numero, b.numero]).toEqual([1001, 1002]);
+    expect(a).toMatchObject({ etapa: 'preparo', criadoPor: 'Camila', total: 1400 });
+  });
+
+  it('envio inválido não consome número (C-Q10, critério 25)', async () => {
+    await definirDisponivel(db, dono, c.calabresa, false);
+    await expect(criarPedido(db, camila, { canal: 'balcao', itens: [{ quantidade: 1, sabores: [c.calabresa], tamanhoId: c.g }] }, noite)).rejects.toMatchObject({
+      code: 'indisponivel',
+    });
+    await expect(criarPedido(db, camila, { canal: 'salao', itens: [coca()] }, noite)).rejects.toThrow(/mesa/);
+    expect((await criarPedido(db, camila, { canal: 'balcao', itens: [coca()] }, noite)).numero).toBe(1001);
+  });
+
+  it('pedidos ao mesmo tempo recebem números distintos e sem buraco', async () => {
+    const r = await Promise.all(Array.from({ length: 6 }, () => criarPedido(db, camila, { canal: 'balcao', itens: [coca()] }, noite)));
+    expect(r.map((p) => p.numero).sort()).toEqual([1001, 1002, 1003, 1004, 1005, 1006]);
+  });
+
+  it('o preço vem do catálogo: meio a meio, borda e promoção da noite (C-Q13)', async () => {
+    await criarPromocao(db, dono, { nome: 'Calabresa 49,90', tipo: 'preco_fixo', valor: 4990, inicio: '2026-11-01', canais: ['salao'], alvos: [{ produtoId: c.calabresa }] });
+    const p = await criarPedido(db, camila, { canal: 'salao', mesa: 7, itens: [{ quantidade: 2, sabores: [c.calabresa, c.mussarela], tamanhoId: c.g, complementos: [c.borda] }] }, noite);
+    // Calabresa 49,90 (promoção) e mussarela 59,90 → 59,90 + borda 10,00 = 69,90 × 2.
+    expect(p.itens[0]).toMatchObject({ unitario: 6990, total: 13980, descricao: 'meio Calabresa e meio Mussarela, Grande + Catupiry' });
+  });
+
+  it('desconto manual: precisa de permissão e motivo, e vem depois da promoção (PRC-001)', async () => {
+    const item = { quantidade: 1, sabores: [c.calabresa], tamanhoId: c.g, desconto: { tipo: 'percentual' as const, valor: 1000, motivo: 'cliente antigo' } };
+    await expect(criarPedido(db, camila, { canal: 'balcao', itens: [item] }, noite)).rejects.toMatchObject({ code: 'sem_permissao' });
+    const p = await criarPedido(db, dono, { canal: 'balcao', itens: [item] }, noite);
+    expect(p.itens[0]).toMatchObject({ unitario: 6490, desconto: 649, total: 5841, descontoMotivo: 'cliente antigo' });
+    await expect(criarPedido(db, dono, { canal: 'balcao', itens: [{ ...item, desconto: { tipo: 'valor', valor: 100, motivo: ' ' } }] }, noite)).rejects.toThrow();
+  });
+
+  it('delivery: nome, endereço e taxa informada pela equipe, marcada como manual (FIN-040)', async () => {
+    await expect(criarPedido(db, camila, { canal: 'delivery', itens: [coca()] }, noite)).rejects.toThrow(/endereço/);
+    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'Luciana', endereco: 'Rua Tiradentes, 1.120', taxaEntregaCentavos: 800, itens: [coca(2)] }, noite);
+    expect(p).toMatchObject({ subtotal: 2800, taxaEntrega: 800, total: 3600, taxaEntregaManual: true });
+    await expect(criarPedido(db, camila, { canal: 'balcao', taxaEntregaCentavos: 800, itens: [coca()] }, noite)).rejects.toThrow(/taxa/);
+  });
+});
+
+describe('comanda da mesa (D-10)', () => {
+  it('vários pedidos na mesma comanda aberta; o mapa do salão vem das comandas', async () => {
+    const a = await criarPedido(db, camila, { canal: 'salao', mesa: 7, itens: [coca()] }, noite);
+    const b = await criarPedido(db, camila, { canal: 'salao', mesa: 7, itens: [coca(2)] }, noite);
+    expect(b.comandaId).toBe(a.comandaId);
+    const m = await mesas(db);
+    expect(m).toHaveLength(12);
+    expect(m[6]).toMatchObject({ mesa: 7, total: 4200, pedidos: [a.numero, b.numero] });
+    expect(m[0]).toMatchObject({ mesa: 1, comandaId: null });
+    await expect(criarPedido(db, camila, { canal: 'salao', mesa: 13, itens: [coca()] }, noite)).rejects.toMatchObject({ code: 'mesa_invalida' });
+  });
+
+  it('pedido servido continua na tela enquanto a comanda está aberta', async () => {
+    const p = await criarPedido(db, camila, { canal: 'salao', mesa: 2, itens: [coca()] }, noite);
+    await mudarEtapa(db, camila, p.id, 'pronto');
+    await mudarEtapa(db, camila, p.id, 'concluido');
+    expect((await pedidosEmAndamento(db)).map((x) => x.numero)).toContain(p.numero);
+  });
+});
+
+describe('etapas (D-08)', () => {
+  it('cozinha marca pronto e desfaz; não conclui nem despacha (D-05)', async () => {
+    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'Rua A', itens: [coca()] }, noite);
+    await mudarEtapa(db, cozinha, p.id, 'pronto');
+    await mudarEtapa(db, cozinha, p.id, 'preparo');
+    const pronto = await mudarEtapa(db, cozinha, p.id, 'pronto');
+    expect(pronto.eventos.map((e) => e.evento)).toEqual(['Recebido e enviado para preparo', 'Taxa de entrega informada pela equipe', 'Pronto', 'Voltou para preparo', 'Pronto']);
+    await expect(mudarEtapa(db, cozinha, p.id, 'entrega', { entregadorId: marcos.id })).rejects.toMatchObject({ code: 'sem_permissao' });
+  });
+
+  it('delivery sai com o entregador escolhido (C-07); ele mesmo conclui a entrega', async () => {
+    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'Rua A', itens: [coca()] }, noite);
+    await mudarEtapa(db, camila, p.id, 'pronto');
+    await expect(mudarEtapa(db, camila, p.id, 'entrega')).rejects.toMatchObject({ code: 'entregador_obrigatorio' });
+    await expect(mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: camila.id })).rejects.toMatchObject({ code: 'entregador_invalido' });
+    const saiu = await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id });
+    expect(saiu).toMatchObject({ etapa: 'entrega', entregador: { nome: 'Marcos' } });
+    expect(saiu.eventos.at(-1)?.evento).toBe('Saiu com Marcos');
+    expect((await mudarEtapa(db, marcos, p.id, 'concluido')).etapa).toBe('concluido');
+  });
+
+  it('caminhos que não existem são recusados', async () => {
+    const p = await criarPedido(db, camila, { canal: 'balcao', itens: [coca()] }, noite);
+    await expect(mudarEtapa(db, camila, p.id, 'concluido')).rejects.toMatchObject({ code: 'etapa_invalida' });
+    await mudarEtapa(db, camila, p.id, 'pronto');
+    await expect(mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id })).rejects.toMatchObject({ code: 'etapa_invalida' });
+  });
+
+  it('recusar: só aguardando, com motivo e permissão; o número fica (C-Q10)', async () => {
+    const p = await criarPedido(db, camila, { canal: 'balcao', itens: [coca()] }, noite);
+    await expect(recusarPedido(db, dono, p.id, 'teste')).rejects.toMatchObject({ code: 'etapa_invalida' });
+    // Pedido do cardápio (etapa 11) chega aguardando; aqui, simulado direto no banco.
+    await db.updateTable('pedido').set({ etapa: 'aguardando', origem: 'cardapio' }).where('id', '=', p.id).execute();
+    await expect(recusarPedido(db, camila, p.id, 'fora da área')).rejects.toMatchObject({ code: 'sem_permissao' });
+    const r = await recusarPedido(db, dono, p.id, 'Endereço fora da área de entrega');
+    expect(r).toMatchObject({ etapa: 'recusado', numero: p.numero, motivoRecusa: 'Endereço fora da área de entrega' });
+    expect((await historicoDoDia(db)).map((x) => x.numero)).toContain(p.numero);
+  });
+});

@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { catalogoPlano, paraOrder } from './pedidos';
+import { CATALOGO } from '@/mocks/produtos';
+
+const agora = new Date().toISOString();
+const base = {
+  id: 'u1',
+  numero: 1051,
+  origem: 'equipe' as const,
+  mesa: null,
+  clienteNome: null,
+  clienteTelefone: null,
+  taxaEntrega: 0,
+  entregador: null,
+  criadoPor: 'Camila',
+  motivoRecusa: null,
+  criadoEm: agora,
+  preparoEm: agora,
+  prontoEm: null,
+  saiuEm: null,
+  itens: [{ quantidade: 2, descricao: 'Calabresa, Grande', unitario: 6490, desconto: 490, observacao: 'Sem cebola', total: 12000 }],
+  eventos: [{ em: agora, evento: 'Recebido e enviado para preparo', autor: 'Camila' }],
+};
+
+describe('pedido da API no formato do Quadro', () => {
+  it('mesa: número, onde, itens com o preço já com desconto e total em reais', () => {
+    const o = paraOrder({ ...base, canal: 'salao', etapa: 'preparo', mesa: 7, total: 12000 });
+    expect(o).toMatchObject({ id: 1051, tipo: 'mesa', onde: 'Mesa 7', mesa: 7, quem: 'Recebido por Camila', total: 120, pag: 'Paga ao fechar a mesa', tempo: 'agora' });
+    expect(o.itens[0]).toEqual({ q: 2, nome: 'Calabresa, Grande', obs: 'Sem cebola', preco: 60, status: 'cozinha' });
+  });
+
+  it('delivery na rua: entregador e taxa', () => {
+    const o = paraOrder({ ...base, canal: 'delivery', etapa: 'entrega', clienteNome: 'Luciana', taxaEntrega: 800, total: 12800, saiuEm: agora, entregador: { id: 'e1', nome: 'Marcos' } });
+    expect(o).toMatchObject({ tipo: 'delivery', quem: 'Luciana, com Marcos', entregador: 'Marcos', entregadorId: 'e1', pag: 'A receber, taxa R$ 8,00' });
+    expect(o.tempo).toMatch(/^saiu \d{2}h\d{2}$/);
+  });
+
+  it('retirada aparece como balcão no Quadro', () => {
+    expect(paraOrder({ ...base, canal: 'retirada', etapa: 'pronto', clienteNome: 'Rodrigo', total: 0, prontoEm: agora })).toMatchObject({ tipo: 'balcao', onde: 'Retirada', quem: 'Rodrigo', tempo: 'pronto agora' });
+  });
+});
+
+describe('catálogo único como lista do Novo pedido', () => {
+  it('uma linha por pizza e tamanho, com o id que o backend entende', () => {
+    const plano = catalogoPlano(CATALOGO);
+    expect(plano.produtos.find((p) => p.id === 'calabresa|g')).toMatchObject({ cat: 'G', nome: 'Pizza G calabresa', preco: 64.9 });
+    expect(plano.produtos.find((p) => p.id === 'calabresa|m')).toMatchObject({ cat: 'M' });
+    expect(plano.produtos.find((p) => p.id === 'coca')).toMatchObject({ cat: 'B', preco: 14 });
+    expect(plano.produtos.find((p) => p.id === 'atum|m')?.flag).toBe('indisp');
+    expect(plano.produtos.find((p) => p.id === 'prato')?.cat).toBe('R');
+  });
+});

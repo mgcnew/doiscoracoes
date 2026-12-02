@@ -19,7 +19,7 @@ export interface NewOrderInput {
   mesa?: number;
   chamarPor?: string;
   cliente?: { nome: string; tel: string; endereco: string; taxa: number };
-  itens: Array<Required<Pick<OrderItem, 'q' | 'nome' | 'preco'>> & { obs?: string }>;
+  itens: Array<Required<Pick<OrderItem, 'q' | 'nome' | 'preco'>> & { obs?: string; ref?: string }>;
   imprimirComanda: boolean;
   /** Pedidos do cardápio digital entram aguardando confirmação. */
   origem?: 'salao' | 'cardapio';
@@ -27,8 +27,9 @@ export interface NewOrderInput {
 }
 
 /**
- * Pedidos de salão, balcão e delivery.
- * Futuro: REST + atualização em tempo real (WebSocket/SSE) para quadro e cozinha.
+ * Pedidos de salão, balcão e delivery. Com a API (`http/pedidos.ts`), o estado vem do
+ * servidor e é relido a cada poucos segundos; tempo real de verdade (SSE) na etapa 6b.
+ * Erros chegam como Error com a mensagem para a tela.
  */
 export interface PedidosService {
   /** Lista síncrona do estado atual (para useSyncExternalStore). */
@@ -43,5 +44,7 @@ export interface PedidosService {
   /** Mapa do salão (tela do garçom). */
   mesas(): Promise<Mesa[]>;
   motivosRecusa(): Promise<string[]>;
+  /** Entregadores ativos, para escolher quem leva o delivery (C-07). */
+  entregadores(): Promise<Array<{ id: string; nome: string }>>;
   contextoNovoPedido(): Promise<ContextoNovoPedido>;
 }

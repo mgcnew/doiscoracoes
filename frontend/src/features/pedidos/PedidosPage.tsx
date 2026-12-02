@@ -32,20 +32,45 @@ export function PedidosPage() {
   const live = useMemo(() => orders.filter(isLive), [orders]);
   const visible = live.filter((o) => matchesType(o, filter) && matchesSearch(o, q));
 
+  const [despachando, setDespachando] = useState<Order | null>(null);
+  const loadEntregadores = useCallback(() => services.pedidos.entregadores(), []);
+  const entregadores = useResource(loadEntregadores).data ?? [];
+  const falhou = (e: unknown) => toast.show({ message: e instanceof Error ? e.message : 'Não foi possível concluir. Tente de novo.' });
+
   const advance = async (o: Order) => {
+    // C-07: com a API, quem despacha escolhe o entregador (no protótipo vai sempre com o padrão).
+    if (!services.auth.demo && o.tipo === 'delivery' && o.stage === 'pronto') return setDespachando(o);
     const step = nextStep(o);
     if (!step) return;
     const before = { stage: o.stage, tempo: o.tempo, quem: o.quem, entregador: o.entregador };
-    await services.pedidos.update(o.id, step.patch);
-    toast.show({ message: step.message, undo: () => void services.pedidos.update(o.id, before) });
+    try {
+      await services.pedidos.update(o.id, step.patch);
+      toast.show({ message: step.message, undo: () => void services.pedidos.update(o.id, before).catch(falhou) });
+    } catch (e) {
+      falhou(e);
+    }
+  };
+
+  const despachar = async (o: Order, entregador: { id: string; nome: string }) => {
+    setDespachando(null);
+    try {
+      await services.pedidos.update(o.id, { stage: 'entrega', entregadorId: entregador.id, entregador: entregador.nome });
+      toast.show({ message: `Pedido #${o.id} saiu para entrega com ${entregador.nome}.`, undo: () => void services.pedidos.update(o.id, { stage: 'pronto' }).catch(falhou) });
+    } catch (e) {
+      falhou(e);
+    }
   };
 
   const confirmRefuse = async () => {
     if (!refusing) return;
     const o = refusing;
-    await services.pedidos.refuse(o.id, motivo);
-    setRefusing(null);
-    toast.show({ message: `Pedido #${o.id} recusado e guardado no histórico.` });
+    try {
+      await services.pedidos.refuse(o.id, motivo);
+      setRefusing(null);
+      toast.show({ message: `Pedido #${o.id} recusado e guardado no histórico.` });
+    } catch (e) {
+      falhou(e);
+    }
   };
 
   return (
@@ -147,6 +172,20 @@ export function PedidosPage() {
           {refusing?.tel ? ` Avise a cliente pelo telefone ${refusing.tel}.` : ''}
         </p>
         <SelectField label="Motivo" value={motivo} onChange={(e) => setReason(e.target.value)} options={motivos.map((r) => ({ value: r, label: r }))} />
+      </Modal>
+
+      <Modal open={!!despachando} onClose={() => setDespachando(null)} title={`Quem leva o pedido #${despachando?.id ?? ''}?`} width={420} variant="dialog">
+        {entregadores.length === 0 ? (
+          <p className="m-0 text-15 text-body">Nenhum entregador ativo. Cadastre em Usuários e permissões, com o perfil Entregador.</p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {entregadores.map((e) => (
+              <Button key={e.id} className="h-12 justify-start" onClick={() => despachando && void despachar(despachando, e)}>
+                {e.nome}
+              </Button>
+            ))}
+          </div>
+        )}
       </Modal>
     </Page>
   );

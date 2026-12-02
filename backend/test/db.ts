@@ -1,3 +1,5 @@
+import { sql } from 'kysely';
+import type { Db } from '../src/db/index.ts';
 import { loadEnvFile } from 'node:process';
 
 /** URL do banco de teste. Nunca usa DATABASE_URL, para não apagar o banco de desenvolvimento. */
@@ -17,3 +19,9 @@ export function testDatabaseUrl(): string {
 
 /** Limites pequenos e explícitos, para os testes de bloqueio não dependerem do padrão. */
 export const acessoTeste = { sessaoHoras: 12, tentativas: 3, bloqueioMinutos: 15 };
+
+/** Apaga os dados de todas as tabelas, menos a auditoria (que não aceita apagar) e os parâmetros. */
+export async function limparBanco(db: Db): Promise<void> {
+  await sql`truncate pedido_evento, pedido_item, pedido, comanda, promocao_alvo, promocao, complemento_categoria, complemento_preco, complemento, variacao, produto, tamanho, categoria, pessoa_permissao, sessao, pessoa cascade`.execute(db);
+  await sql`update contador set valor = 1000 where nome = 'pedido'`.execute(db);
+}

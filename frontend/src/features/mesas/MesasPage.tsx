@@ -109,9 +109,13 @@ export function MesaPage() {
     setExtra((x) => (x.some((e) => e.id === id) ? x.map((e) => (e.id === id ? { ...e, q: e.q + 1 } : e)) : [...x, { id, q: 1, nome, preco }]));
 
   const send = async () => {
-    await services.pedidos.addItems(order.id, extra.map(({ q, nome, preco }) => ({ q, nome, preco, status: 'cozinha' })));
-    setExtra([]);
-    toast.show({ message: `Itens da mesa ${n} enviados. A comanda saiu na cozinha.` });
+    try {
+      await services.pedidos.addItems(order.id, extra.map(({ id, q, nome, preco }) => ({ q, nome, preco, status: 'cozinha', ref: id })));
+      setExtra([]);
+      toast.show({ message: `Itens da mesa ${n} enviados. A comanda saiu na cozinha.` });
+    } catch (e) {
+      toast.show({ message: e instanceof Error ? e.message : 'Não foi possível enviar. Tente de novo.' });
+    }
   };
 
   if (view === 'add') {

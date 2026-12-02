@@ -1,11 +1,10 @@
-import { sql } from 'kysely';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.ts';
 import { criarPrimeiroProprietario } from '../src/acesso/pessoas.ts';
 import { entrar } from '../src/acesso/sessao.ts';
 import { gerarPin, pinFraco } from '../src/acesso/pin.ts';
 import { createDb } from '../src/db/index.ts';
-import { acessoTeste, testDatabaseUrl } from './db.ts';
+import { acessoTeste, limparBanco, testDatabaseUrl } from './db.ts';
 
 const db = createDb(testDatabaseUrl());
 const app = buildApp({ db, acesso: acessoTeste });
@@ -19,7 +18,7 @@ let valdeciId: string;
 let pinValdeci: string;
 
 beforeEach(async () => {
-  await sql`truncate pessoa, pessoa_permissao, sessao`.execute(db);
+  await limparBanco(db);
   const { pessoa, pinInicial } = await criarPrimeiroProprietario(db, { nome: 'Valdeci' });
   valdeciId = pessoa.id;
   pinValdeci = pinInicial;

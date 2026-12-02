@@ -1,4 +1,3 @@
-import { sql } from 'kysely';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.ts';
 import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/acesso/pessoas.ts';
@@ -17,7 +16,7 @@ import {
   montarCatalogo,
 } from '../src/catalogo/catalogo.ts';
 import { createDb } from '../src/db/index.ts';
-import { acessoTeste, testDatabaseUrl } from './db.ts';
+import { acessoTeste, limparBanco, testDatabaseUrl } from './db.ts';
 
 const db = createDb(testDatabaseUrl());
 const app = buildApp({ db, acesso: acessoTeste });
@@ -35,7 +34,7 @@ let dono: Ator;
 let ids: { pizzas: string; bebidas: string; m: string; g: string; calabresa: string; mussarela: string; coca: string; borda: string; bacon: string; calabresaG: string };
 
 beforeEach(async () => {
-  await sql`truncate promocao_alvo, promocao, complemento_categoria, complemento_preco, complemento, variacao, produto, tamanho, categoria, pessoa_permissao, sessao, pessoa cascade`.execute(db);
+  await limparBanco(db);
   const { pessoa } = await criarPrimeiroProprietario(db, { nome: 'Valdeci' });
   dono = await carregarAtor(db, pessoa.id);
   const pizzas = await criarCategoria(db, dono, { nome: 'Pizzas', ordem: 1 });

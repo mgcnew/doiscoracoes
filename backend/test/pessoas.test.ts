@@ -1,4 +1,3 @@
-import { sql } from 'kysely';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   alterarPessoa,
@@ -11,7 +10,7 @@ import {
 } from '../src/acesso/pessoas.ts';
 import { pode, type Ator } from '../src/acesso/permissoes.ts';
 import { createDb } from '../src/db/index.ts';
-import { testDatabaseUrl } from './db.ts';
+import { limparBanco, testDatabaseUrl } from './db.ts';
 
 const db = createDb(testDatabaseUrl());
 
@@ -25,7 +24,7 @@ afterAll(() => db.destroy());
 let valdeci: Ator;
 
 beforeEach(async () => {
-  await sql`truncate pessoa, pessoa_permissao, sessao`.execute(db);
+  await limparBanco(db);
   const { pessoa } = await criarPrimeiroProprietario(db, { nome: 'Valdeci' });
   valdeci = await carregarAtor(db, pessoa.id);
 });
