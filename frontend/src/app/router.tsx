@@ -91,7 +91,7 @@ export const routes: RouteObject[] = [
     path: '/cozinha',
     element: (
       <RequireUser>
-        <RequireModule module="pedidos">
+        <RequireModule module="pedidos" need="coz_preparo">
           <CozinhaPage />
         </RequireModule>
       </RequireUser>

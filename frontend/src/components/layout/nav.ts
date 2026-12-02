@@ -1,4 +1,5 @@
-import { HOME_BY_PROFILE, MODULES, NAV_GROUPS, canSee, type ModuleId, type ProfileId } from '@/domain/access';
+import { HOME_BY_PROFILE, MODULES, NAV_GROUPS, type ModuleId } from '@/domain/access';
+import { podeVer, type StaffUser } from '@/domain/user';
 import type { IconName } from '@/components/ui';
 
 export interface NavItem {
@@ -12,14 +13,15 @@ export interface NavItem {
 /** Contadores do menu (simulados; virão do backend). */
 export const NAV_BADGES: Partial<Record<ModuleId, string>> = { pedidos: '10' };
 
-export function navFor(profile: ProfileId): Array<{ label: string; items: NavItem[] }> {
+export function navFor(user: StaffUser): Array<{ label: string; items: NavItem[] }> {
+  const { profile } = user;
   const home = HOME_BY_PROFILE[profile].path;
   // Se a tela inicial do perfil já é outro módulo do menu (ex.: caixa), "Início" seria repetido.
   const homeIsModule = Object.values(MODULES).some((m) => m.id !== 'painel' && m.path === home);
   return NAV_GROUPS.map((g) => ({
     label: g.label,
     items: g.items
-      .filter((id) => canSee(id, profile) && !(id === 'painel' && homeIsModule))
+      .filter((id) => podeVer(user, id) && !(id === 'painel' && homeIsModule))
       .map((id) => {
         const m = MODULES[id];
         const path = id === 'painel' ? HOME_BY_PROFILE[profile].path : m.path;

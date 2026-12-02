@@ -131,7 +131,7 @@ Nos mocks, cada serviço tem o próprio estado em memória. As operações abaix
 | Disponibilidade do produto | Produtos, Estoque, Catálogo do salão e Cardápio do cliente têm listas separadas (D-15) | Um cadastro de produto só, com disponibilidade calculada |
 | Mesas ocupadas | Mapa do garçom e Novo pedido usam listas diferentes (D-14) | Ocupação derivada dos pedidos abertos |
 | Fechar caixa (`caixa.fechar`) | Guarda o fechamento; o histórico mostra o novo fechamento só na tela | Gravar o fechamento com usuário, data e hora (auditoria P0) |
-| Permissões por pessoa (`equipe.alterar`) | Com `dev:api`, grava no backend e vale na próxima ação; o menu ainda segue a matriz do perfil | Menu pelas permissões da pessoa (etapa 4, pendente) |
+| Permissões por pessoa (`equipe.alterar`) | Com `dev:api`, grava no backend e vale na próxima ação. Menu, abas e rotas seguem o perfil e as permissões (`podeVer`, `PERMISSAO_DO_MODULO` em `domain/user.ts`): Financeiro e Relatórios pedem `fin_ver`, Caixa pede `cx_proprio` ou `cx_outros`, a Cozinha pede `coz_preparo`. A sessão é relida quando o aparelho volta a ficar visível | Cada rota do backend confere a permissão quando o módulo existir |
 
 ### 3.5 Acesso por perfil
 - `domain/access.ts` traduz a matriz "Quem vê o quê" da Arquitetura (2 completo, 1 parcial, 0 sem acesso).

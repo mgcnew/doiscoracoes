@@ -3,7 +3,7 @@ import type { ProfileId } from '@/domain/access';
 import { HOME_BY_PROFILE } from '@/domain/access';
 import type { StaffUser } from '@/domain/user';
 import type { AvatarTone } from '@/components/ui';
-import { iniciaisDe } from '@/domain/equipe';
+import { iniciaisDe, type PermissaoId } from '@/domain/equipe';
 import { ApiError, api, tokenStore } from './client';
 
 /** Pessoa como o backend devolve (`backend/src/acesso`). */
@@ -14,6 +14,8 @@ interface PessoaApi {
   cargo: string;
   perfil: ProfileId;
   telaInicial?: 'mesas' | 'pedidos' | null;
+  /** Só vem depois de entrar; a lista da tela de entrada não traz. */
+  permissoes?: PermissaoId[];
 }
 
 const TOM: Record<ProfileId, AvatarTone> = {
@@ -41,6 +43,7 @@ export function toStaffUser(p: PessoaApi): StaffUser {
     avatar: TOM[p.perfil],
     homeLabel: tela.label,
     homePath: tela.path,
+    ...(p.permissoes && { permissoes: p.permissoes }),
   };
 }
 

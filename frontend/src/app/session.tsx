@@ -30,6 +30,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Ao voltar para o aparelho, relê a sessão: permissões mudadas por um proprietário
+  // aparecem no menu, e uma sessão encerrada (desativação, código novo) leva à entrada.
+  useEffect(() => {
+    if (!restored || !user) return;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      void services.auth.restoreSession().then(setUser);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [restored, user]);
+
   const signIn = useCallback((u: StaffUser) => {
     setUser(u);
     void services.auth.startSession(u);

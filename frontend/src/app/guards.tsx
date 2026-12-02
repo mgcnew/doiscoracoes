@@ -2,8 +2,9 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { ButtonLink, EmptyState } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
-import { MODULES, canSee, type ModuleId, type ProfileId } from '@/domain/access';
-import { homePathOf } from '@/domain/user';
+import { MODULES, type ModuleId, type ProfileId } from '@/domain/access';
+import type { PermissaoId } from '@/domain/equipe';
+import { homePathOf, podeVer, tem } from '@/domain/user';
 import { useSession } from './session';
 
 /** Exige uma pessoa com sessão (simulada ou da API, conforme `services/index.ts`). */
@@ -15,13 +16,24 @@ export function RequireUser({ children }: { children: ReactNode }) {
 }
 
 /**
- * Esconde módulos que o perfil não usa (matriz da Arquitetura).
+ * Esconde módulos que a pessoa não usa: matriz do perfil (Arquitetura) e permissões individuais.
  * É organização de interface, não segurança: o backend deve validar.
  */
-export function RequireModule({ module, only, children }: { module: ModuleId; only?: ProfileId[]; children: ReactNode }) {
+export function RequireModule({
+  module,
+  only,
+  need,
+  children,
+}: {
+  module: ModuleId;
+  only?: ProfileId[];
+  /** Permissão da pessoa que a tela exige, além do módulo (ex.: cozinha, D-05). */
+  need?: PermissaoId;
+  children: ReactNode;
+}) {
   const { user } = useSession();
   if (!user) return null;
-  const allowed = canSee(module, user.profile) && (!only || only.includes(user.profile));
+  const allowed = podeVer(user, module) && (!only || only.includes(user.profile)) && (!need || tem(user, need));
   if (!allowed) {
     return (
       <Page>

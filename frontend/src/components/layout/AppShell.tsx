@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { Avatar, Icon, IconButton, Modal } from '@/components/ui';
-import { BOTTOM_TABS, canSee } from '@/domain/access';
+import { BOTTOM_TABS } from '@/domain/access';
+import { moduloDoCaminho, podeVer } from '@/domain/user';
 import { useUser, useSession } from '@/app/session';
 import { services } from '@/services';
 import { cx } from '@/lib/cx';
@@ -24,8 +25,11 @@ export function AppShell() {
   const { signOut } = useSession();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const groups = navFor(user.profile);
-  const tabs = BOTTOM_TABS[user.profile];
+  const groups = navFor(user);
+  const tabs = BOTTOM_TABS[user.profile].filter((t) => {
+    const mod = moduloDoCaminho(t.path);
+    return !mod || podeVer(user, mod);
+  });
   const showMore = user.profile !== 'entregador';
   const [moreOpen, setMoreOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -95,7 +99,7 @@ export function AppShell() {
             </div>
           ))}
         </div>
-        {canSee('configuracoes', user.profile) && (
+        {podeVer(user, 'configuracoes') && (
           <NavLink
             to="/configuracoes"
             aria-current={activePath === '/configuracoes' ? 'page' : undefined}
@@ -153,7 +157,7 @@ export function AppShell() {
             })}
           </div>
         ))}
-        {canSee('configuracoes', user.profile) && (
+        {podeVer(user, 'configuracoes') && (
           <NavLink
             to="/configuracoes"
             aria-label="Configurações"
@@ -259,7 +263,7 @@ export function AppShell() {
               ))}
             </div>
           ))}
-          {canSee('configuracoes', user.profile) && (
+          {podeVer(user, 'configuracoes') && (
             <Link to="/configuracoes" onClick={() => setMoreOpen(false)} className="flex min-h-11 items-center gap-3 rounded-10 px-2.5 text-15 text-body no-underline">
               <Icon name="config" size={20} />
               Configurações
