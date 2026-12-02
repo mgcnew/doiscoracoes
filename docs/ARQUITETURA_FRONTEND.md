@@ -92,8 +92,8 @@ Os valores monetários são `number` em reais, e as operações sensíveis a cen
 
 | Formato | Serviços |
 |---------|----------|
-| `snapshot/subscribe` (estado compartilhado) | pedidos, caixa, entregas, financeiro, estoque, produtos, promoções, clientes, funcionários, fornecedores, permissões |
-| `Promise` (leitura) | auth, painel, relatórios, configurações, catálogo, cardápio, compras; em pedidos: `history`, `mesas`, `motivosRecusa`, `contextoNovoPedido` |
+| `snapshot/subscribe` (estado compartilhado) | pedidos, caixa, entregas, financeiro, estoque, produtos, promoções, clientes, funcionários, fornecedores |
+| `Promise` (leitura) | auth, equipe (com mudanças que devolvem a pessoa salva), painel, relatórios, configurações, catálogo, cardápio, compras; em pedidos: `history`, `mesas`, `motivosRecusa`, `contextoNovoPedido` |
 
 Dados de apoio que não mudam com as operações (dados do turno, motoboys, contas a receber, categorias) ficam no estado do serviço do próprio módulo, para a tela não precisar de outra chamada.
 - **Não existem endpoints fictícios nem `fetch` falso.**
@@ -107,7 +107,7 @@ Dados de apoio que não mudam com as operações (dados do turno, motoboys, cont
 ### 3.4 Estado
 - Estado de tela: `useState` local.
 - Estado compartilhado entre telas: os *stores* dos serviços simulados.
-- Sessão: `SessionProvider` usa `services.auth` (`restoreSession`, `startSession`, `endSession`) e não desenha as rotas até saber se há sessão. O mock guarda só **qual pessoa** foi escolhida (`sessionStorage`, chave `dc.demo.userId`). Não é autenticação: a real precisa de sessão assinada no backend (AUDITORIA A-01).
+- Sessão: `SessionProvider` usa `services.auth` (`restoreSession`, `startSession`, `endSession`) e não desenha as rotas até saber se há sessão. Duas implementações, escolhidas em `services/index.ts` por `VITE_API_URL`: o mock guarda só **qual pessoa** foi escolhida (`sessionStorage`, chave `dc.demo.userId`) e não é autenticação; a HTTP (`services/http/auth.ts`, ativa com `npm run dev:api`) confere o PIN no backend e guarda o token da sessão (`sessionStorage`, chave `dc.sessao`). Com PIN provisório, a tela de entrada pede o código novo duas vezes antes de continuar (D-11). A tela inicial do atendente segue a escolha salva no backend (`homePathOf`, C-06). Os testes de ponta a ponta continuam no modo simulado.
 - Mensagens rápidas: `ToastProvider` (5 s, com "Desfazer").
 
 Não foi adicionada biblioteca de estado: a complexidade atual não justifica.
@@ -131,7 +131,7 @@ Nos mocks, cada serviço tem o próprio estado em memória. As operações abaix
 | Disponibilidade do produto | Produtos, Estoque, Catálogo do salão e Cardápio do cliente têm listas separadas (D-15) | Um cadastro de produto só, com disponibilidade calculada |
 | Mesas ocupadas | Mapa do garçom e Novo pedido usam listas diferentes (D-14) | Ocupação derivada dos pedidos abertos |
 | Fechar caixa (`caixa.fechar`) | Guarda o fechamento; o histórico mostra o novo fechamento só na tela | Gravar o fechamento com usuário, data e hora (auditoria P0) |
-| Salvar permissões (`permissoes.salvar`) | Guarda, mas não muda o menu | Autorização no backend (A-02) |
+| Permissões por pessoa (`equipe.alterar`) | Com `dev:api`, grava no backend e vale na próxima ação; o menu ainda segue a matriz do perfil | Menu pelas permissões da pessoa (etapa 4, pendente) |
 
 ### 3.5 Acesso por perfil
 - `domain/access.ts` traduz a matriz "Quem vê o quê" da Arquitetura (2 completo, 1 parcial, 0 sem acesso).

@@ -1,0 +1,110 @@
+import type { AuthService, ChangePinResult, PinResult } from '../contracts/auth';
+import type { ProfileId } from '@/domain/access';
+import { HOME_BY_PROFILE } from '@/domain/access';
+import type { StaffUser } from '@/domain/user';
+import type { AvatarTone } from '@/components/ui';
+import { iniciaisDe } from '@/domain/equipe';
+import { ApiError, api, tokenStore } from './client';
+
+/** Pessoa como o backend devolve (`backend/src/acesso`). */
+interface PessoaApi {
+  id: string;
+  nome: string;
+  apelido: string | null;
+  cargo: string;
+  perfil: ProfileId;
+  telaInicial?: 'mesas' | 'pedidos' | null;
+}
+
+const TOM: Record<ProfileId, AvatarTone> = {
+  proprietario: 'wine',
+  gerente: 'gold',
+  caixa: 'green',
+  atendente: 'blue',
+  entregador: 'neutral',
+};
+
+const TELA: Record<'mesas' | 'pedidos', { path: string; label: string }> = {
+  mesas: { path: '/mesas', label: 'Mesas' },
+  pedidos: { path: '/pedidos', label: 'Pedidos' },
+};
+
+export function toStaffUser(p: PessoaApi): StaffUser {
+  const nome = p.apelido ?? p.nome;
+  const tela = p.telaInicial ? TELA[p.telaInicial] : HOME_BY_PROFILE[p.perfil];
+  return {
+    id: p.id,
+    initials: iniciaisDe(p.nome),
+    name: nome,
+    roleLabel: p.cargo,
+    profile: p.perfil,
+    avatar: TOM[p.perfil],
+    homeLabel: tela.label,
+    homePath: tela.path,
+  };
+}
+
+const semConexao = (e: unknown) => (e instanceof ApiError ? e.message : 'Não foi possível falar com o servidor.');
+
+/** Token da entrada recém-conferida; vira a sessão do aparelho em startSession. */
+let pendente: string | null = null;
+
+export const httpAuth: AuthService = {
+  demo: false,
+  async listStaff() {
+    const { pessoas } = await api<{ pessoas: PessoaApi[] }>('GET', '/acesso/pessoas', undefined, null);
+    return pessoas.map(toStaffUser);
+  },
+  async verifyPin(userId, pin): Promise<PinResult> {
+    try {
+      const r = await api<{ token: string; pessoa: PessoaApi; trocaPinObrigatoria: boolean }>(
+        'POST',
+        '/acesso/entrar',
+        { pessoaId: userId, pin },
+        null,
+      );
+      pendente = r.token;
+      return { ok: true, user: toStaffUser(r.pessoa), mustChangePin: r.trocaPinObrigatoria };
+    } catch (e) {
+      if (e instanceof ApiError && e.codigo === 'bloqueado') return { ok: false, reason: 'bloqueado', message: e.message };
+      if (e instanceof ApiError && e.codigo === 'codigo_errado') return { ok: false, reason: 'codigo_errado', message: 'Código errado. Tente de novo.' };
+      return { ok: false, reason: 'indisponivel', message: semConexao(e) };
+    }
+  },
+  async changePin(current, next): Promise<ChangePinResult> {
+    try {
+      await api('POST', '/acesso/trocar-pin', { pinAtual: current, pinNovo: next }, pendente ?? tokenStore.get());
+      return { ok: true };
+    } catch (e) {
+      if (e instanceof ApiError && (e.codigo === 'codigo_errado' || e.codigo === 'pin_fraco' || e.codigo === 'pin_repetido')) {
+        return { ok: false, reason: e.codigo, message: e.message };
+      }
+      return { ok: false, reason: 'indisponivel', message: semConexao(e) };
+    }
+  },
+  async restoreSession() {
+    if (!tokenStore.get()) return null;
+    try {
+      const r = await api<{ pessoa: PessoaApi; trocaPinObrigatoria: boolean }>('GET', '/acesso/eu');
+      // Saiu no meio da troca do PIN provisório: entra de novo pelo começo.
+      if (r.trocaPinObrigatoria) {
+        await this.endSession();
+        return null;
+      }
+      return toStaffUser(r.pessoa);
+    } catch {
+      tokenStore.set(null);
+      return null;
+    }
+  },
+  async startSession() {
+    if (pendente) tokenStore.set(pendente);
+    pendente = null;
+  },
+  async endSession() {
+    const token = pendente ?? tokenStore.get();
+    pendente = null;
+    tokenStore.set(null);
+    if (token) await api('POST', '/acesso/sair', undefined, token).catch(() => undefined);
+  },
+};

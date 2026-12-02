@@ -533,10 +533,10 @@ O frontend atual foi feito a partir do design, antes destas decisões. Os compor
 | Interruptores de disponibilidade separados em Estoque e Produtos | `frontend/src/services/mock/estoque.ts:20`; `frontend/src/services/mock/produtos.ts` | C-12, C-Q11 |
 | Título "A pizzaria está aberta" fixo; bloqueio só por produto | `frontend/src/features/cardapio/CardapioClientePage.tsx:100,158` | C-05, C-Q16.1 |
 | Interruptor "confirmar pedidos do cardápio" sem efeito | `frontend/src/services/mock/pedidos.ts:36` | C-05 |
-| Permissões por perfil, não por pessoa; menu não segue as permissões | `frontend/src/domain/access.ts`; `frontend/src/mocks/permissoes.ts` | C-06, D-05, D-06, C-09 |
-| Perfil "Cozinha" na tela de Permissões | `frontend/src/mocks/permissoes.ts:12` | D-05 |
-| Qualquer PIN de 4 dígitos entra | `frontend/src/services/mock/auth.ts:15-19` | D-11 |
-| Rótulo "Até R$ 150,00 por saída" sugere teto | `frontend/src/mocks/permissoes.ts:17` | FIN-010 (só aviso) |
+| ~~Permissões por perfil, não por pessoa~~ (corrigido em 02/12/2026: tela por pessoa, `features/permissoes`); o menu ainda segue a matriz do perfil | `frontend/src/domain/access.ts` | C-06, D-05, D-06, C-09 |
+| ~~Perfil "Cozinha" na tela de Permissões~~ (corrigido em 02/12/2026: atendente com `coz_preparo`) | — | D-05 |
+| Qualquer PIN de 4 dígitos entra (só no modo demonstração; com `dev:api` o PIN é conferido no backend) | `frontend/src/services/mock/auth.ts` | D-11 |
+| ~~Rótulo "Até R$ 150,00 por saída" sugere teto~~ (corrigido em 02/12/2026) | — | FIN-010 (só aviso) |
 | Adiantamento chamado de "vale" e sem saída do caixa | `frontend/src/features/funcionarios/FuncionariosPage.tsx:13`; `frontend/src/services/mock/funcionarios.ts` | FIN-011, glossário |
 | "Encomenda de 40 pizzas" em contas a receber | `frontend/src/mocks/financeiro.ts:26` | C-Q16.2 |
 | Contagem de estoque ajusta o saldo direto | `frontend/src/services/mock/estoque.ts:11-19` | FIN-021 |

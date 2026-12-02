@@ -9,13 +9,17 @@ const KEY = 'dc.demo.userId';
  * A "sessão" é só o id da pessoa escolhida, guardado no sessionStorage.
  */
 export const mockAuth: AuthService = {
+  demo: true,
   async listStaff() {
     return STAFF;
   },
   async verifyPin(userId, pin) {
     const user = STAFF.find((s) => s.id === userId);
-    if (!user || pin.length !== 4 || pin === '0000') return { ok: false, reason: 'codigo_errado' };
-    return { ok: true, user };
+    if (!user || pin.length !== 4 || pin === '0000') return { ok: false, reason: 'codigo_errado', message: 'Código errado. Tente de novo.' };
+    return { ok: true, user, mustChangePin: false };
+  },
+  async changePin() {
+    return { ok: true };
   },
   async restoreSession() {
     try {

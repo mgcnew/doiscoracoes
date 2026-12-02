@@ -28,7 +28,7 @@ Estas decisões mudam regra de negócio ou escopo. O frontend **não** as tomou 
 ## 2. Pendências priorizadas
 
 ### P0 — Antes de qualquer uso com dados reais
-1. **Autenticação real** (backend): PIN com hash, limite de tentativas, bloqueio, sessão assinada com expiração e troca de pessoa no mesmo aparelho. Substitui `services/mock/auth.ts`.
+1. ~~**Autenticação real** (backend)~~: feita em 02/12/2026 (ARQUITETURA_BACKEND 3.2); a tela de entrada usa a API com `npm run dev:api`.
 2. **Autorização no backend** por perfil e permissão (matriz da Arquitetura + interruptores da tela de Permissões). O frontend continua só escondendo.
 3. **Persistência:** API + PostgreSQL para pedidos, caixa, financeiro, estoque, clientes, funcionários, produtos e promoções.
 4. **Auditoria de operações sensíveis:** quem fechou caixa, recusou pedido, deu desconto, marcou conta paga (o design pede "fica registrado quem…").

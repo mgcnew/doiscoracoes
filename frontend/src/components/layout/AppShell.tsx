@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { Avatar, Icon, IconButton, Modal } from '@/components/ui';
 import { BOTTOM_TABS, canSee } from '@/domain/access';
 import { useUser, useSession } from '@/app/session';
+import { services } from '@/services';
 import { cx } from '@/lib/cx';
 import { Logo } from './Logo';
 import { navFor } from './nav';
@@ -278,7 +279,9 @@ export function AppShell() {
       {/* Perfil */}
       <Modal open={profileOpen} onClose={() => setProfileOpen(false)} title={user.name} subtitle={user.roleLabel} width={380}>
         <p className="m-0 text-14 text-body">
-          Protótipo com dados de demonstração. O acesso é simulado: o perfil escolhido só muda o menu e a tela inicial.
+          {services.auth.demo
+            ? 'Protótipo com dados de demonstração. O acesso é simulado: o perfil escolhido só muda o menu e a tela inicial.'
+            : 'Seu acesso é conferido pelo servidor. As telas ainda mostram dados de demonstração.'}
         </p>
         <button
           type="button"

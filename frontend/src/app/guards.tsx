@@ -2,10 +2,11 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { ButtonLink, EmptyState } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
-import { HOME_BY_PROFILE, MODULES, canSee, type ModuleId, type ProfileId } from '@/domain/access';
+import { MODULES, canSee, type ModuleId, type ProfileId } from '@/domain/access';
+import { homePathOf } from '@/domain/user';
 import { useSession } from './session';
 
-/** Exige uma pessoa escolhida no acesso (sessão simulada). */
+/** Exige uma pessoa com sessão (simulada ou da API, conforme `services/index.ts`). */
 export function RequireUser({ children }: { children: ReactNode }) {
   const { user } = useSession();
   const location = useLocation();
@@ -29,7 +30,7 @@ export function RequireModule({ module, only, children }: { module: ModuleId; on
           icon="permissoes"
           title={`${MODULES[module].label} não está no seu perfil`}
           action={
-            <ButtonLink to={HOME_BY_PROFILE[user.profile].path} variant="primary">
+            <ButtonLink to={homePathOf(user)} variant="primary">
               Ir para a tela inicial
             </ButtonLink>
           }
@@ -45,5 +46,5 @@ export function RequireModule({ module, only, children }: { module: ModuleId; on
 export function HomeRedirect() {
   const { user } = useSession();
   if (!user) return <Navigate to="/entrar" replace />;
-  return <Navigate to={HOME_BY_PROFILE[user.profile].path} replace />;
+  return <Navigate to={homePathOf(user)} replace />;
 }

@@ -58,15 +58,40 @@ test.describe('gestão', () => {
     await expect(page.getByRole('heading', { name: 'Ana Teste Lima' })).toBeVisible();
   });
 
-  test('permissões: alteração não salva e salvar', async ({ page }) => {
+  test('permissões por pessoa: alteração não salva e salvar', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/permissoes');
-    const salvar = page.getByRole('button', { name: /Salvar permissões/ });
+    await page.getByRole('region', { name: 'Equipe' }).getByRole('button', { name: /Rafael Lima/ }).click();
+    const salvar = page.getByRole('button', { name: /Salvar alterações de Rafael Lima/ });
     await expect(salvar).toBeDisabled();
+    await expect(page.getByRole('switch', { name: 'Abrir, movimentar e fechar o próprio turno' })).toBeDisabled();
     await page.getByRole('switch', { name: 'Dar desconto em pedido' }).click();
     await expect(page.getByText('1 alteração não salva')).toBeVisible();
     await salvar.click();
     await expect(salvar).toBeDisabled();
     await expect(page.getByText(/Sem alterações/)).toBeVisible();
+  });
+
+  test('permissões: cadastrar mostra o código uma vez; a última conta com acesso total fica protegida', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/permissoes');
+    await page.getByRole('button', { name: 'Cadastrar pessoa' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Nome').fill('Ana Teste');
+    await dialog.getByLabel('Cargo que aparece na tela').fill('Garçonete');
+    await dialog.getByRole('button', { name: 'Cadastrar', exact: true }).click();
+    await expect(page.getByLabel('Código provisório')).toHaveText(/^\d{4}$/);
+    await page.getByRole('button', { name: 'Já anotei' }).click();
+    await expect(page.getByRole('heading', { name: 'Ana Teste' })).toBeVisible();
+
+    // Vanessa sai; Valdeci passa a ser a última conta com acesso total.
+    await page.getByRole('region', { name: 'Equipe' }).getByRole('button', { name: /Vanessa/ }).click();
+    await page.getByRole('button', { name: 'Desativar acesso' }).click();
+    await page.getByRole('dialog').getByLabel('Motivo').fill('teste');
+    await page.getByRole('dialog').getByRole('button', { name: 'Desativar', exact: true }).click();
+    await page.getByRole('region', { name: 'Equipe' }).getByRole('button', { name: /Valdeci/ }).click();
+    await page.getByRole('button', { name: 'Desativar acesso' }).click();
+    await page.getByRole('dialog').getByLabel('Motivo').fill('teste');
+    await page.getByRole('dialog').getByRole('button', { name: 'Desativar', exact: true }).click();
+    await expect(page.getByRole('dialog').getByText(/última conta com acesso total/)).toBeVisible();
   });
 
   test('relatórios: troca de período e histórico do dia', async ({ page }) => {

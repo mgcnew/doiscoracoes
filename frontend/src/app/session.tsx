@@ -3,8 +3,8 @@ import type { StaffUser } from '@/domain/user';
 import { services } from '@/services';
 
 /**
- * Sessão SIMULADA do protótipo: guarda só qual pessoa da equipe foi escolhida,
- * para adaptar menu e tela inicial ao perfil. Não é autenticação.
+ * Pessoa que está usando o aparelho, para adaptar menu e tela inicial ao perfil.
+ * Com a API, a sessão é do backend (`services/http/auth.ts`); no simulado, não é autenticação.
  */
 interface SessionApi {
   user: StaffUser | null;

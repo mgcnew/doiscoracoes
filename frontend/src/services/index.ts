@@ -1,8 +1,10 @@
 /**
  * Ponto único de escolha das implementações de serviço.
- * Hoje: tudo simulado em memória (dados do Claude Design).
- * Integração futura: implementar os mesmos contratos com HTTP e trocar aqui.
+ * Com VITE_API_URL definido (`npm run dev:api`), o acesso e a equipe usam a API; o resto ainda é
+ * simulado em memória (dados do Claude Design) e muda para HTTP módulo a módulo.
  */
+import { httpAuth } from './http/auth';
+import { httpEquipe } from './http/equipe';
 import { mockAuth } from './mock/auth';
 import { mockPainel } from './mock/painel';
 import { mockPedidos } from './mock/pedidos';
@@ -15,7 +17,7 @@ import { mockPromocoes } from './mock/promocoes';
 import { mockClientes } from './mock/clientes';
 import { mockFuncionarios } from './mock/funcionarios';
 import { mockFornecedores } from './mock/fornecedores';
-import { mockPermissoes } from './mock/permissoes';
+import { mockEquipe } from './mock/equipe';
 import { mockRelatorios } from './mock/relatorios';
 import { mockConfiguracoes } from './mock/configuracoes';
 import { mockCatalogo } from './mock/catalogo';
@@ -23,7 +25,7 @@ import { mockCardapio } from './mock/cardapio';
 import { mockCompras } from './mock/compras';
 
 export const services = {
-  auth: mockAuth,
+  auth: import.meta.env.VITE_API_URL ? httpAuth : mockAuth,
   painel: mockPainel,
   pedidos: mockPedidos,
   caixa: mockCaixa,
@@ -35,7 +37,7 @@ export const services = {
   clientes: mockClientes,
   funcionarios: mockFuncionarios,
   fornecedores: mockFornecedores,
-  permissoes: mockPermissoes,
+  equipe: import.meta.env.VITE_API_URL ? httpEquipe : mockEquipe,
   relatorios: mockRelatorios,
   configuracoes: mockConfiguracoes,
   catalogo: mockCatalogo,
