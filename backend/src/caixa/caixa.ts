@@ -316,6 +316,29 @@ export async function reconhecerDiferenca(db: Db, ator: Ator, turnoId: string): 
   return carregarTurno(db, turnoId);
 }
 
+/**
+ * Seção 5.2: o que o turno recebeu fora da gaveta (Pix, cartão, vale e o que ficou com os
+ * entregadores), para conferência no fechamento. Não entra no esperado da gaveta.
+ */
+export async function recebidoForaDaGaveta(db: Kysely<Database>, turno: { abertoEm: Date; fechadoEm: Date | null }) {
+  const linhas = await db
+    .selectFrom('pagamento')
+    .select(['meio', 'destino', (eb) => eb.fn.sum<number>('valor_centavos').as('valor')])
+    .where('destino', '<>', 'caixa')
+    .where('ocorrido_em', '>=', turno.abertoEm)
+    .$if(!!turno.fechadoEm, (q) => q.where('ocorrido_em', '<=', turno.fechadoEm!))
+    .groupBy(['meio', 'destino'])
+    .execute();
+  const soma = (f: (l: (typeof linhas)[number]) => boolean) => linhas.filter(f).reduce((t, l) => t + Number(l.valor), 0);
+  return [
+    { nome: 'Pix', valor: soma((l) => l.meio === 'pix' && l.destino !== 'entregador') },
+    { nome: 'Cartão de crédito', valor: soma((l) => l.meio === 'credito') },
+    { nome: 'Cartão de débito', valor: soma((l) => l.meio === 'debito') },
+    { nome: 'Vale-refeição', valor: soma((l) => l.meio === 'vale') },
+    { nome: 'Com os entregadores', valor: soma((l) => l.destino === 'entregador') },
+  ];
+}
+
 export async function categoriasDespesa(db: Kysely<Database>): Promise<string[]> {
   return parametro(db, 'categorias_despesa', ['Outros']);
 }

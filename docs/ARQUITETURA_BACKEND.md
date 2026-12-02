@@ -125,13 +125,32 @@ Erros: `400 dados_invalidos`, `401 sem_sessao` ou `codigo_errado`, `403 sem_perm
 - **Lançamento posterior** (FIN-067): `ocorridoEm` entre a abertura e agora, marcado `lancado_depois`.
 - **Fechar** (FIN-007): esperado = fundo + movimentos; com diferença, motivo "sei" (com justificativa) ou "não sei". Sangria do excedente opcional no fechamento (C-Q07); o que sobra é o fundo esperado da próxima abertura. Não bloqueia o próximo turno.
 - **Permissões:** operar, `cx_proprio`, só no próprio turno (quem tem acesso total, em qualquer um); despesa, `cx_despesa`; ver fechamentos de outros, `cx_outros`; dar ciência de diferença, só acesso total.
-- **Ainda não:** a despesa ainda não vira lançamento no Financeiro (etapa 9); vendas em dinheiro entram com o Receber pagamento (7b).
+- **Ainda não:** a despesa ainda não vira lançamento no Financeiro (etapa 9). Vendas em dinheiro entram pelo Receber pagamento (seção 3.7), como movimento `venda`; devolução em dinheiro ao cliente sai como `devolucao_cliente`.
 
 | Rota | Quem |
 |------|------|
 | `GET /caixa`, `GET /caixa/fechamentos` | Com sessão (fechamentos: os próprios, ou todos com `cx_outros`) |
 | `POST /caixa/abrir`, `/caixa/movimentos`, `/caixa/movimentos/:id/reverter`, `/caixa/fechar` | `cx_proprio` (despesa: `cx_despesa`) |
 | `POST /caixa/fechamentos/:id/reconhecer` | Acesso total |
+
+### 3.7 Pagamentos da conta (`src/pagamentos/`, etapa 7b)
+
+- **A conta** é a comanda da mesa ou o pedido de balcão, retirada e delivery (`RefConta`). Ela é calculada, não guardada: produtos líquidos dos pedidos ativos, taxa de entrega, taxa de serviço (C-Q12, percentual guardado na conta ao abrir, conforme o canal, FIN-068) e gorjeta paga. `falta` e `aDevolver` saem do total pago menos o devolvido.
+- **Pagamento** (`pagamento`): meio, destino (caixa, conta, maquininha, entregador; seção 5.2), composição por componente em centavos, com soma garantida por restrição no banco (FIN-061). Sem edição, a distribuição é proporcional ao saldo, pelo maior resto (`alocacao.ts`, FIN-064); editada, nenhum componente passa do próprio saldo.
+- **Idempotência** (FIN-051): a chave vem do aparelho e é única; reenviar não cria outro pagamento. Pagamento igual na mesma conta em 10 minutos pede `confirmarSemelhante`. A linha da conta é travada (`for update`) durante o registro.
+- **Dinheiro no caixa** cria o movimento `venda` no turno aberto, pelo valor pago (o troco fica registrado no pagamento). Pix, cartão e vale não passam pela gaveta; o turno mostra esses valores à parte (`foraDaGaveta` em `GET /caixa`). Com o entregador, o pagamento guarda quem recebeu; a pendência vem na etapa 8.
+- **Nada é reescrito:** desfazer lança a reversão vinculada (valores negativos, `reverte_id` único) e, se foi dinheiro, a reversão no caixa.
+- **Taxa de serviço removida** (FIN-003, FIN-063): autor, hora e motivo na conta; o que foi pago a mais vira `aDevolver`.
+- **Devolução** (FIN-016): pedida com motivo, fica pendente; confirmada, sai do caixa se for em dinheiro. Não passa do valor a devolver.
+- **Fechar a mesa:** quitada, sem devolução em aberto e sem pedido na cozinha; mudar de mesa leva os pagamentos junto.
+- **Permissões:** PAG-001 do Documento Mestre.
+
+| Rota | Quem |
+|------|------|
+| `GET /contas/por-pedido/:numero`, `GET /contas/:tipo/:id` | Com sessão |
+| `POST /contas/:tipo/:id/pagamentos`, `/remover-servico`, `POST /contas/comanda/:id/fechar` | `ped_criar` ou `cx_proprio` |
+| `POST /pagamentos/:id/reverter` | Quem lançou, com a conta aberta; senão `ped_cancel` |
+| `POST /contas/:tipo/:id/devolucoes`, `POST /devolucoes/:id/confirmar` | `ped_cancel` (confirmar em dinheiro: `cx_proprio`) |
 
 Dados de exemplo (produtos e preços do design, bordas e promoção inventadas; só com o catálogo vazio):
 
@@ -168,5 +187,5 @@ Na ordem de dependência das Pendências (P0):
 1. ~~Pessoas, perfis e permissões por pessoa~~ (feito, seção 3.1).
 2. ~~Autenticação por PIN, rotas de pessoas e instalação~~ (feito, seções 3.2 e 3.3). A tela de entrada do frontend já usa a API (`npm run dev:api`).
 3. ~~Catálogo único de produtos~~ (seção 3.4; telas de Produtos e Promoções ligadas). Pedidos com número sequencial no backend: feito na etapa 6a (seção 3.5).
-4. Caixa por turno e pagamentos (seção 5 do Documento Mestre), com idempotência (FIN-051).
+4. ~~Caixa por turno e pagamentos (seção 5 do Documento Mestre), com idempotência (FIN-051)~~ (feito, seções 3.6 e 3.7).
 5. Trocar os serviços simulados do frontend por `services/http/*`, módulo a módulo (ARQUITETURA_FRONTEND 3.3).

@@ -19,7 +19,7 @@ interface TurnoApi {
   justificativaFechamento: string | null;
   movimentos: Array<{
     id: string;
-    tipo: 'suprimento' | 'sangria' | 'despesa' | 'venda' | 'devolucao_entregador' | 'reversao';
+    tipo: 'suprimento' | 'sangria' | 'despesa' | 'venda' | 'devolucao_entregador' | 'reversao' | 'devolucao_cliente';
     valor: number;
     descricao: string;
     categoria: string | null;
@@ -36,6 +36,8 @@ interface SituacaoApi {
   ultimoFechado: TurnoApi | null;
   deixadoNaGaveta: number | null;
   categoriasDespesa: string[];
+  /** Pix, cartão, vale e o que ficou com os entregadores no turno: não entra na gaveta. */
+  foraDaGaveta: Array<{ nome: string; valor: number }>;
 }
 
 const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', ...o });
@@ -54,6 +56,7 @@ const KIND: Record<TurnoApi['movimentos'][number]['tipo'], CashKind> = {
   venda: 'venda',
   devolucao_entregador: 'devolucao',
   reversao: 'reversao',
+  devolucao_cliente: 'estorno',
 };
 const TIPO: Partial<Record<CashKind, 'suprimento' | 'sangria' | 'despesa'>> = { troco: 'suprimento', sangria: 'sangria', despesa: 'despesa' };
 
@@ -84,13 +87,7 @@ const vazio: CaixaState = {
   moves: [],
   info: {
     turno: { operador: '', turno: '', abertoAs: '', fechaAs: '', anterior: null, contadoPadrao: '' },
-    // Pagamentos por Pix e cartão entram na etapa 7b.
-    outrasFormas: [
-      { nome: 'Pix', valor: 0 },
-      { nome: 'Cartão de crédito', valor: 0 },
-      { nome: 'Cartão de débito', valor: 0 },
-      { nome: 'Vale-refeição', valor: 0 },
-    ],
+    outrasFormas: [],
     historico: [],
     categoriasDespesa: [],
     sugestoes: { troco: { motivo: '', valor: '' }, sangria: { motivo: '', valor: '' }, despesa: { motivo: '', valor: '' } },
@@ -126,6 +123,7 @@ async function recarregar(): Promise<void> {
       },
       historico: fechamentos.map(paraFechamento),
       categoriasDespesa: s.categoriasDespesa,
+      outrasFormas: s.foraDaGaveta.map((f) => ({ nome: f.nome, valor: f.valor / 100 })),
     },
   }));
 }

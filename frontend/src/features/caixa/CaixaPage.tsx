@@ -224,7 +224,7 @@ export function CaixaPage() {
                 </div>
               ))}
               <p className="m-0 mt-1 text-13 text-support">
-                Esses valores vão para a conta do restaurante e são conferidos com o relatório da maquininha no fechamento.
+                Não passam pela gaveta. Pix e cartão são conferidos com o extrato e a maquininha; o que ficou com os entregadores é acertado com eles.
               </p>
             </Card>
           </div>

@@ -7,6 +7,7 @@ import { aplicarDescontoManual, horaLocal, FUSO } from '../catalogo/preco.ts';
 import type { Db } from '../db/index.ts';
 import type { Canal, Database, EtapaPedido, PedidoItemTable } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
+import { taxaDeServico } from '../pagamentos/alocacao.ts';
 import { avisarPedidos } from './avisos.ts';
 
 const texto = z.string().trim().min(1);
@@ -76,7 +77,11 @@ export interface PedidoDetalhe {
   taxaEntrega: number;
   taxaEntregaManual: boolean;
   subtotal: number;
+  /** Taxa de serviço do pedido avulso (FIN-068); na mesa, a taxa é da comanda. */
+  servico: number;
   total: number;
+  /** Já pago neste pedido avulso, ou na comanda inteira quando é de mesa. */
+  pago: number;
   entregador: { id: string; nome: string } | null;
   criadoPor: string | null;
   motivoRecusa: string | null;
@@ -98,7 +103,8 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
   const pedidos = await filtro(base(db)).orderBy('pedido.numero').execute();
   if (pedidos.length === 0) return [];
   const ids = pedidos.map((p) => p.id);
-  const [itens, eventos] = await Promise.all([
+  const comandas = [...new Set(pedidos.map((p) => p.comanda_id).filter((c): c is string => !!c))];
+  const [itens, eventos, pagos] = await Promise.all([
     db.selectFrom('pedido_item').selectAll().where('pedido_id', 'in', ids).orderBy('ordem').execute(),
     db
       .selectFrom('pedido_evento')
@@ -107,7 +113,14 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       .where('pedido_id', 'in', ids)
       .orderBy('pedido_evento.id')
       .execute(),
+    db
+      .selectFrom('pagamento')
+      .select(['comanda_id', 'pedido_id', sql<number>`sum(valor_centavos)::int`.as('pago')])
+      .where((eb) => eb.or([eb('pedido_id', 'in', ids), ...(comandas.length ? [eb('comanda_id', 'in', comandas)] : [])]))
+      .groupBy(['comanda_id', 'pedido_id'])
+      .execute(),
   ]);
+  const pagoEm = new Map(pagos.map((l) => [(l.comanda_id ?? l.pedido_id)!, l.pago]));
   return pedidos.map((p) => {
     const meus = itens
       .filter((i) => i.pedido_id === p.id)
@@ -123,6 +136,7 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
         total: (i.quantidade - i.quantidade_cancelada) * (i.unitario_centavos - i.desconto_centavos),
       }));
     const subtotal = meus.reduce((t, i) => t + i.total, 0);
+    const servico = p.comanda_id || p.servico_removido_em ? 0 : taxaDeServico(subtotal, p.servico_centesimos);
     return {
       id: p.id,
       numero: p.numero,
@@ -138,7 +152,9 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       taxaEntrega: p.taxa_entrega_centavos,
       taxaEntregaManual: p.taxa_entrega_manual,
       subtotal,
-      total: subtotal + p.taxa_entrega_centavos,
+      servico,
+      total: subtotal + p.taxa_entrega_centavos + servico,
+      pago: pagoEm.get(p.comanda_id ?? p.id) ?? 0,
       entregador: p.entregador_id && p.entregador_nome ? { id: p.entregador_id, nome: p.entregador_nome } : null,
       criadoPor: p.criado_por_nome,
       motivoRecusa: p.motivo_recusa,
@@ -233,11 +249,7 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
       .returning('valor')
       .executeTakeFirstOrThrow();
 
-    let comandaId: string | null = null;
-    if (d.mesa != null) {
-      await trx.insertInto('comanda').values({ mesa: d.mesa, aberta_por: ator.id }).onConflict((oc) => oc.column('mesa').where('fechada_em', 'is', null).doNothing()).execute();
-      comandaId = (await trx.selectFrom('comanda').select('id').where('mesa', '=', d.mesa).where('fechada_em', 'is', null).executeTakeFirstOrThrow()).id;
-    }
+    const comandaId = d.mesa != null ? await comandaAberta(trx, d.mesa, ator) : null;
 
     const { id } = await trx
       .insertInto('pedido')
@@ -255,6 +267,8 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
         etapa: 'preparo',
         criado_por: ator.id,
         preparo_em: instante,
+        // Na mesa, a taxa de serviço é da comanda.
+        servico_centesimos: d.canal === 'salao' ? 0 : await servicoDoCanal(trx, d.canal),
       })
       .returning('id')
       .executeTakeFirstOrThrow();
@@ -495,8 +509,15 @@ async function calcularLinhas(db: Db, ator: Ator, canal: Canal, itens: z.output<
   return linhas;
 }
 
+/** FIN-068: percentual da taxa de serviço se estiver ligada para o canal; senão zero. */
+export async function servicoDoCanal(db: Kysely<Database>, canal: Canal): Promise<number> {
+  const canais = await parametro<Canal[]>(db, 'servico_canais', ['salao']);
+  return canais.includes(canal) ? await parametro(db, 'servico_percentual_centesimos', 1000) : 0;
+}
+
 async function comandaAberta(trx: Kysely<Database>, mesa: number, ator: Ator): Promise<string> {
-  await trx.insertInto('comanda').values({ mesa, aberta_por: ator.id }).onConflict((oc) => oc.column('mesa').where('fechada_em', 'is', null).doNothing()).execute();
+  const servico = await servicoDoCanal(trx, 'salao');
+  await trx.insertInto('comanda').values({ mesa, aberta_por: ator.id, servico_centesimos: servico }).onConflict((oc) => oc.column('mesa').where('fechada_em', 'is', null).doNothing()).execute();
   return (await trx.selectFrom('comanda').select('id').where('mesa', '=', mesa).where('fechada_em', 'is', null).executeTakeFirstOrThrow()).id;
 }
 
@@ -516,6 +537,9 @@ export async function transferirMesa(db: Db, ator: Ator, deMesa: number, paraMes
     if (!origem) throw new ErroDeRegra('mesa_livre', `A mesa ${deMesa} não tem comanda aberta`);
     const destino = await comandaAberta(trx, paraMesa, ator);
     const pedidos = await trx.selectFrom('pedido').select('id').where('comanda_id', '=', origem.id).execute();
+    // O que já foi pago ou pedido de devolução vai junto com os pedidos.
+    await trx.updateTable('pagamento').set({ comanda_id: destino }).where('comanda_id', '=', origem.id).execute();
+    await trx.updateTable('devolucao').set({ comanda_id: destino }).where('comanda_id', '=', origem.id).execute();
     if (pedidos.length) {
       await trx.updateTable('pedido').set({ comanda_id: destino, mesa: paraMesa }).where('comanda_id', '=', origem.id).execute();
       await trx

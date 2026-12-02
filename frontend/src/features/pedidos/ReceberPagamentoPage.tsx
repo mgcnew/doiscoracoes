@@ -1,13 +1,12 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { Button, Card, EmptyState, Icon, IconButton, PayPicker, buttonClasses } from '@/components/ui';
+import { Button, Card, Checkbox, EmptyState, Icon, LoadingRows, Modal, MoneyField, PayPicker, Segmented, SelectField, TextField, buttonClasses, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
-import { useOrders } from '@/hooks/useOrders';
 import { usePending } from '@/hooks/usePending';
 import { services } from '@/services';
-import { contaLinhas } from '@/domain/pedidos';
-import { PAY_LABEL, dividir, faltaReceber, podeRegistrar, troco, type PayMethod, type Payment } from '@/domain/pagamento';
-import { brl, brlInput, parseBRL } from '@/lib/format';
+import type { Conta, DestinoPagamento, NovoPagamento, PagamentoConta } from '@/services/contracts/contas';
+import { PAY_LABEL, type PayMethod } from '@/domain/pagamento';
+import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 
 const METHODS: Array<{ value: PayMethod; label: string; icon: 'dinheiro' | 'pix' | 'cartao' }> = [
@@ -18,79 +17,181 @@ const METHODS: Array<{ value: PayMethod; label: string; icon: 'dinheiro' | 'pix'
   { value: 'vale', label: 'Vale-refeição', icon: 'cartao' },
 ];
 
-/** Pagamento inicial do design (#1049): R$ 80,00 já pagos no Pix. */
-const INITIAL_PAYS: Record<number, Payment[]> = { 1049: [{ metodo: 'pix', valor: 80 }] };
+/** Seção 5.2 do Mestre: para onde cada meio pode ir. */
+const DESTINOS: Record<PayMethod, DestinoPagamento[]> = {
+  dinheiro: ['caixa', 'entregador'],
+  pix: ['conta', 'maquininha', 'entregador'],
+  credito: ['maquininha'],
+  debito: ['maquininha'],
+  vale: ['maquininha'],
+};
+const DESTINO_LABEL: Record<DestinoPagamento, string> = { caixa: 'No caixa', conta: 'Na conta da casa', maquininha: 'Na maquininha', entregador: 'Com o entregador' };
+
+const centavos = (text: string) => Math.round((parseBRL(text) ?? 0) * 100);
+const reais = (c: number) => brlInput(c / 100);
+const novaChave = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `pg-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+const mensagem = (e: unknown, padrao: string) => (e instanceof Error ? e.message : padrao);
+
+/** FIN-067: "20:10" de hoje, no relógio do aparelho. */
+function horarioDeHoje(hhmm: string): string | null {
+  const m = /^(\d{1,2})[:h](\d{2})$/.exec(hhmm.trim());
+  if (!m) return null;
+  const d = new Date();
+  d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+  return d.toISOString();
+}
+
+/** Partes iguais em centavos; a última ajusta. */
+const parteIgual = (total: number, partes: number) => Math.floor(total / partes);
 
 export function ReceberPagamentoPage() {
   const { id } = useParams();
-  const orders = useOrders();
-  const order = orders.find((o) => String(o.id) === id);
+  const numero = Number(id);
+  const toast = useToast();
   const pending = usePending();
 
-  const [pays, setPays] = useState<Payment[]>(() => INITIAL_PAYS[Number(id)] ?? []);
+  const [conta, setConta] = useState<Conta | null>(null);
+  const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [method, setMethod] = useState<PayMethod>('dinheiro');
+  const [destino, setDestino] = useState<DestinoPagamento>('caixa');
   const [valText, setValText] = useState<string | null>(null);
+  const [gorjetaText, setGorjetaText] = useState('');
   const [givenText, setGivenText] = useState<string | null>(null);
+  const [depois, setDepois] = useState(false);
+  const [horaReal, setHoraReal] = useState('');
   const [parts, setParts] = useState(0);
-  const [done, setDone] = useState<Payment[] | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [erro, setErro] = useState('');
+  const [semelhante, setSemelhante] = useState<NovoPagamento | null>(null);
+  const [desfazer, setDesfazer] = useState<PagamentoConta | null>(null);
+  const [tirarServico, setTirarServico] = useState(false);
+  const [devolver, setDevolver] = useState(false);
+  // FIN-051: a mesma chave enquanto a tentativa não der certo; nova depois de gravar.
+  const chave = useRef(novaChave());
 
-  if (!order) {
+  const carregar = useCallback(() => {
+    services.contas
+      .doPedido(numero)
+      .then((c) => (setConta(c), setErroCarga(null)))
+      .catch((e: unknown) => setErroCarga(mensagem(e, 'Não foi possível carregar a conta.')));
+  }, [numero]);
+  useEffect(carregar, [carregar]);
+
+  if (erroCarga) {
     return (
       <Page>
-        <EmptyState icon="pedidos" title="Pedido não encontrado" action={<Link to="/pedidos" className={buttonClasses('primary')}>Ver pedidos</Link>}>
-          Ele pode já ter sido pago ou encerrado.
+        <EmptyState icon="pedidos" title="Conta não encontrada" action={<Link to="/pedidos" className={buttonClasses('primary')}>Ver pedidos</Link>}>
+          {erroCarga}
         </EmptyState>
       </Page>
     );
   }
+  if (!conta) {
+    return (
+      <Page>
+        <LoadingRows rows={4} label="Carregando a conta" />
+      </Page>
+    );
+  }
 
-  const total = order.total;
-  const label = order.onde;
-  const rest = faltaReceber(total, pays);
-  const val = valText !== null ? (parseBRL(valText) ?? 0) : rest;
-  const given = givenText !== null ? (parseBRL(givenText) ?? 0) : 100;
-  const change = troco(method, val, given);
-  const check = podeRegistrar(total, pays, method, val, given);
-  const over = !check.ok && check.reason === 'maior_que_falta';
+  const destinos = DESTINOS[method].filter((d) => d !== 'entregador' || conta.entregador);
+  const dest = destinos.includes(destino) ? destino : (destinos[0] ?? 'maquininha');
+  const val = valText !== null ? centavos(valText) : conta.falta;
+  const gorjeta = centavos(gorjetaText);
+  const cobrado = val + gorjeta;
+  const dinheiroNoCaixa = method === 'dinheiro' && dest === 'caixa';
+  const given = givenText !== null ? centavos(givenText) : cobrado;
+  const change = dinheiroNoCaixa ? Math.max(0, given - cobrado) : 0;
+  const ocorridoEm = depois ? horarioDeHoje(horaReal) : null;
+  const motivoBloqueio =
+    conta.fechada ? 'Conta fechada'
+    : cobrado <= 0 ? 'Informe o valor'
+    : val > conta.falta ? 'Valor maior que o que falta'
+    : dinheiroNoCaixa && given < cobrado ? 'Entregue menor que o valor'
+    : depois && !ocorridoEm ? 'Informe o horário real'
+    : null;
+
+  const limparForm = () => {
+    setValText(null);
+    setGorjetaText('');
+    setGivenText(null);
+    setDepois(false);
+    setHoraReal('');
+    setParts(0);
+  };
+
+  const enviar = async (p: NovoPagamento) => {
+    setEnviando(true);
+    try {
+      const c = await services.contas.receber(conta.ref, p);
+      setConta(c);
+      chave.current = novaChave();
+      limparForm();
+      setErro('');
+      setSemelhante(null);
+      toast.show({ message: `${PAY_LABEL[p.meio]} ${brlCentavos(p.valor + p.gorjeta)} registrado${p.meio === 'dinheiro' && dest === 'caixa' ? ', entrou no caixa' : ''}` });
+    } catch (e) {
+      if ((e as { codigo?: string }).codigo === 'pagamento_semelhante') setSemelhante(p);
+      else setErro(mensagem(e, 'Não foi possível registrar o pagamento.'));
+    } finally {
+      setEnviando(false);
+    }
+  };
 
   const register = () => {
-    if (!check.ok) return;
-    setPays([...pays, { metodo: method, valor: val, troco: change || undefined }]);
-    setValText(null);
-    setGivenText(null);
+    if (motivoBloqueio) return;
+    void enviar({
+      chave: chave.current,
+      meio: method,
+      destino: dest,
+      valor: val,
+      gorjeta,
+      ...(dinheiroNoCaixa && { recebido: given }),
+      ...(ocorridoEm && { ocorridoEm }),
+    });
   };
 
-  const finish = async () => {
-    if (rest > 0) return;
-    await services.pedidos.pay(order.id, pays);
-    setDone(pays);
+  const acao = async (f: () => Promise<Conta>, ok: string, padrao: string) => {
+    try {
+      setConta(await f());
+      toast.show({ message: ok });
+      return true;
+    } catch (e) {
+      toast.show({ message: mensagem(e, padrao) });
+      return false;
+    }
   };
+
+  const vivos = conta.pagamentos.filter((p) => !p.reversao);
+  const resumo = vivos.filter((p) => !p.revertido);
+  const pendentes = conta.devolucoes.filter((d) => d.pendente);
+  const ehMesa = conta.ref.tipo === 'comanda';
+  const quitada = conta.falta === 0 && conta.aDevolver === 0 && conta.totalPago > 0;
 
   return (
     <Page className="xl:px-9">
       <header className="flex flex-col gap-1">
-        <Link to="/pedidos" className="tap text-14 font-semibold no-underline">
-          Pedidos
+        <Link to={ehMesa ? '/mesas' : '/pedidos'} className="tap text-14 font-semibold no-underline">
+          {ehMesa ? 'Mesas' : 'Pedidos'}
         </Link>
-        <h1 className="m-0 font-display text-24 font-semibold md:text-30">Receber pagamento, {label}</h1>
+        <h1 className="m-0 font-display text-24 font-semibold md:text-30">Receber pagamento, {conta.titulo}</h1>
       </header>
 
-      {done ? (
+      {conta.fechada ? (
         <Card radius={18} className="flex max-w-[620px] flex-col gap-3 p-7">
           <span aria-hidden className="flex size-[52px] items-center justify-center rounded-full bg-ok-bg text-ok-ink">
             <Icon name="ok" size={26} />
           </span>
-          <h2 className="m-0 font-display text-26 font-semibold">{label} paga</h2>
+          <h2 className="m-0 font-display text-26 font-semibold">{conta.titulo} paga</h2>
           <p className="m-0 text-body">
-            {done.map((p) => `${PAY_LABEL[p.metodo]} ${brl(p.valor)}`).join(', ')} entraram no caixa do turno de Rafael.
-            {order.tipo === 'mesa' ? ` A ${label.toLowerCase()} está livre.` : ''}
+            {resumo.map((p) => `${PAY_LABEL[p.meio]} ${brlCentavos(p.valor)}`).join(', ')}. {destinoResumo(resumo)} A {conta.titulo.toLowerCase()} está livre.
           </p>
           <div className="flex flex-wrap gap-2.5">
             <Button className="h-12 px-[18px]" icon="imprimir" onClick={() => pending('Imprimir cupom')}>
               Imprimir cupom
             </Button>
-            <Link to="/pedidos" className={buttonClasses('primary', 'md', false, 'h-12 px-[18px]')}>
-              Voltar aos pedidos
+            <Link to="/mesas" className={buttonClasses('primary', 'md', false, 'h-12 px-[18px]')}>
+              Voltar às mesas
             </Link>
           </div>
         </Card>
@@ -99,23 +200,42 @@ export function ReceberPagamentoPage() {
           <Card as="section" radius={18} aria-labelledby="ct-t" className="flex flex-[1_1_340px] flex-col gap-2.5 p-5 md:max-w-[420px]">
             <div className="flex items-baseline justify-between">
               <h2 id="ct-t" className="m-0 text-16 font-semibold">
-                Conta do pedido #{order.id}
+                {ehMesa ? `Conta da ${conta.titulo.toLowerCase()}` : `Conta do pedido #${conta.pedidos[0]}`}
               </h2>
-              <span className="text-13 text-meta">{order.quem}</span>
+              {ehMesa && <span className="text-13 text-meta">{conta.pedidos.map((n) => `#${n}`).join(', ')}</span>}
             </div>
-            {contaLinhas(order).map((l, i) => (
+            {conta.itens.map((l, i) => (
               <div key={i} className="flex justify-between gap-2 border-t border-line-3 py-1.5 text-14">
-                <span>{l.descricao}</span>
-                <span className="whitespace-nowrap">{brl(l.valor)}</span>
+                <span>{l.quantidade > 1 ? `${l.quantidade}x ${l.descricao}` : l.descricao}</span>
+                <span className="whitespace-nowrap">{brlCentavos(l.total)}</span>
               </div>
             ))}
+            {conta.devido.entrega > 0 && <Linha rotulo="Taxa de entrega" valor={conta.devido.entrega} />}
+            {conta.servico.percentual > 0 && (
+              <div className="flex items-center justify-between gap-2 border-t border-line-3 py-1.5 text-14">
+                <span className="flex flex-col">
+                  <span>Taxa de serviço ({conta.servico.percentual}%)</span>
+                  {conta.servico.removido ? (
+                    <span className="text-13 text-support">Removida a pedido do cliente: {conta.servico.removido.motivo}</span>
+                  ) : (
+                    <button type="button" className="tap self-start border-0 bg-transparent p-0 text-13 font-semibold text-wine" onClick={() => setTirarServico(true)}>
+                      Remover a pedido do cliente
+                    </button>
+                  )}
+                </span>
+                <span className={cx('whitespace-nowrap', conta.servico.removido && 'text-support line-through')}>
+                  {brlCentavos(conta.servico.removido ? 0 : conta.devido.servico)}
+                </span>
+              </div>
+            )}
+            {conta.devido.gorjeta > 0 && <Linha rotulo="Gorjeta" valor={conta.devido.gorjeta} />}
             <div className="flex items-baseline justify-between border-t border-line-2 pt-2.5">
               <strong className="font-semibold">Total</strong>
-              <strong className="font-display text-30 font-semibold">{brl(total)}</strong>
+              <strong className="font-display text-30 font-semibold">{brlCentavos(conta.total)}</strong>
             </div>
             <div className="flex flex-col gap-1.5 rounded-12 bg-bg p-3">
               <span className="text-14 font-semibold" id="split-l">
-                Dividir em partes iguais
+                Dividir o que falta em partes iguais
               </span>
               <div role="group" aria-labelledby="split-l" className="flex gap-1.5">
                 {[0, 2, 3, 4].map((n) => (
@@ -125,7 +245,7 @@ export function ReceberPagamentoPage() {
                     aria-pressed={n === parts}
                     onClick={() => {
                       setParts(n);
-                      setValText(n ? brlInput(dividir(total, n)[0] ?? total) : null);
+                      setValText(n ? reais(parteIgual(conta.falta, n)) : null);
                     }}
                     className={cx(
                       'h-10 flex-1 rounded-10 bg-surface text-14',
@@ -138,7 +258,7 @@ export function ReceberPagamentoPage() {
               </div>
               {parts > 0 && (
                 <span className="text-14 text-body">
-                  {parts} partes de {brl(dividir(total, parts)[0] ?? 0)} cada. A última parte ajusta os centavos.
+                  {parts} partes de {brlCentavos(parteIgual(conta.falta, parts))}. A última pessoa paga o que sobrar.
                 </span>
               )}
             </div>
@@ -149,86 +269,278 @@ export function ReceberPagamentoPage() {
               <h2 id="pg-t" className="m-0 text-16 font-semibold">
                 Forma de pagamento
               </h2>
-              <span className={cx('rounded-full px-3 py-1 text-15 font-bold', rest > 0 ? 'bg-warn-bg text-warn-ink' : 'bg-ok-bg text-ok-ink')}>
-                {rest > 0 ? `Falta receber ${brl(rest)}` : 'Conta quitada'}
+              <span className={cx('rounded-full px-3 py-1 text-15 font-bold', conta.falta > 0 ? 'bg-warn-bg text-warn-ink' : 'bg-ok-bg text-ok-ink')}>
+                {conta.falta > 0 ? `Falta receber ${brlCentavos(conta.falta)}` : 'Conta quitada'}
               </span>
             </div>
-            <div className="[&_[role=radiogroup]]:grid-cols-[repeat(auto-fit,minmax(min(120px,100%),1fr))]">
-              <PayPicker label="Forma de pagamento" options={METHODS} value={method} onChange={setMethod} height={72} />
-            </div>
-            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))' }}>
-              <MoneyInput label="Valor nesta forma" value={valText ?? brlInput(rest)} onChange={setValText} strong />
-              {method === 'dinheiro' && <MoneyInput label="Cliente entregou" value={givenText ?? '100,00'} onChange={setGivenText} />}
-            </div>
-            {method === 'dinheiro' && change > 0 && (
-              <div className="flex items-center justify-between rounded-14 bg-info-bg px-4 py-3.5 text-info-ink">
-                <strong className="font-semibold">Troco a devolver</strong>
-                <strong className="font-display text-26 font-semibold">{brl(change)}</strong>
-              </div>
+
+            {conta.falta > 0 && (
+              <>
+                <div className="[&_[role=radiogroup]]:grid-cols-[repeat(auto-fit,minmax(min(120px,100%),1fr))]">
+                  <PayPicker label="Forma de pagamento" options={METHODS} value={method} onChange={setMethod} height={72} />
+                </div>
+                {destinos.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-14 font-semibold">Onde ficou o dinheiro</span>
+                    <Segmented label="Onde ficou o dinheiro" value={dest} onChange={setDestino} options={destinos.map((d) => ({ value: d, label: DESTINO_LABEL[d] }))} />
+                  </div>
+                )}
+                <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))' }}>
+                  <MoneyField label="Valor nesta forma" size="lg" value={valText ?? reais(conta.falta)} onChange={(e) => setValText(e.target.value)} />
+                  <MoneyField label="Gorjeta (opcional)" size="lg" value={gorjetaText} placeholder="0,00" onChange={(e) => setGorjetaText(e.target.value)} />
+                  {dinheiroNoCaixa && <MoneyField label="Cliente entregou" size="lg" value={givenText ?? reais(cobrado)} onChange={(e) => setGivenText(e.target.value)} />}
+                </div>
+                {change > 0 && (
+                  <div className="flex items-center justify-between rounded-14 bg-info-bg px-4 py-3.5 text-info-ink">
+                    <strong className="font-semibold">Troco a devolver</strong>
+                    <strong className="font-display text-26 font-semibold">{brlCentavos(change)}</strong>
+                  </div>
+                )}
+                {dest === 'entregador' && (
+                  <span className="text-13 text-support">Fica com {conta.entregador} e entra no acerto do entregador. Não passa pelo caixa agora.</span>
+                )}
+                <div className="flex flex-wrap items-end gap-3">
+                  <Checkbox checked={depois} onChange={setDepois}>
+                    Lançar depois, com o horário real
+                  </Checkbox>
+                  {depois && (
+                    <TextField label="Horário real" value={horaReal} placeholder="20:10" inputMode="numeric" onChange={(e) => setHoraReal(e.target.value)} wrapperClassName="w-[140px]" />
+                  )}
+                </div>
+                {erro && (
+                  <span role="alert" className="flex items-center gap-1.5 text-13 font-medium text-bad-ink">
+                    <Icon name="infoAlerta" size={14} />
+                    {erro}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  disabled={!!motivoBloqueio || enviando}
+                  onClick={register}
+                  className={cx(
+                    'h-[52px] rounded-14 text-16 font-semibold',
+                    motivoBloqueio || enviando ? 'border-0 bg-[#EDE8E5] text-icon' : 'border-[1.5px] border-wine bg-surface text-wine hover:bg-wine-50',
+                  )}
+                >
+                  {motivoBloqueio ?? `Registrar ${brlCentavos(cobrado)} em ${PAY_LABEL[method].toLowerCase()}`}
+                </button>
+              </>
             )}
-            {!check.ok && check.reason === 'entregue_insuficiente' && (
-              <span className="flex items-center gap-1.5 text-13 font-medium text-bad-ink">
-                <Icon name="infoAlerta" size={14} />O valor entregue é menor que o valor nesta forma.
-              </span>
-            )}
-            <button
-              type="button"
-              disabled={!check.ok}
-              onClick={register}
-              className={cx(
-                'h-[52px] rounded-14 text-16 font-semibold',
-                !check.ok ? 'border-0 bg-[#EDE8E5] text-icon' : 'border-[1.5px] border-wine bg-surface text-wine hover:bg-wine-50',
-              )}
-            >
-              {over ? 'Valor maior que o que falta' : `Registrar ${brl(val)} em ${PAY_LABEL[method].toLowerCase()}`}
-            </button>
-            {pays.length > 0 && (
+
+            {vivos.length > 0 && (
               <div className="flex flex-col border-t border-line-2 pt-1.5">
                 <span className="py-1.5 text-13 font-semibold text-meta">Pagamentos registrados</span>
-                {pays.map((p, i) => (
-                  <div key={i} className="flex items-center gap-2.5 border-t border-line-3 py-2">
-                    <span className="flex-1 font-semibold">{PAY_LABEL[p.metodo]}</span>
-                    {p.troco ? <span className="text-13 text-support">troco {brl(p.troco)}</span> : null}
-                    <strong className="font-bold">{brl(p.valor)}</strong>
-                    <IconButton
-                      icon="fechar"
-                      iconSize={16}
-                      size={40}
-                      className="rounded-10 text-body"
-                      label={`Remover ${PAY_LABEL[p.metodo]} ${brl(p.valor)}`}
-                      onClick={() => {
-                        setPays(pays.filter((_, j) => j !== i));
-                        setValText(null);
-                      }}
-                    />
+                {vivos.map((p) => (
+                  <div key={p.id} className={cx('flex items-center gap-2.5 border-t border-line-3 py-2', p.revertido && 'text-support')}>
+                    <span className="flex flex-1 flex-col">
+                      <span className={cx('font-semibold', p.revertido && 'line-through')}>
+                        {PAY_LABEL[p.meio]} · {DESTINO_LABEL[p.destino].toLowerCase()}
+                      </span>
+                      <span className="text-13 text-support">
+                        {p.hora}, {p.autor}
+                        {p.lancadoDepois ? ', lançado depois' : ''}
+                        {p.componentes.gorjeta > 0 ? `, gorjeta ${brlCentavos(p.componentes.gorjeta)}` : ''}
+                        {p.troco > 0 ? `, troco ${brlCentavos(p.troco)}` : ''}
+                        {p.revertido ? ', desfeito' : ''}
+                      </span>
+                    </span>
+                    <strong className={cx('font-bold', p.revertido && 'line-through')}>{brlCentavos(p.valor)}</strong>
+                    {!p.revertido && (
+                      <Button size="sm" variant="ghost" onClick={() => setDesfazer(p)} aria-label={`Desfazer ${PAY_LABEL[p.meio]} ${brlCentavos(p.valor)}`}>
+                        Desfazer
+                      </Button>
+                    )}
                   </div>
                 ))}
               </div>
             )}
-            <Button variant="primary" size="lg" disabled={rest > 0} onClick={() => void finish()}>
-              Concluir pagamento {order.tipo === 'mesa' ? `da ${label}` : `do pedido #${order.id}`}
-            </Button>
+
+            {(conta.aDevolver > 0 || conta.devolucoes.length > 0) && (
+              <div className="flex flex-col gap-2 rounded-14 border border-warn/40 bg-warn-bg p-3.5 text-warn-ink">
+                {conta.aDevolver > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <strong className="font-semibold">Pago a mais: {brlCentavos(conta.aDevolver)} a devolver ao cliente</strong>
+                    <Button size="sm" onClick={() => setDevolver(true)}>
+                      Registrar devolução
+                    </Button>
+                  </div>
+                )}
+                {conta.devolucoes.map((d) => (
+                  <div key={d.id} className="flex flex-wrap items-center justify-between gap-2 text-14">
+                    <span>
+                      Devolução {brlCentavos(d.valor)} em {PAY_LABEL[d.meio].toLowerCase()}: {d.motivo}
+                      {d.pendente ? ' (ainda não saiu)' : ' (devolvida)'}
+                    </span>
+                    {d.pendente && (
+                      <Button size="sm" variant="primary" onClick={() => void acao(() => services.contas.confirmarDevolucao(d.id), 'Devolução confirmada', 'Não foi possível confirmar.')}>
+                        Confirmar que devolveu
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {ehMesa ? (
+              <Button
+                variant="primary"
+                size="lg"
+                disabled={!quitada || conta.naCozinha || pendentes.length > 0}
+                onClick={() => void acao(() => services.contas.fechar(conta.ref), `Conta da ${conta.titulo.toLowerCase()} fechada`, 'Não foi possível fechar a conta.')}
+              >
+                {conta.naCozinha && quitada ? 'Ainda há pedido na cozinha' : `Fechar a conta da ${conta.titulo.toLowerCase()}`}
+              </Button>
+            ) : quitada ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-14 bg-ok-bg px-4 py-3 text-ok-ink">
+                <strong className="font-semibold">Pedido pago. {destinoResumo(resumo)}</strong>
+                <Link to="/pedidos" className={buttonClasses('primary', 'md', false, 'h-11 px-4')}>
+                  Voltar aos pedidos
+                </Link>
+              </div>
+            ) : null}
           </Card>
         </div>
       )}
+
+      <Modal
+        open={!!semelhante}
+        onClose={() => setSemelhante(null)}
+        title="Pagamento igual a um recente"
+        footer={
+          <div className="flex gap-2.5">
+            <Button className="flex-1" onClick={() => setSemelhante(null)}>
+              Não, foi engano
+            </Button>
+            <Button variant="primary" className="flex-1" disabled={enviando} onClick={() => semelhante && void enviar({ ...semelhante, confirmarSemelhante: true })}>
+              Sim, é outro pagamento
+            </Button>
+          </div>
+        }
+      >
+        <p className="m-0 text-body">
+          Já há {semelhante ? `${PAY_LABEL[semelhante.meio].toLowerCase()} de ${brlCentavos(semelhante.valor + semelhante.gorjeta)}` : 'um pagamento igual'} nesta conta há poucos minutos. Registre só se o cliente pagou de novo.
+        </p>
+      </Modal>
+
+      <MotivoModal
+        open={!!desfazer}
+        titulo={desfazer ? `Desfazer ${PAY_LABEL[desfazer.meio].toLowerCase()} de ${brlCentavos(desfazer.valor)}` : ''}
+        explicacao={desfazer?.destino === 'caixa' ? 'O valor sai do caixa como lançamento desfeito. O pagamento original fica no histórico.' : 'O pagamento original fica no histórico, riscado.'}
+        confirmar="Desfazer pagamento"
+        onClose={() => setDesfazer(null)}
+        onConfirm={async (motivo) => desfazer && (await acao(() => services.contas.desfazer(desfazer.id, motivo), 'Pagamento desfeito', 'Não foi possível desfazer.')) && setDesfazer(null)}
+      />
+      <MotivoModal
+        open={tirarServico}
+        titulo="Remover a taxa de serviço"
+        explicacao="Só a pedido do cliente. Fica registrado quem removeu e por quê."
+        confirmar="Remover taxa"
+        onClose={() => setTirarServico(false)}
+        onConfirm={async (motivo) => (await acao(() => services.contas.removerServico(conta.ref, motivo), 'Taxa de serviço removida', 'Não foi possível remover.')) && setTirarServico(false)}
+      />
+      <DevolucaoModal
+        open={devolver}
+        valor={conta.aDevolver}
+        meios={[...new Set(resumo.map((p) => p.meio))]}
+        onClose={() => setDevolver(false)}
+        onConfirm={async (d) => (await acao(() => services.contas.pedirDevolucao(conta.ref, d), 'Devolução registrada. Confirme quando o dinheiro sair.', 'Não foi possível registrar.')) && setDevolver(false)}
+      />
     </Page>
   );
 }
 
-function MoneyInput({ label, value, onChange, strong }: { label: string; value: string; onChange: (v: string) => void; strong?: boolean }) {
+function Linha({ rotulo, valor }: { rotulo: string; valor: number }) {
   return (
-    <label className="flex flex-col gap-1.5 text-14 font-semibold">
-      {label}
-      <span className={cx('flex h-14 items-center gap-2 rounded-14 px-3.5 focus-within:border-ink', strong ? 'border-2 border-ink' : 'border-[1.5px] border-field')}>
-        <span className="text-18 font-normal text-support">R$</span>
-        <input
-          type="text"
-          inputMode="decimal"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="w-full min-w-0 border-0 bg-transparent p-0 text-24 font-bold text-ink outline-none"
-        />
-      </span>
-    </label>
+    <div className="flex justify-between gap-2 border-t border-line-3 py-1.5 text-14">
+      <span>{rotulo}</span>
+      <span className="whitespace-nowrap">{brlCentavos(valor)}</span>
+    </div>
+  );
+}
+
+/** Seção 5.2: só o dinheiro recebido no caixa entra na gaveta. */
+function destinoResumo(pagamentos: PagamentoConta[]): string {
+  const noCaixa = pagamentos.filter((p) => p.destino === 'caixa').reduce((t, p) => t + p.valor, 0);
+  const entregador = pagamentos.some((p) => p.destino === 'entregador');
+  const partes = [
+    noCaixa > 0 ? `${brlCentavos(noCaixa)} em dinheiro entrou no caixa.` : 'Nada entrou na gaveta do caixa.',
+    pagamentos.some((p) => p.destino === 'conta' || p.destino === 'maquininha') ? 'Pix e cartão não passam pela gaveta.' : '',
+    entregador ? 'O que ficou com o entregador entra no acerto dele.' : '',
+  ];
+  return partes.filter(Boolean).join(' ');
+}
+
+function MotivoModal({
+  open,
+  titulo,
+  explicacao,
+  confirmar,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  titulo: string;
+  explicacao: string;
+  confirmar: string;
+  onClose: () => void;
+  onConfirm: (motivo: string) => Promise<unknown>;
+}) {
+  const [motivo, setMotivo] = useState('');
+  const fechar = () => {
+    setMotivo('');
+    onClose();
+  };
+  return (
+    <Modal
+      open={open}
+      onClose={fechar}
+      title={titulo}
+      footer={
+        <Button variant="primary" className="h-12 w-full" disabled={!motivo.trim()} onClick={() => void onConfirm(motivo.trim()).then(() => setMotivo(''))}>
+          {confirmar}
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="m-0 text-body">{explicacao}</p>
+        <TextField label="Motivo" value={motivo} placeholder="Fica registrado" onChange={(e) => setMotivo(e.target.value)} />
+      </div>
+    </Modal>
+  );
+}
+
+function DevolucaoModal({
+  open,
+  valor,
+  meios,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  valor: number;
+  meios: PayMethod[];
+  onClose: () => void;
+  onConfirm: (d: { valor: number; meio: PayMethod; motivo: string }) => Promise<unknown>;
+}) {
+  const [meio, setMeio] = useState<PayMethod | ''>('');
+  const [motivo, setMotivo] = useState('');
+  const m = meio || meios[0] || 'dinheiro';
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={`Devolver ${brlCentavos(valor)} ao cliente`}
+      footer={
+        <Button variant="primary" className="h-12 w-full" disabled={!motivo.trim()} onClick={() => void onConfirm({ valor, meio: m, motivo: motivo.trim() })}>
+          Registrar devolução
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="m-0 text-body">A devolução fica pendente até o dinheiro sair de verdade. Em dinheiro, sai do caixa quando você confirmar.</p>
+        <SelectField label="Devolver em" value={m} onChange={(e) => setMeio(e.target.value as PayMethod)} options={METHODS.map((x) => ({ value: x.value, label: x.label }))} />
+        <TextField label="Motivo" value={motivo} placeholder="Ex.: pedido cancelado" onChange={(e) => setMotivo(e.target.value)} />
+      </div>
+    </Modal>
   );
 }

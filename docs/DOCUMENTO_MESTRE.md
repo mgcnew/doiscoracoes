@@ -20,6 +20,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.3 | 02/12/2026 | Acesso por PIN no backend (D-11): valores iniciais de tentativas, bloqueio e duração da sessão na seção 6; entrega do PIN pela tela do proprietário |
 | 1.4 | 02/12/2026 | Catálogo no backend (etapa 5): detalhes do cálculo de preço registrados como PRC-003, a confirmar |
 | 1.5 | 02/12/2026 | Pedidos e comandas no backend (etapa 6): permissões de cancelar e transferir registradas como PED-001, a confirmar |
+| 1.6 | 02/12/2026 | Pagamentos no backend (etapa 7b): quem recebe, desfaz, remove a taxa de serviço, fecha a mesa e devolve, e outros detalhes, registrados como PAG-001, a confirmar. 10% de taxa de serviço como valor de exemplo na seção 6 |
 
 ### Limites de integridade desta versão
 
@@ -207,6 +208,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 | FIN-003 | Taxa de serviço opcional, percentual configurável e removível a pedido do cliente; gorjeta espontânea separada dos produtos; registro e prestação de contas, sem distribuição automática a funcionários na V1. | [PT] | aprovada; base de cálculo na C-Q12 |
 | C-Q12 | A taxa de serviço é calculada sobre o **subtotal dos produtos líquidos de descontos**, sem a taxa de entrega, e pode ser removida a pedido do cliente. | [PD] | aprovada |
 | FIN-068 | **Canais da taxa de serviço.** A taxa de serviço é ligada ou desligada por canal (salão, balcão, retirada, delivery) em Configurações. Padrão inicial: só o salão ligado. O percentual também é configurável. | [R01] (B3) | aprovada |
+| PAG-001 | **Detalhes do recebimento** (interpretação da implementação, a confirmar): (a) recebe pagamento quem tem "Criar e editar pedidos" ou "Operar o próprio caixa"; o dinheiro recebido no caixa entra no turno aberto, seja quem for que recebeu, e sem caixa aberto não se recebe em dinheiro no caixa. (b) Registrar o pagamento é a confirmação, inclusive do Pix conferido pela pessoa (FIN-053). (c) Quem lançou desfaz o próprio pagamento enquanto a conta está aberta; nos demais casos, desfazer exige "Cancelar ou recusar pedidos". (d) Tirar a taxa de serviço a pedido do cliente pode ser feito por quem recebe, com motivo. (e) Pedir devolução exige "Cancelar ou recusar pedidos"; confirmar devolução em dinheiro exige "Operar o próprio caixa", porque o dinheiro sai da gaveta. (f) A mesa só fecha quitada, sem pedido aguardando ou em preparo e sem valor a devolver em aberto; pedido pronto é dado como entregue ao fechar. (g) Pagamento igual (mesmo meio e valor) na mesma conta em até 10 minutos pede confirmação (FIN-051). (h) O percentual da taxa de serviço fica guardado na conta quando ela abre; mudar a configuração não altera conta aberta. | [IMPL] (v1.6) | aprovada pelo desenvolvimento; confirmar com o proprietário |
 | FIN-035 | A forma de pagamento escolhida no cardápio é intenção, **não pagamento confirmado**; só a confirmação real por operador autorizado ou integração válida conta; no dinheiro, pergunta-se se precisa de troco e para quanto; impedir duplicidade. | [PT] | aprovada |
 | FIN-050 | Pagamentos incorretos não são sobrescritos: faz-se uma reversão administrativa vinculada e um novo lançamento correto, ajustando saldos conforme a realidade, sem criar reembolso ou recebimento fictício; com autorização, motivo, antes e depois e auditoria. | [PT] | aprovada |
 | FIN-051 | Identificador único e idempotência para pagamentos; alerta de pagamentos semelhantes, mas permitindo pagamentos legítimos distintos com confirmação; duplicidade verdadeira se corrige por reversão administrativa, e devolução real pela FIN-016; auditoria. | [PT] | aprovada; estendida pela FIN-061 |
@@ -425,7 +427,7 @@ São **dados**, não decisões: o sistema tem de permitir configurá-los, e nenh
 | Adicional por km excedente | EST-02 | **a informar** | — |
 | Endereço de origem das rotas | EST-02 | **a informar** | — |
 | Distância máxima ou área atendida | EST-02 | **a informar** | "acima de 8 km não entrega" |
-| Percentual da taxa de serviço | FIN-003 | **a informar** | — |
+| Percentual da taxa de serviço | FIN-003 | **a informar** (10% de exemplo no sistema, editável) | — |
 | Canais com taxa de serviço | FIN-068 | só salão (padrão aprovado) | — |
 | Contas financeiras e saldos iniciais | FIN-014 | **a informar** | — |
 | Conta de destino de cada meio de pagamento | FIN-015, FIN-053 | **a informar** | — |
@@ -498,6 +500,7 @@ Nenhum item. O backend foi autorizado em 02/12/2026 (DEC-13).
 | 11 | **Parâmetros da seção 6** (taxa de entrega, percentual da taxa de serviço, contas, bandeiras, horários, categorias, alertas) | Proprietários, em Configurações | Na virada | Pendente; não bloqueia o desenvolvimento |
 | 12 | **Cadastro da equipe e dos produtos** nas telas | Proprietários | Antes da virada | Pendente |
 | 17 | **Uso do PDV Elgin (POSGo M10 Pro)** que o restaurante já tem. Uma ideia é usá-lo para liberar os entregadores, mas ainda não está decidido. Antes de decidir, conferir no aparelho o sistema, o navegador e a impressora embutida | Proprietário | Antes da homologação; não bloqueia o desenvolvimento | Em aberto |
+| 18 | **Confirmar as interpretações da implementação** PRC-003 (preço), PED-001 (cancelar e transferir) e PAG-001 (receber pagamento). Valem como estão até a resposta | Proprietário | Antes da homologação | Pendente |
 
 ### 8.3 Não bloqueiam a V1
 
@@ -525,10 +528,10 @@ O frontend atual foi feito a partir do design, antes destas decisões. Os compor
 | Entregador padrão "Diego" no Quadro | `frontend/src/domain/pedidos.ts:86` | C-07 |
 | Número do pedido gerado no navegador | `frontend/src/services/mock/pedidos.ts:10` | D-12, C-Q10 |
 | Acrescentar itens reabre pedido concluído | `frontend/src/services/mock/pedidos.ts:54-60` | D-10 (novo pedido na comanda) |
-| Receber pagamento não lança nada no caixa | `frontend/src/services/mock/pedidos.ts:61-64` | Seção 5.2 |
-| Mensagem "entraram no caixa do turno", incluindo Pix e cartão | `frontend/src/features/pedidos/ReceberPagamentoPage.tsx:85` | Seção 5.2 |
-| `Payment` sem identificador, recebedor, destino nem componentes | `frontend/src/domain/pagamento.ts:13-17` | FIN-051, FIN-061 |
-| Pagamento prévio fixo no componente | `frontend/src/features/pedidos/ReceberPagamentoPage.tsx:22` | FIN-052 |
+| ~~Receber pagamento não lança nada no caixa~~ (corrigido em 02/12/2026: dinheiro no caixa entra no turno aberto) | `frontend/src/services/mock/pedidos.ts:61-64` | Seção 5.2 |
+| ~~Mensagem "entraram no caixa do turno", incluindo Pix e cartão~~ (corrigido em 02/12/2026: só o dinheiro no caixa entra na gaveta) | `frontend/src/features/pedidos/ReceberPagamentoPage.tsx:85` | Seção 5.2 |
+| ~~`Payment` sem identificador, recebedor, destino nem componentes~~ (corrigido em 02/12/2026: pagamento com chave, destino e composição no backend) | `frontend/src/domain/pagamento.ts:13-17` | FIN-051, FIN-061 |
+| ~~Pagamento prévio fixo no componente~~ (corrigido em 02/12/2026: com a API, os pagamentos vêm do servidor; o simulado mantém o exemplo do design) | `frontend/src/features/pedidos/ReceberPagamentoPage.tsx:22` | FIN-052 |
 | "Marcar como paga" sobrescreve o valor da conta | `frontend/src/services/mock/financeiro.ts:21-23`; `frontend/src/features/financeiro/FinanceiroPage.tsx:330` | FIN-017 |
 | Cartão listado como conta a receber | `frontend/src/mocks/financeiro.ts:23-24` | FIN-015 |
 | "Informar saldo" sobrescreve o saldo calculado | `frontend/src/services/mock/financeiro.ts:50-52` | FIN-014 |

@@ -1,5 +1,4 @@
 import type { ClienteDelivery, HistoryEntry, Mesa, Order, OrderItem, OrderType } from '@/domain/pedidos';
-import type { Payment } from '@/domain/pagamento';
 import type { ItemMontado } from '@/domain/produtos';
 
 export interface HistoricoDia {
@@ -40,7 +39,6 @@ export interface PedidosService {
   refuse(id: number, motivo: string): Promise<void>;
   create(input: NewOrderInput): Promise<Order>;
   addItems(id: number, itens: OrderItem[]): Promise<void>;
-  pay(id: number, pagamentos: Payment[]): Promise<void>;
   history(): Promise<HistoricoDia>;
   /** Mapa do salão (tela do garçom). */
   mesas(): Promise<Mesa[]>;

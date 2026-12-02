@@ -5,6 +5,7 @@ import type { Db } from './db/index.ts';
 import type { ParametrosAcesso } from './acesso/sessao.ts';
 import { rotasAcesso } from './routes/acesso.ts';
 import { rotasCaixa } from './routes/caixa.ts';
+import { rotasPagamentos } from './routes/pagamentos.ts';
 import { rotasCatalogo } from './routes/catalogo.ts';
 import { rotasPedidos } from './routes/pedidos.ts';
 import { rotasPessoas } from './routes/pessoas.ts';
@@ -53,5 +54,6 @@ export function buildApp({ db, acesso, logger = false }: AppDeps) {
   rotasCatalogo(app, db);
   rotasPedidos(app, db);
   rotasCaixa(app, db);
+  rotasPagamentos(app, db);
   return app;
 }

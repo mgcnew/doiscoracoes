@@ -46,3 +46,36 @@ export function dividir(total: number, partes: number): number[] {
   parts[partes - 1] = cents(total) - base * (partes - 1);
   return parts.map((c) => c / 100);
 }
+
+/** C-Q12: percentual sobre os produtos líquidos, em centavos, meio centavo para cima. */
+export const taxaDeServico = (produtosCentavos: number, percentual: number) =>
+  produtosCentavos > 0 && percentual > 0 ? Math.floor((produtosCentavos * Math.round(percentual * 100) + 5_000) / 10_000) : 0;
+
+type Saldos = { produtos: number; entrega: number; servico: number };
+
+/**
+ * FIN-064: reparte o valor na proporção dos saldos pendentes, com os centavos que sobram nos
+ * maiores restos. O backend faz o mesmo cálculo (`backend/src/pagamentos/alocacao.ts`).
+ */
+export function alocarProporcional(valor: number, saldos: Saldos): Saldos {
+  const chaves = ['produtos', 'entrega', 'servico'] as const;
+  const r: Saldos = { produtos: 0, entrega: 0, servico: 0 };
+  const total = chaves.reduce((t, k) => t + Math.max(0, saldos[k]), 0);
+  if (valor <= 0 || total <= 0) return r;
+  if (valor >= total) {
+    for (const k of chaves) r[k] = Math.max(0, saldos[k]);
+    return r;
+  }
+  const partes = chaves.map((k) => {
+    const exato = (valor * Math.max(0, saldos[k])) / total;
+    return { k, base: Math.floor(exato), resto: exato - Math.floor(exato) };
+  });
+  let sobra = valor - partes.reduce((t, p) => t + p.base, 0);
+  for (const p of [...partes].sort((a, b) => b.resto - a.resto)) {
+    if (sobra === 0) break;
+    p.base += 1;
+    sobra -= 1;
+  }
+  for (const p of partes) r[p.k] = p.base;
+  return r;
+}

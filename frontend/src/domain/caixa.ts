@@ -1,6 +1,6 @@
 /** Caixa do turno: regras puras (fundo variável, movimentos, conferência). */
 
-export type CashKind = 'abertura' | 'venda' | 'devolucao' | 'troco' | 'sangria' | 'despesa' | 'reversao';
+export type CashKind = 'abertura' | 'venda' | 'devolucao' | 'troco' | 'sangria' | 'despesa' | 'reversao' | 'estorno';
 export type CashStep = 'abrir' | 'turno' | 'fechar' | 'fechado';
 
 export interface CashMove {
@@ -26,6 +26,7 @@ export const KIND_INFO: Record<CashKind, { tipo: string; tone: 'neutral' | 'succ
   sangria: { tipo: 'Sangria', tone: 'warning' },
   despesa: { tipo: 'Pagamento de despesa', tone: 'danger' },
   reversao: { tipo: 'Lançamento desfeito', tone: 'neutral' },
+  estorno: { tipo: 'Devolução ao cliente', tone: 'danger' },
 };
 
 const c = (v: number) => Math.round(v * 100);

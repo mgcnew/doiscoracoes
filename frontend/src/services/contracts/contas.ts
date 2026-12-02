@@ -1,0 +1,99 @@
+import type { PayMethod } from '@/domain/pagamento';
+import type { OrderType } from '@/domain/pedidos';
+
+/** Seção 5.2 do Mestre: onde o dinheiro ficou. */
+export type DestinoPagamento = 'caixa' | 'conta' | 'maquininha' | 'entregador';
+
+/** A conta é a comanda da mesa ou o pedido de balcão, retirada e delivery. */
+export interface RefConta {
+  tipo: 'comanda' | 'pedido';
+  id: string;
+}
+
+/** Valores em centavos (invariante 13). */
+export interface Componentes {
+  produtos: number;
+  entrega: number;
+  servico: number;
+  gorjeta: number;
+}
+
+export interface PagamentoConta {
+  id: string;
+  meio: PayMethod;
+  destino: DestinoPagamento;
+  valor: number;
+  componentes: Componentes;
+  troco: number;
+  autor: string;
+  hora: string;
+  lancadoDepois: boolean;
+  /** Já corrigido por uma reversão. */
+  revertido: boolean;
+  /** É a reversão de outro pagamento. */
+  reversao: boolean;
+  motivo: string | null;
+}
+
+export interface DevolucaoConta {
+  id: string;
+  valor: number;
+  meio: PayMethod;
+  motivo: string;
+  pedidoPor: string;
+  /** Pedida, mas o dinheiro ainda não saiu (FIN-016). */
+  pendente: boolean;
+}
+
+export interface Conta {
+  ref: RefConta;
+  /** "Mesa 7" ou "Pedido #1050". */
+  titulo: string;
+  tipo: OrderType;
+  pedidos: number[];
+  itens: Array<{ descricao: string; quantidade: number; total: number }>;
+  entregador: string | null;
+  /** Percentual da taxa de serviço (0 quando o canal não cobra); removida a pedido do cliente. */
+  servico: { percentual: number; removido: { por: string | null; motivo: string } | null };
+  devido: Componentes;
+  total: number;
+  totalPago: number;
+  falta: number;
+  /** Pago a mais, ainda sem devolução pedida. */
+  aDevolver: number;
+  pagamentos: PagamentoConta[];
+  devolucoes: DevolucaoConta[];
+  fechada: boolean;
+  /** Há pedido da mesa ainda na cozinha: a conta não fecha. */
+  naCozinha: boolean;
+}
+
+export interface NovoPagamento {
+  /** FIN-051: a mesma chave num reenvio não cria outro pagamento. */
+  chave: string;
+  meio: PayMethod;
+  destino?: DestinoPagamento;
+  /** Para a conta, sem a gorjeta. */
+  valor: number;
+  gorjeta: number;
+  /** Dinheiro: quanto o cliente entregou. */
+  recebido?: number;
+  /** FIN-067: horário real, quando lançado depois. */
+  ocorridoEm?: string;
+  /** A pessoa confirmou que é outro pagamento, igual a um recente. */
+  confirmarSemelhante?: boolean;
+}
+
+/**
+ * Receber pagamento. Cada pagamento é gravado ao registrar (FIN-061) e só sai por reversão.
+ * Erros chegam como Error com a mensagem; `codigo` = 'pagamento_semelhante' pede confirmação.
+ */
+export interface ContasService {
+  doPedido(numero: number): Promise<Conta>;
+  receber(ref: RefConta, pagamento: NovoPagamento): Promise<Conta>;
+  desfazer(pagamentoId: string, motivo: string): Promise<Conta>;
+  removerServico(ref: RefConta, motivo: string): Promise<Conta>;
+  fechar(ref: RefConta): Promise<Conta>;
+  pedirDevolucao(ref: RefConta, d: { valor: number; meio: PayMethod; motivo: string }): Promise<Conta>;
+  confirmarDevolucao(id: string): Promise<Conta>;
+}

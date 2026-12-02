@@ -67,4 +67,30 @@ test.describe('pedidos', () => {
     await expect(page.getByText(/Pedido #1053/)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Ligar para o restaurante, (35) 3221-4080' })).toHaveAttribute('href', 'tel:3532214080');
   });
+
+  test('receber pagamento: parcial, desfazer, serviço removido, troco e fechar a mesa', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/pedidos/1049/pagamento');
+    await expect(page.getByText('Taxa de serviço (10%)')).toBeVisible();
+    await expect(page.getByText('Falta receber R$ 81,15')).toBeVisible();
+
+    // Desfazer o Pix do design: a conta volta a dever tudo e o Pix fica riscado.
+    await page.getByRole('button', { name: 'Desfazer Pix R$ 80,00' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Motivo').fill('lançado na mesa errada');
+    await dialog.getByRole('button', { name: 'Desfazer pagamento' }).click();
+    await expect(page.getByText('Falta receber R$ 161,15')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Remover a pedido do cliente' }).click();
+    await page.getByRole('dialog').getByLabel('Motivo').fill('cliente pediu');
+    await page.getByRole('dialog').getByRole('button', { name: 'Remover taxa' }).click();
+    await expect(page.getByText('Falta receber R$ 146,50')).toBeVisible();
+
+    await page.getByLabel('Cliente entregou').fill('150,00');
+    await expect(page.getByText('Troco a devolver')).toBeVisible();
+    await page.getByRole('button', { name: 'Registrar R$ 146,50 em dinheiro' }).click();
+    await expect(page.getByText('Conta quitada')).toBeVisible();
+    await page.getByRole('button', { name: 'Fechar a conta da mesa 7' }).click();
+    await expect(page.getByRole('heading', { name: 'Mesa 7 paga' })).toBeVisible();
+    await expect(page.getByText(/R\$ 146,50 em dinheiro entrou no caixa/)).toBeVisible();
+  });
 });

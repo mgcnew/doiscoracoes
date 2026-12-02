@@ -19,6 +19,8 @@ interface PedidoApi {
   clienteTelefone: string | null;
   taxaEntrega: number;
   total: number;
+  /** Já pago no pedido avulso, ou na comanda inteira quando é de mesa. */
+  pago: number;
   entregador: { id: string; nome: string } | null;
   criadoPor: string | null;
   motivoRecusa: string | null;
@@ -41,6 +43,13 @@ const ha = (iso: string | null) => {
 };
 
 const TIPO: Record<PedidoApi['canal'], OrderType> = { salao: 'mesa', balcao: 'balcao', retirada: 'balcao', delivery: 'delivery' };
+
+function situacaoDoPagamento(p: PedidoApi): string {
+  if (p.canal === 'salao') return p.pago > 0 ? `${brlCentavos(p.pago)} já pagos na mesa` : 'Paga ao fechar a mesa';
+  if (p.pago >= p.total && p.total > 0) return 'Pago';
+  if (p.pago > 0) return `Pago ${brlCentavos(p.pago)}, falta ${brlCentavos(p.total - p.pago)}`;
+  return p.taxaEntrega ? `A receber, taxa ${brlCentavos(p.taxaEntrega)}` : 'A receber';
+}
 
 /** Traduz para o formato que o Quadro, a Cozinha e as Mesas já usam. */
 export function paraOrder(p: PedidoApi): Order {
@@ -78,8 +87,7 @@ export function paraOrder(p: PedidoApi): Order {
         cancelados: i.quantidadeCancelada,
       })),
     ...(p.alteradoEm && { alterado: true }),
-    // Pagamento é da etapa 7.
-    pag: p.canal === 'salao' ? 'Paga ao fechar a mesa' : p.taxaEntrega ? `A receber, taxa ${brlCentavos(p.taxaEntrega)}` : 'A receber',
+    pag: situacaoDoPagamento(p),
     total: p.total / 100,
     ...(p.entregador && { entregador: p.entregador.nome, entregadorId: p.entregador.id }),
     timeline: p.eventos.map((e) => ({ hora: hora(e.em), evento: e.autor ? `${e.evento} (${e.autor})` : e.evento })),
@@ -195,9 +203,6 @@ export const httpPedidos: PedidosService = {
     if (!mesa) throw new Error('Só pedidos de mesa recebem itens novos');
     await api('POST', '/pedidos', { canal: 'salao', mesa, itens: itens.map((i) => itemApi(i.ref, i.q, i.obs)) });
     await recarregar();
-  },
-  async pay() {
-    throw new Error('Receber pagamento chega na etapa 7.');
   },
   async history() {
     const { pedidos } = await api<{ pedidos: PedidoApi[] }>('GET', '/pedidos/historico');

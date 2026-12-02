@@ -1,6 +1,5 @@
 import type { PedidosService } from '../contracts/pedidos';
 import type { Order } from '@/domain/pedidos';
-import { PAY_LABEL } from '@/domain/pagamento';
 import { brl } from '@/lib/format';
 import { HISTORY, LIVE_ORDERS, MESAS, PEDIDOS_NO_DIA, REFUSE_REASONS } from '@/mocks/pedidos';
 import { DELIVERY_CLIENTE, MESAS_OCUPADAS } from '@/mocks/catalogo';
@@ -58,10 +57,6 @@ export const mockPedidos: PedidosService = {
       const conta = o.conta ? [...o.conta, ...itens.map((i) => ({ descricao: `${i.q}x ${i.nome}`, valor: (i.preco ?? 0) * i.q, status: i.status }))] : undefined;
       return { ...o, stage: o.stage === 'concluido' ? 'preparo' : o.stage, itens: [...o.itens, ...itens], conta, total: Math.round((o.total + add) * 100) / 100 };
     });
-  },
-  async pay(id, pagamentos) {
-    const desc = pagamentos.map((p) => `${PAY_LABEL[p.metodo]} ${brl(p.valor)}`).join(', ');
-    patchOrder(id, (o) => ({ ...o, stage: 'concluido', pag: desc, timeline: [...o.timeline, { hora: '20h40', evento: `Pago: ${desc}` }] }));
   },
   async history() {
     return { pedidos: HISTORY, totalNoDia: PEDIDOS_NO_DIA };

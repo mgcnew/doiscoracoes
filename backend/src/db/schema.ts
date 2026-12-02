@@ -154,6 +154,10 @@ export interface ComandaTable {
   aberta_por: string | null;
   aberta_em: ColumnType<Date, never, never>;
   fechada_em: Date | null;
+  servico_centesimos: Generated<number>;
+  servico_removido_em: Date | null;
+  servico_removido_por: string | null;
+  servico_removido_motivo: string | null;
 }
 
 export type EtapaPedido = 'aguardando' | 'preparo' | 'pronto' | 'entrega' | 'concluido' | 'recusado' | 'cancelado';
@@ -182,6 +186,10 @@ export interface PedidoTable {
   pronto_em: Date | null;
   saiu_em: Date | null;
   encerrado_em: Date | null;
+  servico_centesimos: Generated<number>;
+  servico_removido_em: Date | null;
+  servico_removido_por: string | null;
+  servico_removido_motivo: string | null;
 }
 
 export interface PedidoItemTable {
@@ -227,7 +235,7 @@ export interface TurnoCaixaTable {
   reconhecido_em: Date | null;
 }
 
-export type TipoMovimentoCaixa = 'suprimento' | 'sangria' | 'despesa' | 'venda' | 'devolucao_entregador' | 'reversao';
+export type TipoMovimentoCaixa = 'suprimento' | 'sangria' | 'despesa' | 'venda' | 'devolucao_entregador' | 'reversao' | 'devolucao_cliente';
 
 export interface MovimentoCaixaTable {
   id: Generated<string>;
@@ -242,6 +250,48 @@ export interface MovimentoCaixaTable {
   lancado_em: ColumnType<Date, never, never>;
   lancado_depois: Generated<boolean>;
   reverte_id: string | null;
+}
+
+export type MeioPagamento = 'dinheiro' | 'pix' | 'credito' | 'debito' | 'vale';
+export type DestinoPagamento = 'caixa' | 'conta' | 'maquininha' | 'entregador';
+
+export interface PagamentoTable {
+  id: Generated<string>;
+  chave: string;
+  comanda_id: string | null;
+  pedido_id: string | null;
+  meio: MeioPagamento;
+  destino: DestinoPagamento;
+  entregador_id: string | null;
+  valor_centavos: number;
+  produtos_centavos: number;
+  entrega_centavos: number;
+  servico_centavos: number;
+  gorjeta_centavos: number;
+  recebido_centavos: number | null;
+  troco_centavos: Generated<number>;
+  turno_id: string | null;
+  movimento_caixa_id: string | null;
+  autor_id: string;
+  ocorrido_em: Date;
+  lancado_em: ColumnType<Date, never, never>;
+  lancado_depois: Generated<boolean>;
+  reverte_id: string | null;
+  motivo: string | null;
+}
+
+export interface DevolucaoTable {
+  id: Generated<string>;
+  comanda_id: string | null;
+  pedido_id: string | null;
+  valor_centavos: number;
+  meio: MeioPagamento;
+  motivo: string;
+  pedido_por: string;
+  pedido_em: ColumnType<Date, never, never>;
+  confirmado_por: string | null;
+  confirmado_em: Date | null;
+  movimento_caixa_id: string | null;
 }
 
 export interface Database {
@@ -266,6 +316,8 @@ export interface Database {
   pedido_evento: PedidoEventoTable;
   turno_caixa: TurnoCaixaTable;
   movimento_caixa: MovimentoCaixaTable;
+  pagamento: PagamentoTable;
+  devolucao: DevolucaoTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;

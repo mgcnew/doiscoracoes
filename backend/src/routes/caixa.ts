@@ -5,6 +5,7 @@ import {
   categoriasDespesa,
   fecharCaixa,
   historicoDeFechamentos,
+  recebidoForaDaGaveta,
   reconhecerDiferenca,
   registrarMovimento,
   reverterMovimento,
@@ -20,7 +21,11 @@ export function rotasCaixa(app: FastifyInstance, db: Db): void {
   const auth = { preHandler: exigirSessao(db) };
   const ator = (request: Parameters<typeof sessaoDe>[0]) => sessaoDe(request).ator;
 
-  app.get('/caixa', auth, async () => ({ ...(await situacaoDoCaixa(db)), categoriasDespesa: await categoriasDespesa(db) }));
+  app.get('/caixa', auth, async () => {
+    const s = await situacaoDoCaixa(db);
+    const turno = s.aberto ?? s.ultimoFechado;
+    return { ...s, categoriasDespesa: await categoriasDespesa(db), foraDaGaveta: turno ? await recebidoForaDaGaveta(db, turno) : [] };
+  });
   app.get('/caixa/fechamentos', auth, async (request) => ({ fechamentos: await historicoDeFechamentos(db, ator(request)) }));
   app.post('/caixa/abrir', auth, async (request, reply) => reply.code(201).send(await abrirCaixa(db, ator(request), request.body as never)));
   app.post('/caixa/movimentos', auth, async (request, reply) => reply.code(201).send(await registrarMovimento(db, ator(request), request.body as never)));
