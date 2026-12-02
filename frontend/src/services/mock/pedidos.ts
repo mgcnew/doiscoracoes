@@ -72,6 +72,15 @@ export const mockPedidos: PedidosService = {
   async motivosRecusa() {
     return REFUSE_REASONS;
   },
+  async cancelar(id, motivo) {
+    patchOrder(id, (o) => ({ ...o, stage: 'cancelado', timeline: [...o.timeline, { hora: '20h40', evento: `Cancelado: ${motivo}` }] }));
+  },
+  async cancelarItem() {
+    throw new Error('Na demonstração, os itens não são cancelados um a um.');
+  },
+  async transferirMesa(de, para) {
+    store.set((list) => list.map((o) => (o.mesa === de ? { ...o, mesa: para, onde: `Mesa ${para}` } : o)));
+  },
   async entregadores() {
     return RIDERS.map((r) => ({ id: r.id, nome: r.nome }));
   },

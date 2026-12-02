@@ -1,8 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Button, ButtonLink, Dot, Modal, SearchField, SelectField, useToast } from '@/components/ui';
+import { Button, ButtonLink, Dot, Modal, SearchField, SelectField, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useOrders } from '@/hooks/useOrders';
+import { diaEHora, useAgora } from '@/hooks/useAgora';
+import { useUser } from '@/app/session';
+import { tem } from '@/domain/user';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
 import { LIVE_STAGES, TYPE_TAG, isLive, matchesSearch, matchesType, nextStep, type Order, type TypeFilter } from '@/domain/pedidos';
@@ -20,6 +23,10 @@ const FILTERS: Array<{ value: TypeFilter; label: string }> = [
 export function PedidosPage() {
   const orders = useOrders();
   const toast = useToast();
+  const agora = useAgora();
+  const user = useUser();
+  const [cancelando, setCancelando] = useState<Order | null>(null);
+  const [motivoCancelar, setMotivoCancelar] = useState('');
   const [params] = useSearchParams();
   const [filter, setFilter] = useState<TypeFilter>('todos');
   const [q, setQ] = useState(params.get('pedido') ?? '');
@@ -77,7 +84,7 @@ export function PedidosPage() {
     <Page className="xl:px-8 xl:pt-7 xl:pb-10" >
       <PageHeader
         title="Pedidos"
-        description="Sábado, 28/11, 20h40. Toque na ação do cartão para passar o pedido para a próxima etapa."
+        description={`${services.auth.demo ? 'Sábado, 28/11, 20h40' : diaEHora(agora)}. Toque na ação do cartão para passar o pedido para a próxima etapa.`}
         actions={
           <>
             <SearchField
@@ -144,7 +151,14 @@ export function PedidosPage() {
                 </p>
               )}
               {cards.map((o) => (
-                <OrderCard key={o.id} order={o} onAdvance={() => void advance(o)} onRefuse={() => setRefusing(o)} />
+                <OrderCard
+                  key={o.id}
+                  order={o}
+                  onAdvance={() => void advance(o)}
+                  onRefuse={() => setRefusing(o)}
+                  // FIN-001: cancelar exige permissão e motivo; na demonstração fica escondido.
+                  onCancel={!services.auth.demo && tem(user, 'ped_cancel') && o.stage !== 'aguardando' ? () => setCancelando(o) : undefined}
+                />
               ))}
             </section>
           );
@@ -174,6 +188,40 @@ export function PedidosPage() {
         <SelectField label="Motivo" value={motivo} onChange={(e) => setReason(e.target.value)} options={motivos.map((r) => ({ value: r, label: r }))} />
       </Modal>
 
+      <Modal
+        open={!!cancelando}
+        onClose={() => setCancelando(null)}
+        title={`Cancelar o pedido #${cancelando?.id ?? ''}?`}
+        width={440}
+        variant="dialog"
+        footer={
+          <>
+            <Button onClick={() => setCancelando(null)}>Voltar</Button>
+            <Button
+              variant="danger"
+              disabled={!motivoCancelar.trim()}
+              onClick={async () => {
+                const o = cancelando;
+                if (!o) return;
+                try {
+                  await services.pedidos.cancelar(o.id, motivoCancelar.trim());
+                  setCancelando(null);
+                  setMotivoCancelar('');
+                  toast.show({ message: `Pedido #${o.id} cancelado e guardado no histórico.` });
+                } catch (e) {
+                  falhou(e);
+                }
+              }}
+            >
+              Cancelar pedido
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0 text-15 text-body">O pedido sai do quadro e da cozinha. O número e o motivo ficam no histórico.</p>
+        <TextField label="Motivo" value={motivoCancelar} placeholder="Ex.: cliente desistiu" onChange={(e) => setMotivoCancelar(e.target.value)} />
+      </Modal>
+
       <Modal open={!!despachando} onClose={() => setDespachando(null)} title={`Quem leva o pedido #${despachando?.id ?? ''}?`} width={420} variant="dialog">
         {entregadores.length === 0 ? (
           <p className="m-0 text-15 text-body">Nenhum entregador ativo. Cadastre em Usuários e permissões, com o perfil Entregador.</p>
@@ -191,7 +239,7 @@ export function PedidosPage() {
   );
 }
 
-function OrderCard({ order: o, onAdvance, onRefuse }: { order: Order; onAdvance: () => void; onRefuse: () => void }) {
+function OrderCard({ order: o, onAdvance, onRefuse, onCancel }: { order: Order; onAdvance: () => void; onRefuse: () => void; onCancel?: () => void }) {
   const step = nextStep(o);
   return (
     <article className="flex flex-col gap-2.5 rounded-14 border border-line bg-surface p-3.5">
@@ -200,6 +248,7 @@ function OrderCard({ order: o, onAdvance, onRefuse }: { order: Order; onAdvance:
           <span className="flex items-center gap-2">
             <strong className="text-16 font-bold">#{o.id}</strong>
             <span className={cx('rounded-full px-2 py-0.5 text-12 font-bold', TYPE_TAG[o.tipo])}>{o.onde}</span>
+            {o.alterado && <span className="rounded-full bg-warn-bg px-2 py-0.5 text-12 font-bold text-warn-ink">Alterado</span>}
           </span>
           <span className="text-13 text-support">{o.quem}</span>
         </div>
@@ -230,6 +279,11 @@ function OrderCard({ order: o, onAdvance, onRefuse }: { order: Order; onAdvance:
             {step.label}
           </Button>
         </div>
+      )}
+      {onCancel && (
+        <Button variant="ghost" size="sm" className="self-start px-0 text-bad-ink hover:bg-transparent" onClick={onCancel}>
+          Cancelar pedido
+        </Button>
       )}
       {o.tipo === 'mesa' && (o.stage === 'preparo' || o.stage === 'pronto') && (
         <ButtonLink to={`/pedidos/${o.id}/pagamento`} variant="ghost" size="sm" className="tap self-start px-0 hover:bg-transparent">

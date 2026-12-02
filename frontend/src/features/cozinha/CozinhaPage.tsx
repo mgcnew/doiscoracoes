@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { Icon, useToast } from '@/components/ui';
 import { Logo } from '@/components/layout/Logo';
 import { useOrders } from '@/hooks/useOrders';
+import { horaCurta, useAgora } from '@/hooks/useAgora';
 import { services } from '@/services';
 import { isLate } from '@/domain/pedidos';
 import { cx } from '@/lib/cx';
@@ -13,6 +14,7 @@ import { cx } from '@/lib/cx';
 export function CozinhaPage() {
   const orders = useOrders();
   const toast = useToast();
+  const agora = useAgora();
   const list = orders.filter((o) => o.stage === 'preparo').sort((a, b) => (b.minutos ?? 0) - (a.minutos ?? 0));
 
   const done = async (id: number, onde: string) => {
@@ -39,7 +41,7 @@ export function CozinhaPage() {
             <strong className="text-ink">{list.length}</strong> em preparo
           </span>
         </div>
-        <span className="font-display text-26 font-semibold">20h40</span>
+        <span className="font-display text-26 font-semibold">{services.auth.demo ? '20h40' : horaCurta(agora)}</span>
       </header>
       <div className="grid flex-1 content-start gap-3.5 p-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
         {list.length === 0 && (

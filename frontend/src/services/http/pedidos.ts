@@ -1,10 +1,10 @@
 import type { PedidosService } from '../contracts/pedidos';
 import type { CatalogoService } from '../contracts/catalogo';
-import type { Catalogo as CatalogoPlano, CatalogCat, CatalogProduct } from '@/domain/catalogo';
-import type { Catalogo } from '@/domain/produtos';
+import { catalogoPlano } from '@/domain/catalogo';
+import type { Catalogo, ItemMontado } from '@/domain/produtos';
 import type { HistoryEntry, Mesa, Order, OrderType } from '@/domain/pedidos';
 import { brlCentavos } from '@/lib/format';
-import { api } from './client';
+import { api, tokenStore } from './client';
 import { createStore } from '../mock/store';
 
 /** Pedido como o backend devolve (`backend/src/pedidos`). Valores em centavos. */
@@ -22,11 +22,13 @@ interface PedidoApi {
   entregador: { id: string; nome: string } | null;
   criadoPor: string | null;
   motivoRecusa: string | null;
+  motivoCancelamento: string | null;
   criadoEm: string;
   preparoEm: string | null;
   prontoEm: string | null;
   saiuEm: string | null;
-  itens: Array<{ quantidade: number; descricao: string; unitario: number; desconto: number; observacao: string | null; total: number }>;
+  itens: Array<{ id: string; quantidade: number; quantidadeCancelada: number; descricao: string; unitario: number; desconto: number; observacao: string | null; total: number }>;
+  alteradoEm: string | null;
   eventos: Array<{ em: string; evento: string; autor: string | null }>;
 }
 
@@ -63,13 +65,19 @@ export function paraOrder(p: PedidoApi): Order {
     hora: hora(p.criadoEm),
     tempo,
     minutos: minutosDesde(p.preparoEm),
-    itens: p.itens.map((i) => ({
-      q: i.quantidade,
-      nome: i.descricao,
-      ...(i.observacao && { obs: i.observacao }),
-      preco: (i.unitario - i.desconto) / 100,
-      status: p.etapa === 'concluido' ? 'servido' : 'cozinha',
-    })),
+    // Só as unidades ativas; as canceladas ficam no histórico do pedido.
+    itens: p.itens
+      .filter((i) => i.quantidade > i.quantidadeCancelada)
+      .map((i) => ({
+        q: i.quantidade - i.quantidadeCancelada,
+        nome: i.descricao,
+        ...(i.observacao && { obs: i.observacao }),
+        preco: (i.unitario - i.desconto) / 100,
+        status: p.etapa === 'concluido' ? 'servido' : 'cozinha',
+        itemId: i.id,
+        cancelados: i.quantidadeCancelada,
+      })),
+    ...(p.alteradoEm && { alterado: true }),
     // Pagamento é da etapa 7.
     pag: p.canal === 'salao' ? 'Paga ao fechar a mesa' : p.taxaEntrega ? `A receber, taxa ${brlCentavos(p.taxaEntrega)}` : 'A receber',
     total: p.total / 100,
@@ -78,12 +86,35 @@ export function paraOrder(p: PedidoApi): Order {
   };
 }
 
-// Cache dos pedidos em andamento, relido a cada poucos segundos enquanto alguém assina.
+// Cache dos pedidos em andamento. Enquanto alguém assina, fica ouvindo os avisos ao vivo do
+// servidor (D-08) e relê a cada 30 s, para o caso de a conexão cair sem avisar.
 const store = createStore<Order[]>([]);
 const uuidDoNumero = new Map<number, string>();
 const ultimaMesa = new Map<number, number>();
 let timer: ReturnType<typeof setInterval> | null = null;
+let aoVivo: AbortController | null = null;
 let assinantes = 0;
+
+/** Lê o fluxo `/eventos/pedidos` com fetch (o EventSource não manda o cabeçalho da sessão). */
+async function ouvirAvisos(sinal: AbortSignal): Promise<void> {
+  while (!sinal.aborted) {
+    try {
+      const token = tokenStore.get();
+      const res = await fetch(`${import.meta.env.VITE_API_URL ?? ''}/eventos/pedidos`, { headers: token ? { authorization: `Bearer ${token}` } : {}, signal: sinal });
+      if (!res.ok || !res.body) throw new Error(String(res.status));
+      const leitor = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      for (;;) {
+        const { value, done } = await leitor.read();
+        if (done) break;
+        if (value.includes('event: pedidos')) void recarregar();
+      }
+    } catch {
+      if (sinal.aborted) return;
+    }
+    // Caiu: tenta de novo em alguns segundos.
+    await new Promise((r) => setTimeout(r, 3_000));
+  }
+}
 
 async function recarregar(): Promise<void> {
   try {
@@ -104,8 +135,12 @@ const uuid = (numero: number) => {
   return id;
 };
 
-/** "produtoId|tamanhoId" (ou só "produtoId" no item de preço único) → item do pedido no backend. */
-function itemApi(ref: string | undefined, q: number, obs?: string) {
+/**
+ * Item do pedido no backend: o item montado (meio a meio, bordas, desconto) ou a linha simples
+ * "produtoId|tamanhoId" (só "produtoId" no item de preço único).
+ */
+function itemApi(ref: string | undefined, q: number, obs?: string, montado?: ItemMontado) {
+  if (montado) return { quantidade: q, ...montado, observacao: obs || null };
   if (!ref) throw new Error('Item sem produto do catálogo');
   const [produtoId, tamanhoId] = ref.split('|');
   return { quantidade: q, sabores: [produtoId], tamanhoId: tamanhoId || null, observacao: obs || null };
@@ -117,13 +152,17 @@ export const httpPedidos: PedidosService = {
     const off = store.subscribe(listener);
     if (assinantes++ === 0) {
       void recarregar();
-      timer = setInterval(() => void recarregar(), 5_000);
+      timer = setInterval(() => void recarregar(), 30_000);
+      aoVivo = new AbortController();
+      void ouvirAvisos(aoVivo.signal);
     }
     return () => {
       off();
-      if (--assinantes === 0 && timer) {
-        clearInterval(timer);
+      if (--assinantes === 0) {
+        if (timer) clearInterval(timer);
+        aoVivo?.abort();
         timer = null;
+        aoVivo = null;
       }
     };
   },
@@ -145,7 +184,7 @@ export const httpPedidos: PedidosService = {
       clienteTelefone: input.cliente?.tel || null,
       endereco: input.cliente?.endereco || null,
       taxaEntregaCentavos: input.tipo === 'delivery' ? Math.round((input.cliente?.taxa ?? 0) * 100) : null,
-      itens: input.itens.map((i) => itemApi(i.ref, i.q, i.obs)),
+      itens: input.itens.map((i) => itemApi(i.ref, i.q, i.obs, i.item)),
     });
     await recarregar();
     return paraOrder(p);
@@ -172,10 +211,10 @@ export const httpPedidos: PedidosService = {
           hora: o.hora,
           tipo: o.tipo,
           onde: o.onde,
-          quem: p.etapa === 'recusado' ? `Recusado: ${p.motivoRecusa ?? ''}` : o.quem,
-          pag: p.etapa === 'recusado' ? '—' : o.pag,
+          quem: p.etapa === 'recusado' ? `Recusado: ${p.motivoRecusa ?? ''}` : p.etapa === 'cancelado' ? `Cancelado: ${p.motivoCancelamento ?? ''}` : o.quem,
+          pag: p.etapa === 'recusado' || p.etapa === 'cancelado' ? '—' : o.pag,
           total: o.total,
-          situacao: p.etapa === 'recusado' ? 'recusado' : 'concluido',
+          situacao: p.etapa === 'recusado' ? 'recusado' : p.etapa === 'cancelado' ? 'cancelado' : 'concluido',
           itens: p.itens.map((i) => ({ descricao: `${i.quantidade}x ${i.descricao}`, valor: brlCentavos(i.total) })),
           timeline: o.timeline,
         };
@@ -188,6 +227,18 @@ export const httpPedidos: PedidosService = {
   },
   async motivosRecusa() {
     return (await api<{ motivos: string[] }>('GET', '/pedidos/motivos-recusa')).motivos;
+  },
+  async cancelar(id, motivo) {
+    await api('POST', `/pedidos/${uuid(id)}/cancelar`, { motivo });
+    await recarregar();
+  },
+  async cancelarItem(id, itemId, quantidade, motivo) {
+    await api('POST', `/pedidos/${uuid(id)}/itens/${itemId}/cancelar`, { quantidade, motivo });
+    await recarregar();
+  },
+  async transferirMesa(de, para, motivo) {
+    await api('POST', `/mesas/${de}/transferir`, { paraMesa: para, motivo });
+    await recarregar();
   },
   async entregadores() {
     const { entregadores } = await api<{ entregadores: Array<{ id: string; nome: string; apelido: string | null }> }>('GET', '/entregadores');
@@ -202,39 +253,13 @@ export const httpPedidos: PedidosService = {
   },
 };
 
-/**
- * Adaptador da etapa 6a: o catálogo único em forma de lista simples, como o Novo pedido e
- * as Mesas já desenham (uma linha por pizza e tamanho). Meio a meio e bordas na tela: 6b.
- */
-export function catalogoPlano(c: Catalogo): CatalogoPlano {
-  const produtos: CatalogProduct[] = [];
-  for (const cat of c.categorias) {
-    for (const p of cat.produtos) {
-      for (const v of p.variacoes) {
-        const grupo: CatalogCat = v.tamanho ? (/m[eé]dia/i.test(v.tamanho.nome) ? 'M' : 'G') : /bebida/i.test(cat.nome) ? 'B' : 'R';
-        produtos.push({
-          id: v.tamanho ? `${p.id}|${v.tamanho.id}` : p.id,
-          cat: grupo,
-          nome: v.tamanho ? `Pizza ${v.tamanho.nome === 'Média' ? 'M' : v.tamanho.nome === 'Grande' ? 'G' : v.tamanho.nome} ${p.nome.toLowerCase()}` : p.nome,
-          preco: v.preco / 100,
-          flag: p.disponivel ? '' : 'indisp',
-        });
-      }
-    }
-  }
-  return {
-    produtos,
-    categorias: [
-      { id: 'G', label: 'Pizzas grandes' },
-      { id: 'M', label: 'Pizzas médias' },
-      { id: 'B', label: 'Bebidas' },
-      { id: 'R', label: 'Refeições' },
-    ],
-  };
-}
-
 export const httpCatalogo: CatalogoService = {
   async getCatalogo() {
     return catalogoPlano(await api<Catalogo>('GET', '/catalogo?canal=salao'));
+  },
+  completo: () => api<Catalogo>('GET', '/catalogo?canal=salao'),
+  async preco(canal, item) {
+    const r = await api<{ unitario: number; descricao: string }>('POST', '/catalogo/preco', { canal, sabores: item.sabores, tamanhoId: item.tamanhoId, complementos: item.complementos });
+    return { unitario: r.unitario, descricao: r.descricao };
   },
 };

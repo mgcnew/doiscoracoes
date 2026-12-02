@@ -1,14 +1,21 @@
 import { useCallback, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Card, ErrorState, Icon, IconButton, LoadingRows, buttonClasses, useToast } from '@/components/ui';
+import { Button, Card, ErrorState, Icon, IconButton, LoadingRows, Modal, SelectField, Stepper, TextField, buttonClasses, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { useOrders } from '@/hooks/useOrders';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import { contaLinhas, type Mesa, type OrderItem } from '@/domain/pedidos';
+import { contaLinhas, type Mesa, type Order, type OrderItem } from '@/domain/pedidos';
+import { tem } from '@/domain/user';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
+
+/** Linha da conta da mesa; com a API, sabe de qual pedido e item veio (para cancelar). */
+type LinhaDaConta = { descricao: string; valor: number; status?: OrderItem['status']; pedido?: number; item?: OrderItem };
+
+/** Pedidos da comanda aberta de uma mesa (com a API, os servidos continuam até o pagamento). */
+const pedidosDaMesa = (orders: Order[], n: number) => orders.filter((o) => o.mesa === n && o.stage !== 'recusado' && o.stage !== 'cancelado');
 
 /** Garçom: mapa de mesas (artboard celular 390), adaptado a telas maiores. */
 export function MesasPage() {
@@ -40,9 +47,13 @@ function MapaMesas({ mesas }: { mesas: Mesa[] }) {
       </div>
       <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
         {mesas.map((m) => {
-          const order = orders.find((o) => o.mesa === m.n && o.stage !== 'concluido' && o.stage !== 'recusado');
-          const estado = order ? (m.estado === 'conta' ? 'conta' : 'ocupada') : m.pedidoId && orders.some((o) => o.id === m.pedidoId) ? 'livre' : m.estado;
-          const total = order ? order.total : m.total;
+          // Com a API, a mesa está ocupada enquanto a comanda tiver pedidos, servidos ou não (D-10).
+          const daComanda = services.auth.demo ? [] : pedidosDaMesa(orders, m.n);
+          const order = services.auth.demo ? orders.find((o) => o.mesa === m.n && o.stage !== 'concluido' && o.stage !== 'recusado') : daComanda[0];
+          const estado = !services.auth.demo
+            ? daComanda.length ? 'ocupada' : 'livre'
+            : order ? (m.estado === 'conta' ? 'conta' : 'ocupada') : m.pedidoId && orders.some((o) => o.id === m.pedidoId) ? 'livre' : m.estado;
+          const total = !services.auth.demo ? daComanda.reduce((t, o) => t + o.total, 0) : order ? order.total : m.total;
           const info = estado === 'livre' ? 'Livre' : estado === 'conta' ? `Conta ${brl(total ?? 0)}` : brl(total ?? 0);
           return (
             <button
@@ -87,7 +98,13 @@ export function MesaPage() {
   const toast = useToast();
   const loadCatalogo = useCallback(() => services.catalogo.getCatalogo(), []);
   const catalogo = useResource(loadCatalogo).data;
-  const order = orders.find((o) => o.mesa === Number(n) && o.stage !== 'concluido' && o.stage !== 'recusado');
+  const user = useUser();
+  const navigate = useNavigate();
+  const daComanda = services.auth.demo ? [] : pedidosDaMesa(orders, Number(n));
+  const order = services.auth.demo ? orders.find((o) => o.mesa === Number(n) && o.stage !== 'concluido' && o.stage !== 'recusado') : daComanda[0];
+  const podeCancelar = !services.auth.demo && tem(user, 'ped_cancel');
+  const [cancelando, setCancelando] = useState<{ pedido: number; itemId: string; nome: string; max: number } | null>(null);
+  const [mudando, setMudando] = useState(false);
   const [view, setView] = useState<'mesa' | 'add'>('mesa');
   const [extra, setExtra] = useState<Draft[]>([]);
   const [cat, setCat] = useState<'pz' | 'bb'>('bb');
@@ -183,19 +200,32 @@ export function MesaPage() {
         <div className="flex flex-col">
           <h1 className="m-0 font-display text-24 font-semibold">Mesa {n}</h1>
           <span className="text-13 text-support">
-            Pedido #{order.id}, aberta às {order.hora}
+            {services.auth.demo || daComanda.length === 1 ? `Pedido #${order.id}, aberta às ${order.hora}` : `${daComanda.length} pedidos, desde ${daComanda[0]?.hora ?? ''}`}
           </span>
         </div>
       </div>
       <div className="flex flex-col gap-3 px-4 pb-6">
         <section className="rounded-16 border border-line bg-surface px-3.5 py-1.5">
-          {contaLinhas(order).map((l, i) => (
+          {(services.auth.demo
+            ? contaLinhas(order)
+            : daComanda.flatMap((o) => o.itens.map<LinhaDaConta>((i) => ({ descricao: `${i.q}x ${i.nome}`, valor: (i.preco ?? 0) * i.q, status: i.status, pedido: o.id, item: i })))
+          ).map((l: LinhaDaConta, i) => (
             <div key={i} className="flex items-center gap-2.5 border-b border-line-3 py-2.5">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-semibold">{l.descricao}</span>
                 <span className={cx('text-13', l.status === 'servido' ? 'text-ok-ink' : 'text-info-ink')}>{l.status === 'servido' ? 'Servido' : 'Na cozinha'}</span>
               </span>
               <strong className="font-semibold whitespace-nowrap">{brl(l.valor)}</strong>
+              {podeCancelar && l.item?.itemId && l.pedido != null && (
+                <IconButton
+                  icon="lixeira"
+                  size={40}
+                  iconSize={16}
+                  className="rounded-10 text-body"
+                  label={`Cancelar ${l.item.nome}`}
+                  onClick={() => l.item && l.pedido != null && setCancelando({ pedido: l.pedido, itemId: l.item.itemId ?? '', nome: l.item.nome, max: l.item.q })}
+                />
+              )}
             </div>
           ))}
           {extra.map((e, i) => (
@@ -212,7 +242,7 @@ export function MesaPage() {
           ))}
           <div className="flex justify-between py-3">
             <strong className="font-semibold">Total da mesa</strong>
-            <strong className="font-display text-22 font-semibold">{brl(order.total + sumNew)}</strong>
+            <strong className="font-display text-22 font-semibold">{brl((services.auth.demo ? order.total : daComanda.reduce((t, o) => t + o.total, 0)) + sumNew)}</strong>
           </div>
         </section>
         <button
@@ -226,6 +256,11 @@ export function MesaPage() {
         <Link to={`/pedidos/${order.id}/pagamento`} className={buttonClasses('secondary', 'md', true, 'h-12')}>
           Mesa pediu a conta
         </Link>
+        {podeCancelar && (
+          <button type="button" onClick={() => setMudando(true)} className={buttonClasses('quiet', 'md', true, 'h-12')}>
+            Mudar de mesa
+          </button>
+        )}
       </div>
       {nNew > 0 && (
         <div className="sticky bottom-[84px] border-t border-line bg-surface px-4 pt-3 pb-4 md:bottom-0 md:pb-6">
@@ -234,6 +269,111 @@ export function MesaPage() {
           </button>
         </div>
       )}
+      <CancelarItem alvo={cancelando} onClose={() => setCancelando(null)} />
+      <MudarDeMesa
+        aberto={mudando}
+        de={Number(n)}
+        ocupadas={orders.filter((o) => o.mesa != null && o.stage !== 'recusado' && o.stage !== 'cancelado').map((o) => o.mesa as number)}
+        onClose={() => setMudando(false)}
+        onMudou={(para) => {
+          setMudando(false);
+          navigate(`/mesas/${para}`);
+        }}
+      />
     </div>
+  );
+}
+
+/** C-Q03: cancelar unidades de um item já enviado, com motivo (fica no histórico do pedido). */
+function CancelarItem({ alvo, onClose }: { alvo: { pedido: number; itemId: string; nome: string; max: number } | null; onClose: () => void }) {
+  const toast = useToast();
+  const [qtd, setQtd] = useState(1);
+  const [motivo, setMotivo] = useState('');
+  const fechar = () => {
+    setQtd(1);
+    setMotivo('');
+    onClose();
+  };
+  return (
+    <Modal
+      open={!!alvo}
+      onClose={fechar}
+      title={`Cancelar ${alvo?.nome ?? ''}?`}
+      width={420}
+      variant="dialog"
+      footer={
+        <>
+          <Button onClick={fechar}>Voltar</Button>
+          <Button
+            variant="danger"
+            disabled={!motivo.trim()}
+            onClick={async () => {
+              if (!alvo) return;
+              try {
+                await services.pedidos.cancelarItem(alvo.pedido, alvo.itemId, qtd, motivo.trim());
+                toast.show({ message: `${qtd}x ${alvo.nome} cancelado.` });
+                fechar();
+              } catch (e) {
+                toast.show({ message: e instanceof Error ? e.message : 'Não foi possível cancelar.' });
+              }
+            }}
+          >
+            Cancelar {qtd > 1 ? `${qtd} unidades` : 'item'}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        {alvo && alvo.max > 1 && <Stepper label="Quantas" value={qtd} min={1} max={alvo.max} onChange={setQtd} />}
+        <TextField label="Motivo" value={motivo} placeholder="Ex.: pediu errado" onChange={(e) => setMotivo(e.target.value)} />
+      </div>
+    </Modal>
+  );
+}
+
+/** D-10: os clientes mudaram de mesa; a comanda inteira vai junto. Juntar com mesa ocupada soma as duas. */
+function MudarDeMesa({ aberto, de, ocupadas, onClose, onMudou }: { aberto: boolean; de: number; ocupadas: number[]; onClose: () => void; onMudou: (para: number) => void }) {
+  const toast = useToast();
+  const [para, setPara] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const opcoes = Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => m !== de);
+  return (
+    <Modal
+      open={aberto}
+      onClose={onClose}
+      title={`Mudar a mesa ${de}`}
+      width={420}
+      variant="dialog"
+      footer={
+        <>
+          <Button onClick={onClose}>Voltar</Button>
+          <Button
+            variant="primary"
+            disabled={!para || !motivo.trim()}
+            onClick={async () => {
+              try {
+                await services.pedidos.transferirMesa(de, Number(para), motivo.trim());
+                toast.show({ message: `Comanda da mesa ${de} passou para a mesa ${para}.` });
+                onMudou(Number(para));
+              } catch (e) {
+                toast.show({ message: e instanceof Error ? e.message : 'Não foi possível mudar de mesa.' });
+              }
+            }}
+          >
+            Mudar
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <SelectField
+          label="Para a mesa"
+          value={para}
+          onChange={(e) => setPara(e.target.value)}
+          options={[{ value: '', label: 'Escolha a mesa' }, ...opcoes.map((m) => ({ value: String(m), label: ocupadas.includes(m) ? `Mesa ${m} (ocupada: junta as comandas)` : `Mesa ${m}` }))]}
+        />
+        <TextField label="Motivo" value={motivo} placeholder="Ex.: mudaram para a varanda" onChange={(e) => setMotivo(e.target.value)} />
+      </div>
+    </Modal>
   );
 }

@@ -10,8 +10,8 @@ import type { HistoryEntry, TypeFilter } from '@/domain/pedidos';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
 
-const SIT_LABEL = { concluido: 'Concluído', recusado: 'Recusado', mesa_aberta: 'Mesa aberta' } as const;
-const SIT_CLS = { concluido: 'bg-ok-bg text-ok-ink', recusado: 'bg-bad-bg text-bad-ink', mesa_aberta: 'bg-info-bg text-info-ink' } as const;
+const SIT_LABEL = { concluido: 'Concluído', recusado: 'Recusado', cancelado: 'Cancelado', mesa_aberta: 'Mesa aberta' } as const;
+const SIT_CLS = { concluido: 'bg-ok-bg text-ok-ink', recusado: 'bg-bad-bg text-bad-ink', cancelado: 'bg-bad-bg text-bad-ink', mesa_aberta: 'bg-info-bg text-info-ink' } as const;
 
 export function HistoricoPage() {
   const load = useCallback(() => services.pedidos.history(), []);
@@ -25,7 +25,7 @@ export function HistoricoPage() {
   // Pedidos encerrados nesta sessão (concluídos/recusados no quadro) entram no topo.
   const all = useMemo<HistoryEntry[]>(() => {
     const closed: HistoryEntry[] = live
-      .filter((o) => o.stage === 'concluido' || o.stage === 'recusado')
+      .filter((o) => o.stage === 'concluido' || o.stage === 'recusado' || o.stage === 'cancelado')
       .map((o) => ({
         id: o.id,
         hora: o.hora,
@@ -34,7 +34,7 @@ export function HistoricoPage() {
         quem: o.quem,
         pag: o.pag,
         total: o.total,
-        situacao: o.stage === 'recusado' ? 'recusado' : 'concluido',
+        situacao: o.stage === 'recusado' ? 'recusado' : o.stage === 'cancelado' ? 'cancelado' : 'concluido',
         itens: o.itens.map((i) => ({ descricao: `${i.q > 1 ? i.q + ' ' : ''}${i.nome}`, valor: i.preco ? brl(i.preco * i.q) : '' })),
         timeline: o.timeline,
       }));

@@ -1,7 +1,7 @@
 /** Pedidos: tipos e regras puras (etapas do quadro, totais, filtros). */
 import type { Tone } from '@/components/ui';
 
-export type OrderStage = 'aguardando' | 'preparo' | 'pronto' | 'entrega' | 'concluido' | 'recusado';
+export type OrderStage = 'aguardando' | 'preparo' | 'pronto' | 'entrega' | 'concluido' | 'recusado' | 'cancelado';
 export type OrderType = 'mesa' | 'balcao' | 'delivery';
 
 export interface OrderItem {
@@ -14,6 +14,9 @@ export interface OrderItem {
   status?: 'cozinha' | 'servido';
   /** Item do catálogo de onde veio (`CatalogProduct.id`); com a API, o preço é refeito no servidor. */
   ref?: string;
+  /** Com a API: id do item no pedido e unidades já canceladas (C-Q03). */
+  itemId?: string;
+  cancelados?: number;
 }
 
 export interface TimelineEvent {
@@ -43,6 +46,8 @@ export interface Order {
   entregador?: string;
   /** Com a API: quem leva o delivery (C-07), escolhido ao despachar. */
   entregadorId?: string;
+  /** FIN-038: alterado depois de pronto ou despachado. */
+  alterado?: boolean;
   timeline: TimelineEvent[];
 }
 
@@ -55,7 +60,7 @@ export interface HistoryEntry {
   quem: string;
   pag: string;
   total: number;
-  situacao: 'concluido' | 'recusado' | 'mesa_aberta';
+  situacao: 'concluido' | 'recusado' | 'cancelado' | 'mesa_aberta';
   itens: Array<{ descricao: string; valor: string }>;
   timeline: Array<{ hora: string; evento: string }>;
 }

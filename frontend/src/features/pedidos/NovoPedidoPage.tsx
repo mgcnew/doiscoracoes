@@ -5,6 +5,8 @@ import { Page } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
 import type { CatalogCat, CatalogProduct, Catalogo } from '@/domain/catalogo';
+import type { Catalogo as CatalogoCompleto, ItemMontado } from '@/domain/produtos';
+import { MontarItem } from './MontarItem';
 import type { ContextoNovoPedido } from '@/services/contracts/pedidos';
 import type { Order, OrderType } from '@/domain/pedidos';
 import { brl, brlInput, parseBRL } from '@/lib/format';
@@ -14,13 +16,15 @@ interface CartLine {
   id: string;
   q: number;
   obs: string;
+  /** Pizza montada (meio a meio, borda, desconto): nome e preço próprios, não os da lista. */
+  montado?: { nome: string; preco: number; item: ItemMontado };
 }
 
 // A comanda de exemplo do design só existe na demonstração; com a API começa vazia.
 const INITIAL_CART: CartLine[] = services.auth.demo
   ? [
-      { id: 'g1', q: 1, obs: 'Bem passada' },
-      { id: 'b2', q: 1, obs: '' },
+      { id: 'calabresa|g', q: 1, obs: 'Bem passada' },
+      { id: 'guarana', q: 1, obs: '' },
     ]
   : [];
 
@@ -33,15 +37,17 @@ function flagInfo(p: CatalogProduct) {
 
 /** Novo pedido (artboard tablet 768): produtos à esquerda, comanda à direita; empilha no celular. */
 export function NovoPedidoPage() {
-  const load = useCallback(() => Promise.all([services.catalogo.getCatalogo(), services.pedidos.contextoNovoPedido()]), []);
+  const load = useCallback(() => Promise.all([services.catalogo.getCatalogo(), services.pedidos.contextoNovoPedido(), services.catalogo.completo()]), []);
   const res = useResource(load);
   if (res.status === 'loading') return <Page><Card className="p-5"><LoadingRows label="Carregando produtos" /></Card></Page>;
   if (res.status === 'error') return <Page><ErrorState title="Os produtos não carregaram" onRetry={res.reload} /></Page>;
-  const [catalogo, contexto] = res.data;
-  return <NovoPedido catalogo={catalogo} contexto={contexto} />;
+  const [catalogo, contexto, completo] = res.data;
+  return <NovoPedido catalogo={catalogo} contexto={contexto} completo={completo} />;
 }
 
-function NovoPedido({ catalogo, contexto }: { catalogo: Catalogo; contexto: ContextoNovoPedido }) {
+let seqMontado = 0;
+
+function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; contexto: ContextoNovoPedido; completo: CatalogoCompleto }) {
   const { produtos, categorias } = catalogo;
   const { mesasOcupadas, clienteDelivery } = contexto;
   // Com a API, o cliente do delivery é digitado; o cadastro de clientes entra na etapa 11.
@@ -49,11 +55,13 @@ function NovoPedido({ catalogo, contexto }: { catalogo: Catalogo; contexto: Cont
   const [taxaTexto, setTaxaTexto] = useState(clienteDelivery.taxa ? brlInput(clienteDelivery.taxa) : '');
   const [erro, setErro] = useState('');
   const byId = (id: string) => produtos.find((p) => p.id === id);
+  const linha = (c: CartLine) => (c.montado ? { nome: c.montado.nome, preco: c.montado.preco } : byId(c.id));
+  const [montando, setMontando] = useState<{ produtoId: string; tamanhoId: string } | null>(null);
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [type, setType] = useState<OrderType>('mesa');
   const [mesa, setMesa] = useState(() => Number(params.get('mesa')) || 5);
-  const [chamarPor, setChamarPor] = useState('Rodrigo');
+  const [chamarPor, setChamarPor] = useState(services.auth.demo ? 'Rodrigo' : '');
   const [cat, setCat] = useState<CatalogCat>('G');
   const [q, setQ] = useState('');
   const [cart, setCart] = useState<CartLine[]>(INITIAL_CART);
@@ -67,7 +75,7 @@ function NovoPedido({ catalogo, contexto }: { catalogo: Catalogo; contexto: Cont
     setCart((c) => (c.some((x) => x.id === id) ? c.map((x) => (x.id === id ? { ...x, q: x.q + 1 } : x)) : [...c, { id, q: 1, obs: '' }]));
   const products = produtos.filter((p) => (q.trim() ? p.nome.toLowerCase().includes(q.trim().toLowerCase()) : p.cat === cat));
 
-  const subtotal = cart.reduce((s, c) => s + (byId(c.id)?.preco ?? 0) * c.q, 0);
+  const subtotal = cart.reduce((s, c) => s + (linha(c)?.preco ?? 0) * c.q, 0);
   const fee = type === 'delivery' ? (services.auth.demo ? cliente.taxa : (parseBRL(taxaTexto) ?? 0)) : 0;
   const count = cart.reduce((s, c) => s + c.q, 0);
   const empty = cart.length === 0;
@@ -85,8 +93,8 @@ function NovoPedido({ catalogo, contexto }: { catalogo: Catalogo; contexto: Cont
         chamarPor: type === 'balcao' ? chamarPor : undefined,
         cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), taxa: fee } : undefined,
         itens: cart.map((c) => {
-          const p = byId(c.id);
-          return { q: c.q, nome: p?.nome ?? c.id, preco: p?.preco ?? 0, obs: c.obs, ref: c.id };
+          const p = linha(c);
+          return { q: c.q, nome: p?.nome ?? c.id, preco: p?.preco ?? 0, obs: c.obs, ref: c.id, ...(c.montado && { item: c.montado.item }) };
         }),
         imprimirComanda: print,
       });
@@ -224,7 +232,12 @@ function NovoPedido({ catalogo, contexto }: { catalogo: Catalogo; contexto: Cont
                   type="button"
                   disabled={f.off}
                   aria-label={f.off ? `${p.nome}, ${f.tag}` : `Adicionar ${p.nome}`}
-                  onClick={() => add(p.id)}
+                  onClick={() => {
+                    // Pizza ("produto|tamanho") abre o Montar pizza; o resto entra direto.
+                    const [produtoId, tamanhoId] = p.id.split('|');
+                    if (produtoId && tamanhoId) setMontando({ produtoId, tamanhoId });
+                    else add(p.id);
+                  }}
                   className={cx(
                     'flex min-h-24 flex-col items-start justify-between gap-2.5 rounded-14 px-3.5 py-3 text-left',
                     f.off ? 'border border-dashed border-field bg-bg text-meta' : qty ? 'border-2 border-wine bg-surface text-ink' : 'border border-line bg-surface text-ink hover:bg-subtle',
@@ -254,7 +267,7 @@ function NovoPedido({ catalogo, contexto }: { catalogo: Catalogo; contexto: Cont
           <div className="min-h-0 flex-1 overflow-y-auto px-[18px]">
             {empty && <p className="my-6 text-center text-14 text-meta">Toque nos produtos para adicionar.</p>}
             {cart.map((c) => {
-              const p = byId(c.id);
+              const p = linha(c);
               if (!p) return null;
               const isEditing = editing === c.id;
               return (
@@ -333,6 +346,21 @@ function NovoPedido({ catalogo, contexto }: { catalogo: Catalogo; contexto: Cont
           </div>
         </aside>
       </div>
+
+      {montando && (
+        <MontarItem
+          // Um painel novo para cada pizza tocada: o estado começa do sabor e tamanho escolhidos.
+          key={`${montando.produtoId}|${montando.tamanhoId}`}
+          catalogo={completo}
+          canal={type === 'mesa' ? 'salao' : type}
+          inicial={montando}
+          onClose={() => setMontando(null)}
+          onPronto={(i) => {
+            setMontando(null);
+            setCart((cs) => [...cs, { id: `montado-${++seqMontado}`, q: i.quantidade, obs: i.observacao, montado: { nome: i.descricao, preco: i.unitario / 100, item: i.item } }]);
+          }}
+        />
+      )}
 
       <Modal open={!!sent} onClose={() => setSent(null)} title={`Pedido #${sent?.id ?? ''} enviado para a cozinha`} width={420} variant="dialog" hideClose>
         <div className="flex flex-col items-center gap-3 text-center">

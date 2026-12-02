@@ -1,8 +1,12 @@
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '../db/index.ts';
+import { ouvirPedidos } from '../pedidos/avisos.ts';
 import {
+  acrescentarItens,
   buscarPedido,
+  cancelarItem,
+  cancelarPedido,
   criarPedido,
   historicoDoDia,
   mesas,
@@ -10,6 +14,8 @@ import {
   parametro,
   pedidosEmAndamento,
   recusarPedido,
+  transferirItem,
+  transferirMesa,
 } from '../pedidos/pedidos.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 
@@ -41,7 +47,53 @@ export function rotasPedidos(app: FastifyInstance, db: Db): void {
     return recusarPedido(db, sessaoDe(request).ator, idSchema.parse(request.params).id, motivo);
   });
 
+  app.post('/pedidos/:id/cancelar', auth, async (request) => {
+    const { motivo } = z.object({ motivo: z.string() }).parse(request.body);
+    return cancelarPedido(db, sessaoDe(request).ator, idSchema.parse(request.params).id, motivo);
+  });
+
+  app.post('/pedidos/:id/itens/:itemId/cancelar', auth, async (request) => {
+    const { itemId } = z.object({ itemId: z.uuid() }).parse(request.params);
+    const { quantidade, motivo } = z.object({ quantidade: z.number(), motivo: z.string() }).parse(request.body);
+    return cancelarItem(db, sessaoDe(request).ator, idSchema.parse(request.params).id, itemId, quantidade, motivo);
+  });
+
+  app.post('/pedidos/:id/itens', auth, async (request) => {
+    const { itens } = z.object({ itens: z.array(z.unknown()) }).parse(request.body);
+    return acrescentarItens(db, sessaoDe(request).ator, idSchema.parse(request.params).id, itens as never);
+  });
+
+  app.post('/pedidos/:id/itens/:itemId/transferir', auth, async (request) => {
+    const { itemId } = z.object({ itemId: z.uuid() }).parse(request.params);
+    const { quantidade, paraMesa } = z.object({ quantidade: z.number(), paraMesa: z.number().int() }).parse(request.body);
+    return transferirItem(db, sessaoDe(request).ator, idSchema.parse(request.params).id, itemId, quantidade, paraMesa);
+  });
+
   app.get('/mesas', auth, async () => ({ mesas: await mesas(db) }));
+
+  app.post('/mesas/:mesa/transferir', auth, async (request) => {
+    const { mesa } = z.object({ mesa: z.coerce.number().int() }).parse(request.params);
+    const { paraMesa, motivo } = z.object({ paraMesa: z.number().int(), motivo: z.string() }).parse(request.body);
+    return { mesas: await transferirMesa(db, sessaoDe(request).ator, mesa, paraMesa, motivo) };
+  });
+
+  /**
+   * Avisos ao vivo (SSE): uma linha "pedidos" a cada mudança, para a tela reler (D-08).
+   * Lido com fetch, porque o EventSource do navegador não manda o cabeçalho da sessão.
+   */
+  app.get('/eventos/pedidos', auth, async (request, reply) => {
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-request-id': request.id });
+    res.write('event: pronto\ndata: ok\n\n');
+    const parar = ouvirPedidos(() => res.write('event: pedidos\ndata: mudou\n\n'));
+    // Comentário a cada 25 s: mantém a conexão aberta em proxies que fecham conexões paradas.
+    const pulso = setInterval(() => res.write(': pulso\n\n'), 25_000);
+    request.raw.on('close', () => {
+      clearInterval(pulso);
+      parar();
+    });
+  });
 
   // Para escolher quem leva o delivery (C-07): só nome, das pessoas ativas com perfil de entregador.
   app.get('/entregadores', auth, async () => ({

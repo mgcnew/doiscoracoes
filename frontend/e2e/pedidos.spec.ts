@@ -28,6 +28,21 @@ test.describe('pedidos', () => {
     await expect(page.getByText('#1053 enviado para a cozinha')).toBeVisible();
   });
 
+  test('novo pedido: pizza meio a meio com borda (C-Q13)', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/pedidos/novo');
+    await page.getByRole('button', { name: 'Adicionar Pizza G calabresa' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Montar pizza' });
+    await dialog.getByText('Meio a meio').click();
+    await dialog.getByLabel('Outra metade').selectOption({ label: 'Mussarela' });
+    await dialog.getByLabel('Borda').selectOption({ label: 'Borda de catupiry · R$ 10,00' });
+    // Vale o sabor mais caro (calabresa R$ 64,90) mais a borda.
+    await expect(dialog.getByRole('button', { name: /Adicionar à comanda · R\$ 74,90/ })).toBeVisible();
+    await dialog.getByRole('button', { name: /Adicionar à comanda/ }).click();
+    const comanda = page.getByRole('complementary', { name: 'Comanda' });
+    await expect(comanda.getByText('meio Calabresa e meio Mussarela, Grande + Borda de catupiry')).toBeVisible();
+    await expect(comanda.getByText('R$ 74,90').first()).toBeVisible();
+  });
+
   test('mesa 7: adicionar item soma no total da mesa', async ({ page }) => {
     await entrarComo(page, 'paulo', '/mesas');
     await expect(page.getByRole('button', { name: /^Mesa \d+/ })).toHaveCount(12);

@@ -1,5 +1,6 @@
 import type { ClienteDelivery, HistoryEntry, Mesa, Order, OrderItem, OrderType } from '@/domain/pedidos';
 import type { Payment } from '@/domain/pagamento';
+import type { ItemMontado } from '@/domain/produtos';
 
 export interface HistoricoDia {
   pedidos: HistoryEntry[];
@@ -19,7 +20,7 @@ export interface NewOrderInput {
   mesa?: number;
   chamarPor?: string;
   cliente?: { nome: string; tel: string; endereco: string; taxa: number };
-  itens: Array<Required<Pick<OrderItem, 'q' | 'nome' | 'preco'>> & { obs?: string; ref?: string }>;
+  itens: Array<Required<Pick<OrderItem, 'q' | 'nome' | 'preco'>> & { obs?: string; ref?: string; item?: ItemMontado }>;
   imprimirComanda: boolean;
   /** Pedidos do cardápio digital entram aguardando confirmação. */
   origem?: 'salao' | 'cardapio';
@@ -44,6 +45,12 @@ export interface PedidosService {
   /** Mapa do salão (tela do garçom). */
   mesas(): Promise<Mesa[]>;
   motivosRecusa(): Promise<string[]>;
+  /** FIN-001: cancelar o pedido inteiro, com motivo. */
+  cancelar(id: number, motivo: string): Promise<void>;
+  /** C-Q03: cancelar unidades de um item, com motivo. */
+  cancelarItem(id: number, itemId: string, quantidade: number, motivo: string): Promise<void>;
+  /** D-10: os clientes mudaram de mesa; a comanda vai junto. */
+  transferirMesa(de: number, para: number, motivo: string): Promise<void>;
   /** Entregadores ativos, para escolher quem leva o delivery (C-07). */
   entregadores(): Promise<Array<{ id: string; nome: string }>>;
   contextoNovoPedido(): Promise<ContextoNovoPedido>;

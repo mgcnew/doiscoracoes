@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { catalogoPlano, paraOrder } from './pedidos';
+import { paraOrder } from './pedidos';
+import { catalogoPlano } from '@/domain/catalogo';
 import { CATALOGO } from '@/mocks/produtos';
 
 const agora = new Date().toISOString();
@@ -14,11 +15,13 @@ const base = {
   entregador: null,
   criadoPor: 'Camila',
   motivoRecusa: null,
+  motivoCancelamento: null,
+  alteradoEm: null,
   criadoEm: agora,
   preparoEm: agora,
   prontoEm: null,
   saiuEm: null,
-  itens: [{ quantidade: 2, descricao: 'Calabresa, Grande', unitario: 6490, desconto: 490, observacao: 'Sem cebola', total: 12000 }],
+  itens: [{ id: 'i1', quantidade: 3, quantidadeCancelada: 1, descricao: 'Calabresa, Grande', unitario: 6490, desconto: 490, observacao: 'Sem cebola', total: 12000 }],
   eventos: [{ em: agora, evento: 'Recebido e enviado para preparo', autor: 'Camila' }],
 };
 
@@ -26,7 +29,8 @@ describe('pedido da API no formato do Quadro', () => {
   it('mesa: número, onde, itens com o preço já com desconto e total em reais', () => {
     const o = paraOrder({ ...base, canal: 'salao', etapa: 'preparo', mesa: 7, total: 12000 });
     expect(o).toMatchObject({ id: 1051, tipo: 'mesa', onde: 'Mesa 7', mesa: 7, quem: 'Recebido por Camila', total: 120, pag: 'Paga ao fechar a mesa', tempo: 'agora' });
-    expect(o.itens[0]).toEqual({ q: 2, nome: 'Calabresa, Grande', obs: 'Sem cebola', preco: 60, status: 'cozinha' });
+    // Das 3 unidades, 1 foi cancelada: a tela mostra só as 2 ativas.
+    expect(o.itens[0]).toEqual({ q: 2, nome: 'Calabresa, Grande', obs: 'Sem cebola', preco: 60, status: 'cozinha', itemId: 'i1', cancelados: 1 });
   });
 
   it('delivery na rua: entregador e taxa', () => {

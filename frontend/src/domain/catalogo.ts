@@ -1,4 +1,5 @@
 /** Catálogo usado no pedido do salão e do balcão (Novo pedido, Mesas). */
+import type { Catalogo as CatalogoCompleto } from './produtos';
 
 export type CatalogFlag = '' | 'indisp' | 'horario' | 'baixo';
 export type CatalogCat = 'G' | 'M' | 'B' | 'R';
@@ -15,3 +16,35 @@ export interface Catalogo {
   produtos: CatalogProduct[];
   categorias: Array<{ id: CatalogCat; label: string }>;
 }
+
+/**
+ * O catálogo único em forma de lista simples, como o Novo pedido e as Mesas desenham: uma
+ * linha por pizza e tamanho, com id "produtoId|tamanhoId". Meio a meio e bordas: `MontarItem`.
+ */
+export function catalogoPlano(c: CatalogoCompleto): Catalogo {
+  const produtos: CatalogProduct[] = [];
+  for (const cat of c.categorias) {
+    for (const p of cat.produtos) {
+      for (const v of p.variacoes) {
+        const grupo: CatalogCat = v.tamanho ? (/m[eé]dia/i.test(v.tamanho.nome) ? 'M' : 'G') : /bebida/i.test(cat.nome) ? 'B' : 'R';
+        produtos.push({
+          id: v.tamanho ? `${p.id}|${v.tamanho.id}` : p.id,
+          cat: grupo,
+          nome: v.tamanho ? `Pizza ${v.tamanho.nome === 'Média' ? 'M' : v.tamanho.nome === 'Grande' ? 'G' : v.tamanho.nome} ${p.nome.toLowerCase()}` : p.nome,
+          preco: v.preco / 100,
+          flag: p.disponivel ? '' : 'indisp',
+        });
+      }
+    }
+  }
+  return {
+    produtos,
+    categorias: [
+      { id: 'G', label: 'Pizzas grandes' },
+      { id: 'M', label: 'Pizzas médias' },
+      { id: 'B', label: 'Bebidas' },
+      { id: 'R', label: 'Refeições' },
+    ],
+  };
+}
+

@@ -101,7 +101,10 @@ Erros: `400 dados_invalidos`, `401 sem_sessao` ou `codigo_errado`, `403 sem_perm
 - **Delivery:** nome e endereço obrigatórios; a taxa é informada pela equipe e marcada como manual (FIN-040) até o cálculo por rota (etapa 11). O entregador é escolhido ao despachar (C-07); ele mesmo pode concluir a entrega.
 - **Permissões:** criar e mover, `ped_criar`; a cozinha (`coz_preparo`) só marca pronto e desfaz (D-05); recusar, `ped_cancel`, só pedido aguardando, com motivo, e o número fica (C-Q10).
 - **Parâmetros** na tabela `parametro`: quantidade de mesas (12, exemplo) e motivos de recusa.
-- **Ainda não (6b):** alteração de pedido já enviado (FIN-037, FIN-038), cancelamento parcial (C-Q03, FIN-001), transferência de itens entre mesas (D-10), tempo real por SSE (hoje a tela relê a cada 5 s), meio a meio e bordas na tela do Novo pedido (o backend já aceita).
+- **Cancelar** (6b): item por item ou o pedido inteiro, com `ped_cancel` e motivo (FIN-001, C-Q03). A linha do item não some: `quantidade_cancelada` conta as unidades que saíram. Sem nada ativo, o pedido fica `cancelado` e o número continua com ele. Estorno de pedido pago entra com a etapa 7.
+- **Acrescentar** (FIN-037) em balcão, retirada e delivery, em qualquer etapa; depois de pronto ou despachado, o pedido fica marcado como alterado (FIN-038). Na mesa, acrescentar é pedido novo na comanda.
+- **Transferir** (D-10), com `ped_cancel`: a comanda inteira para outra mesa (juntando, se a outra estiver ocupada) ou unidades de um item, que saem da origem como cancelamento e entram num pedido novo da outra mesa pelo mesmo preço.
+- **Avisos ao vivo** (D-08): `GET /eventos/pedidos` (SSE) manda `event: pedidos` a cada mudança; a tela relê. O emissor é em memória (uma instância por ambiente); com mais de uma, trocar por LISTEN/NOTIFY. O frontend lê com `fetch`, porque o `EventSource` não manda o cabeçalho da sessão, e relê a cada 30 s se a conexão cair.
 
 | Rota | Quem |
 |------|------|
@@ -109,6 +112,9 @@ Erros: `400 dados_invalidos`, `401 sem_sessao` ou `codigo_errado`, `403 sem_perm
 | `POST /pedidos` | `ped_criar` (desconto: `ped_desc`) |
 | `POST /pedidos/:id/etapa` (`{ para, entregadorId }`) | `ped_criar`; cozinha: `coz_preparo`; entregador: a própria entrega |
 | `POST /pedidos/:id/recusar` | `ped_cancel` |
+| `POST /pedidos/:id/cancelar`, `/pedidos/:id/itens/:itemId/cancelar`, `/pedidos/:id/itens/:itemId/transferir`, `/mesas/:mesa/transferir` | `ped_cancel` |
+| `POST /pedidos/:id/itens` (acrescentar) | `ped_criar` |
+| `GET /eventos/pedidos` (SSE) | Com sessão |
 
 Dados de exemplo (produtos e preços do design, bordas e promoção inventadas; só com o catálogo vazio):
 

@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |-------|-------|
-| Versão | **1.4** |
+| Versão | **1.5** |
 | Data | 02/12/2026 |
 | Aprovação | Proprietário, nas conversas de planejamento, na reconciliação de 01/12/2026 e nas respostas de 02/12/2026 |
 | Repositório na escrita | branch `contratos-servicos`, commit `22a5db9` |
@@ -19,6 +19,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.2 | 02/12/2026 | **Backend autorizado** (DEC-13), começando pela fundação local. Backup diário no Google Drive (EST-07), virada com 3 a 7 dias em paralelo (EST-08), impressora já existente, perto do caixa, sem impressora na cozinha no início (EST-09). Novo item 17 (uso do PDV Elgin). Escala e cupons com código passam para fora da V1. Saem da seção 8 os itens 1, 8, 15 e 16; os itens 6 e 9 ficam com o que ainda falta |
 | 1.3 | 02/12/2026 | Acesso por PIN no backend (D-11): valores iniciais de tentativas, bloqueio e duração da sessão na seção 6; entrega do PIN pela tela do proprietário |
 | 1.4 | 02/12/2026 | Catálogo no backend (etapa 5): detalhes do cálculo de preço registrados como PRC-003, a confirmar |
+| 1.5 | 02/12/2026 | Pedidos e comandas no backend (etapa 6): permissões de cancelar e transferir registradas como PED-001, a confirmar |
 
 ### Limites de integridade desta versão
 
@@ -171,6 +172,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 | C-Q10 | O número é gerado na criação efetiva do pedido, inclusive no envio válido pelo cardápio digital, sem esperar a confirmação da equipe. **Envio rejeitado pela validação** (fora do horário, dados inválidos, produto bloqueado) não recebe número. **Pedido recusado pela equipe** já foi criado e mantém o número. | [PD]; interpretação aceita em [R01] (I-5) | aprovada |
 | D-13 | WhatsApp oficial: saudação com link do cardápio; notificações opcionais configuráveis, com consentimento, modelos, histórico e registro de falhas; sem chatbot nem pedidos pela conversa. | [PT] | aprovada |
 | C-Q03 | Remover um item inteiro ou reduzir a quantidade num pedido confirmado é **cancelamento parcial** e segue a FIN-001 (permissão, motivo, auditoria, recálculo e eventual estorno real pela FIN-016). Acréscimos, substituições e outras mudanças são alteração e seguem a FIN-037. Em etapas avançadas, avaliam-se as implicações operacionais do cancelamento parcial; essa avaliação não se aplica às alterações comuns. | [PD] | aprovada |
+| PED-001 | **Quem cancela e transfere** (interpretação da implementação, a confirmar): cancelar item ou pedido e transferir itens ou a comanda entre mesas exigem a permissão "Cancelar ou recusar pedidos"; acrescentar itens exige "Criar e editar pedidos". Cancelar depois de pronto é permitido, com motivo, e fica destacado na linha do tempo. | [IMPL] (v1.5) | aprovada pelo desenvolvimento; confirmar com o proprietário |
 | C-Q16.1 | O calendário de horários especiais e feriados prevalece sobre os horários semanais nas datas configuradas e depois volta à rotina. Fora do expediente o cardápio é consultável, mas o backend bloqueia a criação de pedidos. | [PD] | aprovada |
 | C-Q16.2 | Sem pedidos agendados na V1. Só pedidos imediatos, dentro do horário aplicável. Pedidos já criados continuam depois do fechamento. | [PD] | aprovada |
 

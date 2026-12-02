@@ -3,8 +3,23 @@ import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/ace
 import type { Ator } from '../src/acesso/permissoes.ts';
 import { criarCategoria, criarComplemento, criarProduto, criarPromocao, criarTamanho, definirDisponivel } from '../src/catalogo/catalogo.ts';
 import { createDb } from '../src/db/index.ts';
-import { criarPedido, historicoDoDia, mesas, mudarEtapa, pedidosEmAndamento, recusarPedido } from '../src/pedidos/pedidos.ts';
-import { limparBanco, testDatabaseUrl } from './db.ts';
+import {
+  acrescentarItens,
+  cancelarItem,
+  cancelarPedido,
+  criarPedido,
+  historicoDoDia,
+  mesas,
+  mudarEtapa,
+  pedidosEmAndamento,
+  recusarPedido,
+  transferirItem,
+  transferirMesa,
+} from '../src/pedidos/pedidos.ts';
+import { buildApp } from '../src/app.ts';
+import { hashPin } from '../src/acesso/pin.ts';
+import { entrar } from '../src/acesso/sessao.ts';
+import { acessoTeste, limparBanco, testDatabaseUrl } from './db.ts';
 
 const db = createDb(testDatabaseUrl());
 afterAll(() => db.destroy());
@@ -141,5 +156,81 @@ describe('etapas (D-08)', () => {
     const r = await recusarPedido(db, dono, p.id, 'Endereço fora da área de entrega');
     expect(r).toMatchObject({ etapa: 'recusado', numero: p.numero, motivoRecusa: 'Endereço fora da área de entrega' });
     expect((await historicoDoDia(db)).map((x) => x.numero)).toContain(p.numero);
+  });
+});
+
+describe('cancelar, acrescentar e transferir (6b)', () => {
+  it('cancelamento parcial: reduz a quantidade, recalcula e guarda o histórico (C-Q03)', async () => {
+    const p = await criarPedido(db, camila, { canal: 'balcao', itens: [coca(3)] }, noite);
+    const item = p.itens[0]!;
+    await expect(cancelarItem(db, camila, p.id, item.id, 1, 'pediu errado')).rejects.toMatchObject({ code: 'sem_permissao' });
+    await expect(cancelarItem(db, dono, p.id, item.id, 4, 'x')).rejects.toMatchObject({ code: 'quantidade_invalida' });
+    const r = await cancelarItem(db, dono, p.id, item.id, 1, 'pediu errado');
+    expect(r.itens[0]).toMatchObject({ quantidade: 3, quantidadeCancelada: 1, total: 2800 });
+    expect(r.total).toBe(2800);
+    expect(r.eventos.at(-1)?.evento).toBe('Cancelado 1x Coca-Cola 2 L: pediu errado');
+    // Cancelar o resto cancela o pedido, e o número continua com ele.
+    const fim = await cancelarItem(db, dono, p.id, item.id, 2, 'desistiu');
+    expect(fim).toMatchObject({ etapa: 'cancelado', numero: p.numero });
+  });
+
+  it('cancelar o pedido inteiro exige motivo; pedido cancelado sai do quadro e vai para o histórico', async () => {
+    const p = await criarPedido(db, camila, { canal: 'balcao', itens: [coca()] }, noite);
+    await expect(cancelarPedido(db, dono, p.id, '  ')).rejects.toThrow();
+    await cancelarPedido(db, dono, p.id, 'cliente foi embora');
+    expect((await pedidosEmAndamento(db)).map((x) => x.numero)).not.toContain(p.numero);
+    expect((await historicoDoDia(db)).find((x) => x.numero === p.numero)).toMatchObject({ etapa: 'cancelado', motivoCancelamento: 'cliente foi embora' });
+    await expect(cancelarPedido(db, dono, p.id, 'de novo')).rejects.toMatchObject({ code: 'etapa_invalida' });
+  });
+
+  it('acrescentar em pedido despachado fica destacado (FIN-037, FIN-038); na mesa vai para a comanda', async () => {
+    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'Rua A', itens: [coca()] }, noite);
+    await mudarEtapa(db, camila, p.id, 'pronto');
+    await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id });
+    const r = await acrescentarItens(db, camila, p.id, [coca()], noite);
+    expect(r).toMatchObject({ total: 2800, etapa: 'entrega' });
+    expect(r.alteradoEm).not.toBeNull();
+    expect(r.eventos.at(-1)?.evento).toBe('Acrescentado: 1x Coca-Cola 2 L (com o entregador na rua)');
+    const mesa = await criarPedido(db, camila, { canal: 'salao', mesa: 4, itens: [coca()] }, noite);
+    await expect(acrescentarItens(db, camila, mesa.id, [coca()], noite)).rejects.toMatchObject({ code: 'use_a_comanda' });
+  });
+
+  it('transferir a mesa: os pedidos vão para a outra comanda e a antiga fecha (D-10)', async () => {
+    const a = await criarPedido(db, camila, { canal: 'salao', mesa: 3, itens: [coca()] }, noite);
+    await criarPedido(db, camila, { canal: 'salao', mesa: 5, itens: [coca(2)] }, noite);
+    await expect(transferirMesa(db, camila, 3, 5, 'mudaram')).rejects.toMatchObject({ code: 'sem_permissao' });
+    const m = await transferirMesa(db, dono, 3, 5, 'juntaram as mesas');
+    expect(m[2]).toMatchObject({ mesa: 3, comandaId: null });
+    expect(m[4]).toMatchObject({ mesa: 5, total: 4200 });
+    expect(m[4]!.pedidos).toContain(a.numero);
+  });
+
+  it('transferir um item: sai da mesa como cancelamento e entra na outra pelo mesmo preço', async () => {
+    const p = await criarPedido(db, camila, { canal: 'salao', mesa: 1, itens: [coca(2)] }, noite);
+    const novo = await transferirItem(db, dono, p.id, p.itens[0]!.id, 1, 2);
+    expect(novo).toMatchObject({ mesa: 2, total: 1400 });
+    const m = await mesas(db);
+    expect([m[0]!.total, m[1]!.total]).toEqual([1400, 1400]);
+  });
+});
+
+describe('avisos ao vivo (D-08)', () => {
+  it('a tela aberta recebe um aviso quando um pedido muda', async () => {
+    await db.updateTable('pessoa').set({ pin_hash: await hashPin('2580'), pin_provisorio: false }).where('id', '=', camila.id).execute();
+    const { token } = await entrar(db, acessoTeste, camila.id, '2580');
+    const app = buildApp({ db, acesso: acessoTeste });
+    const url = await app.listen({ port: 0, host: '127.0.0.1' });
+    try {
+      const res = await fetch(`${url}/eventos/pedidos`, { headers: { authorization: `Bearer ${token}` } });
+      expect(res.headers.get('content-type')).toBe('text/event-stream');
+      const leitor = res.body!.getReader();
+      const ler = async () => new TextDecoder().decode((await leitor.read()).value);
+      expect(await ler()).toContain('event: pronto');
+      await criarPedido(db, camila, { canal: 'balcao', itens: [coca()] }, noite);
+      expect(await ler()).toContain('event: pedidos');
+      await leitor.cancel();
+    } finally {
+      await app.close();
+    }
   });
 });

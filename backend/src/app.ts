@@ -21,6 +21,8 @@ export function buildApp({ db, acesso, logger = false }: AppDeps) {
     logger,
     genReqId: () => randomUUID(),
     requestIdHeader: false,
+    // Os avisos ao vivo deixam conexões abertas; ao encerrar, fecha todas em vez de esperar.
+    forceCloseConnections: true,
   });
 
   app.decorateRequest('sessao', null);

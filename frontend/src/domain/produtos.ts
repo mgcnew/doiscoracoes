@@ -50,10 +50,42 @@ export interface CategoriaCatalogo {
   produtos: Produto[];
 }
 
+/** Borda ou adicional (C-10): preço por tamanho (`tamanhoId` nulo vale para todos) e categorias em que combina. */
+export interface Complemento {
+  id: string;
+  tipo: 'borda' | 'adicional';
+  nome: string;
+  disponivel: boolean;
+  precos: PrecoDe[];
+  categorias: string[];
+}
+
 export interface Catalogo {
   canal: Canal;
   tamanhos: Tamanho[];
   categorias: CategoriaCatalogo[];
+  complementos?: Complemento[];
+}
+
+/** Item montado no Novo pedido: um ou dois sabores do mesmo tamanho, bordas, adicionais e desconto. */
+export interface ItemMontado {
+  sabores: string[];
+  tamanhoId: string | null;
+  complementos: string[];
+  /** PRC-001: valor em centavos ou percentual em centésimos de ponto (1000 = 10%). */
+  desconto?: { tipo: 'valor' | 'percentual'; valor: number; motivo: string };
+}
+
+/** Preço de um complemento no tamanho escolhido, se ele tiver. */
+export function precoDoComplemento(c: Complemento, tamanhoId: string | null): number | null {
+  return (c.precos.find((p) => p.tamanhoId === tamanhoId) ?? c.precos.find((p) => p.tamanhoId === null))?.centavos ?? null;
+}
+
+/** Mesmo cálculo do backend (PRC-001), para a tela mostrar antes de enviar. */
+export function comDesconto(unitario: number, d: ItemMontado['desconto']): number {
+  if (!d) return unitario;
+  const desconto = d.tipo === 'valor' ? d.valor : Math.round((unitario * d.valor) / 10_000);
+  return Math.max(0, unitario - desconto);
 }
 
 export interface PrecoDe {

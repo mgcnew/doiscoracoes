@@ -156,7 +156,7 @@ export interface ComandaTable {
   fechada_em: Date | null;
 }
 
-export type EtapaPedido = 'aguardando' | 'preparo' | 'pronto' | 'entrega' | 'concluido' | 'recusado';
+export type EtapaPedido = 'aguardando' | 'preparo' | 'pronto' | 'entrega' | 'concluido' | 'recusado' | 'cancelado';
 
 export interface PedidoTable {
   id: Generated<string>;
@@ -174,6 +174,8 @@ export interface PedidoTable {
   etapa: EtapaPedido;
   entregador_id: string | null;
   motivo_recusa: string | null;
+  motivo_cancelamento: string | null;
+  alterado_em: Date | null;
   criado_por: string | null;
   criado_em: ColumnType<Date, never, never>;
   preparo_em: Date | null;
@@ -196,6 +198,7 @@ export interface PedidoItemTable {
   desconto_motivo: string | null;
   desconto_por: string | null;
   observacao: string | null;
+  quantidade_cancelada: Generated<number>;
 }
 
 export interface PedidoEventoTable {

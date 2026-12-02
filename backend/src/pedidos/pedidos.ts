@@ -7,6 +7,7 @@ import { aplicarDescontoManual, horaLocal, FUSO } from '../catalogo/preco.ts';
 import type { Db } from '../db/index.ts';
 import type { Canal, Database, EtapaPedido, PedidoItemTable } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
+import { avisarPedidos } from './avisos.ts';
 
 const texto = z.string().trim().min(1);
 const opcional = z.string().trim().min(1).nullish().transform((v) => v ?? null);
@@ -50,6 +51,8 @@ export type NovoPedido = z.input<typeof novoPedidoSchema>;
 export interface ItemDoPedido {
   id: string;
   quantidade: number;
+  /** Unidades canceladas (C-Q03); a linha fica para o histórico. */
+  quantidadeCancelada: number;
   descricao: string;
   unitario: number;
   desconto: number;
@@ -77,6 +80,9 @@ export interface PedidoDetalhe {
   entregador: { id: string; nome: string } | null;
   criadoPor: string | null;
   motivoRecusa: string | null;
+  motivoCancelamento: string | null;
+  /** FIN-038: alterado depois de pronto ou despachado. */
+  alteradoEm: Date | null;
   criadoEm: Date;
   preparoEm: Date | null;
   prontoEm: Date | null;
@@ -108,12 +114,13 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       .map((i) => ({
         id: i.id,
         quantidade: i.quantidade,
+        quantidadeCancelada: i.quantidade_cancelada,
         descricao: i.descricao,
         unitario: i.unitario_centavos,
         desconto: i.desconto_centavos,
         descontoMotivo: i.desconto_motivo,
         observacao: i.observacao,
-        total: i.quantidade * (i.unitario_centavos - i.desconto_centavos),
+        total: (i.quantidade - i.quantidade_cancelada) * (i.unitario_centavos - i.desconto_centavos),
       }));
     const subtotal = meus.reduce((t, i) => t + i.total, 0);
     return {
@@ -135,6 +142,8 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       entregador: p.entregador_id && p.entregador_nome ? { id: p.entregador_id, nome: p.entregador_nome } : null,
       criadoPor: p.criado_por_nome,
       motivoRecusa: p.motivo_recusa,
+      motivoCancelamento: p.motivo_cancelamento,
+      alteradoEm: p.alterado_em,
       criadoEm: p.criado_em,
       preparoEm: p.preparo_em,
       prontoEm: p.pronto_em,
@@ -167,14 +176,14 @@ export async function buscarPedido(db: Kysely<Database>, id: string): Promise<Pe
  * É o que o Quadro, a Cozinha e as Mesas mostram.
  */
 export async function pedidosEmAndamento(db: Kysely<Database>): Promise<PedidoDetalhe[]> {
-  return detalhar(db, (q) => q.where((eb) => eb.or([eb('pedido.etapa', 'in', ATIVAS), eb.and([eb('comanda.id', 'is not', null), eb('comanda.fechada_em', 'is', null)])])));
+  return detalhar(db, (q) => q.where((eb) => eb.or([eb('pedido.etapa', 'in', ATIVAS), eb.and([eb('comanda.id', 'is not', null), eb('comanda.fechada_em', 'is', null), eb('pedido.etapa', 'not in', ['recusado', 'cancelado'])])])));
 }
 
 /** Pedidos encerrados ou recusados no dia de hoje (fuso de São Paulo). */
 export async function historicoDoDia(db: Kysely<Database>, instante = new Date()): Promise<PedidoDetalhe[]> {
   const { data } = horaLocal(instante);
   return detalhar(db, (q) =>
-    q.where(sql<boolean>`(pedido.criado_em at time zone ${FUSO})::date = ${data}::date`).where('pedido.etapa', 'in', ['concluido', 'recusado']),
+    q.where(sql<boolean>`(pedido.criado_em at time zone ${FUSO})::date = ${data}::date`).where('pedido.etapa', 'in', ['concluido', 'recusado', 'cancelado']),
   );
 }
 
@@ -187,7 +196,7 @@ export async function parametro<T>(db: Kysely<Database>, chave: string, padrao: 
 export async function mesas(db: Kysely<Database>) {
   const quantidade = await parametro(db, 'mesas_quantidade', 12);
   const abertas = await db.selectFrom('comanda').select(['id', 'mesa', 'aberta_em']).where('fechada_em', 'is', null).execute();
-  const pedidos = abertas.length ? await detalhar(db, (q) => q.where('pedido.comanda_id', 'in', abertas.map((c) => c.id)).where('pedido.etapa', '!=', 'recusado')) : [];
+  const pedidos = abertas.length ? await detalhar(db, (q) => q.where('pedido.comanda_id', 'in', abertas.map((c) => c.id)).where('pedido.etapa', 'not in', ['recusado', 'cancelado'])) : [];
   return Array.from({ length: quantidade }, (_, i) => {
     const n = i + 1;
     const c = abertas.find((x) => x.mesa === n);
@@ -214,26 +223,7 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
   const temDesconto = d.itens.some((i) => i.desconto);
   if (temDesconto && !pode(ator, 'ped_desc')) throw semPermissao('Você não tem permissão para dar desconto');
 
-  const itens: Array<Omit<Insertable<PedidoItemTable>, 'pedido_id'>> = [];
-  for (const [ordem, i] of d.itens.entries()) {
-    const c = await calcularItem(db, { canal: d.canal, sabores: i.sabores, tamanhoId: i.tamanhoId, complementos: i.complementos }, instante);
-    const final = i.desconto
-      ? aplicarDescontoManual(c.unitario, i.desconto.tipo === 'valor' ? { tipo: 'valor', centavos: i.desconto.valor } : { tipo: 'percentual', centesimos: i.desconto.valor })
-      : c.unitario;
-    itens.push({
-      ordem,
-      quantidade: i.quantidade,
-      descricao: c.descricao,
-      variacoes: c.variacoes,
-      complementos: i.complementos,
-      unitario_centavos: c.unitario,
-      promocoes: JSON.stringify(c.sabores.flatMap((s) => (s.promocao ? [s.promocao] : []))),
-      desconto_centavos: c.unitario - final,
-      desconto_motivo: i.desconto?.motivo ?? null,
-      desconto_por: i.desconto ? ator.id : null,
-      observacao: i.observacao,
-    });
-  }
+  const itens = (await calcularLinhas(db, ator, d.canal, d.itens, instante)).map((l, ordem) => ({ ...l, ordem }));
 
   const id = await db.transaction().execute(async (trx) => {
     const { valor: numero } = await trx
@@ -276,6 +266,7 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.criar', entidade: 'pedido', entidade_id: id, depois: { numero, ...d } });
     return id;
   });
+  avisarPedidos();
   return buscarPedido(db, id);
 }
 
@@ -358,6 +349,7 @@ export async function mudarEtapa(
       depois: { etapa: para, entregador },
     });
   });
+  avisarPedidos();
   return buscarPedido(db, pedidoId);
 }
 
@@ -373,5 +365,234 @@ export async function recusarPedido(db: Db, ator: Ator, pedidoId: string, motivo
     await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Recusado: ${m}` }).execute();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.recusar', entidade: 'pedido', entidade_id: pedidoId, motivo: m, antes: { etapa: p.etapa }, depois: { etapa: 'recusado' } });
   });
+  avisarPedidos();
   return buscarPedido(db, pedidoId);
+}
+
+// ── Cancelamento, alteração e transferência ────────────────────────────────
+
+const ABERTAS: EtapaPedido[] = ['aguardando', 'preparo', 'pronto', 'entrega', 'concluido'];
+
+async function travarPedido(trx: Kysely<Database>, pedidoId: string) {
+  const p = await trx.selectFrom('pedido').selectAll().where('id', '=', pedidoId).forUpdate().executeTakeFirst();
+  if (!p) throw naoEncontrado('Pedido');
+  return p;
+}
+
+/**
+ * C-Q03 e FIN-001: remover um item ou reduzir a quantidade é cancelamento parcial, com
+ * permissão e motivo. A linha não some: conta as unidades canceladas. Sem nada ativo,
+ * o pedido inteiro fica cancelado. O estorno de pedido pago entra com os pagamentos (etapa 7).
+ */
+export async function cancelarItem(db: Db, ator: Ator, pedidoId: string, itemId: string, quantidade: number, motivo: string): Promise<PedidoDetalhe> {
+  if (!pode(ator, 'ped_cancel')) throw semPermissao('Você não tem permissão para cancelar');
+  const m = texto.parse(motivo);
+  const qtd = z.number().int().min(1).parse(quantidade);
+  await db.transaction().execute(async (trx) => {
+    const p = await travarPedido(trx, pedidoId);
+    if (!ABERTAS.includes(p.etapa)) throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} já está encerrado`, 409);
+    const item = await trx.selectFrom('pedido_item').selectAll().where('id', '=', itemId).where('pedido_id', '=', pedidoId).executeTakeFirst();
+    if (!item) throw naoEncontrado('Item');
+    const restante = item.quantidade - item.quantidade_cancelada;
+    if (qtd > restante) throw new ErroDeRegra('quantidade_invalida', `Só ${restante} ${restante === 1 ? 'unidade ativa' : 'unidades ativas'} de ${item.descricao}`);
+    await trx.updateTable('pedido_item').set({ quantidade_cancelada: item.quantidade_cancelada + qtd }).where('id', '=', itemId).execute();
+    // Em etapas avançadas o cancelamento tem efeito na cozinha: fica destacado (C-Q03).
+    const avancado = p.etapa !== 'aguardando' && p.etapa !== 'preparo';
+    await trx
+      .insertInto('pedido_evento')
+      .values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Cancelado ${qtd}x ${item.descricao}: ${m}${avancado ? ' (depois de pronto)' : ''}` })
+      .execute();
+    const ativos = await trx
+      .selectFrom('pedido_item')
+      .select((eb) => eb.fn.sum<number>(sql`quantidade - quantidade_cancelada`).as('n'))
+      .where('pedido_id', '=', pedidoId)
+      .executeTakeFirstOrThrow();
+    if (Number(ativos.n) === 0) {
+      await trx.updateTable('pedido').set({ etapa: 'cancelado', motivo_cancelamento: m, encerrado_em: new Date() }).where('id', '=', pedidoId).execute();
+      await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento: 'Pedido cancelado: sem itens' }).execute();
+    }
+    await registrarAuditoria(trx, {
+      autor_id: ator.id,
+      acao: 'pedido.cancelar_item',
+      entidade: 'pedido',
+      entidade_id: pedidoId,
+      motivo: m,
+      antes: { item: itemId, quantidade_cancelada: item.quantidade_cancelada },
+      depois: { item: itemId, quantidade_cancelada: item.quantidade_cancelada + qtd },
+    });
+  });
+  avisarPedidos();
+  return buscarPedido(db, pedidoId);
+}
+
+/** FIN-001 e FIN-036: cancelar o pedido inteiro, com permissão e motivo. O número fica. */
+export async function cancelarPedido(db: Db, ator: Ator, pedidoId: string, motivo: string): Promise<PedidoDetalhe> {
+  if (!pode(ator, 'ped_cancel')) throw semPermissao('Você não tem permissão para cancelar');
+  const m = texto.parse(motivo);
+  await db.transaction().execute(async (trx) => {
+    const p = await travarPedido(trx, pedidoId);
+    if (!ABERTAS.includes(p.etapa)) throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} já está encerrado`, 409);
+    await trx.updateTable('pedido_item').set({ quantidade_cancelada: sql`quantidade` }).where('pedido_id', '=', pedidoId).execute();
+    await trx.updateTable('pedido').set({ etapa: 'cancelado', motivo_cancelamento: m, encerrado_em: new Date() }).where('id', '=', pedidoId).execute();
+    await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Cancelado: ${m}` }).execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.cancelar', entidade: 'pedido', entidade_id: pedidoId, motivo: m, antes: { etapa: p.etapa }, depois: { etapa: 'cancelado' } });
+  });
+  avisarPedidos();
+  return buscarPedido(db, pedidoId);
+}
+
+/**
+ * FIN-037: acrescentar itens a um pedido de balcão, retirada ou delivery, em qualquer etapa,
+ * sem avaliação prévia. Depois de pronto ou despachado, a mudança fica destacada (FIN-038).
+ * Na mesa, acrescentar é um pedido novo na mesma comanda (D-10): use `criarPedido`.
+ */
+export async function acrescentarItens(db: Db, ator: Ator, pedidoId: string, itens: NovoPedido['itens'], instante = new Date()): Promise<PedidoDetalhe> {
+  if (!pode(ator, 'ped_criar')) throw semPermissao();
+  const atual = await db.selectFrom('pedido').select(['canal', 'etapa', 'numero']).where('id', '=', pedidoId).executeTakeFirst();
+  if (!atual) throw naoEncontrado('Pedido');
+  if (atual.canal === 'salao') throw new ErroDeRegra('use_a_comanda', 'Na mesa, os itens novos entram como outro pedido da comanda');
+  const validados = novoPedidoSchema.parse({ canal: atual.canal, clienteNome: 'x', endereco: 'x', itens }).itens;
+  if (validados.some((i) => i.desconto) && !pode(ator, 'ped_desc')) throw semPermissao('Você não tem permissão para dar desconto');
+  const linhas = await calcularLinhas(db, ator, atual.canal, validados, instante);
+  await db.transaction().execute(async (trx) => {
+    const p = await travarPedido(trx, pedidoId);
+    if (!ABERTAS.includes(p.etapa) || p.etapa === 'concluido') throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} já está encerrado`, 409);
+    const { max } = await trx.selectFrom('pedido_item').select((eb) => eb.fn.max('ordem').as('max')).where('pedido_id', '=', pedidoId).executeTakeFirstOrThrow();
+    await trx.insertInto('pedido_item').values(linhas.map((l, i) => ({ ...l, ordem: Number(max ?? -1) + 1 + i, pedido_id: pedidoId }))).execute();
+    const destacar = p.etapa === 'pronto' || p.etapa === 'entrega';
+    if (destacar) await trx.updateTable('pedido').set({ alterado_em: instante }).where('id', '=', pedidoId).execute();
+    const resumo = linhas.map((l) => `${l.quantidade}x ${l.descricao}`).join(', ');
+    await trx
+      .insertInto('pedido_evento')
+      .values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Acrescentado: ${resumo}${destacar ? (p.etapa === 'entrega' ? ' (com o entregador na rua)' : ' (depois de pronto)') : ''}` })
+      .execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.acrescentar', entidade: 'pedido', entidade_id: pedidoId, antes: { etapa: p.etapa }, depois: { itens: validados } });
+  });
+  avisarPedidos();
+  return buscarPedido(db, pedidoId);
+}
+
+async function calcularLinhas(db: Db, ator: Ator, canal: Canal, itens: z.output<typeof novoPedidoSchema>['itens'], instante: Date) {
+  const linhas: Array<Omit<Insertable<PedidoItemTable>, 'pedido_id' | 'ordem'>> = [];
+  for (const i of itens) {
+    const c = await calcularItem(db, { canal, sabores: i.sabores, tamanhoId: i.tamanhoId, complementos: i.complementos }, instante);
+    const final = i.desconto
+      ? aplicarDescontoManual(c.unitario, i.desconto.tipo === 'valor' ? { tipo: 'valor', centavos: i.desconto.valor } : { tipo: 'percentual', centesimos: i.desconto.valor })
+      : c.unitario;
+    linhas.push({
+      quantidade: i.quantidade,
+      descricao: c.descricao,
+      variacoes: c.variacoes,
+      complementos: i.complementos,
+      unitario_centavos: c.unitario,
+      promocoes: JSON.stringify(c.sabores.flatMap((s) => (s.promocao ? [s.promocao] : []))),
+      desconto_centavos: c.unitario - final,
+      desconto_motivo: i.desconto?.motivo ?? null,
+      desconto_por: i.desconto ? ator.id : null,
+      observacao: i.observacao,
+    });
+  }
+  return linhas;
+}
+
+async function comandaAberta(trx: Kysely<Database>, mesa: number, ator: Ator): Promise<string> {
+  await trx.insertInto('comanda').values({ mesa, aberta_por: ator.id }).onConflict((oc) => oc.column('mesa').where('fechada_em', 'is', null).doNothing()).execute();
+  return (await trx.selectFrom('comanda').select('id').where('mesa', '=', mesa).where('fechada_em', 'is', null).executeTakeFirstOrThrow()).id;
+}
+
+/**
+ * D-10: os clientes mudaram de mesa. Os pedidos da comanda passam para a comanda da outra
+ * mesa (aberta ou criada agora) e a comanda antiga fecha sem pagamento, porque ficou vazia.
+ * Autorizado (`ped_cancel`) e auditado.
+ */
+export async function transferirMesa(db: Db, ator: Ator, deMesa: number, paraMesa: number, motivo: string) {
+  if (!pode(ator, 'ped_cancel')) throw semPermissao('Você não tem permissão para transferir');
+  const m = texto.parse(motivo);
+  if (deMesa === paraMesa) throw new ErroDeRegra('mesa_invalida', 'Escolha outra mesa');
+  const quantidade = await parametro(db, 'mesas_quantidade', 12);
+  if (paraMesa < 1 || paraMesa > quantidade) throw new ErroDeRegra('mesa_invalida', `O salão tem ${quantidade} mesas`);
+  await db.transaction().execute(async (trx) => {
+    const origem = await trx.selectFrom('comanda').selectAll().where('mesa', '=', deMesa).where('fechada_em', 'is', null).forUpdate().executeTakeFirst();
+    if (!origem) throw new ErroDeRegra('mesa_livre', `A mesa ${deMesa} não tem comanda aberta`);
+    const destino = await comandaAberta(trx, paraMesa, ator);
+    const pedidos = await trx.selectFrom('pedido').select('id').where('comanda_id', '=', origem.id).execute();
+    if (pedidos.length) {
+      await trx.updateTable('pedido').set({ comanda_id: destino, mesa: paraMesa }).where('comanda_id', '=', origem.id).execute();
+      await trx
+        .insertInto('pedido_evento')
+        .values(pedidos.map((p) => ({ pedido_id: p.id, autor_id: ator.id, evento: `Transferido da mesa ${deMesa} para a mesa ${paraMesa}: ${m}` })))
+        .execute();
+    }
+    await trx.updateTable('comanda').set({ fechada_em: new Date() }).where('id', '=', origem.id).execute();
+    await registrarAuditoria(trx, {
+      autor_id: ator.id,
+      acao: 'comanda.transferir',
+      entidade: 'comanda',
+      entidade_id: origem.id,
+      motivo: m,
+      antes: { mesa: deMesa, comanda: origem.id },
+      depois: { mesa: paraMesa, comanda: destino, pedidos: pedidos.map((p) => p.id) },
+    });
+  });
+  avisarPedidos();
+  return mesas(db);
+}
+
+/**
+ * D-10: passar unidades de um item para outra mesa. O item sai do pedido de origem como
+ * cancelamento com o motivo da transferência e entra num pedido novo da outra comanda,
+ * pelo mesmo preço (não é venda nova).
+ */
+export async function transferirItem(db: Db, ator: Ator, pedidoId: string, itemId: string, quantidade: number, paraMesa: number) {
+  if (!pode(ator, 'ped_cancel')) throw semPermissao('Você não tem permissão para transferir');
+  const qtd = z.number().int().min(1).parse(quantidade);
+  const total = await parametro(db, 'mesas_quantidade', 12);
+  if (paraMesa < 1 || paraMesa > total) throw new ErroDeRegra('mesa_invalida', `O salão tem ${total} mesas`);
+  const novoId = await db.transaction().execute(async (trx) => {
+    const p = await travarPedido(trx, pedidoId);
+    if (p.canal !== 'salao' || !ABERTAS.includes(p.etapa)) throw new ErroDeRegra('etapa_invalida', 'Só itens de mesa com a comanda aberta são transferidos', 409);
+    if (p.mesa === paraMesa) throw new ErroDeRegra('mesa_invalida', 'Escolha outra mesa');
+    const item = await trx.selectFrom('pedido_item').selectAll().where('id', '=', itemId).where('pedido_id', '=', pedidoId).executeTakeFirst();
+    if (!item) throw naoEncontrado('Item');
+    if (qtd > item.quantidade - item.quantidade_cancelada) throw new ErroDeRegra('quantidade_invalida', 'Quantidade maior que a do item');
+    const { valor: numero } = await trx
+      .updateTable('contador')
+      .set((eb) => ({ valor: eb('valor', '+', 1) }))
+      .where('nome', '=', 'pedido')
+      .returning('valor')
+      .executeTakeFirstOrThrow();
+    const comanda = await comandaAberta(trx, paraMesa, ator);
+    const { id } = await trx
+      .insertInto('pedido')
+      .values({ numero, canal: 'salao', comanda_id: comanda, mesa: paraMesa, etapa: p.etapa === 'aguardando' ? 'preparo' : p.etapa, criado_por: ator.id, preparo_em: p.preparo_em, pronto_em: p.pronto_em, encerrado_em: p.encerrado_em })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await trx
+      .insertInto('pedido_item')
+      .values({
+        pedido_id: id,
+        ordem: 0,
+        quantidade: qtd,
+        descricao: item.descricao,
+        variacoes: item.variacoes,
+        complementos: item.complementos,
+        unitario_centavos: item.unitario_centavos,
+        promocoes: JSON.stringify(item.promocoes),
+        desconto_centavos: item.desconto_centavos,
+        desconto_motivo: item.desconto_motivo,
+        desconto_por: item.desconto_por,
+        observacao: item.observacao,
+      })
+      .execute();
+    await trx.updateTable('pedido_item').set({ quantidade_cancelada: item.quantidade_cancelada + qtd }).where('id', '=', itemId).execute();
+    const texto_ = `${qtd}x ${item.descricao}`;
+    await trx.insertInto('pedido_evento').values([
+      { pedido_id: pedidoId, autor_id: ator.id, evento: `Transferido ${texto_} para a mesa ${paraMesa} (#${numero})` },
+      { pedido_id: id, autor_id: ator.id, evento: `Recebido da mesa ${p.mesa} (#${p.numero}): ${texto_}` },
+    ]).execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.transferir_item', entidade: 'pedido', entidade_id: pedidoId, depois: { item: itemId, quantidade: qtd, paraMesa, novoPedido: id } });
+    return id;
+  });
+  avisarPedidos();
+  return buscarPedido(db, novoId);
 }
