@@ -1,24 +1,76 @@
-import type { Delivery, Rider } from '@/domain/entregas';
+import type { EntregaResumo, Entregador, Periodo } from '@/domain/entregas';
 
-export const MARCOS: Rider = { id: 'marcos', nome: 'Marcos', ini: 'MA', antes: 5 };
+/** Dados do design (artboard "Entregas"), em centavos. Taxa de entrega de exemplo: R$ 8,00. */
+const entrega = (numero: number, etapa: EntregaResumo['etapa'], cliente: string, endereco: string, produtos: number, pago: boolean, hora: string): EntregaResumo => ({
+  id: String(numero),
+  numero,
+  etapa,
+  cliente,
+  telefone: null,
+  endereco,
+  total: produtos + 800,
+  falta: pago ? 0 : produtos + 800,
+  taxaEntrega: 800,
+  remuneracao: 800,
+  hora,
+});
 
-export const RIDERS: Rider[] = [
-  MARCOS,
-  { id: 'diego', nome: 'Diego', ini: 'DI', antes: 5 },
-  { id: 'sergio', nome: 'Sérgio', ini: 'SE', antes: 0, folga: true },
+const periodo = (id: string, desde: string, entregas: EntregaResumo[], antes: number): Periodo => ({
+  id,
+  desde,
+  pendenciasAnteriores: 0,
+  cienciaPor: null,
+  entregas,
+  quantidadeEntregas: antes,
+  // "antes": entregas já feitas e acertadas mais cedo, no mesmo período.
+  remuneracao: { entregas: antes * 800, ajustes: [], devida: antes * 800, paga: 0, aPagar: antes * 800 },
+  pendente: 0,
+  encerradoEm: null,
+  justificativa: null,
+});
+
+export const PRONTOS: EntregaResumo[] = [entrega(1045, 'pronto', 'Patrícia Andrade', 'Rua das Palmeiras, 58, Jardim América', 13200, false, '')];
+
+export const ENTREGADORES: Entregador[] = [
+  {
+    id: 'marcos',
+    nome: 'Marcos',
+    periodo: periodo(
+      'p-marcos',
+      'Ter 02/12, 18h00',
+      [
+        entrega(1047, 'entrega', 'Ana Paula S.', 'Rua das Acácias, 214', 11800, false, 'saiu 20h22'),
+        entrega(1044, 'entrega', 'Bruno Carvalho', 'Av. Brasil, 932, ap. 12', 8000, false, 'saiu 20h22'),
+      ],
+      5,
+    ),
+    naRua: [],
+    pendencias: [],
+    pendenteAnterior: 0,
+    pendenteTotal: 0,
+  },
+  {
+    id: 'diego',
+    nome: 'Diego',
+    periodo: periodo('p-diego', 'Ter 02/12, 18h00', [entrega(1043, 'entrega', 'Helena Rocha', 'Rua Sete de Setembro, 41', 6400, true, 'saiu 20h15')], 5),
+    naRua: [],
+    pendencias: [],
+    pendenteAnterior: 0,
+    pendenteTotal: 0,
+  },
+  { id: 'sergio', nome: 'Sérgio', periodo: null, naRua: [], pendencias: [], pendenteAnterior: 0, pendenteTotal: 0 },
 ];
 
-export const DELIVERIES: Delivery[] = [
-  { id: 1045, status: 'pronto', rider: '', cliente: 'Patrícia Andrade', endereco: 'Rua das Palmeiras, 58, Jardim América', produtos: 132, forma: 'cartao', hora: '' },
-  { id: 1047, status: 'rua', rider: 'marcos', cliente: 'Ana Paula S.', endereco: 'Rua das Acácias, 214', produtos: 118, forma: 'dinheiro', troco: 150, hora: 'saiu 20h22' },
-  { id: 1044, status: 'rua', rider: 'marcos', cliente: 'Bruno Carvalho', endereco: 'Av. Brasil, 932, ap. 12', produtos: 80, forma: 'dinheiro', troco: 100, hora: 'saiu 20h22' },
-  { id: 1043, status: 'rua', rider: 'diego', cliente: 'Helena Rocha', endereco: 'Rua Sete de Setembro, 41', produtos: 64, forma: 'pix', hora: 'saiu 20h15' },
-];
+const fechado = (id: string, dia: string, n: number, meio: string): Periodo => ({
+  ...periodo(id, dia, [], n),
+  remuneracao: { entregas: n * 800, ajustes: [], devida: n * 800, paga: n * 800, aPagar: 0 },
+  encerradoEm: dia,
+  justificativa: meio,
+});
 
-export const ACERTOS_ANTERIORES: Record<string, Array<{ dia: string; info: string; valor: number }>> = {
-  marcos: [
-    { dia: 'Sex 27/11', info: '6 entregas, pago no Pix', valor: 48 },
-    { dia: 'Qui 26/11', info: '4 entregas, pago em dinheiro', valor: 32 },
-    { dia: 'Qua 25/11', info: '5 entregas, pago em dinheiro', valor: 40 },
-  ],
+export const ANTERIORES: Record<string, Periodo[]> = {
+  marcos: [fechado('a1', 'Sex 27/11', 6, 'pago no Pix'), fechado('a2', 'Qui 26/11', 4, 'pago em dinheiro'), fechado('a3', 'Qua 25/11', 5, 'pago em dinheiro')],
 };
+
+/** Para a lista de entregadores do Quadro. */
+export const RIDERS = ENTREGADORES.filter((e) => e.id !== 'sergio').map((e) => ({ id: e.id, nome: e.nome }));

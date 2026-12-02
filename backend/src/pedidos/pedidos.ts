@@ -7,6 +7,7 @@ import { aplicarDescontoManual, horaLocal, FUSO } from '../catalogo/preco.ts';
 import type { Db } from '../db/index.ts';
 import type { Canal, Database, EtapaPedido, PedidoItemTable } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
+import { periodoParaDespacho } from '../entregas/pendencias.ts';
 import { taxaDeServico } from '../pagamentos/alocacao.ts';
 import { avisarPedidos } from './avisos.ts';
 
@@ -39,6 +40,8 @@ export const novoPedidoSchema = z
     clienteTelefone: opcional,
     endereco: opcional,
     taxaEntregaCentavos: z.number().int().min(0).nullish(),
+    /** C-Q04: desconto ou frete grátis na taxa cobrada; a remuneração continua pela taxa calculada. */
+    descontoEntrega: z.object({ valor: z.number().int().positive(), motivo: texto }).nullish(),
     observacao: opcional,
     itens: z.array(itemSchema).min(1).max(60),
   })
@@ -75,6 +78,9 @@ export interface PedidoDetalhe {
   endereco: string | null;
   observacao: string | null;
   taxaEntrega: number;
+  /** C-Q04: taxa pela regra da rota, antes do desconto; é a remuneração do entregador. */
+  taxaCalculada: number;
+  descontoEntregaMotivo: string | null;
   taxaEntregaManual: boolean;
   subtotal: number;
   /** Taxa de serviço do pedido avulso (FIN-068); na mesa, a taxa é da comanda. */
@@ -150,6 +156,8 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       endereco: p.endereco,
       observacao: p.observacao,
       taxaEntrega: p.taxa_entrega_centavos,
+      taxaCalculada: p.taxa_calculada_centavos,
+      descontoEntregaMotivo: p.desconto_entrega_motivo,
       taxaEntregaManual: p.taxa_entrega_manual,
       subtotal,
       servico,
@@ -179,6 +187,10 @@ function base(db: Kysely<Database>) {
     .leftJoin('comanda', 'comanda.id', 'pedido.comanda_id')
     .selectAll('pedido')
     .select(['entregador.nome as entregador_nome', 'criador.nome as criado_por_nome']);
+}
+
+export async function listarPedidos(db: Kysely<Database>, ids: string[]): Promise<PedidoDetalhe[]> {
+  return ids.length ? detalhar(db, (q) => q.where('pedido.id', 'in', ids)) : [];
 }
 
 export async function buscarPedido(db: Kysely<Database>, id: string): Promise<PedidoDetalhe> {
@@ -236,6 +248,12 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
     const quantidade = await parametro(db, 'mesas_quantidade', 12);
     if (d.mesa > quantidade) throw new ErroDeRegra('mesa_invalida', `O salão tem ${quantidade} mesas`);
   }
+  const taxaCalculada = d.canal === 'delivery' ? (d.taxaEntregaCentavos ?? 0) : 0;
+  if (d.descontoEntrega) {
+    if (d.canal !== 'delivery') throw new ErroDeRegra('dados_invalidos', 'Só delivery tem taxa de entrega');
+    if (d.descontoEntrega.valor > taxaCalculada) throw new ErroDeRegra('desconto_invalido', 'O desconto passa da taxa de entrega');
+    if (!pode(ator, 'ped_desc')) throw semPermissao('Você não tem permissão para dar desconto');
+  }
   const temDesconto = d.itens.some((i) => i.desconto);
   if (temDesconto && !pode(ator, 'ped_desc')) throw semPermissao('Você não tem permissão para dar desconto');
 
@@ -261,7 +279,10 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
         cliente_nome: d.clienteNome,
         cliente_telefone: d.clienteTelefone,
         endereco: d.endereco,
-        taxa_entrega_centavos: d.taxaEntregaCentavos ?? 0,
+        taxa_entrega_centavos: taxaCalculada - (d.descontoEntrega?.valor ?? 0),
+        taxa_calculada_centavos: taxaCalculada,
+        desconto_entrega_motivo: d.descontoEntrega?.motivo ?? null,
+        desconto_entrega_por: d.descontoEntrega ? ator.id : null,
         taxa_entrega_manual: d.canal === 'delivery',
         observacao: d.observacao,
         etapa: 'preparo',
@@ -276,6 +297,9 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
     await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: 'Recebido e enviado para preparo' }).execute();
     if (d.canal === 'delivery') {
       await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: 'Taxa de entrega informada pela equipe' }).execute();
+      if (d.descontoEntrega) {
+        await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: `Desconto na entrega: ${d.descontoEntrega.motivo}` }).execute();
+      }
     }
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.criar', entidade: 'pedido', entidade_id: id, depois: { numero, ...d } });
     return id;
@@ -330,6 +354,7 @@ export async function mudarEtapa(
     if (!(pode(ator, 'ped_criar') || (cozinha && pode(ator, 'coz_preparo')) || proprioEntregador)) throw semPermissao();
 
     let entregador: string | null = p.entregador_id;
+    let periodo: string | null = p.periodo_entregador_id;
     let evento = t.evento;
     if (para === 'entrega') {
       // C-07: entregador escolhido por quem despacha.
@@ -344,13 +369,17 @@ export async function mudarEtapa(
       if (!e) throw new ErroDeRegra('entregador_invalido', 'Entregador não encontrado ou desativado');
       entregador = e.id;
       evento = `Saiu com ${e.nome}`;
+      periodo = await periodoParaDespacho(trx, ator, e.id);
     }
-    if (p.etapa === 'entrega' && para === 'pronto') entregador = null;
+    if (p.etapa === 'entrega' && para === 'pronto') {
+      entregador = null;
+      periodo = null;
+    }
 
     const coluna = COLUNA[para];
     await trx
       .updateTable('pedido')
-      .set({ etapa: para, entregador_id: entregador, ...(coluna && { [coluna]: instante }) })
+      .set({ etapa: para, entregador_id: entregador, periodo_entregador_id: periodo, ...(coluna && { [coluna]: instante }) })
       .where('id', '=', pedidoId)
       .execute();
     await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento }).execute();

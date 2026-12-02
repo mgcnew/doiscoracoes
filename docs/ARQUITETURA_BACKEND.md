@@ -152,6 +152,24 @@ Erros: `400 dados_invalidos`, `401 sem_sessao` ou `codigo_errado`, `403 sem_perm
 | `POST /pagamentos/:id/reverter` | Quem lançou, com a conta aberta; senão `ped_cancel` |
 | `POST /contas/:tipo/:id/devolucoes`, `POST /devolucoes/:id/confirmar` | `ped_cancel` (confirmar em dinheiro: `cx_proprio`) |
 
+### 3.8 Entregas e acerto do entregador (`src/entregas/`, etapa 8)
+
+- **Período** (`periodo_entregador`, C-Q16.3): um aberto por entregador, independente do turno do caixa. Abre sozinho no primeiro despacho (`periodoParaDespacho`); com pendência de período anterior, o despacho é recusado e o período precisa ser iniciado com ciência (FIN-057), que fica gravada com o valor.
+- **Pendência por evento** (`pendencias.ts`): cada pagamento com destino `entregador` que não foi desfeito, menos os `repasse_item` ligados a ele. Ligada ao pedido e ao período do pedido. Não é guardada como saldo.
+- **"Entreguei e recebi"** (`concluirEntrega`): registra o que faltava pelo mesmo `receberPagamento` (dinheiro e Pix com o entregador; cartão na maquininha) e conclui o pedido. O entregador só registra pagamento do próprio pedido na rua.
+- **Repasse** (`repasse_entregador` + `repasse_item`): parcial, idempotente pela chave, quita as pendências mais antigas primeiro; dinheiro entra no caixa como `devolucao_entregador`. Acima do devido é recusado (FIN-065). Nunca cria venda nem pagamento.
+- **Remuneração** (`remuneracao_lancamento`): devida = taxa calculada das entregas concluídas (C-Q04, `pedido.taxa_calculada_centavos`, antes do desconto na taxa cobrada) + ajustes com motivo; pagamento é lançamento à parte, em dinheiro sai do caixa (`remuneracao_entregador`). Nenhum cálculo compensa com as pendências (FIN-043, FIN-048).
+- **Encerrar** não quita: sem entrega na rua; com pendência do período, justificativa obrigatória.
+- **Permissões:** ENT-001 do Documento Mestre.
+
+| Rota | Quem |
+|------|------|
+| `GET /entregas` | `en_dev`, `en_acerto` ou `ped_criar` |
+| `GET /entregas/minhas` | O próprio entregador |
+| `POST /entregas/pedidos/:id/concluir` | O entregador do pedido, ou `ped_criar` |
+| `POST /entregadores/:id/repasses` | `en_dev` |
+| `POST /entregadores/:id/periodo`, `POST /periodos/:id/encerrar`, `/remuneracao`, `/ajustes` | `en_acerto` |
+
 Dados de exemplo (produtos e preços do design, bordas e promoção inventadas; só com o catálogo vazio):
 
 ```bash

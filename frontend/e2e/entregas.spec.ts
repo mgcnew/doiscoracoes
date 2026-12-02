@@ -4,8 +4,27 @@ test.describe('entregas', () => {
   test('despacha o pedido pronto com o motoboy escolhido', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/entregas');
     for (const nome of ['Marcos', 'Diego', 'Sérgio']) await expect(page.getByText(nome).first()).toBeVisible();
+    await page.getByRole('radio', { name: /Diego/ }).check({ force: true });
     await page.getByRole('button', { name: 'Enviar com Diego' }).click();
     await expect(page.getByText('Pedido #1045 saiu com Diego.')).toBeVisible();
+  });
+
+  test('entrega em dinheiro vira pendência; repasse parcial e remuneração à parte', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/entregas');
+    const marcos = page.locator('div', { has: page.getByText('#1047') }).filter({ has: page.getByRole('button', { name: 'Marcar como entregue' }) }).last();
+    await marcos.getByRole('button', { name: 'Marcar como entregue' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Recebido R$ 126,00' }).click();
+    await expect(page.getByText('Pedido #1047 entregue.')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Receber de Marcos' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Valor recebido agora').fill('100,00');
+    await dialog.getByText('Pix na conta da casa').click();
+    await dialog.getByRole('button', { name: 'Recebi R$ 100,00' }).click();
+    await expect(page.getByText(/Marcos.*deve.*R\$ 26,00/)).toBeVisible();
+
+    await page.getByRole('row', { name: /Marcos/ }).getByRole('button', { name: 'Pagar remuneração' }).click();
+    await expect(page.getByRole('dialog').getByText('Marcos ainda deve R$ 26,00')).toBeVisible();
   });
 
   test.describe('no celular do entregador', () => {
@@ -16,6 +35,8 @@ test.describe('entregas', () => {
       await entrarComo(page, 'marcos', '/entregador');
       await expect(page.getByText('Ana Paula S.')).toBeVisible();
       await page.getByRole('button', { name: 'Entreguei e recebi R$ 126,00' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
+      await expect(page.getByText('Pedido #1047 entregue.')).toBeVisible();
       await page.getByRole('link', { name: 'Meu acerto' }).click();
       await expect(page).toHaveURL(/\/entregador\/acerto$/);
       for (const dia of ['Sex 27/11', 'Qui 26/11', 'Qua 25/11']) await expect(page.getByText(dia)).toBeVisible();

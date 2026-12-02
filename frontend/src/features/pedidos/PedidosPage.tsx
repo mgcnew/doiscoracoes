@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { Button, ButtonLink, Dot, Modal, SearchField, SelectField, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useOrders } from '@/hooks/useOrders';
@@ -22,6 +22,7 @@ const FILTERS: Array<{ value: TypeFilter; label: string }> = [
 /** Quadro do salão e da cozinha: uma coluna por etapa (desktop, tablet e celular). */
 export function PedidosPage() {
   const orders = useOrders();
+  const navigate = useNavigate();
   const toast = useToast();
   const agora = useAgora();
   const user = useUser();
@@ -207,7 +208,14 @@ export function PedidosPage() {
                   await services.pedidos.cancelar(o.id, motivoCancelar.trim());
                   setCancelando(null);
                   setMotivoCancelar('');
-                  toast.show({ message: `Pedido #${o.id} cancelado e guardado no histórico.` });
+                  // FIN-001, FIN-016: pedido com pagamento vai para a devolução ao cliente.
+                  const pago = o.pag.startsWith('Pago') || o.pag.includes('já pagos');
+                  if (pago) {
+                    toast.show({ message: `Pedido #${o.id} cancelado. Ele tinha pagamento: registre a devolução.` });
+                    navigate(`/pedidos/${o.id}/pagamento`);
+                  } else {
+                    toast.show({ message: `Pedido #${o.id} cancelado e guardado no histórico.` });
+                  }
                 } catch (e) {
                   falhou(e);
                 }

@@ -1,38 +1,134 @@
-import type { EntregasService, EntregasState } from '../contracts/entregas';
-import { dinheiroDoCliente } from '@/domain/entregas';
-import { ACERTOS_ANTERIORES, DELIVERIES, MARCOS, RIDERS } from '@/mocks/entregas';
+import type { EntregasService, EntregasState, MinhasEntregas } from '../contracts/entregas';
+import type { Entregador } from '@/domain/entregas';
+import { ANTERIORES, ENTREGADORES, PRONTOS } from '@/mocks/entregas';
 import { createStore } from './store';
 import { mockCaixa } from './caixa';
 
-const store = createStore<EntregasState>({ deliveries: structuredClone(DELIVERIES), acertados: {}, riders: RIDERS, acertosAnteriores: ACERTOS_ANTERIORES });
-const patch = (id: number, p: Partial<EntregasState['deliveries'][number]>) =>
-  store.set((s) => ({ ...s, deliveries: s.deliveries.map((d) => (d.id === id ? { ...d, ...p } : d)) }));
+/**
+ * Entregas simuladas com as mesmas regras de conta da API: pendência por pedido, repasse parcial,
+ * remuneração paga à parte. Período, ciência e validações completas ficam no backend.
+ */
+const store = createStore<EntregasState>({ prontos: structuredClone(PRONTOS), entregadores: structuredClone(ENTREGADORES), carregado: true });
+
+/** Recalcula os totais derivados de cada entregador. */
+function normalizar(e: Entregador): Entregador {
+  const naRua = e.periodo ? e.periodo.entregas.filter((x) => x.etapa === 'entrega') : [];
+  const pendenteTotal = e.pendencias.reduce((t, p) => t + p.pendente, 0);
+  const pendenteAnterior = e.pendencias.filter((p) => p.anterior).reduce((t, p) => t + p.pendente, 0);
+  const periodo = e.periodo && { ...e.periodo, pendente: pendenteTotal - pendenteAnterior };
+  return { ...e, periodo, naRua, pendenteTotal, pendenteAnterior };
+}
+
+store.set((s) => ({ ...s, entregadores: s.entregadores.map(normalizar) }));
+
+const mudar = (id: string, f: (e: Entregador) => Entregador) =>
+  store.set((s) => ({ ...s, entregadores: s.entregadores.map((e) => (e.id === id ? normalizar(f(e)) : e)) }));
+const daEntrega = (pedidoId: string) => store.get().entregadores.find((e) => e.periodo?.entregas.some((x) => x.id === pedidoId));
+const doPeriodo = (periodoId: string) => store.get().entregadores.find((e) => e.periodo?.id === periodoId);
+const nome = (id: string) => store.get().entregadores.find((e) => e.id === id)?.nome ?? id;
+
+function usuarioDaDemo(): string {
+  try {
+    return window.sessionStorage.getItem('dc.demo.userId') ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** No protótipo, qualquer pessoa sem entregas próprias vê as de Marcos. */
+export function minhasDe(userId: string): MinhasEntregas {
+  const s = store.get();
+  const e = s.entregadores.find((x) => x.id === userId) ?? s.entregadores.find((x) => x.id === 'marcos') ?? s.entregadores[0];
+  if (!e) throw new Error('Nenhum entregador na demonstração');
+  return { ...e, anteriores: ANTERIORES[e.id] ?? [] };
+}
 
 export const mockEntregas: EntregasService = {
   snapshot: () => store.get(),
   subscribe: (l) => store.subscribe(l),
-  // No protótipo, qualquer entregador sem entregas próprias vê as de Marcos.
-  riderDoUsuario: (userId) => store.get().riders.find((r) => r.id === userId) ?? MARCOS,
-  async enviar(id, riderId) {
-    patch(id, { status: 'rua', rider: riderId, hora: 'saiu 20h41' });
+  async minhas() {
+    return minhasDe(usuarioDaDemo());
   },
-  async marcarEntregue(id) {
-    patch(id, { status: 'entregue', hora: 'entregue 20h41' });
+  async enviar(pedidoId, entregadorId) {
+    const p = store.get().prontos.find((x) => x.id === pedidoId);
+    if (!p) throw new Error('Pedido não está pronto');
+    store.set((s) => ({ ...s, prontos: s.prontos.filter((x) => x.id !== pedidoId) }));
+    mudar(entregadorId, (e) => {
+      const periodo = e.periodo ?? { id: `p-${e.id}`, desde: 'Agora', pendenciasAnteriores: 0, cienciaPor: null, entregas: [], quantidadeEntregas: 0, remuneracao: { entregas: 0, ajustes: [], devida: 0, paga: 0, aPagar: 0 }, pendente: 0, encerradoEm: null, justificativa: null };
+      return { ...e, periodo: { ...periodo, entregas: [...periodo.entregas, { ...p, etapa: 'entrega', hora: 'saiu 20h41' }] } };
+    });
   },
-  async receberDinheiro(riderId) {
-    const back = store.get().deliveries.filter((d) => d.rider === riderId && d.status === 'entregue');
-    const total = back.reduce((t, d) => t + dinheiroDoCliente(d), 0);
-    store.set((s) => ({ ...s, deliveries: s.deliveries.map((d) => (d.rider === riderId && d.status === 'entregue' ? { ...d, status: 'devolvido' } : d)) }));
-    if (total > 0) {
-      // O valor entra no caixa do turno (simulado).
-      await mockCaixa.registrar({ hora: '20h41', kind: 'devolucao', desc: `${riderId[0]?.toUpperCase()}${riderId.slice(1)}, ${back.map((d) => '#' + d.id).join(' e ')}, valor integral`, valor: total });
-    }
-    return total;
+  async concluir(pedidoId, pagamento) {
+    const dono = daEntrega(pedidoId);
+    const ent = dono?.periodo?.entregas.find((x) => x.id === pedidoId);
+    if (!dono || !ent) throw new Error('Pedido não está na rua');
+    if (ent.falta > 0 && !pagamento) throw new Error('Diga como o cliente pagou');
+    const fica = ent.falta > 0 && pagamento && (pagamento.meio === 'dinheiro' || pagamento.meio === 'pix');
+    mudar(dono.id, (e) => {
+      const p = e.periodo;
+      if (!p) return e;
+      const r = p.remuneracao;
+      return {
+        ...e,
+        pendencias: fica ? [...e.pendencias, { pagamentoId: pagamento.chave, pedido: ent.numero, meio: pagamento.meio as 'dinheiro' | 'pix', valor: ent.falta, pendente: ent.falta, anterior: false }] : e.pendencias,
+        periodo: {
+          ...p,
+          entregas: p.entregas.map((x) => (x.id === pedidoId ? { ...x, etapa: 'concluido', falta: 0, hora: 'entregue 20h41' } : x)),
+          quantidadeEntregas: p.quantidadeEntregas + 1,
+          remuneracao: { ...r, entregas: r.entregas + ent.remuneracao, devida: r.devida + ent.remuneracao, aPagar: r.aPagar + ent.remuneracao },
+        },
+      };
+    });
   },
-  async acertar(riderId, forma, valor) {
-    store.set((s) => ({ ...s, acertados: { ...s.acertados, [riderId]: forma } }));
-    if (forma === 'caixa') {
-      await mockCaixa.registrar({ hora: '20h41', kind: 'despesa', desc: `Acerto de taxas com ${riderId[0]?.toUpperCase()}${riderId.slice(1)}`, valor: -valor });
-    }
+  async receberRepasse(entregadorId, r) {
+    const e = store.get().entregadores.find((x) => x.id === entregadorId);
+    if (!e || r.valor > e.pendenteTotal) throw new Error('Valor maior que o que ele deve');
+    let resta = r.valor;
+    mudar(entregadorId, (x) => ({
+      ...x,
+      pendencias: x.pendencias
+        .map((p) => {
+          const v = Math.min(resta, p.pendente);
+          resta -= v;
+          return { ...p, pendente: p.pendente - v };
+        })
+        .filter((p) => p.pendente > 0),
+    }));
+    if (r.meio === 'dinheiro') await mockCaixa.registrar({ hora: '20h41', kind: 'devolucao', desc: `${nome(entregadorId)}, devolução`, valor: r.valor / 100 });
+  },
+  async iniciarPeriodo(entregadorId) {
+    mudar(entregadorId, (e) => ({
+      ...e,
+      periodo: { id: `p-${e.id}-${Date.now()}`, desde: 'Agora', pendenciasAnteriores: e.pendenteTotal, cienciaPor: e.pendenteTotal ? 'Valdeci' : null, entregas: [], quantidadeEntregas: 0, remuneracao: { entregas: 0, ajustes: [], devida: 0, paga: 0, aPagar: 0 }, pendente: 0, encerradoEm: null, justificativa: null },
+      pendencias: e.pendencias.map((p) => ({ ...p, anterior: true })),
+    }));
+  },
+  async encerrarPeriodo(periodoId, justificativa) {
+    const e = doPeriodo(periodoId);
+    if (!e?.periodo) throw new Error('Período não encontrado');
+    if (e.naRua.length) throw new Error('Ainda há entrega na rua');
+    if (e.periodo.pendente > 0 && !justificativa) throw new Error('Explique a pendência antes de encerrar');
+    const fechado = { ...e.periodo, encerradoEm: 'Hoje', justificativa };
+    ANTERIORES[e.id] = [fechado, ...(ANTERIORES[e.id] ?? [])];
+    mudar(e.id, (x) => ({ ...x, periodo: null, pendencias: x.pendencias.map((p) => ({ ...p, anterior: true })) }));
+  },
+  async pagarRemuneracao(periodoId, p) {
+    const e = doPeriodo(periodoId);
+    if (!e?.periodo || p.valor > e.periodo.remuneracao.aPagar) throw new Error('Valor maior que a remuneração a pagar');
+    mudar(e.id, (x) => {
+      if (!x.periodo) return x;
+      const r = x.periodo.remuneracao;
+      return { ...x, periodo: { ...x.periodo, remuneracao: { ...r, paga: r.paga + p.valor, aPagar: r.aPagar - p.valor } } };
+    });
+    if (p.meio === 'dinheiro') await mockCaixa.registrar({ hora: '20h41', kind: 'despesa', desc: `Remuneração de ${e.nome}`, valor: -p.valor / 100 });
+  },
+  async ajustarRemuneracao(periodoId, a) {
+    const e = doPeriodo(periodoId);
+    if (!e?.periodo) throw new Error('Período não encontrado');
+    mudar(e.id, (x) => {
+      if (!x.periodo) return x;
+      const r = x.periodo.remuneracao;
+      return { ...x, periodo: { ...x.periodo, remuneracao: { ...r, ajustes: [...r.ajustes, a], devida: r.devida + a.valor, aPagar: Math.max(0, r.aPagar + a.valor) } } };
+    });
   },
 };

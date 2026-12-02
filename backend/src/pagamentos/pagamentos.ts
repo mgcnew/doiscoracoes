@@ -271,10 +271,15 @@ export type NovoPagamento = z.input<typeof pagamentoSchema>;
  * caixa entra no turno aberto; Pix, cartão e vale não passam pela gaveta (seção 5.2).
  */
 export async function receberPagamento(db: Db, ator: Ator, ref: RefConta, entrada: NovoPagamento, instante = new Date()): Promise<Conta> {
-  if (!podeReceber(ator)) throw semPermissao('Você não tem permissão para receber pagamentos');
   const d = pagamentoSchema.parse(entrada);
   const destino: DestinoPagamento = d.destino ?? DESTINOS[d.meio][0]!;
   if (!DESTINOS[d.meio].includes(destino)) throw new ErroDeRegra('destino_invalido', 'Este meio de pagamento não vai para esse destino');
+  if (!podeReceber(ator)) {
+    // FIN-048: o entregador registra o que recebeu na própria entrega, com ele ou na maquininha que levou.
+    const p = ref.tipo === 'pedido' ? await db.selectFrom('pedido').select(['entregador_id', 'etapa']).where('id', '=', ref.id).executeTakeFirst() : null;
+    const daEntrega = p?.entregador_id === ator.id && p.etapa === 'entrega' && (destino === 'entregador' || destino === 'maquininha');
+    if (!daEntrega) throw semPermissao('Você não tem permissão para receber pagamentos');
+  }
 
   await db.transaction().execute(async (trx) => {
     const estado = await travarConta(trx, ref);
@@ -397,6 +402,9 @@ export async function reverterPagamento(db: Db, ator: Ator, pagamentoId: string,
     if (estado.fechada) throw new ErroDeRegra('conta_fechada', 'Esta conta já foi fechada: use a devolução', 409);
     if (!(pode(ator, 'ped_cancel') || (p.autor_id === ator.id && podeReceber(ator)))) throw semPermissao('Você não tem permissão para desfazer este pagamento');
     if (p.reverte_id) throw new ErroDeRegra('nao_reversivel', 'Uma reversão não é desfeita', 409);
+    if (await trx.selectFrom('repasse_item').select('repasse_id').where('pagamento_id', '=', p.id).executeTakeFirst()) {
+      throw new ErroDeRegra('nao_reversivel', 'O entregador já repassou parte deste pagamento: corrija pelo acerto', 409);
+    }
     if (await trx.selectFrom('pagamento').select('id').where('reverte_id', '=', p.id).executeTakeFirst()) {
       throw new ErroDeRegra('ja_revertido', 'Este pagamento já foi desfeito', 409);
     }

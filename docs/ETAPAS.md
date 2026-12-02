@@ -2,7 +2,7 @@
 
 Plano aprovado pelo proprietário em 02/12/2026. As etapas seguem a ordem em que uma depende da outra. Uma etapa só fica **concluída** quando dá para testar o resultado na tela, não só no backend. A situação é atualizada a cada entrega; as regras continuam no `docs/DOCUMENTO_MESTRE.md`.
 
-**Onde estamos:** etapas 1 a 7 concluídas; a próxima é a 8 (entregas e acerto do entregador). Pelo esforço, perto de 25% do total: a etapa 9 (financeiro) ainda concentra muitas regras.
+**Onde estamos:** etapas 1 a 8 concluídas; a próxima é a 9 (financeiro). Pelo esforço, perto de 35% do total: a etapa 9 ainda concentra muitas regras, e as 10 a 12 têm integrações externas.
 
 | # | Etapa | Conteúdo | Situação |
 |---|-------|----------|----------|
@@ -13,7 +13,7 @@ Plano aprovado pelo proprietário em 02/12/2026. As etapas seguem a ordem em que
 | 5 | Catálogo | Produto único, variações, meio a meio, bordas e adicionais, promoções, disponibilidade | ✅ Concluída (falta você conferir com a API e confirmar a PRC-003) |
 | 6 | Pedidos e comandas | Salão, balcão, retirada e delivery, número do pedido, cozinha, mesas, tempo real entre aparelhos | ✅ Concluída (falta você conferir com a API) |
 | 7 | Pagamentos e caixa do turno | Pagamento misto e parcial, taxa de serviço e gorjeta, sangria, fechamento | ✅ Concluída (falta você conferir com a API e confirmar a PAG-001) |
-| 8 | Entregas e acerto do entregador | Despacho, dinheiro e Pix com o entregador, remuneração, acerto parcial | ⬜ |
+| 8 | Entregas e acerto do entregador | Despacho, dinheiro e Pix com o entregador, remuneração, acerto parcial | ✅ Concluída (falta você conferir com a API e confirmar a ENT-001) |
 | 9 | Financeiro | Contas a pagar e a receber, fiado, contas financeiras, recebíveis da maquininha, adiantamentos | ⬜ |
 | 10 | Compras, fornecedores e estoque | Compra com nota (XML), recebimento, contagem, alertas | ⬜ |
 | 11 | Cardápio do cliente e integrações | Cardápio público, taxa de entrega pelo Google, WhatsApp, impressão na Celark | ⬜ |
@@ -38,7 +38,8 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 02/12/2026 | 6a | Pedidos no backend (número sem buraco, comanda por mesa, etapas, recusa, desconto, entregador) e Quadro, Novo pedido, Mesas, Cozinha e Histórico ligados à API, relendo a cada 5 s (`f254838`) |
 | 02/12/2026 | 6b | Montar pizza no Novo pedido (meio a meio, borda, adicionais, desconto), cancelar item e pedido, mudar de mesa, avisos ao vivo (SSE), data e hora reais, histórico com cancelados (`a51f58e`) |
 | 02/12/2026 | 7a | Caixa do turno no backend e na tela: fundo contado na abertura, troco, sangria, despesa com aviso de limite, desfazer por reversão, lançamento posterior, fechamento com sangria opcional e diferença justificada (`99548d1`) |
-| 02/12/2026 | 7b | Receber pagamento ligado à API: vários meios na mesma conta, parcial com distribuição proporcional (FIN-064), gorjeta, troco, destino do dinheiro (só o dinheiro no caixa entra na gaveta), proteção contra pagamento repetido, desfazer por reversão, remover a taxa de serviço, fechar a conta da mesa, devolução pendente até confirmar, lançamento posterior com horário real; caixa mostra o recebido fora da gaveta |
+| 02/12/2026 | 7b | Receber pagamento ligado à API: vários meios na mesma conta, parcial com distribuição proporcional (FIN-064), gorjeta, troco, destino do dinheiro (só o dinheiro no caixa entra na gaveta), proteção contra pagamento repetido, desfazer por reversão, remover a taxa de serviço, fechar a conta da mesa, devolução pendente até confirmar, lançamento posterior com horário real; caixa mostra o recebido fora da gaveta (`b6278b8`) |
+| 02/12/2026 | 8 | Entregas ligadas à API: período do entregador (abre no primeiro despacho; com pendência antiga, só com ciência), "entreguei e recebi" com o meio de pagamento, pendência por pedido, repasse parcial em dinheiro ou Pix, remuneração pela taxa calculada paga à parte, ajustes com motivo, encerramento sem quitação; telas de Entregas, Minhas entregas e Meu acerto; cancelar pedido pago leva à devolução |
 
 ## Pendências deixadas pelas etapas
 
@@ -53,8 +54,13 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 6a | Cliente do delivery é digitado a cada pedido; o cadastro de clientes vem depois | Etapa 11 |
 | 7a | Despesa paga no caixa ainda não aparece no Financeiro | Etapa 9 |
 | 7a | ~~Lançamento posterior (FIN-067) existe no backend; falta o campo de horário real na tela~~ — feito no Receber pagamento; nos movimentos do caixa ainda falta o campo | Quando a equipe pedir |
-| 7b | Dinheiro e Pix com o entregador só ficam registrados no pagamento; a pendência dele e o acerto vêm com as entregas | Etapa 8 |
+| 7b | ~~Dinheiro e Pix com o entregador só ficam registrados no pagamento~~ — feito na etapa 8 | — |
 | 7b | Dividir a conta por itens e editar a distribuição entre produtos, serviço e entrega na tela (o backend já aceita a distribuição editada) | Quando a equipe pedir |
 | 7b | Tirar a taxa de serviço depois de paga deixa o serviço pago a mais e os produtos a menos na conta, sem ajuste entre eles; o repasse de serviço e gorjeta usa isso | Etapa 9 |
 | 7b | Fiado e conversão do saldo da mesa em conta a receber (FIN-004, FIN-005) | Etapa 9 |
-| 7b | Pedido cancelado já pago mostra "a devolver" na tela de pagamento, mas o cancelamento não leva até lá | Etapa 8, junto com os ajustes do Quadro |
+| 7b | ~~Pedido cancelado já pago não leva à devolução~~ — feito na etapa 8 | — |
+| 8 | Fundo de troco individual do entregador (FIN-049): hoje o troco que ele leva não é registrado | Quando a equipe pedir, ou na etapa 9 |
+| 8 | Desconto ou frete grátis na taxa de entrega: o backend já aceita (C-Q04, com quem autorizou); falta o campo no Novo pedido | Quando a equipe pedir |
+| 8 | Comprovante de acerto para imprimir (FIN-046) | Etapa 11, com a impressão na Celark |
+| 8 | Mudança de endereço recalculando a taxa e a remuneração (FIN-039) | Etapa 11, com o cálculo pela rota |
+| 8 | Remuneração paga no Pix ainda não aparece no Financeiro | Etapa 9 |

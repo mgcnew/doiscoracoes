@@ -1,24 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { dinheiroPendente, situacaoAcerto, taxasDoDia, trocoParaLevar, type Delivery } from './entregas';
-import { DELIVERIES, RIDERS } from '@/mocks/entregas';
+import { iniciais, situacao, type Entregador } from './entregas';
+import { ENTREGADORES } from '@/mocks/entregas';
 
-const marcos = RIDERS[0]!;
+const base = ENTREGADORES[0]!;
+const com = (p: Partial<Entregador>): Entregador => ({ ...base, ...p });
 
 describe('entregas e acerto', () => {
-  it('motoboy devolve o valor integral (produtos + taxa)', () => {
-    expect(dinheiroPendente('marcos', DELIVERIES)).toBe(214);
-    expect(dinheiroPendente('diego', DELIVERIES)).toBe(0);
+  it('situação: rua, devolução, remuneração e em dia', () => {
+    const rua = base.periodo!.entregas[0]!;
+    expect(situacao(com({ naRua: [rua] }))).toBe('na_rua');
+    expect(situacao(com({ naRua: [], pendenteTotal: 4700 }))).toBe('deve');
+    // Remuneração a pagar não se compensa com o que ele deve: só aparece depois da devolução.
+    expect(situacao(com({ naRua: [], pendenteTotal: 0 }))).toBe('a_pagar');
+    expect(situacao(com({ naRua: [], pendenteTotal: 0, periodo: null }))).toBe('sem_periodo');
   });
-  it('taxas do dia contam as entregas anteriores', () => {
-    expect(taxasDoDia(marcos, DELIVERIES)).toBe(56);
-  });
-  it('acerto bloqueado enquanto há dinheiro com o motoboy', () => {
-    expect(situacaoAcerto(marcos, DELIVERIES, false)).toBe('aguardando_devolucao');
-    const devolvido: Delivery[] = DELIVERIES.map((d) => (d.rider === 'marcos' ? { ...d, status: 'devolvido' } : d));
-    expect(situacaoAcerto(marcos, devolvido, false)).toBe('pronto');
-    expect(situacaoAcerto(marcos, devolvido, true)).toBe('acertado');
-  });
-  it('troco a levar', () => {
-    expect(trocoParaLevar(DELIVERIES[1]!)).toBe(24);
+  it('iniciais do avatar', () => {
+    expect(iniciais('Marcos')).toBe('MA');
+    expect(iniciais('Ana Paula')).toBe('AP');
   });
 });

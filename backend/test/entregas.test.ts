@@ -1,0 +1,240 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/acesso/pessoas.ts';
+import type { Ator } from '../src/acesso/permissoes.ts';
+import { abrirCaixa, situacaoDoCaixa } from '../src/caixa/caixa.ts';
+import { criarCategoria, criarProduto } from '../src/catalogo/catalogo.ts';
+import { createDb } from '../src/db/index.ts';
+import {
+  ajustarRemuneracao,
+  concluirEntrega,
+  encerrarPeriodo,
+  iniciarPeriodo,
+  minhasEntregas,
+  pagarRemuneracao,
+  receberRepasse,
+  situacaoDasEntregas,
+} from '../src/entregas/entregas.ts';
+import { buscarConta, reverterPagamento } from '../src/pagamentos/pagamentos.ts';
+import { criarPedido, mudarEtapa } from '../src/pedidos/pedidos.ts';
+import { limparBanco, testDatabaseUrl } from './db.ts';
+
+const db = createDb(testDatabaseUrl());
+afterAll(() => db.destroy());
+
+let dono: Ator;
+let rafael: Ator;
+let camila: Ator;
+let marcos: Ator;
+let diego: Ator;
+let produto: string;
+let n = 0;
+const chave = () => `ent-${++n}-${Date.now()}`;
+
+beforeEach(async () => {
+  await limparBanco(db);
+  dono = await carregarAtor(db, (await criarPrimeiroProprietario(db, { nome: 'Valdeci' })).pessoa.id);
+  const pessoa = async (nome: string, perfil: 'caixa' | 'atendente' | 'entregador') =>
+    carregarAtor(db, (await criarPessoa(db, dono, { nome, cargo: nome, perfil })).pessoa.id);
+  rafael = await pessoa('Rafael', 'caixa');
+  camila = await pessoa('Camila', 'atendente');
+  marcos = await pessoa('Marcos', 'entregador');
+  diego = await pessoa('Diego', 'entregador');
+  const cat = await criarCategoria(db, dono, { nome: 'Pizzas' });
+  // R$ 39,00 de produtos + R$ 8,00 de entrega = R$ 47,00 (critério 20).
+  produto = (await criarProduto(db, dono, { categoriaId: cat.id, nome: 'Calabresa', tipo: 'item', precos: [{ tamanhoId: null, centavos: 3900 }] })).id;
+});
+
+async function naRua(com: Ator, opcoes: { taxa?: number; descontoEntrega?: { valor: number; motivo: string } } = {}) {
+  // Desconto na entrega exige permissão de desconto: o proprietário lança.
+  const p = await criarPedido(db, opcoes.descontoEntrega ? dono : camila, {
+    canal: 'delivery',
+    clienteNome: 'Luciana',
+    endereco: 'Rua A, 10',
+    taxaEntregaCentavos: opcoes.taxa ?? 800,
+    ...(opcoes.descontoEntrega && { descontoEntrega: opcoes.descontoEntrega }),
+    itens: [{ quantidade: 1, sabores: [produto] }],
+  });
+  await mudarEtapa(db, camila, p.id, 'pronto');
+  return mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: com.id });
+}
+
+describe('pendência do entregador (FIN-053, FIN-054)', () => {
+  it('Pix na conta do entregador quita o pedido, gera pendência e não mexe no caixa (critério 2)', async () => {
+    await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 10000 });
+    const p = await naRua(marcos);
+    const entregue = await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix' } });
+    expect(entregue).toMatchObject({ etapa: 'concluido', pago: 4700 });
+    const { entregadores } = await situacaoDasEntregas(db, dono);
+    const m = entregadores.find((e) => e.nome === 'Marcos')!;
+    expect(m.pendencias).toMatchObject([{ pedido: p.numero, meio: 'pix', pendente: 4700 }]);
+    expect((await situacaoDoCaixa(db)).aberto!.esperado).toBe(10000);
+
+    // Repasse pela maquininha: reduz a pendência sem criar venda nem pagamento do pedido.
+    await receberRepasse(db, rafael, marcos.id, { chave: chave(), valor: 4700, meio: 'maquininha', referencia: 'NSU 123' });
+    const conta = await buscarConta(db, { tipo: 'pedido', id: p.id });
+    expect(conta.pagamentos).toHaveLength(1);
+    expect((await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.nome === 'Marcos')!.pendenteTotal).toBe(0);
+    expect((await situacaoDoCaixa(db)).aberto!.esperado).toBe(10000);
+  });
+
+  it('repasse parcial: de R$ 50, R$ 30 deixa R$ 20 ligados ao pedido (critério 3)', async () => {
+    const p = await naRua(marcos, { taxa: 1100 });
+    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix' } });
+    const depois = await receberRepasse(db, rafael, marcos.id, { chave: chave(), valor: 3000, meio: 'conta' });
+    expect(depois.pendencias).toMatchObject([{ pedido: p.numero, pendente: 2000, repassado: 3000 }]);
+  });
+
+  it('gorjeta com o entregador fica fora: espera R$ 47; R$ 45 deixa R$ 2 pendentes (critério 20, FIN-065)', async () => {
+    await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 0 });
+    const p = await naRua(marcos);
+    // Cliente pagou R$ 50 e disse "fica com o troco": o sistema registra só o valor do pedido.
+    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'dinheiro' } });
+    let m = (await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.nome === 'Marcos')!;
+    expect(m.pendenteTotal).toBe(4700);
+    await expect(receberRepasse(db, rafael, marcos.id, { chave: chave(), valor: 5000, meio: 'dinheiro' })).rejects.toMatchObject({ code: 'repasse_maior' });
+    m = await receberRepasse(db, rafael, marcos.id, { chave: chave(), valor: 4500, meio: 'dinheiro' });
+    expect(m.pendenteTotal).toBe(200);
+    const caixa = (await situacaoDoCaixa(db)).aberto!;
+    expect(caixa.esperado).toBe(4500);
+    expect(caixa.movimentos.map((x) => x.tipo)).toEqual(['devolucao_entregador']);
+  });
+
+  it('repasse repetido com a mesma chave não duplica; dinheiro exige caixa aberto', async () => {
+    const p = await naRua(marcos);
+    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'dinheiro' } });
+    await expect(receberRepasse(db, rafael, marcos.id, { chave: chave(), valor: 100, meio: 'dinheiro' })).rejects.toMatchObject({ code: 'caixa_fechado' });
+    await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 0 });
+    const k = chave();
+    await receberRepasse(db, rafael, marcos.id, { chave: k, valor: 1000, meio: 'dinheiro' });
+    const m = await receberRepasse(db, rafael, marcos.id, { chave: k, valor: 1000, meio: 'dinheiro' });
+    expect(m.pendenteTotal).toBe(3700);
+  });
+
+  it('quem não tem permissão não recebe repasse nem faz acerto (critério 12)', async () => {
+    await expect(receberRepasse(db, camila, marcos.id, { chave: chave(), valor: 100, meio: 'conta' })).rejects.toMatchObject({ code: 'sem_permissao' });
+    await expect(iniciarPeriodo(db, camila, marcos.id)).rejects.toMatchObject({ code: 'sem_permissao' });
+  });
+
+  it('pagamento já repassado em parte não se desfaz pelo pagamento', async () => {
+    const p = await naRua(marcos);
+    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix' } });
+    await receberRepasse(db, rafael, marcos.id, { chave: chave(), valor: 1000, meio: 'conta' });
+    const conta = await buscarConta(db, { tipo: 'pedido', id: p.id });
+    await expect(reverterPagamento(db, dono, conta.pagamentos[0]!.id, 'engano')).rejects.toMatchObject({ code: 'nao_reversivel' });
+  });
+});
+
+describe('entregar e receber (FIN-048)', () => {
+  it('pedido com falta não conclui sem dizer o pagamento; cartão vai para a maquininha, sem pendência', async () => {
+    const p = await naRua(marcos);
+    await expect(concluirEntrega(db, marcos, p.id, {})).rejects.toMatchObject({ code: 'pagamento_obrigatorio' });
+    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'credito' } });
+    const m = (await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.nome === 'Marcos')!;
+    expect(m.pendenteTotal).toBe(0);
+    expect(m.periodo!.entregas[0]).toMatchObject({ etapa: 'concluido', pago: 4700 });
+  });
+
+  it('o entregador não recebe pagamento de pedido que não é dele', async () => {
+    const p = await naRua(diego);
+    await expect(concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix' } })).rejects.toMatchObject({ code: 'sem_permissao' });
+  });
+});
+
+describe('remuneração (FIN-043, C-Q04)', () => {
+  it('é a taxa calculada, mesmo com frete grátis, e fica registrado quem deu o desconto (critério 19)', async () => {
+    const p = await naRua(marcos, { taxa: 900, descontoEntrega: { valor: 900, motivo: 'frete grátis acima de R$ 100' } });
+    expect(p).toMatchObject({ taxaEntrega: 0, taxaCalculada: 900, descontoEntregaMotivo: 'frete grátis acima de R$ 100' });
+    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'credito' } });
+    const m = (await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.nome === 'Marcos')!;
+    expect(m.periodo!.remuneracao).toMatchObject({ entregas: 900, devida: 900, aPagar: 900 });
+  });
+
+  it('desconto na entrega exige permissão de desconto', async () => {
+    await expect(
+      criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'R', taxaEntregaCentavos: 800, descontoEntrega: { valor: 800, motivo: 'x' }, itens: [{ quantidade: 1, sabores: [produto] }] }),
+    ).rejects.toMatchObject({ code: 'sem_permissao' });
+  });
+
+  it('pagar a remuneração não desconta o dinheiro que ele deve (critério 4)', async () => {
+    await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 10000 });
+    const p = await naRua(marcos);
+    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'dinheiro' } });
+    const m = (await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.nome === 'Marcos')!;
+    const periodo = await pagarRemuneracao(db, rafael, m.periodo!.id, { chave: chave(), valor: 800, meio: 'dinheiro' });
+    expect(periodo.remuneracao).toMatchObject({ devida: 800, paga: 800, aPagar: 0 });
+    // A pendência continua inteira: R$ 47,00.
+    expect((await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.nome === 'Marcos')!.pendenteTotal).toBe(4700);
+    expect((await situacaoDoCaixa(db)).aberto!.esperado).toBe(10000 - 800);
+    await expect(pagarRemuneracao(db, rafael, m.periodo!.id, { chave: chave(), valor: 1, meio: 'pix' })).rejects.toMatchObject({ code: 'maior_que_devido' });
+  });
+
+  it('ajuste com motivo (entrega frustrada, FIN-042)', async () => {
+    const p = await naRua(marcos);
+    await mudarEtapa(db, camila, p.id, 'pronto');
+    const n2 = await naRua(marcos);
+    const m = (await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.nome === 'Marcos')!;
+    const periodo = await ajustarRemuneracao(db, dono, m.periodo!.id, { valor: 400, motivo: `#${p.numero}: cliente ausente, metade da taxa` });
+    expect(periodo.remuneracao).toMatchObject({ entregas: 0, devida: 400 });
+    expect(n2.etapa).toBe('entrega');
+  });
+});
+
+describe('período (C-Q16.3, FIN-044, FIN-057)', () => {
+  it('abre no primeiro despacho; encerrar com pendência pede justificativa e não quita', async () => {
+    const p = await naRua(marcos);
+    let m = (await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.nome === 'Marcos')!;
+    await expect(encerrarPeriodo(db, dono, m.periodo!.id)).rejects.toMatchObject({ code: 'entrega_na_rua' });
+    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix' } });
+    await expect(encerrarPeriodo(db, dono, m.periodo!.id)).rejects.toMatchObject({ code: 'justificativa_obrigatoria' });
+    const fechado = await encerrarPeriodo(db, dono, m.periodo!.id, 'repassa o Pix amanhã');
+    expect(fechado).toMatchObject({ pendente: 4700, justificativa: 'repassa o Pix amanhã' });
+    m = (await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.nome === 'Marcos')!;
+    expect(m).toMatchObject({ periodo: null, pendenteAnterior: 4700 });
+  });
+
+  it('novo período com pendência antiga exige ciência; a pendência fica no período de origem (critério 24)', async () => {
+    const p = await naRua(marcos);
+    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'dinheiro' } });
+    const antigo = (await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.nome === 'Marcos')!.periodo!.id;
+    await encerrarPeriodo(db, dono, antigo, 'faltou devolver');
+    // Despachar sem período aberto e com pendência é recusado.
+    await expect(naRua(marcos)).rejects.toMatchObject({ code: 'periodo_com_pendencias' });
+    await expect(iniciarPeriodo(db, dono, marcos.id)).rejects.toMatchObject({ code: 'ciencia_obrigatoria' });
+    const m = await iniciarPeriodo(db, dono, marcos.id, true);
+    expect(m.periodo).toMatchObject({ pendenciasAnteriores: 4700, cienciaPor: 'Valdeci' });
+    expect(m.pendencias[0]).toMatchObject({ periodoId: antigo, pendente: 4700 });
+    await expect(naRua(marcos)).resolves.toMatchObject({ etapa: 'entrega' });
+  });
+
+  it('o entregador vê só o próprio período e os anteriores (FIN-046)', async () => {
+    const p = await naRua(marcos);
+    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'credito' } });
+    const periodo = (await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.nome === 'Marcos')!.periodo!.id;
+    await encerrarPeriodo(db, dono, periodo);
+    const minhas = await minhasEntregas(db, marcos);
+    expect(minhas).toMatchObject({ nome: 'Marcos', periodo: null });
+    expect(minhas.anteriores[0]!.remuneracao.devida).toBe(800);
+    await expect(minhasEntregas(db, camila)).rejects.toMatchObject({ code: 'sem_permissao' });
+    await expect(situacaoDasEntregas(db, marcos)).rejects.toMatchObject({ code: 'sem_permissao' });
+  });
+});
+
+describe('API', () => {
+  it('o entregador conclui pela rota e vê a própria pendência', async () => {
+    const { buildApp } = await import('../src/app.ts');
+    const { hashPin } = await import('../src/acesso/pin.ts');
+    const { entrar } = await import('../src/acesso/sessao.ts');
+    const { acessoTeste } = await import('./db.ts');
+    await db.updateTable('pessoa').set({ pin_hash: await hashPin('2580'), pin_provisorio: false }).where('id', '=', marcos.id).execute();
+    const { token } = await entrar(db, acessoTeste, marcos.id, '2580');
+    const app = buildApp({ db, acesso: acessoTeste });
+    const headers = { authorization: `Bearer ${token}` };
+    const p = await naRua(marcos);
+    const r = await app.inject({ method: 'POST', url: `/entregas/pedidos/${p.id}/concluir`, headers, payload: { pagamento: { chave: chave(), meio: 'dinheiro' } } });
+    expect(r.statusCode).toBe(200);
+    const minhas = await app.inject({ method: 'GET', url: '/entregas/minhas', headers });
+    expect(minhas.json()).toMatchObject({ pendenteTotal: 4700 });
+    expect((await app.inject({ method: 'GET', url: '/entregas', headers })).statusCode).toBe(403);
+    await app.close();
+  });
+});

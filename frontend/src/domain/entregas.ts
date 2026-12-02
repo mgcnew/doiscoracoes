@@ -1,56 +1,93 @@
-/** Entregas e acerto com motoboys: regras puras. */
+/**
+ * Entregas e acerto do entregador (FIN-043 a FIN-057). Valores em centavos (invariante 13).
+ * O entregador deve ao restaurante cada pagamento que ficou com ele (pendência por pedido) e
+ * recebe a remuneração à parte: uma coisa nunca é descontada da outra (FIN-043, FIN-048).
+ */
 
-export const TAXA_ENTREGA = 8;
-
-export type DeliveryStatus = 'pronto' | 'rua' | 'entregue' | 'devolvido';
-export type DeliveryPay = 'dinheiro' | 'cartao' | 'pix';
-
-export interface Rider {
+export interface EntregaResumo {
   id: string;
-  nome: string;
-  ini: string;
-  /** Entregas já feitas e devolvidas antes destes pedidos. */
-  antes: number;
-  folga?: boolean;
-}
-
-export interface Delivery {
-  id: number;
-  status: DeliveryStatus;
-  rider: string;
+  numero: number;
+  etapa: 'pronto' | 'entrega' | 'concluido' | 'cancelado' | 'recusado' | 'aguardando' | 'preparo';
   cliente: string;
+  telefone: string | null;
   endereco: string;
-  produtos: number;
-  forma: DeliveryPay;
-  troco?: number;
+  total: number;
+  /** Quanto ainda falta receber do cliente. */
+  falta: number;
+  taxaEntrega: number;
+  /** C-Q04: taxa calculada pela rota; é o que o entregador recebe pela entrega. */
+  remuneracao: number;
+  /** "saiu 20h22", "entregue 20h41". */
   hora: string;
 }
 
-export const FORMA_LABEL: Record<DeliveryPay, string> = { dinheiro: 'Dinheiro', cartao: 'Cartão na maquininha', pix: 'Pix, já pago' };
-
-export const totalEntrega = (d: Delivery) => d.produtos + TAXA_ENTREGA;
-
-/** Dinheiro que o motoboy recebe do cliente e devolve inteiro ao caixa. */
-export const dinheiroDoCliente = (d: Delivery) => (d.forma === 'dinheiro' ? totalEntrega(d) : 0);
-
-export const entregasDoDia = (r: Rider, list: Delivery[]) => r.antes + list.filter((d) => d.rider === r.id && d.status !== 'pronto').length;
-export const naRua = (riderId: string, list: Delivery[]) => list.filter((d) => d.rider === riderId && d.status === 'rua').length;
-
-/** Dinheiro ainda com o motoboy (na rua ou entregue e não devolvido). */
-export const dinheiroPendente = (riderId: string, list: Delivery[]) =>
-  list.filter((d) => d.rider === riderId && (d.status === 'rua' || d.status === 'entregue')).reduce((t, d) => t + dinheiroDoCliente(d), 0);
-
-export const taxasDoDia = (r: Rider, list: Delivery[]) => entregasDoDia(r, list) * TAXA_ENTREGA;
-
-export type SettleState = 'acertado' | 'aguardando_devolucao' | 'entregas_abertas' | 'pronto';
-
-/** O acerto só libera quando todo o dinheiro das entregas já voltou ao caixa. */
-export function situacaoAcerto(r: Rider, list: Delivery[], acertado: boolean): SettleState {
-  if (acertado) return 'acertado';
-  if (dinheiroPendente(r.id, list) > 0) return 'aguardando_devolucao';
-  if (list.some((d) => d.rider === r.id && (d.status === 'rua' || d.status === 'entregue'))) return 'entregas_abertas';
-  return 'pronto';
+export interface Pendencia {
+  pagamentoId: string;
+  pedido: number;
+  meio: 'dinheiro' | 'pix';
+  valor: number;
+  pendente: number;
+  /** Nasceu num período já encerrado (FIN-057). */
+  anterior: boolean;
 }
 
-/** Troco que o motoboy leva: valor da nota do cliente − total. */
-export const trocoParaLevar = (d: Delivery) => (d.troco ? Math.max(0, d.troco - totalEntrega(d)) : 0);
+export interface Remuneracao {
+  entregas: number;
+  ajustes: Array<{ valor: number; motivo: string }>;
+  devida: number;
+  paga: number;
+  aPagar: number;
+}
+
+export interface Periodo {
+  id: string;
+  /** "Ter 02/12, 18h05". */
+  desde: string;
+  pendenciasAnteriores: number;
+  cienciaPor: string | null;
+  entregas: EntregaResumo[];
+  /** Entregas concluídas no período. */
+  quantidadeEntregas: number;
+  remuneracao: Remuneracao;
+  /** Pendências deste período ainda não repassadas. */
+  pendente: number;
+  encerradoEm: string | null;
+  justificativa: string | null;
+}
+
+export interface Entregador {
+  id: string;
+  nome: string;
+  periodo: Periodo | null;
+  naRua: EntregaResumo[];
+  pendencias: Pendencia[];
+  pendenteAnterior: number;
+  pendenteTotal: number;
+}
+
+export const iniciais = (nome: string) =>
+  nome
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('')
+    .padEnd(2, nome[1]?.toUpperCase() ?? '');
+
+
+export type Situacao = 'sem_periodo' | 'na_rua' | 'deve' | 'a_pagar' | 'em_dia';
+
+/** Situação do entregador para o acerto: o que falta ele devolver e o que falta pagar a ele. */
+export function situacao(e: Entregador): Situacao {
+  if (e.naRua.length > 0) return 'na_rua';
+  if (e.pendenteTotal > 0) return 'deve';
+  if (e.periodo && e.periodo.remuneracao.aPagar > 0) return 'a_pagar';
+  return e.periodo ? 'em_dia' : 'sem_periodo';
+}
+
+export const SITUACAO_LABEL: Record<Situacao, { label: string; cls: string }> = {
+  sem_periodo: { label: 'Sem período aberto', cls: 'bg-chip text-body' },
+  na_rua: { label: 'Com entrega na rua', cls: 'bg-warn-bg text-warn-ink' },
+  deve: { label: 'Tem valor a devolver', cls: 'bg-warn-bg text-warn-ink' },
+  a_pagar: { label: 'Remuneração a pagar', cls: 'bg-info-bg text-info-ink' },
+  em_dia: { label: 'Em dia', cls: 'bg-ok-bg text-ok-ink' },
+};

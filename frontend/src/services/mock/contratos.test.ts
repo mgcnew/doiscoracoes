@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mockCaixa } from './caixa';
-import { mockEntregas } from './entregas';
+import { minhasDe } from './entregas';
 import { mockFinanceiro } from './financeiro';
 import { mockFornecedores } from './fornecedores';
 import { mockPedidos } from './pedidos';
@@ -18,8 +18,8 @@ describe('contratos simulados', () => {
   });
 
   it('entregas: entregador sem entregas próprias vê as de Marcos', () => {
-    expect(mockEntregas.riderDoUsuario('diego').id).toBe('diego');
-    expect(mockEntregas.riderDoUsuario('valdeci').id).toBe('marcos');
+    expect(minhasDe('diego').id).toBe('diego');
+    expect(minhasDe('valdeci').id).toBe('marcos');
   });
 
   it('fornecedores: compra paga na hora em dinheiro sai do caixa; no Pix vira despesa paga', async () => {
