@@ -2,11 +2,11 @@
 
 | Campo | Valor |
 |-------|-------|
-| Versão | **1.1** |
-| Data | 01/12/2026 |
-| Aprovação | Proprietário, nas conversas de planejamento e na reconciliação de 01/12/2026 |
+| Versão | **1.2** |
+| Data | 02/12/2026 |
+| Aprovação | Proprietário, nas conversas de planejamento, na reconciliação de 01/12/2026 e nas respostas de 02/12/2026 |
 | Repositório na escrita | branch `contratos-servicos`, commit `22a5db9` |
-| Estado do sistema | Frontend simulado, sem backend, persistência ou autenticação. **Nenhuma regra deste documento está implementada só por estar aqui** (ver seção 9) |
+| Estado do sistema | Frontend simulado; backend autorizado em 02/12/2026 (DEC-13), ainda sem persistência nem autenticação. **Nenhuma regra deste documento está implementada só por estar aqui** (ver seção 9) |
 
 Este documento é a **fonte única das regras de negócio** do sistema. Quando o código, um mock, um teste ou outro documento discordar dele, vale este documento, e a divergência é registrada na seção 9. Nenhuma regra é herdada de comportamento do protótipo (invariante 12).
 
@@ -16,6 +16,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 |--------|------|---------|
 | 1.0 | 01/12/2026 | Primeira versão. Consolida a Base (`docs/BASE_DOCUMENTO_MESTRE.md`), o pacote de transferência (FIN-001 a FIN-056, decisões estruturais), o pacote de decisões aprovadas (C-Q01 a C-Q16, FIN-057, REG-*) e as respostas e aceites do proprietário em 01/12/2026 (alocação de pagamento, gorjeta ao entregador, vale-refeição, consumo de funcionário, promoções sobrepostas e interpretações I-1 a I-8). Atribui IDs definitivos às regras REG-* |
 | 1.1 | 01/12/2026 | Decisões de preparação para a implementação: infraestrutura (EST-04), sem contingência de internet (EST-05) e lançamento posterior com horário real (FIN-067), acesso total de Valdeci e Vanessa (EST-06), fórmula da taxa de entrega mantida (EST-02), taxa de serviço por canal (FIN-068), cadastros iniciais pelas telas. Seção 8 passa a listar todas as pendências, com dono e prazo |
+| 1.2 | 02/12/2026 | **Backend autorizado** (DEC-13), começando pela fundação local. Backup diário no Google Drive (EST-07), virada com 3 a 7 dias em paralelo (EST-08), impressora já existente, perto do caixa, sem impressora na cozinha no início (EST-09). Novo item 17 (uso do PDV Elgin). Escala e cupons com código passam para fora da V1. Saem da seção 8 os itens 1, 8, 15 e 16; os itens 6 e 9 ficam com o que ainda falta |
 
 ### Limites de integridade desta versão
 
@@ -125,6 +126,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 - **[PT]** pacote de transferência;
 - **[PD]** pacote de decisões aprovadas;
 - **[R01]** resposta ou aceite do proprietário na reconciliação de 01/12/2026;
+- **[R02]** resposta do proprietário no chat de 02/12/2026;
 - **[Base]** `docs/BASE_DOCUMENTO_MESTRE.md`.
 
 ---
@@ -136,10 +138,13 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 | ID | Regra | Origem | Estado |
 |----|-------|--------|--------|
 | EST-01 | Um único caixa físico em operação por vez; dois turnos diários, dia e noite. | [PT] | aprovada |
-| EST-03 | Frontend em React, TypeScript, Vite e Tailwind; backend planejado em Node e TypeScript, PostgreSQL e Docker numa VPS Hostinger; testes de ponta a ponta com Playwright. | [PT] | aprovada (backend **não autorizado**, DEC-13) |
+| EST-03 | Frontend em React, TypeScript, Vite e Tailwind; backend planejado em Node e TypeScript, PostgreSQL e Docker numa VPS Hostinger; testes de ponta a ponta com Playwright. | [PT] | aprovada; backend autorizado em 02/12/2026 (DEC-13) |
 | EST-04 | **Ambientes.** O desenvolvimento e a validação são feitos localmente, com Docker Compose, na máquina do responsável; os aparelhos do restaurante podem testar pela rede Wi-Fi local. Depois, a mesma configuração é publicada numa **VPS da Hostinger**, primeiro em homologação (subdomínio com dados fictícios) e depois em produção. Senhas e endereços ficam fora do Git; o banco não é exposto à internet; HTTPS automático. A produção começa sem os dados de teste. | [R01] (A2) | aprovada |
 | EST-05 | **Sem contingência de internet.** Se a internet do restaurante cair, a equipe anota em papel e lança no sistema quando a conexão voltar (FIN-067). Não há internet de reserva nem servidor local na V1. | [R01] (A4) | aprovada |
 | EST-06 | **Acesso total.** Valdeci (proprietário) e Vanessa (cargo exibido: gerente) têm as mesmas permissões totais, inclusive permissões, parâmetros financeiros sensíveis e integrações (D-06). O perfil-base gerente com acesso limitado (C-09) continua reservado para um futuro gerente. O sistema impede remover ou rebaixar a última conta com acesso total. A equipe é cadastrada pelos proprietários na tela de Funcionários. | [R01] | aprovada |
+| EST-07 | **Backup.** Uma cópia do banco por dia, criptografada, enviada para uma pasta no **Google Drive** dos proprietários, fora da Hostinger. A restauração é testada antes da virada. | [R02] (item 8) | aprovada |
+| EST-08 | **Virada com uso em paralelo.** Nos primeiros **3 a 7 dias** a equipe usa o sistema e mantém o controle atual ao mesmo tempo, conferindo caixa e pedidos. Ao fim do período, os proprietários decidem quando só o sistema passa a valer. A data da virada ainda será definida (seção 8, item 9). | [R02] (item 9) | aprovada |
+| EST-09 | **Impressora.** O restaurante já tem uma térmica **Celark CE-01509R**, 203 dpi, com USB, Wi-Fi e rede por cabo; a porta RJ11 dessas impressoras costuma ser a da gaveta de dinheiro. A preferência é ligá-la **pela rede**, para que qualquer aparelho imprima por meio do servidor. A compatibilidade com o padrão ESC/POS e a largura do papel são confirmadas num teste de impressão. Ela fica **perto do caixa** e imprime contas, comprovantes e o resumo do turno. **Nesta primeira fase a cozinha não tem impressora.** | [R02] (item 6) | aprovada; teste pendente |
 | C-06 | Atendente e garçom compartilham perfil-base, com permissões individuais e tela inicial configurável entre Pedidos e Mesas. | [PT] | aprovada |
 | C-09 | Perfil gerente disponível para o futuro, com Financeiro e Relatórios por permissão específica. | [PT] | aprovada |
 | D-03 | Menu inferior do garçom por permissão; Cardápio interno para consultar e adicionar a pedidos, distinto do cardápio público. | [PT] | aprovada |
@@ -321,7 +326,7 @@ Quando a coluna "Resolvida por" cita outro ID, a regra vigente é a daquele ID.
 | DEC-10 / D-11: código de acesso | D-11 | superada por D-11 |
 | DEC-11 / C-01: taxa de entrega | EST-02 + FIN-039/040/047 + C-Q04 | superada; parâmetros na seção 6 |
 | DEC-12: Playwright | Aprovada | aprovada |
-| DEC-13: início do backend | — | **em aberto** (seção 8) |
+| DEC-13: início do backend | Autorizado pelo proprietário em 02/12/2026, pela fundação local (EST-04) | aprovada |
 | DEC-14 / D-15: lista única de produtos | D-02 (catálogo central) + C-10 (variações) | superada por D-02 |
 | DEC-15: o adiantamento sai do caixa? | FIN-011 (pago pelo caixa ou por outro meio real, com movimento) | superada por FIN-011 |
 | DEC-16: pagamento em dinheiro entra no caixa? | FIN-048, FIN-053, FIN-055, FIN-061 (seção 5.2) | superada; regra derivada |
@@ -456,16 +461,18 @@ São **dados**, não decisões: o sistema tem de permitir configurá-los, e nenh
 | Confirmação automática de Pix | FIN-053 |
 | Internet de reserva e servidor local | EST-05 |
 | Importação de cadastros | Seção 6 (B7) |
+| Escala e folga de entregadores e funcionários | [R02] (antigo item 15 da seção 8) |
+| Cupons promocionais com código; só valem as promoções automáticas (PRC-002) | [R02] (antigo item 16 da seção 8) |
 
 ## 8. Itens em aberto
 
 Esta lista é mantida a cada versão: um item só sai daqui quando for decidido ou entregue, e a saída fica registrada no changelog.
 
+Os números dos itens não mudam entre versões; um item resolvido some da lista, e o número dele não é reutilizado.
+
 ### 8.1 Bloqueia o início da implementação
 
-| # | Item | Responsável | Situação |
-|---|------|-------------|----------|
-| 1 | **Autorização para iniciar o backend** (DEC-13), localmente, pela fundação | Proprietário | Pendente |
+Nenhum item. O backend foi autorizado em 02/12/2026 (DEC-13).
 
 ### 8.2 Necessário antes da homologação ou da virada
 
@@ -475,13 +482,13 @@ Esta lista é mantida a cada versão: um item só sai daqui quando for decidido 
 | 3 | **Acesso à VPS da Hostinger:** plano, sistema operacional e se já há algo instalado | Proprietário | Antes da homologação | Pendente (sem acesso no momento) |
 | 4 | **Conta Google Cloud com faturamento**, para o cálculo de rota (EST-02). Sem ela, vale a taxa manual (FIN-040) | Proprietário, com passo a passo do desenvolvimento | Antes do módulo de entregas ir ao ar | Pendente |
 | 5 | **WhatsApp oficial:** número dedicado e conta Meta Business verificada (D-13). A aprovação pode levar semanas | Proprietário | Começar cedo; não bloqueia o resto | Pendente |
-| 6 | **Impressoras:** modelo, conexão e o que cada uma imprime | Proprietário | Antes da homologação | Em decisão |
-| 7 | **Aparelhos:** tablets e celulares que serão usados e se a cozinha terá tela fixa | Proprietário | Antes da homologação | Pendente |
-| 8 | **Backup fora da Hostinger:** onde guardar a cópia diária | Proprietário | Antes da virada | Pendente |
-| 9 | **Virada:** data e se haverá alguns dias de uso em paralelo | Proprietário | Antes da virada | Pendente |
+| 6 | **Teste de impressão** na Celark do caixa (EST-09) | Proprietário, com o desenvolvimento | Antes da homologação | Pendente |
+| 7 | **Aparelhos:** tablets e celulares que serão usados e **como a cozinha recebe os pedidos**, já que não terá impressora no início (tela fixa ou aviso pelo atendente) | Proprietário | Antes da homologação | Pendente |
+| 9 | **Data da virada.** O uso em paralelo já foi decidido (EST-08) | Proprietário | Antes da virada | Pendente |
 | 10 | **CNPJ e endereço** para os comprovantes não fiscais | Proprietário | Antes da virada | Pendente |
 | 11 | **Parâmetros da seção 6** (taxa de entrega, percentual da taxa de serviço, contas, bandeiras, horários, categorias, alertas) | Proprietários, em Configurações | Na virada | Pendente; não bloqueia o desenvolvimento |
 | 12 | **Cadastro da equipe e dos produtos** nas telas | Proprietários | Antes da virada | Pendente |
+| 17 | **Uso do PDV Elgin (POSGo M10 Pro)** que o restaurante já tem. Uma ideia é usá-lo para liberar os entregadores, mas ainda não está decidido. Antes de decidir, conferir no aparelho o sistema, o navegador e a impressora embutida | Proprietário | Antes da homologação; não bloqueia o desenvolvimento | Em aberto |
 
 ### 8.3 Não bloqueiam a V1
 
@@ -489,8 +496,6 @@ Esta lista é mantida a cada versão: um item só sai daqui quando for decidido 
 |---|------|----------|-------------------------------------|
 | 13 | Texto original integral de FIN-001 a FIN-056 e de C-Q09, C-Q10, C-Q12, C-Q16.1, C-Q16.3 e C-Q16.5 | Fonte documental | Valem os resumos; podem refinar critérios de aceite |
 | 14 | Validação fiscal, contábil e trabalhista da FIN-058, da FIN-059 e da regularização da FIN-063 | Profissional externo | Relatórios são gerenciais, não oficiais |
-| 15 | Escala e folga de entregadores e funcionários (Base 10.2) | Não decidido | O sistema não registra escala |
-| 16 | Cupons promocionais com código (Base 10.2) | Não decidido; a C-Q16.5 só exclui fidelidade e cashback | Sem cupons |
 
 ---
 
@@ -601,3 +606,4 @@ De onde vem cada ID desta versão. A matriz de rastreabilidade com o código con
 | Pacote de decisões aprovadas (01/12/2026) | C-Q01, C-Q03, C-Q04, C-Q06, C-Q07, C-Q09 a C-Q13, C-Q15, C-Q16.1 a C-Q16.5, FIN-057, PRC-001 (REG-DESC-01), FIN-058 a FIN-063 (REG-FIN-058 a 063) |
 | Reconciliação com o proprietário (01/12/2026) | FIN-064 (P1), FIN-065 (P2), C-Q02 e FIN-066 (P3, I-1, I-8), C-Q14 (P4), PRC-002 (P5), C-Q05 (I-3), C-Q08 (I-4); alterações e complementos em FIN-010, FIN-040 (I-2), FIN-047 (S-1), FIN-060 (I-6), FIN-063 (I-7), C-Q10 (I-5), D-05 (S-2); invariante 13 |
 | Decisões de preparação (01/12/2026, v1.1) | EST-04 (A2), EST-05 (A4), FIN-067 (A4.1), EST-06 (acesso), FIN-068 (B3); confirmação da fórmula da EST-02 (B1.1); cadastros pelas telas (B7) |
+| Respostas do proprietário (02/12/2026, v1.2) | DEC-13 (autorização do backend), EST-07 (backup), EST-08 (paralelo), EST-09 (impressora); escala e cupons fora da V1 |
