@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 |-------|-------|
-| Versão | **1.0** |
+| Versão | **1.1** |
 | Data | 01/12/2026 |
 | Aprovação | Proprietário, nas conversas de planejamento e na reconciliação de 01/12/2026 |
 | Repositório na escrita | branch `contratos-servicos`, commit `22a5db9` |
@@ -15,6 +15,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | Versão | Data | Mudança |
 |--------|------|---------|
 | 1.0 | 01/12/2026 | Primeira versão. Consolida a Base (`docs/BASE_DOCUMENTO_MESTRE.md`), o pacote de transferência (FIN-001 a FIN-056, decisões estruturais), o pacote de decisões aprovadas (C-Q01 a C-Q16, FIN-057, REG-*) e as respostas e aceites do proprietário em 01/12/2026 (alocação de pagamento, gorjeta ao entregador, vale-refeição, consumo de funcionário, promoções sobrepostas e interpretações I-1 a I-8). Atribui IDs definitivos às regras REG-* |
+| 1.1 | 01/12/2026 | Decisões de preparação para a implementação: infraestrutura (EST-04), sem contingência de internet (EST-05) e lançamento posterior com horário real (FIN-067), acesso total de Valdeci e Vanessa (EST-06), fórmula da taxa de entrega mantida (EST-02), taxa de serviço por canal (FIN-068), cadastros iniciais pelas telas. Seção 8 passa a listar todas as pendências, com dono e prazo |
 
 ### Limites de integridade desta versão
 
@@ -136,6 +137,9 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 |----|-------|--------|--------|
 | EST-01 | Um único caixa físico em operação por vez; dois turnos diários, dia e noite. | [PT] | aprovada |
 | EST-03 | Frontend em React, TypeScript, Vite e Tailwind; backend planejado em Node e TypeScript, PostgreSQL e Docker numa VPS Hostinger; testes de ponta a ponta com Playwright. | [PT] | aprovada (backend **não autorizado**, DEC-13) |
+| EST-04 | **Ambientes.** O desenvolvimento e a validação são feitos localmente, com Docker Compose, na máquina do responsável; os aparelhos do restaurante podem testar pela rede Wi-Fi local. Depois, a mesma configuração é publicada numa **VPS da Hostinger**, primeiro em homologação (subdomínio com dados fictícios) e depois em produção. Senhas e endereços ficam fora do Git; o banco não é exposto à internet; HTTPS automático. A produção começa sem os dados de teste. | [R01] (A2) | aprovada |
+| EST-05 | **Sem contingência de internet.** Se a internet do restaurante cair, a equipe anota em papel e lança no sistema quando a conexão voltar (FIN-067). Não há internet de reserva nem servidor local na V1. | [R01] (A4) | aprovada |
+| EST-06 | **Acesso total.** Valdeci (proprietário) e Vanessa (cargo exibido: gerente) têm as mesmas permissões totais, inclusive permissões, parâmetros financeiros sensíveis e integrações (D-06). O perfil-base gerente com acesso limitado (C-09) continua reservado para um futuro gerente. O sistema impede remover ou rebaixar a última conta com acesso total. A equipe é cadastrada pelos proprietários na tela de Funcionários. | [R01] | aprovada |
 | C-06 | Atendente e garçom compartilham perfil-base, com permissões individuais e tela inicial configurável entre Pedidos e Mesas. | [PT] | aprovada |
 | C-09 | Perfil gerente disponível para o futuro, com Financeiro e Relatórios por permissão específica. | [PT] | aprovada |
 | D-03 | Menu inferior do garçom por permissão; Cardápio interno para consultar e adicionar a pedidos, distinto do cardápio público. | [PT] | aprovada |
@@ -191,6 +195,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 | FIN-002 | Divisão de conta em partes iguais ou por itens; pagamentos mistos e parciais; a comanda só encerra quitada ou com saldo formalmente convertido em recebível autorizado. | [PT] | aprovada; estendida pela FIN-062 |
 | FIN-003 | Taxa de serviço opcional, percentual configurável e removível a pedido do cliente; gorjeta espontânea separada dos produtos; registro e prestação de contas, sem distribuição automática a funcionários na V1. | [PT] | aprovada; base de cálculo na C-Q12 |
 | C-Q12 | A taxa de serviço é calculada sobre o **subtotal dos produtos líquidos de descontos**, sem a taxa de entrega, e pode ser removida a pedido do cliente. | [PD] | aprovada |
+| FIN-068 | **Canais da taxa de serviço.** A taxa de serviço é ligada ou desligada por canal (salão, balcão, retirada, delivery) em Configurações. Padrão inicial: só o salão ligado. O percentual também é configurável. | [R01] (B3) | aprovada |
 | FIN-035 | A forma de pagamento escolhida no cardápio é intenção, **não pagamento confirmado**; só a confirmação real por operador autorizado ou integração válida conta; no dinheiro, pergunta-se se precisa de troco e para quanto; impedir duplicidade. | [PT] | aprovada |
 | FIN-050 | Pagamentos incorretos não são sobrescritos: faz-se uma reversão administrativa vinculada e um novo lançamento correto, ajustando saldos conforme a realidade, sem criar reembolso ou recebimento fictício; com autorização, motivo, antes e depois e auditoria. | [PT] | aprovada |
 | FIN-051 | Identificador único e idempotência para pagamentos; alerta de pagamentos semelhantes, mas permitindo pagamentos legítimos distintos com confirmação; duplicidade verdadeira se corrige por reversão administrativa, e devolução real pela FIN-016; auditoria. | [PT] | aprovada; estendida pela FIN-061 |
@@ -230,13 +235,14 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 | C-Q07 | A sangria do excedente no fechamento ou na passagem de turno é **opcional** e feita por autorizado, registrando valor, destino, responsável, horário e auditoria. Quem assume conta o dinheiro real e registra o fundo variável; divergências justificadas não bloqueiam a abertura. | [PD] | aprovada |
 | FIN-010 | Despesa paga no caixa gera um único lançamento financeiro vinculado à saída real; categoria e descrição obrigatórias, comprovante opcional; um limite configurável (inicialmente R$ 150) gera **apenas aviso e auditoria**, sem bloqueio nem autorização extra. O limite vale para **despesas avulsas**; não se aplica ao pagamento de remuneração no acerto do entregador, que tem fluxo e permissão próprios (FIN-043). | [PT]; escopo do limite aceito em [R01] | aprovada |
 | FIN-011 | Adiantamentos por funcionário, com valor, data, motivo e responsável, pagos pelo caixa ou por outro meio real; controle de saldo e acerto ou desconto manual; sem folha automática na V1; sem duplicidade e com auditoria. | [PT] | aprovada (termo "vale" trocado por "adiantamento") |
+| FIN-067 | **Lançamento posterior a uma queda de internet.** Pedidos e pagamentos anotados em papel são lançados informando o **horário real** em que ocorreram e ficam marcados como "lançado depois", com quem lançou e quando na auditoria. Vale só para o turno ainda aberto: o horário informado não pode ser futuro nem anterior à abertura do turno. Se o turno já fechou, o lançamento entra no turno atual com referência ao original, e a diferença do fechamento anterior segue a FIN-007. | [R01] (A4.1) | aprovada |
 | C-Q14 | **Consumo de funcionário.** A refeição do turno **não é registrada** no sistema. O consumo além dela (por exemplo, pizza para levar) é **venda pelo preço do cardápio**, lançada como débito do funcionário e descontada no acerto dele pelo mesmo controle de saldo da FIN-011; esse consumo **baixa o estoque** dos produtos controlados. Aceita-se que o estoque dos itens das refeições do turno diverja do sistema até a próxima contagem (FIN-021). | [R01] (P4) | aprovada |
 
 ### 4.8 Entregas e acerto do entregador
 
 | ID | Regra | Origem | Estado |
 |----|-------|--------|--------|
-| EST-02 | Taxa de entrega calculada pela distância rodoviária (Google Maps): valor-base até 3 km e adicional por km excedente, arredondado para cima; se o cálculo falhar, valor manual autorizado com motivo e auditoria (FIN-040). | [PT] | aprovada; parâmetros na seção 6 |
+| EST-02 | Taxa de entrega calculada pela distância rodoviária (Google Maps): valor-base até 3 km e adicional por km excedente, arredondado para cima; se o cálculo falhar, valor manual autorizado com motivo e auditoria (FIN-040). **A fórmula se mantém, sem tabela de faixas**; valor-base, valor por km, origem e distância máxima são editados pelos proprietários em Configurações. | [PT]; fórmula confirmada em [R01] (B1.1) | aprovada; parâmetros na seção 6 |
 | FIN-033 | Vários endereços por cliente, com rótulo e preferido; o pedido de delivery preserva cópia do endereço confirmado; selecionar ou adicionar endereço e confirmar os dados antes do despacho; taxa por distância. | [PT] | aprovada |
 | FIN-039 | Mudança de endereço recalcula a taxa pela distância rodoviária, cobra ou devolve a diferença, atualiza a remuneração da entrega quando cabível e preserva valores históricos e acertos. | [PT] | aprovada |
 | FIN-040 | Se o cálculo de rota falhar, usuário autorizado pode informar a taxa manualmente, identificada como manual, com motivo e auditoria. A taxa manual **vale como taxa calculada** também para a remuneração (C-Q04). | [PT]; efeito na remuneração aceito em [R01] (I-2) | aprovada |
@@ -338,7 +344,7 @@ Esta seção não cria regras: mostra como as regras da seção 4 se combinam no
 4. Desconto manual autorizado sobre o preço já promocional (PRC-001, C-03), sem total negativo.
 5. **Subtotal de produtos líquidos** = soma dos itens depois dos passos 1 a 4, sem itens cancelados (C-Q03).
 6. Taxa de entrega cobrada (EST-02, com o desconto comercial, se houver; C-Q04).
-7. Taxa de serviço = percentual × subtotal de produtos líquidos (C-Q12), quando aplicada e não removida (FIN-003).
+7. Taxa de serviço = percentual × subtotal de produtos líquidos (C-Q12), quando ligada para o canal do pedido (FIN-068) e não removida (FIN-003).
 8. Gorjeta espontânea paga ao restaurante (FIN-003).
 9. **Total da conta** = 5 + 6 + 7 + 8.
 
@@ -409,6 +415,7 @@ São **dados**, não decisões: o sistema tem de permitir configurá-los, e nenh
 | Endereço de origem das rotas | EST-02 | **a informar** | — |
 | Distância máxima ou área atendida | EST-02 | **a informar** | "acima de 8 km não entrega" |
 | Percentual da taxa de serviço | FIN-003 | **a informar** | — |
+| Canais com taxa de serviço | FIN-068 | só salão (padrão aprovado) | — |
 | Contas financeiras e saldos iniciais | FIN-014 | **a informar** | — |
 | Conta de destino de cada meio de pagamento | FIN-015, FIN-053 | **a informar** | — |
 | Bandeiras de vale aceitas; taxa e prazo por meio (opcionais) | C-Q02, FIN-066 | **a informar** | — |
@@ -426,6 +433,8 @@ São **dados**, não decisões: o sistema tem de permitir configurá-los, e nenh
 | Fatores de embalagem por apresentação | FIN-026 | **a informar** | — |
 | Tempo para alerta de atraso na cozinha | — | **a informar** | 12 min |
 | Modelos de mensagem do WhatsApp | D-13 | **a informar** | — |
+
+**Quem configura e quando.** Os parâmetros acima são preenchidos pelos proprietários em Configurações, na virada; contas financeiras e saldos iniciais só fazem sentido na data da virada. Os cadastros iniciais (produtos, variações, bordas e adicionais; clientes e fornecedores opcionais) são feitos direto nas telas, sem importação, porque não existe planilha nem sistema anterior ([R01], B7). Durante o desenvolvimento usam-se valores e pessoas de exemplo.
 
 ## 7. Fora do escopo da V1
 
@@ -445,18 +454,43 @@ São **dados**, não decisões: o sistema tem de permitir configurá-los, e nenh
 | Cotação automática de compras | FIN-031 |
 | Ajuste de vencimento para dia útil | C-Q08 |
 | Confirmação automática de Pix | FIN-053 |
+| Internet de reserva e servidor local | EST-05 |
+| Importação de cadastros | Seção 6 (B7) |
 
 ## 8. Itens em aberto
 
-| # | Item | Natureza | Bloqueia |
-|---|------|----------|----------|
-| 1 | **Autorização para iniciar o backend** (DEC-13) | Autorização do proprietário | Toda a implementação |
-| 2 | Parâmetros da seção 6 | Dados do proprietário | Taxa de entrega, taxa de serviço, contas e horários, na configuração inicial; não bloqueiam o modelo |
-| 3 | Texto original integral de FIN-001 a FIN-056 e de C-Q09, C-Q10, C-Q12, C-Q16.1, C-Q16.3 e C-Q16.5 | Fonte documental | Nada; pode refinar critérios de aceite |
-| 4 | Validação fiscal, contábil e trabalhista da FIN-058, da FIN-059 e da regularização da FIN-063 | Profissional externo | Relatórios oficiais; não bloqueia o controle gerencial |
-| 5 | Escala e folga de entregadores e funcionários (Base 10.2) | Não decidido | Nada na V1; o sistema não registra escala até haver decisão |
-| 6 | Cupons promocionais com código (Base 10.2) | Não decidido; a C-Q16.5 só exclui fidelidade e cashback | Nada na V1; sem cupons até haver decisão |
-| 7 | Impressão térmica: modelo e conexão | Dado técnico do restaurante | Impressão de comandas e comprovantes |
+Esta lista é mantida a cada versão: um item só sai daqui quando for decidido ou entregue, e a saída fica registrada no changelog.
+
+### 8.1 Bloqueia o início da implementação
+
+| # | Item | Responsável | Situação |
+|---|------|-------------|----------|
+| 1 | **Autorização para iniciar o backend** (DEC-13), localmente, pela fundação | Proprietário | Pendente |
+
+### 8.2 Necessário antes da homologação ou da virada
+
+| # | Item | Responsável | Quando | Situação |
+|---|------|-------------|--------|----------|
+| 2 | **Domínio:** conferir no painel da Hostinger (hPanel → Domínios) o nome exato, a terminação e o vencimento. Em 01/12/2026, `pizzariadoiscoracoes.com.br` e `pizzariadoiscoracoes.com` **não existiam no DNS público** (o nome pode ser outro, ou o domínio pode ter vencido) | Proprietário | Antes da homologação; conferir logo, pelo risco de outra pessoa registrar | Pendente |
+| 3 | **Acesso à VPS da Hostinger:** plano, sistema operacional e se já há algo instalado | Proprietário | Antes da homologação | Pendente (sem acesso no momento) |
+| 4 | **Conta Google Cloud com faturamento**, para o cálculo de rota (EST-02). Sem ela, vale a taxa manual (FIN-040) | Proprietário, com passo a passo do desenvolvimento | Antes do módulo de entregas ir ao ar | Pendente |
+| 5 | **WhatsApp oficial:** número dedicado e conta Meta Business verificada (D-13). A aprovação pode levar semanas | Proprietário | Começar cedo; não bloqueia o resto | Pendente |
+| 6 | **Impressoras:** modelo, conexão e o que cada uma imprime | Proprietário | Antes da homologação | Em decisão |
+| 7 | **Aparelhos:** tablets e celulares que serão usados e se a cozinha terá tela fixa | Proprietário | Antes da homologação | Pendente |
+| 8 | **Backup fora da Hostinger:** onde guardar a cópia diária | Proprietário | Antes da virada | Pendente |
+| 9 | **Virada:** data e se haverá alguns dias de uso em paralelo | Proprietário | Antes da virada | Pendente |
+| 10 | **CNPJ e endereço** para os comprovantes não fiscais | Proprietário | Antes da virada | Pendente |
+| 11 | **Parâmetros da seção 6** (taxa de entrega, percentual da taxa de serviço, contas, bandeiras, horários, categorias, alertas) | Proprietários, em Configurações | Na virada | Pendente; não bloqueia o desenvolvimento |
+| 12 | **Cadastro da equipe e dos produtos** nas telas | Proprietários | Antes da virada | Pendente |
+
+### 8.3 Não bloqueiam a V1
+
+| # | Item | Natureza | Efeito enquanto não houver decisão |
+|---|------|----------|-------------------------------------|
+| 13 | Texto original integral de FIN-001 a FIN-056 e de C-Q09, C-Q10, C-Q12, C-Q16.1, C-Q16.3 e C-Q16.5 | Fonte documental | Valem os resumos; podem refinar critérios de aceite |
+| 14 | Validação fiscal, contábil e trabalhista da FIN-058, da FIN-059 e da regularização da FIN-063 | Profissional externo | Relatórios são gerenciais, não oficiais |
+| 15 | Escala e folga de entregadores e funcionários (Base 10.2) | Não decidido | O sistema não registra escala |
+| 16 | Cupons promocionais com código (Base 10.2) | Não decidido; a C-Q16.5 só exclui fidelidade e cashback | Sem cupons |
 
 ---
 
@@ -521,7 +555,7 @@ Divisão em partes iguais, validação de pagamento misto e parcial e cálculo d
 
 ## 10. Critérios de aceite
 
-Cada critério se verifica por teste automatizado no backend. Os critérios 1 a 13 vêm da auditoria de rastreabilidade (`docs/AUDITORIA_RASTREABILIDADE.md`, D.5); os 14 a 27 cobrem as decisões desta versão.
+Cada critério se verifica por teste automatizado no backend. Os critérios 1 a 13 vêm da auditoria de rastreabilidade (`docs/AUDITORIA_RASTREABILIDADE.md`, D.5); os 14 a 30 cobrem as decisões das versões 1.0 e 1.1.
 
 1. **Idempotência:** reenviar o mesmo pagamento (mesma chave) não cria um segundo registro; dois pagamentos legítimos iguais exigem confirmação explícita e ficam com IDs distintos (FIN-051).
 2. **Pix no entregador:** a confirmação quita a parcela do pedido, cria uma pendência do entregador e **não** altera caixa nem conta; o repasse pela maquininha reduz a pendência e **não** cria venda, receita nem pagamento do pedido (FIN-053).
@@ -550,6 +584,9 @@ Cada critério se verifica por teste automatizado no backend. Os critérios 1 a 
 25. **Número do pedido:** um envio do cardápio recusado pela validação não consome número; um pedido criado e depois recusado pela equipe mantém o número, e a sequência não tem buracos causados por validação (C-Q10, D-12).
 26. **Parcelas:** R$ 100,00 em 3 parcelas a partir de 31/01 gera R$ 33,33, R$ 33,33 e R$ 33,34, com vencimentos em 31/01, 28/02 (ou 29/02) e 31/03 (C-Q08).
 27. **Falta no recebimento:** nota de 10 unidades com 8 recebidas gera conta a pagar pelo valor da nota, entrada de 8 no estoque e uma pendência com o fornecedor pelo valor de 2 (C-Q05).
+28. **Lançamento posterior:** com o turno aberto desde 18h, um pagamento lançado às 20h45 com horário real 20h10 fica com 20h10, marcado "lançado depois" e com a auditoria do lançamento; um horário anterior a 18h ou futuro é recusado (FIN-067).
+29. **Taxa de serviço por canal:** com só o salão ligado, um pedido de delivery não recebe taxa de serviço e uma mesa recebe (FIN-068).
+30. **Última conta com acesso total:** remover ou rebaixar a última pessoa com acesso total é recusado (EST-06).
 
 ---
 
@@ -563,3 +600,4 @@ De onde vem cada ID desta versão. A matriz de rastreabilidade com o código con
 | Pacote de transferência (01/12/2026) | EST-01 a EST-03, C-03, C-05, C-06, C-07, C-09 a C-12, D-02 a D-06, D-08, D-10 a D-13, FIN-001 a FIN-056, invariantes 1 a 12 |
 | Pacote de decisões aprovadas (01/12/2026) | C-Q01, C-Q03, C-Q04, C-Q06, C-Q07, C-Q09 a C-Q13, C-Q15, C-Q16.1 a C-Q16.5, FIN-057, PRC-001 (REG-DESC-01), FIN-058 a FIN-063 (REG-FIN-058 a 063) |
 | Reconciliação com o proprietário (01/12/2026) | FIN-064 (P1), FIN-065 (P2), C-Q02 e FIN-066 (P3, I-1, I-8), C-Q14 (P4), PRC-002 (P5), C-Q05 (I-3), C-Q08 (I-4); alterações e complementos em FIN-010, FIN-040 (I-2), FIN-047 (S-1), FIN-060 (I-6), FIN-063 (I-7), C-Q10 (I-5), D-05 (S-2); invariante 13 |
+| Decisões de preparação (01/12/2026, v1.1) | EST-04 (A2), EST-05 (A4), FIN-067 (A4.1), EST-06 (acesso), FIN-068 (B3); confirmação da fórmula da EST-02 (B1.1); cadastros pelas telas (B7) |
