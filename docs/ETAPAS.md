@@ -2,7 +2,7 @@
 
 Plano aprovado pelo proprietário em 02/12/2026. As etapas seguem a ordem em que uma depende da outra. Uma etapa só fica **concluída** quando dá para testar o resultado na tela, não só no backend. A situação é atualizada a cada entrega; as regras continuam no `docs/DOCUMENTO_MESTRE.md`.
 
-**Onde estamos:** etapas 1 a 10 concluídas; a próxima é a 11 (cardápio do cliente e integrações). Pelo esforço, perto de 60% do total: o que falta depende mais de integrações externas (Google, WhatsApp, impressora) e da homologação.
+**Onde estamos:** etapas 1 a 10 concluídas e a 11a (cardápio do cliente, clientes e horários) feita; falta a 11b (rota do Google, WhatsApp, impressão). Pelo esforço, perto de 65% do total: o que falta depende mais de integrações externas e da homologação.
 
 | # | Etapa | Conteúdo | Situação |
 |---|-------|----------|----------|
@@ -16,7 +16,7 @@ Plano aprovado pelo proprietário em 02/12/2026. As etapas seguem a ordem em que
 | 8 | Entregas e acerto do entregador | Despacho, dinheiro e Pix com o entregador, remuneração, acerto parcial | ✅ Concluída (falta você conferir com a API e confirmar a ENT-001) |
 | 9 | Financeiro | Contas a pagar e a receber, fiado, contas financeiras, recebíveis da maquininha, adiantamentos | ✅ Concluída (falta você conferir com a API e confirmar a FNC-001 e a FNC-002) |
 | 10 | Compras, fornecedores e estoque | Compra com nota (XML), recebimento, contagem, alertas | ✅ Concluída (falta você conferir com a API e confirmar a COM-001) |
-| 11 | Cardápio do cliente e integrações | Cardápio público, taxa de entrega pelo Google, WhatsApp, impressão na Celark | ⬜ |
+| 11 | Cardápio do cliente e integrações | Cardápio público, taxa de entrega pelo Google, WhatsApp, impressão na Celark | 🔶 11a feita (cardápio, clientes, horários); falta a 11b (integrações) |
 | 12 | Painel e relatórios | Indicadores da FIN-058, relatórios gerenciais | ⬜ |
 | 13 | Homologação | VPS, domínio, HTTPS, backup no Google Drive, teste nos aparelhos do restaurante | ⬜ |
 | 14 | Virada | Cadastros, 3 a 7 dias em paralelo, produção | ⬜ |
@@ -42,7 +42,8 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 02/12/2026 | 8 | Entregas ligadas à API: período do entregador (abre no primeiro despacho; com pendência antiga, só com ciência), "entreguei e recebi" com o meio de pagamento, pendência por pedido, repasse parcial em dinheiro ou Pix, remuneração pela taxa calculada paga à parte, ajustes com motivo, encerramento sem quitação; telas de Entregas, Minhas entregas e Meu acerto; cancelar pedido pago leva à devolução (`366eebe`) |
 | 02/12/2026 | 9a | Financeiro ligado à API: contas financeiras com saldo calculado e saldo informado ao lado, contas a pagar com pagamento parcial, parcelas, recorrência, aviso de conta repetida e desfazer por reversão, pagamento pelo caixa, despesas do mês (inclusive as do caixa e a remuneração dos entregadores), fiado a partir do Receber pagamento com recebimento parcial, transferência entre contas (`c096f21`) |
 | 02/12/2026 | 9b | Maquininha: vendas no cartão, vale e Pix na maquininha viram valores a receber, conciliação do repasse com a taxa da operadora nas despesas, taxas e prazos opcionais; repasse de taxa de serviço e gorjeta limitado ao que está com o restaurante; adiantamentos com acerto; retirada pessoal e ajuste de saldo pela tela, retirada também pelo caixa (`c1f5b60`) |
-| 02/12/2026 | 10 | Compras ligadas à API: leitura do XML da NF-e no navegador, conferência com vínculo ao estoque e unidades por embalagem, contas a pagar pelas parcelas da nota, falta como pendência com o fornecedor, nota repetida recusada; fornecedores com cadastro, histórico e compra paga na hora; estoque com item novo, contagem, perda, mínimo e custo médio |
+| 02/12/2026 | 10 | Compras ligadas à API: leitura do XML da NF-e no navegador, conferência com vínculo ao estoque e unidades por embalagem, contas a pagar pelas parcelas da nota, falta como pendência com o fornecedor, nota repetida recusada; fornecedores com cadastro, histórico e compra paga na hora; estoque com item novo, contagem, perda, mínimo e custo médio (`d9de868`) |
+| 02/12/2026 | 11a | Cardápio do cliente ligado à API, sem login: catálogo do canal, aberto ou fechado pelo horário, pedido aguardando confirmação, acompanhamento pelo aparelho; cadastro de clientes com histórico, endereços, restrição e limite do fiado; horários e confirmação automática nas Configurações; a forma de pagamento escolhida no cardápio aparece no quadro como intenção |
 
 ## Pendências deixadas pelas etapas
 
@@ -54,7 +55,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 5 | ~~Novo pedido e Mesas usam a lista antiga~~ — com a API, leem o catálogo único por um adaptador (uma linha por pizza e tamanho). O cardápio do cliente continua na lista antiga | Etapa 11 |
 | 6b | Na tela: transferir só um item para outra mesa e acrescentar itens em pedido de balcão ou delivery já enviado (o backend já faz os dois) | Quando a equipe pedir, ou na etapa 7 |
 | 6b | Desconto em bebidas e itens de preço único (hoje só no Montar pizza; o backend já aceita) | Quando a equipe pedir, ou na etapa 12 |
-| 6a | Cliente do delivery é digitado a cada pedido; o cadastro de clientes vem depois | Etapa 11 |
+| 6a | Cliente do delivery é digitado a cada pedido; o cadastro de clientes existe desde a 11a e liga o pedido pelo telefone, mas o Novo pedido ainda não busca o cliente | Quando a equipe pedir |
 | 7a | ~~Despesa paga no caixa ainda não aparece no Financeiro~~ — feito na 9a (Despesas do mês) | — |
 | 7a | ~~Lançamento posterior (FIN-067) existe no backend; falta o campo de horário real na tela~~ — feito no Receber pagamento; nos movimentos do caixa ainda falta o campo | Quando a equipe pedir |
 | 7b | ~~Dinheiro e Pix com o entregador só ficam registrados no pagamento~~ — feito na etapa 8 | — |
@@ -68,7 +69,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 8 | Mudança de endereço recalculando a taxa e a remuneração (FIN-039) | Etapa 11, com o cálculo pela rota |
 | 8 | ~~Remuneração paga no Pix ainda não aparece no Financeiro~~ — feito na 9a (sai da conta que recebe Pix) | — |
 | 9a | ~~Retirada pessoal e adiantamento pagos pelo caixa~~ — feito na 9b | — |
-| 9a | Limite de crédito por cliente para o fiado (C-Q06) depende do cadastro de clientes | Etapa 11 |
+| 9a | ~~Limite de crédito por cliente para o fiado~~ — feito na 11a (backend; a tela do fiado ainda não escolhe o cliente cadastrado) | Quando a equipe pedir |
 | 9a | Anexar comprovante na despesa e na conta paga | Quando a equipe pedir |
 | 9a | ~~Telas de ajuste de saldo e de retirada pessoal~~ — feito na 9b | — |
 | 9b | Desfazer um repasse a funcionário, um adiantamento ou uma conciliação (hoje não há; a correção seria um lançamento novo) | Quando a equipe pedir |
@@ -79,3 +80,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 10 | Conferência em mais de uma etapa (parte hoje, parte amanhã) | Quando a equipe pedir |
 | 10 | Leitor de código de barras na contagem e histórico de preço por fornecedor (FIN-031) | Quando a equipe pedir |
 | 10 | Editar e inativar fornecedor | Quando a equipe pedir |
+| 11a | Limitar envios repetidos no cardápio público (proteção contra abuso) e HTTPS | Etapa 13 |
+| 11a | Datas especiais (feriados) e horário por produto (refeições só no almoço) pela tela; o backend já tem as datas especiais | Quando a equipe pedir |
+| 11a | Editar cliente, definir limite e restrição de crédito pela tela, escolher o cliente cadastrado no fiado (o backend já faz) | Quando a equipe pedir |
+| 11a | Meio a meio, bordas e adicionais no cardápio do cliente (hoje um sabor por pizza) | Quando a equipe pedir |

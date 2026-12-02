@@ -1,0 +1,83 @@
+import type { ClientesService } from '../contracts/clientes';
+import type { Customer } from '@/domain/clientes';
+import { brlCentavos } from '@/lib/format';
+import { api } from './client';
+import { createStore } from '../mock/store';
+
+/** Como o backend devolve (`backend/src/clientes`). Valores em centavos. */
+interface ClienteApi {
+  id: string;
+  nome: string;
+  telefone: string | null;
+  observacoes: string | null;
+  preferencias: string[];
+  restricao: string | null;
+  restricaoCurta: string | null;
+  limiteCredito: number | null;
+  restricaoCredito: boolean;
+  criadoEm: string;
+  enderecos: Array<{ rotulo: string; endereco: string; preferido: boolean }>;
+  pedidos: number;
+  fiadoEmAberto: number;
+  historico: Array<{ numero: number; em: string; canal: string; total: number; itens: string }>;
+}
+
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const CANAL: Record<string, string> = { salao: 'Mesa', balcao: 'Balcão', retirada: 'Retirada', delivery: 'Delivery' };
+const telefone = (t: string) => (t.length === 11 ? t.replace(/^(\d{2})(\d{5})(\d{4})$/, '($1) $2-$3') : t.replace(/^(\d{2})(\d{4})(\d{4})$/, '($1) $2-$3'));
+const ddmm = (iso: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }).format(new Date(iso));
+
+function paraCustomer(c: ClienteApi): Customer {
+  const d = new Date(c.criadoEm);
+  const credito = [c.restricaoCredito && 'com restrição de crédito', c.limiteCredito !== null && `limite de fiado ${brlCentavos(c.limiteCredito)}`, c.fiadoEmAberto > 0 && `deve ${brlCentavos(c.fiadoEmAberto)} no fiado`].filter(Boolean);
+  return {
+    id: c.id,
+    nome: c.nome,
+    tel: c.telefone ? telefone(c.telefone) : '',
+    desde: `${MESES[d.getMonth()]} de ${d.getFullYear()}`,
+    resumo: [c.observacoes, credito.length ? `${credito.join(', ')}.` : null].filter(Boolean).join(' ') || '',
+    pedidos: `${c.pedidos} ${c.pedidos === 1 ? 'pedido' : 'pedidos'}`,
+    ...(c.restricao && { restr: c.restricao }),
+    ...(c.restricaoCurta && { restrShort: c.restricaoCurta }),
+    contatos: [
+      ...(c.telefone ? [{ icon: 'tel' as const, v: telefone(c.telefone), label: 'Telefone' }] : []),
+      ...c.enderecos.map((e) => ({ icon: 'local' as const, v: e.endereco, label: `${e.rotulo}${e.preferido ? ', preferido' : ''}` })),
+    ],
+    prefs: c.preferencias,
+    hist: c.historico.map((h) => ({ data: ddmm(h.em), n: `#${h.numero}`, itens: h.itens, tipo: CANAL[h.canal] ?? h.canal, v: brlCentavos(h.total) })),
+  };
+}
+
+const store = createStore<Customer[]>([]);
+let assinantes = 0;
+
+async function recarregar(): Promise<void> {
+  const { clientes } = await api<{ clientes: ClienteApi[] }>('GET', '/clientes');
+  store.set(() => clientes.map(paraCustomer));
+}
+
+export const httpClientes: ClientesService = {
+  snapshot: () => store.get(),
+  subscribe(listener) {
+    const off = store.subscribe(listener);
+    if (assinantes++ === 0) void recarregar().catch(() => undefined);
+    return () => {
+      off();
+      assinantes--;
+    };
+  },
+  async cadastrar(c) {
+    const { id } = await api<{ id: string }>('POST', '/clientes', {
+      nome: c.nome,
+      telefone: c.tel,
+      preferencias: c.prefs,
+      restricao: c.restr ?? null,
+      endereco: c.endereco ? { rotulo: 'Casa', endereco: c.endereco } : null,
+      confirmarTelefone: !!c.confirmarTelefone,
+    });
+    await recarregar();
+    const novo = store.get().find((x) => x.id === id);
+    if (!novo) throw new Error('Cliente cadastrado, mas não apareceu na lista. Recarregue a página.');
+    return novo;
+  },
+};

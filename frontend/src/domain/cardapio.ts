@@ -1,6 +1,7 @@
 /** Cardápio digital do cliente (link público). Preços do cardápio, com promoção ativa (D-02). */
 
-export type MenuCat = 'pizzas' | 'bebidas' | 'refeicoes';
+/** Com a API, a categoria do catálogo; no simulado, as do design. */
+export type MenuCat = string;
 
 export interface MenuProduct {
   id: string;
@@ -27,4 +28,33 @@ export interface Cardapio {
   /** Cliente reconhecido pelo telefone (no protótipo, sempre a Luciana). */
   cliente: { nome: string; telefone: string; enderecos: EnderecoCliente[] };
   telefoneRestaurante: string;
+  /** C-05: fora do horário o cliente vê o cardápio, mas não pede. */
+  aberto: boolean;
+  /** "23:30" quando aberto. */
+  ateHora: string | null;
+  /** Taxa de entrega do cardápio, em reais, até o cálculo pela rota. */
+  taxaEntrega: number | null;
+}
+
+/** O que o cliente envia (FIN-035: o pagamento é intenção). */
+export interface PedidoCardapio {
+  /** Gerada no aparelho: reenviar não duplica, e serve para acompanhar. */
+  chave: string;
+  modo: 'delivery' | 'retirada';
+  nome: string;
+  telefone: string;
+  endereco: string;
+  pagamento: 'pix' | 'dinheiro' | 'cartao';
+  /** Reais. */
+  trocoPara: number | null;
+  itens: Array<{ id: string; q: number; nome: string; preco: number }>;
+}
+
+export interface Acompanhamento {
+  numero: number;
+  etapa: string;
+  situacao: string;
+  /** Reais. */
+  total: number;
+  modo: 'delivery' | 'retirada';
 }

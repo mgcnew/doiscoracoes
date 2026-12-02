@@ -1,0 +1,47 @@
+import { z } from 'zod';
+import type { FastifyInstance } from 'fastify';
+import { acompanhar, cardapioPublico, criarPedidoDoCardapio, definirConfirmacaoAutomatica, definirHorarios, horarios } from '../cardapio/cardapio.ts';
+import { parametro } from '../pedidos/pedidos.ts';
+import { situacaoDoHorario } from '../cardapio/horarios.ts';
+import { adicionarEndereco, cadastrarCliente, definirCredito, listarClientes } from '../clientes/clientes.ts';
+import type { Db } from '../db/index.ts';
+import { exigirSessao, sessaoDe } from './autenticacao.ts';
+
+const idSchema = z.object({ id: z.uuid() });
+
+/**
+ * Cardápio do cliente (sem login, FIN-034), horários e clientes. As rotas `/publico` só leem o
+ * cardápio, criam o pedido e mostram a etapa pela chave que o aparelho do cliente gerou.
+ */
+export function rotasCardapio(app: FastifyInstance, db: Db): void {
+  const auth = { preHandler: exigirSessao(db) };
+  const ator = (request: Parameters<typeof sessaoDe>[0]) => sessaoDe(request).ator;
+
+  app.get('/publico/cardapio', async (request) => {
+    const { canal } = z.object({ canal: z.enum(['retirada', 'delivery']).default('delivery') }).parse(request.query);
+    return cardapioPublico(db, canal);
+  });
+  app.post('/publico/pedidos', async (request, reply) => reply.code(201).send(await criarPedidoDoCardapio(db, request.body as never)));
+  app.get('/publico/pedidos/:chave', async (request) => acompanhar(db, z.object({ chave: z.string().min(16).max(100) }).parse(request.params).chave));
+
+  app.get('/configuracoes/horarios', auth, async () => {
+    const h = await horarios(db);
+    return { horarios: h, agora: situacaoDoHorario(h, new Date()), confirmacaoAutomatica: await parametro(db, 'cardapio_confirmacao_automatica', false) };
+  });
+  app.put('/configuracoes/cardapio', auth, async (request, reply) => {
+    await definirConfirmacaoAutomatica(db, ator(request), z.object({ confirmacaoAutomatica: z.boolean() }).parse(request.body).confirmacaoAutomatica);
+    return reply.code(204).send();
+  });
+  app.put('/configuracoes/horarios', auth, async (request) => ({ horarios: await definirHorarios(db, ator(request), request.body) }));
+
+  app.get('/clientes', auth, async (request) => ({ clientes: await listarClientes(db, ator(request), z.object({ busca: z.string().optional() }).parse(request.query).busca) }));
+  app.post('/clientes', auth, async (request, reply) => reply.code(201).send(await cadastrarCliente(db, ator(request), request.body as never)));
+  app.put('/clientes/:id/credito', auth, async (request, reply) => {
+    await definirCredito(db, ator(request), idSchema.parse(request.params).id, request.body as never);
+    return reply.code(204).send();
+  });
+  app.post('/clientes/:id/enderecos', auth, async (request, reply) => {
+    await adicionarEndereco(db, ator(request), idSchema.parse(request.params).id, request.body as never);
+    return reply.code(204).send();
+  });
+}

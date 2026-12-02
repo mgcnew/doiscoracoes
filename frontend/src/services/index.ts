@@ -1,6 +1,6 @@
 /**
  * Ponto único de escolha das implementações de serviço.
- * Com VITE_API_URL definido (`npm run dev:api`), o acesso, a equipe, o catálogo, os pedidos, o caixa, os pagamentos, as entregas, o financeiro, as compras e o estoque usam a API; o resto ainda é
+ * Com VITE_API_URL definido (`npm run dev:api`), o acesso, a equipe, o catálogo, os pedidos, o caixa, os pagamentos, as entregas, o financeiro, as compras, o estoque, os clientes e o cardápio do cliente usam a API; o resto ainda é
  * simulado em memória (dados do Claude Design) e muda para HTTP módulo a módulo.
  */
 import { httpAuth } from './http/auth';
@@ -9,6 +9,9 @@ import { httpCaixa } from './http/caixa';
 import { httpContas } from './http/contas';
 import { httpEntregas } from './http/entregas';
 import { httpFinanceiro } from './http/financeiro';
+import { httpCardapio } from './http/cardapio';
+import { httpClientes } from './http/clientes';
+import { httpConfiguracoes } from './http/configuracoes';
 import { httpCompras } from './http/compras';
 import { httpEstoque } from './http/estoque';
 import { httpFornecedores } from './http/fornecedores';
@@ -45,14 +48,14 @@ export const services = {
   estoque: import.meta.env.VITE_API_URL ? httpEstoque : mockEstoque,
   produtos: import.meta.env.VITE_API_URL ? httpProdutos : mockProdutos,
   promocoes: import.meta.env.VITE_API_URL ? httpPromocoes : mockPromocoes,
-  clientes: mockClientes,
+  clientes: import.meta.env.VITE_API_URL ? httpClientes : mockClientes,
   funcionarios: mockFuncionarios,
   fornecedores: import.meta.env.VITE_API_URL ? httpFornecedores : mockFornecedores,
   equipe: import.meta.env.VITE_API_URL ? httpEquipe : mockEquipe,
   relatorios: mockRelatorios,
-  configuracoes: mockConfiguracoes,
+  configuracoes: import.meta.env.VITE_API_URL ? httpConfiguracoes : mockConfiguracoes,
   catalogo: import.meta.env.VITE_API_URL ? httpCatalogo : mockCatalogo,
-  cardapio: mockCardapio,
+  cardapio: import.meta.env.VITE_API_URL ? httpCardapio : mockCardapio,
   compras: import.meta.env.VITE_API_URL ? httpCompras : mockCompras,
 };
 

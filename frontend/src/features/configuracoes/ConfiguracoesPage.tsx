@@ -27,8 +27,20 @@ const TABS: Array<{ id: Tab; label: string }> = [
 export function ConfiguracoesPage() {
   const load = useCallback(() => services.configuracoes.get(), []);
   const res = useResource(load);
-  if (res.status === 'loading') return <Page><Card className="p-5"><LoadingRows label="Carregando configurações" /></Card></Page>;
-  if (res.status === 'error') return <Page><ErrorState title="As configurações não carregaram" onRetry={res.reload} /></Page>;
+  if (res.status === 'loading')
+    return (
+      <Page>
+        <Card className="p-5">
+          <LoadingRows label="Carregando configurações" />
+        </Card>
+      </Page>
+    );
+  if (res.status === 'error')
+    return (
+      <Page>
+        <ErrorState title="As configurações não carregaram" onRetry={res.reload} />
+      </Page>
+    );
   return <ConfiguracoesForm inicial={res.data} />;
 }
 
@@ -51,13 +63,31 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
     const limiteN = parseBRL(limite);
     if (taxas.some((t) => t === null || t < 0)) return setError('Confira as taxas de entrega: use valores como 8,00.');
     if (fundoN === null || fundoN < 0 || limiteN === null || limiteN < 0) return setError('Confira o fundo fixo e o limite por despesa do caixa.');
+    if (
+      cfg.turnos.some((t) => t.id && !/^([01]\d|2[0-3]):[0-5]\d$/.test(t.inicio ?? '')) ||
+      cfg.turnos.some((t) => t.id && !/^([01]\d|2[0-3]):[0-5]\d$/.test(t.fim ?? ''))
+    ) {
+      return setError('Use os horários no formato 18:00.');
+    }
     setError('');
-    await services.configuracoes.salvar({
-      ...cfg,
-      taxasEntrega: cfg.taxasEntrega.map((t, i) => ({ ...t, valor: taxas[i] ?? t.valor })),
-      caixa: { ...cfg.caixa, fundoFixo: fundoN, limiteDespesa: limiteN },
+    try {
+      await services.configuracoes.salvar({
+        ...cfg,
+        taxasEntrega: cfg.taxasEntrega.map((t, i) => ({
+          ...t,
+          valor: taxas[i] ?? t.valor,
+        })),
+        caixa: { ...cfg.caixa, fundoFixo: fundoN, limiteDespesa: limiteN },
+      });
+    } catch (e) {
+      return setError(e instanceof Error ? e.message : 'Não foi possível salvar.');
+    }
+    toast.show({
+      message: cfg.turnos.some((t) => t.id)
+        ? 'Horários e cardápio digital salvos. As outras seções ainda são simuladas.'
+        : 'Configurações salvas nesta sessão (simulado: valem até recarregar a página).',
+      actionLabel: 'Ok',
     });
-    toast.show({ message: 'Configurações salvas nesta sessão (simulado: valem até recarregar a página).', actionLabel: 'Ok' });
   };
 
   return (
@@ -98,11 +128,28 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
           {tab === 'rest' && (
             <>
               <h2 className="m-0 text-20 font-semibold">Dados do restaurante</h2>
-              <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))' }}>
+              <div
+                className="grid gap-3.5"
+                style={{
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))',
+                }}
+              >
                 <TextField label="Nome no cardápio" value={rest.nome} onChange={(e) => setRest({ nome: e.target.value })} />
-                <TextField label="CNPJ" value={rest.cnpj} onChange={(e) => setRest({ cnpj: e.target.value })} placeholder="[CNPJ DO RESTAURANTE]" hint="Dado não informado no design." />
+                <TextField
+                  label="CNPJ"
+                  value={rest.cnpj}
+                  onChange={(e) => setRest({ cnpj: e.target.value })}
+                  placeholder="[CNPJ DO RESTAURANTE]"
+                  hint="Dado não informado no design."
+                />
                 <TextField label="Telefone para clientes" value={rest.telefone} onChange={(e) => setRest({ telefone: e.target.value })} type="tel" />
-                <TextField label="Endereço" value={rest.endereco} onChange={(e) => setRest({ endereco: e.target.value })} placeholder="[ENDEREÇO DO RESTAURANTE]" hint="Dado não informado no design." />
+                <TextField
+                  label="Endereço"
+                  value={rest.endereco}
+                  onChange={(e) => setRest({ endereco: e.target.value })}
+                  placeholder="[ENDEREÇO DO RESTAURANTE]"
+                  hint="Dado não informado no design."
+                />
               </div>
             </>
           )}
@@ -113,11 +160,40 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
                 <p className="m-0 text-14 text-body">O cardápio digital usa estes horários para escolher o que destacar e o que deixar só para consulta.</p>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {cfg.turnos.map(({ titulo: t, horario: h, destaque: s }) => (
-                  <div key={t} className="flex flex-col gap-0.5 rounded-14 border border-line-2 bg-subtle px-4 py-3.5">
-                    <strong className="font-semibold">{t}</strong>
-                    <span className="text-22 font-semibold">{h}</span>
-                    <span className="text-13 text-support">{s}</span>
+                {cfg.turnos.map((turno, k) => (
+                  <div key={turno.titulo} className="flex flex-col gap-0.5 rounded-14 border border-line-2 bg-subtle px-4 py-3.5">
+                    <strong className="font-semibold">{turno.titulo}</strong>
+                    {turno.id ? (
+                      <div className="mt-1 grid grid-cols-2 gap-2">
+                        <TextField
+                          label="Abre"
+                          value={turno.inicio ?? ''}
+                          placeholder="18:00"
+                          inputMode="numeric"
+                          onChange={(e) =>
+                            setCfg({
+                              ...cfg,
+                              turnos: cfg.turnos.map((t, j) => (j === k ? { ...t, inicio: e.target.value } : t)),
+                            })
+                          }
+                        />
+                        <TextField
+                          label="Fecha"
+                          value={turno.fim ?? ''}
+                          placeholder="23:30"
+                          inputMode="numeric"
+                          onChange={(e) =>
+                            setCfg({
+                              ...cfg,
+                              turnos: cfg.turnos.map((t, j) => (j === k ? { ...t, fim: e.target.value } : t)),
+                            })
+                          }
+                        />
+                      </div>
+                    ) : (
+                      <span className="text-22 font-semibold">{turno.horario}</span>
+                    )}
+                    <span className="text-13 text-support">{turno.destaque}</span>
                   </div>
                 ))}
               </div>
@@ -143,7 +219,19 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
                           return (
                             <td key={k} className="border-b border-line-3 px-2 py-1.5">
                               <span className="flex min-h-11 items-center gap-2.5">
-                                <Switch checked={v} label={`${k === 'almoco' ? 'Almoço' : 'Noite'} de ${d}`} onChange={(nv) => setCfg({ ...cfg, horarios: { ...cfg.horarios, [d]: { ...cfg.horarios[d], [k]: nv } } })} />
+                                <Switch
+                                  checked={v}
+                                  label={`${k === 'almoco' ? 'Almoço' : 'Noite'} de ${d}`}
+                                  onChange={(nv) =>
+                                    setCfg({
+                                      ...cfg,
+                                      horarios: {
+                                        ...cfg.horarios,
+                                        [d]: { ...cfg.horarios[d], [k]: nv },
+                                      },
+                                    })
+                                  }
+                                />
                                 <span className={cx('text-14', v ? 'text-ok-ink' : 'text-meta')}>{v ? 'Aberto' : 'Fechado'}</span>
                               </span>
                             </td>
@@ -206,9 +294,19 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
           {tab === 'caixa' && (
             <>
               <h2 className="m-0 text-20 font-semibold">Caixa por turno</h2>
-              <div className="grid gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))' }}>
+              <div
+                className="grid gap-3.5"
+                style={{
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))',
+                }}
+              >
                 <MoneyField label="Fundo fixo" value={fundo} onChange={(e) => setFundo(e.target.value)} hint="Fica na gaveta de um turno para o outro." />
-                <MoneyField label="Limite por despesa paga pelo caixa" value={limite} onChange={(e) => setLimite(e.target.value)} hint="Acima disso, só proprietários registram." />
+                <MoneyField
+                  label="Limite por despesa paga pelo caixa"
+                  value={limite}
+                  onChange={(e) => setLimite(e.target.value)}
+                  hint="Acima disso, só proprietários registram."
+                />
               </div>
               <div className="flex flex-col gap-2">
                 <span className="text-14 font-semibold">Categorias de pequenas despesas</span>
@@ -218,7 +316,11 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
                       {c}
                     </span>
                   ))}
-                  <button type="button" onClick={() => pending('Nova categoria')} className="min-h-9 rounded-full border-[1.5px] border-dashed border-field bg-transparent px-3 text-14 text-body">
+                  <button
+                    type="button"
+                    onClick={() => pending('Nova categoria')}
+                    className="min-h-9 rounded-full border-[1.5px] border-dashed border-field bg-transparent px-3 text-14 text-body"
+                  >
                     Nova categoria
                   </button>
                 </div>
@@ -248,7 +350,10 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
             <>
               <h2 className="m-0 text-20 font-semibold">Cardápio digital</h2>
               <div className="flex flex-wrap items-center gap-4">
-                <span aria-hidden className="flex size-[120px] items-center justify-center rounded-14 border-[1.5px] border-dashed border-field bg-subtle p-2 text-center text-13 text-meta">
+                <span
+                  aria-hidden
+                  className="flex size-[120px] items-center justify-center rounded-14 border-[1.5px] border-dashed border-field bg-subtle p-2 text-center text-13 text-meta"
+                >
                   QR code do cardápio
                 </span>
                 <div className="flex min-w-[240px] flex-1 flex-col gap-2">
@@ -259,7 +364,10 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
                       icon="copiar"
                       onClick={async () => {
                         const ok = await copyText(cardapioUrl);
-                        toast.show({ message: ok ? 'Link do cardápio copiado.' : 'O navegador não permitiu copiar.', actionLabel: 'Ok' });
+                        toast.show({
+                          message: ok ? 'Link do cardápio copiado.' : 'O navegador não permitiu copiar.',
+                          actionLabel: 'Ok',
+                        });
                       }}
                     >
                       Copiar link
@@ -275,7 +383,11 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
                   <strong className="font-semibold">Confirmar pedidos do cardápio antes de preparar</strong>
                   <span className="text-13 text-support">O pedido entra como "Aguardando confirmação" para a equipe conferir.</span>
                 </span>
-                <Switch checked={cfg.cardapio.confirmarPedidos} onChange={(v) => setCfg({ ...cfg, cardapio: { confirmarPedidos: v } })} label="Confirmar pedidos do cardápio antes de preparar" />
+                <Switch
+                  checked={cfg.cardapio.confirmarPedidos}
+                  onChange={(v) => setCfg({ ...cfg, cardapio: { confirmarPedidos: v } })}
+                  label="Confirmar pedidos do cardápio antes de preparar"
+                />
               </div>
             </>
           )}

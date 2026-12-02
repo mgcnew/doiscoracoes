@@ -94,6 +94,8 @@ export interface PedidoDetalhe {
   motivoCancelamento: string | null;
   /** FIN-038: alterado depois de pronto ou despachado. */
   alteradoEm: Date | null;
+  /** FIN-035: como o cliente do cardápio disse que vai pagar (não é pagamento). */
+  pagamentoIntencao: string | null;
   criadoEm: Date;
   preparoEm: Date | null;
   prontoEm: Date | null;
@@ -168,6 +170,7 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       motivoRecusa: p.motivo_recusa,
       motivoCancelamento: p.motivo_cancelamento,
       alteradoEm: p.alterado_em,
+      pagamentoIntencao: p.pagamento_intencao,
       criadoEm: p.criado_em,
       preparoEm: p.preparo_em,
       prontoEm: p.pronto_em,
@@ -268,6 +271,8 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
       .executeTakeFirstOrThrow();
 
     const comandaId = d.mesa != null ? await comandaAberta(trx, d.mesa, ator) : null;
+    // FIN-032: o pedido fica no histórico do cliente cadastrado com o mesmo telefone.
+    const clienteId = await clientePeloTelefone(trx, d.clienteTelefone);
 
     const { id } = await trx
       .insertInto('pedido')
@@ -290,6 +295,7 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
         preparo_em: instante,
         // Na mesa, a taxa de serviço é da comanda.
         servico_centesimos: d.canal === 'salao' ? 0 : await servicoDoCanal(trx, d.canal),
+        cliente_id: clienteId,
       })
       .returning('id')
       .executeTakeFirstOrThrow();
@@ -515,7 +521,7 @@ export async function acrescentarItens(db: Db, ator: Ator, pedidoId: string, ite
   return buscarPedido(db, pedidoId);
 }
 
-async function calcularLinhas(db: Db, ator: Ator, canal: Canal, itens: z.output<typeof novoPedidoSchema>['itens'], instante: Date) {
+export async function calcularLinhas(db: Db, ator: Ator | null, canal: Canal, itens: z.output<typeof novoPedidoSchema>['itens'], instante: Date) {
   const linhas: Array<Omit<Insertable<PedidoItemTable>, 'pedido_id' | 'ordem'>> = [];
   for (const i of itens) {
     const c = await calcularItem(db, { canal, sabores: i.sabores, tamanhoId: i.tamanhoId, complementos: i.complementos }, instante);
@@ -531,11 +537,21 @@ async function calcularLinhas(db: Db, ator: Ator, canal: Canal, itens: z.output<
       promocoes: JSON.stringify(c.sabores.flatMap((s) => (s.promocao ? [s.promocao] : []))),
       desconto_centavos: c.unitario - final,
       desconto_motivo: i.desconto?.motivo ?? null,
-      desconto_por: i.desconto ? ator.id : null,
+      desconto_por: i.desconto && ator ? ator.id : null,
       observacao: i.observacao,
     });
   }
   return linhas;
+}
+
+export const soDigitos = (t: string | null | undefined) => (t ? t.replace(/\D/g, '') || null : null);
+
+/** Cliente ativo com este telefone (só dígitos), se houver. */
+export async function clientePeloTelefone(db: Kysely<Database>, telefone: string | null | undefined): Promise<string | null> {
+  const t = soDigitos(telefone);
+  if (!t) return null;
+  const c = await db.selectFrom('cliente').select('id').where('telefone', '=', t).where('ativo', '=', true).orderBy('criado_em').executeTakeFirst();
+  return c?.id ?? null;
 }
 
 /** FIN-068: percentual da taxa de serviço se estiver ligada para o canal; senão zero. */

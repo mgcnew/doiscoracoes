@@ -21,6 +21,8 @@ interface PedidoApi {
   total: number;
   /** Já pago no pedido avulso, ou na comanda inteira quando é de mesa. */
   pago: number;
+  /** FIN-035: pagamento escolhido no cardápio (intenção). */
+  pagamentoIntencao?: string | null;
   entregador: { id: string; nome: string } | null;
   criadoPor: string | null;
   motivoRecusa: string | null;
@@ -48,6 +50,7 @@ function situacaoDoPagamento(p: PedidoApi): string {
   if (p.canal === 'salao') return p.pago > 0 ? `${brlCentavos(p.pago)} já pagos na mesa` : 'Paga ao fechar a mesa';
   if (p.pago >= p.total && p.total > 0) return 'Pago';
   if (p.pago > 0) return `Pago ${brlCentavos(p.pago)}, falta ${brlCentavos(p.total - p.pago)}`;
+  if (p.pagamentoIntencao) return `A receber: ${p.pagamentoIntencao.charAt(0).toLowerCase()}${p.pagamentoIntencao.slice(1)}`;
   return p.taxaEntrega ? `A receber, taxa ${brlCentavos(p.taxaEntrega)}` : 'A receber';
 }
 

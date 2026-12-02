@@ -1,17 +1,20 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, ErrorState, Icon, LoadingRows, Radio, Segmented, TextField } from '@/components/ui';
 import { Logo } from '@/components/layout/Logo';
 import { services } from '@/services';
 import { useResource } from '@/hooks/useResource';
-import type { Cardapio, MenuCat } from '@/domain/cardapio';
-import type { Order } from '@/domain/pedidos';
-import { brl } from '@/lib/format';
+import type { Acompanhamento, Cardapio, MenuCat } from '@/domain/cardapio';
+import { brl, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 
 type Screen = 'nome' | 'menu' | 'checkout' | 'ok';
 type Pay = 'pix' | 'dinheiro' | 'cartao';
-const PAY_LABEL: Record<Pay, string> = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão' };
+const PAY_LABEL: Record<Pay, string> = {
+  pix: 'Pix',
+  dinheiro: 'Dinheiro',
+  cartao: 'Cartão',
+};
 
 function PizzaThumb({ off }: { off: boolean }) {
   return (
@@ -41,53 +44,87 @@ export function CardapioClientePage() {
   );
 }
 
+const novaChave = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `c-${Date.now()}-${Math.random().toString(36).slice(2)}-pedido`);
+/** Carrinho de exemplo do design (só no simulado, quando esses produtos existem). */
+const carrinhoInicial = (produtos: Cardapio['produtos']) => ['g2', 'b1'].filter((id) => produtos.some((p) => p.id === id)).map((id) => ({ id, q: 1 }));
+
 function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
-  const { produtos, categorias, cliente, telefoneRestaurante } = cardapio;
+  const { produtos, categorias, cliente, telefoneRestaurante, aberto, ateHora } = cardapio;
   const byId = (id: string) => produtos.find((p) => p.id === id);
-  const [screen, setScreen] = useState<Screen>('menu');
+  const destaque = produtos.find((p) => p.old && !p.off && !p.hour);
+  const [screen, setScreen] = useState<Screen>(cliente.nome ? 'menu' : 'nome');
   const [nome, setNome] = useState(cliente.nome);
-  const [cat, setCat] = useState<MenuCat>('pizzas');
-  const [cart, setCart] = useState<Array<{ id: string; q: number }>>([
-    { id: 'g2', q: 1 },
-    { id: 'b1', q: 1 },
-  ]);
+  const [cat, setCat] = useState<MenuCat>(categorias[0]?.id ?? '');
+  const [cart, setCart] = useState<Array<{ id: string; q: number }>>(() => carrinhoInicial(produtos));
   const [mode, setMode] = useState<'entrega' | 'retirada'>('entrega');
-  const [addr, setAddr] = useState('casa');
+  const [addr, setAddr] = useState(cliente.enderecos[0]?.id ?? '');
+  const [enderecoTexto, setEnderecoTexto] = useState('');
+  const [chave, setChave] = useState(novaChave);
+  const [erro, setErro] = useState('');
+  const [enviando, setEnviando] = useState(false);
   const [pay, setPay] = useState<Pay>('dinheiro');
   const [tel, setTel] = useState(cliente.telefone);
   const [troco, setTroco] = useState('R$ 100,00');
   const [telError, setTelError] = useState('');
-  const [order, setOrder] = useState<Order | null>(null);
+  const [order, setOrder] = useState<Acompanhamento | null>(null);
+
+  // Acompanhamento: relê a etapa a cada 15 s enquanto a tela de confirmação está aberta.
+  useEffect(() => {
+    if (screen !== 'ok' || !order) return;
+    const t = setInterval(() => {
+      void services.cardapio
+        .acompanhar(chave)
+        .then(setOrder)
+        .catch(() => undefined);
+    }, 15_000);
+    return () => clearInterval(t);
+  }, [screen, order, chave]);
 
   const add = (id: string) => setCart((c) => (c.some((x) => x.id === id) ? c.map((x) => (x.id === id ? { ...x, q: x.q + 1 } : x)) : [...c, { id, q: 1 }]));
   const sub = cart.reduce((t, c) => t + (byId(c.id)?.preco ?? 0) * c.q, 0);
   const count = cart.reduce((t, c) => t + c.q, 0);
   const endereco = cliente.enderecos.find((a) => a.id === addr);
-  const fee = mode === 'entrega' ? (endereco?.taxa ?? 0) : 0;
+  const fee = mode === 'entrega' ? (endereco?.taxa ?? cardapio.taxaEntrega ?? 0) : 0;
+  const enderecoFinal = endereco ? `${endereco.l1}, ${endereco.l2}` : enderecoTexto.trim();
   const total = sub + fee;
   const payWhen = mode === 'entrega' ? 'entrega' : 'retirada';
   const shown = nome.trim() || 'você';
 
   const place = async () => {
-    if (cart.length === 0) return;
+    if (cart.length === 0 || enviando) return;
     if (tel.replace(/\D/g, '').length < 10) {
       setTelError('Informe o telefone com DDD para o restaurante confirmar.');
       return;
     }
-    const o = await services.pedidos.create({
-      tipo: mode === 'entrega' ? 'delivery' : 'balcao',
-      chamarPor: mode === 'retirada' ? shown : undefined,
-      cliente: { nome: shown, tel, endereco: endereco ? `${endereco.l1}, ${endereco.l2}` : '', taxa: fee },
-      itens: cart.map((c) => {
-        const p = byId(c.id);
-        return { q: c.q, nome: p?.nome ?? c.id, preco: p?.preco ?? 0 };
-      }),
-      imprimirComanda: false,
-      origem: 'cardapio',
-      pagamento: `${PAY_LABEL[pay]} na ${payWhen}${pay === 'dinheiro' && troco ? `, troco para ${troco}` : ''}`,
-    });
-    setOrder(o);
-    setScreen('ok');
+    if (mode === 'entrega' && !enderecoFinal) return setErro('Informe o endereço de entrega.');
+    setEnviando(true);
+    try {
+      const o = await services.cardapio.enviarPedido({
+        chave,
+        modo: mode === 'entrega' ? 'delivery' : 'retirada',
+        nome: shown,
+        telefone: tel,
+        endereco: enderecoFinal,
+        pagamento: pay,
+        trocoPara: pay === 'dinheiro' ? parseBRL(troco.replace(/^R\$\s?/, '')) : null,
+        itens: cart.map((c) => {
+          const p = byId(c.id);
+          return {
+            id: c.id,
+            q: c.q,
+            nome: p?.nome ?? c.id,
+            preco: p?.preco ?? 0,
+          };
+        }),
+      });
+      setOrder(o);
+      setErro('');
+      setScreen('ok');
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível enviar o pedido. Tente de novo.');
+    } finally {
+      setEnviando(false);
+    }
   };
 
   return (
@@ -97,10 +134,17 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
           <div className="flex flex-1 flex-col justify-center gap-[18px] px-6 py-7">
             <Logo width={260} className="self-center" />
             <div className="flex flex-col gap-1 text-center">
-              <h1 className="m-0 font-display text-26 font-semibold">Boa noite! A pizzaria está aberta.</h1>
-              <p className="m-0 text-body">Pedidos até 23h30.</p>
+              <h1 className="m-0 font-display text-26 font-semibold">{aberto ? 'Olá! Estamos abertos.' : 'Olá! Estamos fechados agora.'}</h1>
+              <p className="m-0 text-body">{aberto ? `Pedidos até ${(ateHora ?? '').replace(':', 'h')}.` : 'Dá para ver o cardápio, mas não fazer pedido agora.'}</p>
             </div>
-            <TextField label="Como podemos te chamar?" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="given-name" className="h-14 text-17" wrapperClassName="[&>label]:text-15" />
+            <TextField
+              label="Como podemos te chamar?"
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              autoComplete="given-name"
+              className="h-14 text-17"
+              wrapperClassName="[&>label]:text-15"
+            />
             <Button variant="primary" size="lg" onClick={() => setScreen('menu')}>
               Ver cardápio
             </Button>
@@ -112,31 +156,37 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
           <>
             <header className="flex items-center justify-between gap-2.5 px-4 pt-3.5 pb-1.5">
               <Logo width={120} />
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-1 text-13 font-semibold text-ok-ink">
-                <span aria-hidden className="size-[7px] rounded-full bg-ok" />
-                Aberto até 23h30
+              <span
+                className={cx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-13 font-semibold', aberto ? 'bg-ok-bg text-ok-ink' : 'bg-chip text-body')}
+              >
+                <span aria-hidden className={cx('size-[7px] rounded-full', aberto ? 'bg-ok' : 'bg-dash')} />
+                {aberto ? `Aberto até ${(ateHora ?? '').replace(':', 'h')}` : 'Fechado agora'}
               </span>
             </header>
             <div className="flex flex-col gap-0.5 px-4 pt-1.5">
-              <h1 className="m-0 font-display text-24 font-semibold">Boa noite, {shown}</h1>
+              <h1 className="m-0 font-display text-24 font-semibold">Olá, {shown}</h1>
               <button type="button" onClick={() => setScreen('nome')} className="min-h-8 self-start border-0 bg-transparent p-0 text-14 font-semibold text-wine">
                 Não é {shown}?
               </button>
             </div>
-            <div className="relative mx-4 mt-3 flex items-center justify-between gap-3 overflow-hidden rounded-18 bg-wine px-4 py-4 text-white">
-              <div className="relative flex flex-col gap-1">
-                <span className="text-13 font-semibold text-gold-light">Até domingo, 29/11</span>
-                <strong className="font-display text-[21px] leading-[1.15] font-semibold">Pizza G calabresa por R$ 54,90</strong>
-                <span className="text-13 text-[#F3D9DB]">Antes R$ 64,90</span>
+            {destaque && (
+              <div className="relative mx-4 mt-3 flex items-center justify-between gap-3 overflow-hidden rounded-18 bg-wine px-4 py-4 text-white">
+                <div className="relative flex flex-col gap-1">
+                  <span className="text-13 font-semibold text-gold-light">Promoção</span>
+                  <strong className="font-display text-[21px] leading-[1.15] font-semibold">
+                    {destaque.nome} por {brl(destaque.preco)}
+                  </strong>
+                  {destaque.old && <span className="text-13 text-[#F3D9DB]">Antes {brl(destaque.old)}</span>}
+                </div>
+                <button type="button" onClick={() => add(destaque.id)} className="relative h-11 flex-none rounded-12 border-0 bg-surface px-3.5 font-bold text-wine">
+                  Adicionar
+                </button>
+                <svg aria-hidden viewBox="0 0 100 100" className="absolute -right-6 -bottom-[34px] size-[130px] opacity-[.14]" fill="none" stroke="#F4C870">
+                  <circle cx="50" cy="50" r="46" strokeWidth="6" />
+                  <path d="M50 50L50 4M50 50L90 73M50 50L10 73" strokeWidth="5" />
+                </svg>
               </div>
-              <button type="button" onClick={() => add('g1')} className="relative h-11 flex-none rounded-12 border-0 bg-surface px-3.5 font-bold text-wine">
-                Adicionar
-              </button>
-              <svg aria-hidden viewBox="0 0 100 100" className="absolute -right-6 -bottom-[34px] size-[130px] opacity-[.14]" fill="none" stroke="#F4C870">
-                <circle cx="50" cy="50" r="46" strokeWidth="6" />
-                <path d="M50 50L50 4M50 50L90 73M50 50L10 73" strokeWidth="5" />
-              </svg>
-            </div>
+            )}
             <div role="group" aria-label="Categorias" className="no-scrollbar flex gap-2 overflow-x-auto px-4 pt-3.5 pb-1.5">
               {categorias.map((c) => (
                 <button
@@ -144,51 +194,72 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                   type="button"
                   aria-pressed={c.id === cat}
                   onClick={() => setCat(c.id)}
-                  className={cx('h-10 flex-none rounded-full border px-4 text-14', c.id === cat ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink')}
+                  className={cx(
+                    'h-10 flex-none rounded-full border px-4 text-14',
+                    c.id === cat ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink',
+                  )}
                 >
                   {c.label}
                 </button>
               ))}
             </div>
             {cat === 'refeicoes' && (
-              <p className="mx-4 mt-1 mb-0 rounded-12 bg-chip px-3 py-2.5 text-14 text-body">As refeições são servidas no almoço, das 11h às 15h. Dá para ver, mas não pedir agora.</p>
+              <p className="mx-4 mt-1 mb-0 rounded-12 bg-chip px-3 py-2.5 text-14 text-body">
+                As refeições são servidas no almoço, das 11h às 15h. Dá para ver, mas não pedir agora.
+              </p>
             )}
             <div className="flex flex-col px-4 pt-1 pb-28">
-              {produtos.filter((p) => p.cat === cat).map((p) => {
-                const blocked = !!(p.off || p.hour);
-                const q = cart.find((x) => x.id === p.id)?.q ?? 0;
-                const tag = p.off ?? p.hour ?? p.tag;
-                return (
-                  <div key={p.id} className="flex gap-3 border-b border-line-2 py-3.5">
-                    <PizzaThumb off={blocked} />
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className={cx('text-16 font-semibold', blocked ? 'text-meta' : 'text-ink')}>{p.nome}</span>
-                      <span className="text-13 text-support">{p.desc}</span>
-                      <span className="mt-1 flex flex-wrap items-center gap-2">
-                        <strong className={cx('font-bold', blocked ? 'text-meta' : 'text-ink')}>{brl(p.preco)}</strong>
-                        {p.old && <span className="text-13 text-meta line-through">{brl(p.old)}</span>}
-                        {tag && (
-                          <span className={cx('rounded-full px-2 py-0.5 text-12 font-bold', p.off ? 'bg-bad-bg text-bad-ink' : p.hour ? 'bg-chip text-body' : 'bg-gold-50 text-gold-ink')}>{tag}</span>
-                        )}
-                      </span>
+              {produtos
+                .filter((p) => p.cat === cat)
+                .map((p) => {
+                  const blocked = !!(p.off || p.hour);
+                  const q = cart.find((x) => x.id === p.id)?.q ?? 0;
+                  const tag = p.off ?? p.hour ?? p.tag;
+                  return (
+                    <div key={p.id} className="flex gap-3 border-b border-line-2 py-3.5">
+                      <PizzaThumb off={blocked} />
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className={cx('text-16 font-semibold', blocked ? 'text-meta' : 'text-ink')}>{p.nome}</span>
+                        <span className="text-13 text-support">{p.desc}</span>
+                        <span className="mt-1 flex flex-wrap items-center gap-2">
+                          <strong className={cx('font-bold', blocked ? 'text-meta' : 'text-ink')}>{brl(p.preco)}</strong>
+                          {p.old && <span className="text-13 text-meta line-through">{brl(p.old)}</span>}
+                          {tag && (
+                            <span
+                              className={cx(
+                                'rounded-full px-2 py-0.5 text-12 font-bold',
+                                p.off ? 'bg-bad-bg text-bad-ink' : p.hour ? 'bg-chip text-body' : 'bg-gold-50 text-gold-ink',
+                              )}
+                            >
+                              {tag}
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      {!blocked && (
+                        <button
+                          type="button"
+                          aria-label={`Adicionar ${p.nome}${q ? `, ${q} no carrinho` : ''}`}
+                          onClick={() => add(p.id)}
+                          className={cx(
+                            'h-11 min-w-11 self-center rounded-12 text-20 font-bold',
+                            q ? 'border-0 bg-wine text-white' : 'border-[1.5px] border-wine bg-surface text-wine',
+                          )}
+                        >
+                          {q || '+'}
+                        </button>
+                      )}
                     </div>
-                    {!blocked && (
-                      <button
-                        type="button"
-                        aria-label={`Adicionar ${p.nome}${q ? `, ${q} no carrinho` : ''}`}
-                        onClick={() => add(p.id)}
-                        className={cx('h-11 min-w-11 self-center rounded-12 text-20 font-bold', q ? 'border-0 bg-wine text-white' : 'border-[1.5px] border-wine bg-surface text-wine')}
-                      >
-                        {q || '+'}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
+                  );
+                })}
             </div>
             {cart.length > 0 && (
               <div className="fixed inset-x-3 bottom-5 z-20 mx-auto max-w-[456px] md:absolute">
-                <button type="button" onClick={() => setScreen('checkout')} className="flex h-14 w-full items-center justify-between rounded-16 border-0 bg-ink px-4 text-white shadow-pop">
+                <button
+                  type="button"
+                  onClick={() => setScreen('checkout')}
+                  className="flex h-14 w-full items-center justify-between rounded-16 border-0 bg-ink px-4 text-white shadow-pop"
+                >
                   <span className="flex items-center gap-2.5">
                     <span className="flex h-7 min-w-7 items-center justify-center rounded-full bg-wine px-2 text-14 font-bold">{count}</span>
                     <span className="font-semibold">Ver carrinho</span>
@@ -203,7 +274,12 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
         {screen === 'checkout' && (
           <>
             <div className="flex items-center gap-1 px-2 py-2.5">
-              <button type="button" aria-label="Voltar ao cardápio" onClick={() => setScreen('menu')} className="flex size-11 items-center justify-center border-0 bg-transparent text-ink">
+              <button
+                type="button"
+                aria-label="Voltar ao cardápio"
+                onClick={() => setScreen('menu')}
+                className="flex size-11 items-center justify-center border-0 bg-transparent text-ink"
+              >
                 <Icon name="chevronEsquerda" size={22} />
               </button>
               <h1 className="m-0 font-display text-22 font-semibold">Finalizar pedido</h1>
@@ -230,7 +306,12 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                           <Icon name="menos" size={16} />
                         </button>
                         <span className="min-w-[22px] text-center font-bold">{c.q}</span>
-                        <button type="button" aria-label="Mais um" onClick={() => add(c.id)} className="flex h-10 w-11 items-center justify-center border-0 bg-transparent text-ink">
+                        <button
+                          type="button"
+                          aria-label="Mais um"
+                          onClick={() => add(c.id)}
+                          className="flex h-10 w-11 items-center justify-center border-0 bg-transparent text-ink"
+                        >
                           <Icon name="novo" size={16} />
                         </button>
                       </span>
@@ -251,12 +332,29 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                   { value: 'retirada', label: 'Retirar no balcão' },
                 ]}
               />
-              <TextField label="Seu telefone" type="tel" inputMode="tel" autoComplete="tel" value={tel} onChange={(e) => { setTel(e.target.value); setTelError(''); }} error={telError || undefined} />
+              <TextField
+                label="Seu telefone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={tel}
+                onChange={(e) => {
+                  setTel(e.target.value);
+                  setTelError('');
+                }}
+                error={telError || undefined}
+              />
               {mode === 'entrega' && (
                 <div role="radiogroup" aria-label="Endereço" className="flex flex-col gap-2">
                   <span className="text-14 font-semibold">Entregar em</span>
                   {cliente.enderecos.map((a) => (
-                    <Radio key={a.id} name="addr" checked={addr === a.id} onChange={() => setAddr(a.id)} className={cx('min-h-[60px] rounded-14 bg-surface px-3 py-2', addr === a.id ? 'border-2 border-wine' : 'border border-line')}>
+                    <Radio
+                      key={a.id}
+                      name="addr"
+                      checked={addr === a.id}
+                      onChange={() => setAddr(a.id)}
+                      className={cx('min-h-[60px] rounded-14 bg-surface px-3 py-2', addr === a.id ? 'border-2 border-wine' : 'border border-line')}
+                    >
                       <span className="flex flex-1 flex-col">
                         <span className="font-semibold">{a.l1}</span>
                         <span className="text-13 text-support">{a.l2}</span>
@@ -264,9 +362,27 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                       <span className="text-13 font-semibold text-body">{brl(a.taxa)}</span>
                     </Radio>
                   ))}
-                  <button type="button" disabled className="min-h-11 rounded-12 border-[1.5px] border-dashed border-field bg-transparent font-semibold text-meta" title="Disponível quando houver cadastro de endereços no backend">
-                    Usar outro endereço
-                  </button>
+                  {cliente.enderecos.length === 0 ? (
+                    <TextField
+                      label="Endereço de entrega"
+                      value={enderecoTexto}
+                      placeholder="Rua, número, bairro e complemento"
+                      autoComplete="street-address"
+                      onChange={(e) => setEnderecoTexto(e.target.value)}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      className="min-h-11 rounded-12 border-[1.5px] border-dashed border-field bg-transparent font-semibold text-meta"
+                      title="Disponível quando houver cadastro de endereços no backend"
+                    >
+                      Usar outro endereço
+                    </button>
+                  )}
+                  {cliente.enderecos.length === 0 && cardapio.taxaEntrega !== null && (
+                    <span className="text-13 text-support">Taxa de entrega de {brl(cardapio.taxaEntrega)}. O restaurante confere o endereço ao confirmar.</span>
+                  )}
                 </div>
               )}
               <div role="radiogroup" aria-label="Pagamento" className="flex flex-col gap-2">
@@ -279,7 +395,10 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                       role="radio"
                       aria-checked={p === pay}
                       onClick={() => setPay(p)}
-                      className={cx('h-12 rounded-12 font-semibold', p === pay ? 'border-2 border-wine bg-[#FBF3F3] text-wine' : 'border border-line bg-surface text-ink')}
+                      className={cx(
+                        'h-12 rounded-12 font-semibold',
+                        p === pay ? 'border-2 border-wine bg-[#FBF3F3] text-wine' : 'border border-line bg-surface text-ink',
+                      )}
                     >
                       {PAY_LABEL[p]}
                     </button>
@@ -288,7 +407,13 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 {pay === 'dinheiro' && (
                   <label className="flex items-center gap-2.5 text-14 font-semibold">
                     Troco para
-                    <input type="text" inputMode="decimal" value={troco} onChange={(e) => setTroco(e.target.value)} className="h-11 w-40 rounded-12 border-[1.5px] border-field bg-surface px-3 text-16 font-normal outline-none focus:border-ink" />
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={troco}
+                      onChange={(e) => setTroco(e.target.value)}
+                      className="h-11 w-40 rounded-12 border-[1.5px] border-field bg-surface px-3 text-16 font-normal outline-none focus:border-ink"
+                    />
                   </label>
                 )}
               </div>
@@ -310,8 +435,20 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
               </section>
             </div>
             <div className="fixed inset-x-3 bottom-5 z-20 mx-auto max-w-[456px] md:absolute">
-              <Button variant="primary" size="lg" block disabled={cart.length === 0} className="h-14 rounded-16 shadow-pop" onClick={() => void place()}>
-                Fazer pedido, {brl(total)}
+              {erro && (
+                <p role="alert" className="m-0 mb-2 rounded-12 bg-bad-bg px-3 py-2 text-14 font-medium text-bad-ink">
+                  {erro}
+                </p>
+              )}
+              <Button
+                variant="primary"
+                size="lg"
+                block
+                disabled={cart.length === 0 || !aberto || enviando}
+                className="h-14 rounded-16 shadow-pop"
+                onClick={() => void place()}
+              >
+                {aberto ? `Fazer pedido, ${brl(total)}` : 'Fechado agora'}
               </Button>
             </div>
           </>
@@ -323,28 +460,38 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
               <Icon name="ok" size={30} />
             </span>
             <h1 className="m-0 font-display text-28 leading-[1.15] font-semibold">
-              Pedido #{order.id} enviado, {shown}
+              Pedido #{order.numero} enviado, {shown}
             </h1>
             <p className="m-0 text-body">
-              O restaurante confere os itens e confirma em instantes. Total {brl(order.total)}, pagamento na {payWhen}.
+              {order.situacao}. Total {brl(order.total)}, pagamento na {payWhen}.
             </p>
             <ol className="m-0 flex list-none flex-col p-0">
-              {[
-                ['Pedido enviado', 'agora', 'done'],
-                ['Confirmado pelo restaurante', 'em instantes', 'now'],
-                ['Em preparo', 'cerca de 25 min', ''],
-                [mode === 'entrega' ? 'Saiu para entrega' : 'Pronto para retirar', '', ''],
-              ].map(([label, sub2, st]) => (
-                <li key={label} className="flex min-h-[52px] items-start gap-3">
-                  <span aria-hidden className={cx('mt-px size-[22px] flex-none rounded-full', st === 'done' ? 'bg-ok' : st === 'now' ? 'border-[6px] border-gold bg-surface' : 'border-2 border-field')} />
-                  <span className="flex flex-col">
+              {(
+                [
+                  ['aguardando', 'Pedido enviado'],
+                  ['preparo', 'Confirmado e em preparo'],
+                  ['pronto', mode === 'entrega' ? 'Pronto, esperando o entregador' : 'Pronto para retirar'],
+                  ...(mode === 'entrega' ? [['entrega', 'Saiu para entrega']] : []),
+                  ['concluido', mode === 'entrega' ? 'Entregue' : 'Retirado'],
+                ] as Array<[string, string]>
+              ).map(([etapa, label], k, todas) => {
+                const atual = todas.findIndex(([e]) => e === order.etapa);
+                const st = atual < 0 ? '' : k < atual ? 'done' : k === atual ? 'now' : '';
+                return (
+                  <li key={etapa} className="flex min-h-[52px] items-start gap-3">
+                    <span
+                      aria-hidden
+                      className={cx(
+                        'mt-px size-[22px] flex-none rounded-full',
+                        st === 'done' ? 'bg-ok' : st === 'now' ? 'border-[6px] border-gold bg-surface' : 'border-2 border-field',
+                      )}
+                    />
                     <span className={cx(st ? 'font-semibold text-ink' : 'font-medium text-support')}>{label}</span>
-                    {sub2 && <span className="text-13 text-meta">{sub2}</span>}
-                  </span>
-                </li>
-              ))}
+                  </li>
+                );
+              })}
             </ol>
-            <p className="m-0 text-12 text-meta">O acompanhamento acima é ilustrativo: a atualização em tempo real depende do backend.</p>
+            <p className="m-0 text-12 text-meta">Esta tela se atualiza sozinha. Não precisa recarregar.</p>
             <a href={`tel:${telefoneRestaurante.replace(/\D/g, '')}`} className="font-semibold no-underline">
               Ligar para o restaurante, {telefoneRestaurante}
             </a>
@@ -353,10 +500,9 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 className="h-[52px] rounded-14"
                 onClick={() => {
                   setScreen('nome');
-                  setCart([
-                    { id: 'g2', q: 1 },
-                    { id: 'b1', q: 1 },
-                  ]);
+                  setCart(carrinhoInicial(produtos));
+                  setChave(novaChave());
+                  setOrder(null);
                 }}
               >
                 Fazer outro pedido

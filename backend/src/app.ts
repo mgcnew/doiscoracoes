@@ -9,6 +9,7 @@ import { rotasPagamentos } from './routes/pagamentos.ts';
 import { rotasEntregas } from './routes/entregas.ts';
 import { rotasFinanceiro } from './routes/financeiro.ts';
 import { rotasCompras } from './routes/compras.ts';
+import { rotasCardapio } from './routes/cardapio.ts';
 import { rotasCatalogo } from './routes/catalogo.ts';
 import { rotasPedidos } from './routes/pedidos.ts';
 import { rotasPessoas } from './routes/pessoas.ts';
@@ -61,5 +62,6 @@ export function buildApp({ db, acesso, logger = false }: AppDeps) {
   rotasEntregas(app, db);
   rotasFinanceiro(app, db);
   rotasCompras(app, db);
+  rotasCardapio(app, db);
   return app;
 }

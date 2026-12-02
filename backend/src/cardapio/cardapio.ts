@@ -1,0 +1,176 @@
+import type { Kysely } from 'kysely';
+import { z } from 'zod';
+import { temAcessoTotal, type Ator } from '../acesso/permissoes.ts';
+import { registrarAuditoria } from '../auditoria.ts';
+import { montarCatalogo } from '../catalogo/catalogo.ts';
+import type { Db } from '../db/index.ts';
+import type { Database, EtapaPedido } from '../db/schema.ts';
+import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
+import { avisarPedidos } from '../pedidos/avisos.ts';
+import { calcularLinhas, clientePeloTelefone, parametro, servicoDoCanal, soDigitos } from '../pedidos/pedidos.ts';
+import { horariosSchema, situacaoDoHorario, type Horarios } from './horarios.ts';
+
+const HORARIOS_PADRAO: Horarios = { turnos: [{ id: 'noite', nome: 'Noite', inicio: '18:00', fim: '23:30' }], dias: {}, especiais: [] };
+
+export async function horarios(db: Kysely<Database>): Promise<Horarios> {
+  return horariosSchema.parse(await parametro(db, 'horarios', HORARIOS_PADRAO));
+}
+
+/** C-Q16.1, D-06: horários são parâmetro do restaurante; só os proprietários mudam. */
+export async function definirHorarios(db: Db, ator: Ator, entrada: unknown): Promise<Horarios> {
+  if (!temAcessoTotal(ator.perfil)) throw semPermissao('Só os proprietários mudam os horários');
+  const h = horariosSchema.parse(entrada);
+  const ids = new Set(h.turnos.map((t) => t.id));
+  if ([...Object.values(h.dias).flat(), ...h.especiais.flatMap((e) => e.turnos)].some((t) => !ids.has(t))) {
+    throw new ErroDeRegra('turno_invalido', 'Há dia com um turno que não existe');
+  }
+  await db.transaction().execute(async (trx) => {
+    const antes = await parametro(trx, 'horarios', null);
+    await trx
+      .insertInto('parametro')
+      .values({ chave: 'horarios', valor: JSON.stringify(h) })
+      .onConflict((oc) => oc.column('chave').doUpdateSet({ valor: JSON.stringify(h), atualizado_em: new Date() }))
+      .execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'parametro.horarios', entidade: 'parametro', entidade_id: 'horarios', antes, depois: h });
+  });
+  return h;
+}
+
+/** C-05: confirmação automática dos pedidos do cardápio, desligada por padrão; só os proprietários. */
+export async function definirConfirmacaoAutomatica(db: Db, ator: Ator, ligada: boolean): Promise<void> {
+  if (!temAcessoTotal(ator.perfil)) throw semPermissao('Só os proprietários mudam esta configuração');
+  const v = z.boolean().parse(ligada);
+  await db.transaction().execute(async (trx) => {
+    const antes = await parametro(trx, 'cardapio_confirmacao_automatica', false);
+    await trx
+      .insertInto('parametro')
+      .values({ chave: 'cardapio_confirmacao_automatica', valor: JSON.stringify(v) })
+      .onConflict((oc) => oc.column('chave').doUpdateSet({ valor: JSON.stringify(v), atualizado_em: new Date() }))
+      .execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'parametro.cardapio_confirmacao_automatica', entidade: 'parametro', entidade_id: 'cardapio_confirmacao_automatica', antes, depois: v });
+  });
+}
+
+/** Cardápio público (sem login, FIN-034): o catálogo do canal, se está aberto e o que o cliente precisa saber. */
+export async function cardapioPublico(db: Kysely<Database>, canal: 'retirada' | 'delivery', instante = new Date()) {
+  const catalogo = await montarCatalogo(db, { canal, instante });
+  return {
+    catalogo,
+    horario: situacaoDoHorario(await horarios(db), instante),
+    taxaEntrega: await parametro(db, 'taxa_entrega_cardapio_centavos', 0),
+    telefone: await parametro(db, 'telefone_restaurante', ''),
+  };
+}
+
+const texto = z.string().trim().min(1).max(200);
+
+export const pedidoPublicoSchema = z
+  .object({
+    /** Gerada no aparelho do cliente: reenviar não cria outro pedido e serve para acompanhar. */
+    chave: z.string().trim().min(16).max(100),
+    modo: z.enum(['retirada', 'delivery']),
+    nome: texto,
+    telefone: z.string().refine((t) => (soDigitos(t) ?? '').length >= 10, 'Informe o telefone com DDD'),
+    endereco: z.string().trim().max(300).nullish(),
+    observacao: z.string().trim().max(300).nullish(),
+    /** FIN-035: intenção, não pagamento. */
+    pagamento: z.enum(['pix', 'dinheiro', 'cartao']),
+    trocoPara: z.number().int().positive().nullish(),
+    itens: z
+      .array(z.object({ quantidade: z.number().int().min(1).max(20), sabores: z.array(z.uuid()).min(1).max(2), tamanhoId: z.uuid().nullish(), complementos: z.array(z.uuid()).max(10).default([]), observacao: z.string().trim().max(200).nullish() }))
+      .min(1)
+      .max(30),
+  })
+  .refine((p) => p.modo === 'retirada' || p.endereco, { message: 'Informe o endereço de entrega', path: ['endereco'] });
+
+const PAGAMENTO = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão' } as const;
+
+/**
+ * Pedido do cardápio do cliente (C-05, C-Q10): fora do horário, com item indisponível ou dados
+ * inválidos, é recusado **antes** de tirar o número. Entra aguardando confirmação da equipe, ou
+ * direto em preparo com a confirmação automática ligada. A taxa de entrega é a de exemplo até o
+ * cálculo pela rota (etapa 11b), marcada para a equipe conferir.
+ */
+export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedidoPublicoSchema>, instante = new Date()) {
+  const d = pedidoPublicoSchema.parse(entrada);
+  const existente = await db.selectFrom('pedido').select(['id', 'numero']).where('chave_publica', '=', d.chave).executeTakeFirst();
+  if (existente) return acompanhar(db, d.chave);
+  if (!situacaoDoHorario(await horarios(db), instante).aberto) throw new ErroDeRegra('fechado', 'O restaurante está fechado agora. Dá para ver o cardápio, mas não fazer pedido.', 409);
+  const linhas = (await calcularLinhas(db, null, d.modo, d.itens.map((i) => ({ ...i, observacao: i.observacao ?? null, desconto: null })), instante)).map((l, ordem) => ({ ...l, ordem }));
+  const automatica = await parametro(db, 'cardapio_confirmacao_automatica', false);
+  const taxa = d.modo === 'delivery' ? await parametro(db, 'taxa_entrega_cardapio_centavos', 0) : 0;
+  const telefone = soDigitos(d.telefone);
+  const intencao = `${PAGAMENTO[d.pagamento]} na ${d.modo === 'delivery' ? 'entrega' : 'retirada'}${d.pagamento === 'dinheiro' && d.trocoPara ? `, troco para ${(d.trocoPara / 100).toFixed(2).replace('.', ',')}` : ''}`;
+  const etapa: EtapaPedido = automatica ? 'preparo' : 'aguardando';
+  await db.transaction().execute(async (trx) => {
+    const { valor: numero } = await trx.updateTable('contador').set((eb) => ({ valor: eb('valor', '+', 1) })).where('nome', '=', 'pedido').returning('valor').executeTakeFirstOrThrow();
+    // FIN-032, FIN-034: o pedido entra no histórico do cliente pelo telefone; nada do cadastro é mostrado a quem pede.
+    let clienteId = await clientePeloTelefone(trx, telefone);
+    if (!clienteId) {
+      clienteId = (await trx.insertInto('cliente').values({ nome: d.nome, telefone }).returning('id').executeTakeFirstOrThrow()).id;
+      if (d.modo === 'delivery' && d.endereco) {
+        await trx.insertInto('cliente_endereco').values({ cliente_id: clienteId, rotulo: 'Do cardápio', endereco: d.endereco, preferido: true }).execute();
+      }
+    }
+    const { id } = await trx
+      .insertInto('pedido')
+      .values({
+        numero,
+        canal: d.modo,
+        origem: 'cardapio',
+        cliente_nome: d.nome,
+        cliente_telefone: telefone,
+        endereco: d.modo === 'delivery' ? (d.endereco ?? null) : null,
+        taxa_entrega_centavos: taxa,
+        taxa_calculada_centavos: taxa,
+        taxa_entrega_manual: d.modo === 'delivery',
+        observacao: d.observacao ?? null,
+        etapa,
+        preparo_em: automatica ? instante : null,
+        servico_centesimos: await servicoDoCanal(trx, d.modo),
+        cliente_id: clienteId,
+        pagamento_intencao: intencao,
+        chave_publica: d.chave,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await trx.insertInto('pedido_item').values(linhas.map((l) => ({ ...l, pedido_id: id }))).execute();
+    await trx
+      .insertInto('pedido_evento')
+      .values([
+        { pedido_id: id, autor_id: null, evento: automatica ? 'Recebido pelo cardápio digital e enviado para preparo' : 'Recebido pelo cardápio digital' },
+        { pedido_id: id, autor_id: null, evento: `Pagamento escolhido: ${intencao} (não confirmado)` },
+        ...(d.modo === 'delivery' ? [{ pedido_id: id, autor_id: null, evento: 'Taxa de entrega padrão do cardápio: conferir o endereço' }] : []),
+      ])
+      .execute();
+    await registrarAuditoria(trx, { autor_id: null, acao: 'pedido.cardapio', entidade: 'pedido', entidade_id: id, depois: { numero, ...d, telefone } });
+  });
+  avisarPedidos();
+  return acompanhar(db, d.chave);
+}
+
+const ETAPA_CLIENTE: Record<EtapaPedido, string> = {
+  aguardando: 'Esperando o restaurante confirmar',
+  preparo: 'Em preparo',
+  pronto: 'Pronto',
+  entrega: 'Saiu para entrega',
+  concluido: 'Entregue',
+  recusado: 'Não foi aceito pelo restaurante',
+  cancelado: 'Cancelado',
+};
+
+/** Acompanhamento pelo cliente: só número, etapa e total, pela chave que só o aparelho dele tem. */
+export async function acompanhar(db: Kysely<Database>, chave: string) {
+  const p = await db.selectFrom('pedido').select(['id', 'numero', 'etapa', 'canal', 'taxa_entrega_centavos', 'motivo_recusa']).where('chave_publica', '=', chave).executeTakeFirst();
+  if (!p) throw naoEncontrado('Pedido');
+  const itens = await db.selectFrom('pedido_item').select(['quantidade', 'quantidade_cancelada', 'unitario_centavos', 'desconto_centavos']).where('pedido_id', '=', p.id).execute();
+  const produtos = itens.reduce((t, i) => t + (i.quantidade - i.quantidade_cancelada) * (i.unitario_centavos - i.desconto_centavos), 0);
+  return {
+    numero: p.numero,
+    etapa: p.etapa,
+    situacao: ETAPA_CLIENTE[p.etapa],
+    modo: p.canal === 'delivery' ? 'delivery' : 'retirada',
+    total: produtos + p.taxa_entrega_centavos,
+    motivoRecusa: p.motivo_recusa,
+  };
+}

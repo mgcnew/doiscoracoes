@@ -13,7 +13,7 @@ export interface Impressora {
 export interface Configuracoes {
   restaurante: { nome: string; cnpj: string; telefone: string; endereco: string };
   /** Turnos de venda: almoço (restaurante) e noite (pizzaria). */
-  turnos: Array<{ titulo: string; horario: string; destaque: string }>;
+  turnos: Array<{ titulo: string; horario: string; destaque: string; id?: 'almoco' | 'noite'; inicio?: string; fim?: string }>;
   /** Aberto ou fechado em cada turno de cada dia. */
   horarios: Record<Dia, { almoco: boolean; noite: boolean }>;
   /** Taxa por faixa de distância pela rota. Acima da última faixa, não entrega. */

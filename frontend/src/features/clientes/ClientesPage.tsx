@@ -74,12 +74,12 @@ export function ClientesPage() {
                 </ButtonLink>
               </div>
             </Card>
-            {c.restr && (
+            {(c.restr || c.restrShort) && (
               <div role="note" className="flex gap-3 rounded-16 border border-warn-line bg-warn-surface p-4">
                 <Icon name="alerta" size={20} className="text-warn-ink" />
                 <div className="flex flex-col gap-0.5">
                   <strong className="font-semibold">Restrição de atendimento</strong>
-                  {privileged ? (
+                  {privileged && c.restr ? (
                     <>
                       <span className="text-14 text-body">{c.restr}</span>
                       <span className="text-13 text-meta">Visível para proprietários e gerentes. O atendente vê só a orientação: "{c.restrShort}".</span>

@@ -6,6 +6,7 @@ import type { Db } from '../db/index.ts';
 import type { Canal, Database, DestinoPagamento, EtapaPedido, MeioPagamento } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
+import { saldoDeFiado } from '../clientes/clientes.ts';
 import { buscarPedido, type PedidoDetalhe } from '../pedidos/pedidos.ts';
 import { alocarProporcional, COM_SALDO, somar, taxaDeServico, zerados, type ComponenteComSaldo, type Componentes } from './alocacao.ts';
 
@@ -592,6 +593,10 @@ export async function confirmarDevolucao(db: Db, ator: Ator, devolucaoId: string
 // ── Fiado ──────────────────────────────────────────────────────────────────
 
 export const fiadoSchema = z.object({
+  /** Cliente cadastrado: confere o limite e a restrição de crédito (C-Q06, C-Q15). */
+  clienteId: z.uuid().nullish(),
+  /** Exceção autorizada ao limite ou à restrição, com o motivo; o cadastro não muda. */
+  excecao: z.string().trim().nullish().transform((v) => v || null),
   clienteNome: texto,
   clienteTelefone: z.string().trim().nullish().transform((v) => v || null),
   vencimento: z.iso.date().nullish(),
@@ -611,6 +616,17 @@ export async function converterEmFiado(db: Db, ator: Ator, ref: RefConta, entrad
     if (estado.encerrado) throw new ErroDeRegra('conta_fechada', 'Pedido recusado ou cancelado não vai para o fiado', 409);
     const conta = await buscarConta(trx, ref);
     if (conta.falta <= 0) throw new ErroDeRegra('sem_saldo', 'Não falta nada nesta conta');
+    if (d.clienteId) {
+      const c = await trx.selectFrom('cliente').select(['nome', 'limite_credito_centavos', 'restricao_credito']).where('id', '=', d.clienteId).forUpdate().executeTakeFirst();
+      if (!c) throw naoEncontrado('Cliente');
+      const aberto = (await saldoDeFiado(trx, [d.clienteId])).get(d.clienteId) ?? 0;
+      const passa = c.limite_credito_centavos !== null && aberto + conta.falta > c.limite_credito_centavos;
+      // C-Q15: com as duas condições, a exceção precisa citar as duas.
+      if ((passa || c.restricao_credito) && !d.excecao) {
+        const motivos = [c.restricao_credito && 'tem restrição de crédito', passa && `passaria do limite de ${((c.limite_credito_centavos ?? 0) / 100).toFixed(2).replace('.', ',')} (já deve ${(aberto / 100).toFixed(2).replace('.', ',')})`].filter(Boolean);
+        throw new ErroDeRegra('credito_bloqueado', `${c.nome} ${motivos.join(' e ')}. Para seguir, registre a exceção com o motivo.`, 409);
+      }
+    }
     const { id } = await trx
       .insertInto('conta_receber')
       .values({
@@ -622,6 +638,8 @@ export async function converterEmFiado(db: Db, ator: Ator, ref: RefConta, entrad
         ...colunaDa(ref),
         autorizado_por: ator.id,
         motivo: d.motivo,
+        cliente_id: d.clienteId ?? null,
+        excecao: d.excecao,
       })
       .returning('id')
       .executeTakeFirstOrThrow();

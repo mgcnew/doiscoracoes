@@ -1,0 +1,154 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/acesso/pessoas.ts';
+import type { Ator } from '../src/acesso/permissoes.ts';
+import { acompanhar, cardapioPublico, criarPedidoDoCardapio, definirHorarios, horarios } from '../src/cardapio/cardapio.ts';
+import { situacaoDoHorario, type Horarios } from '../src/cardapio/horarios.ts';
+import { criarCategoria, criarProduto, criarTamanho, definirDisponivel } from '../src/catalogo/catalogo.ts';
+import { cadastrarCliente, definirCredito, listarClientes } from '../src/clientes/clientes.ts';
+import { createDb } from '../src/db/index.ts';
+import { converterEmFiado } from '../src/pagamentos/pagamentos.ts';
+import { criarPedido, mudarEtapa } from '../src/pedidos/pedidos.ts';
+import { limparBanco, testDatabaseUrl } from './db.ts';
+
+const db = createDb(testDatabaseUrl());
+afterAll(() => db.destroy());
+
+// Quarta, 02/12/2026: 20h e 16h em São Paulo.
+const quartaNoite = new Date('2026-12-02T23:00:00Z');
+const quartaTarde = new Date('2026-12-02T19:00:00Z');
+
+let dono: Ator;
+let camila: Ator;
+let calabresa: string;
+let grande: string;
+let coca: string;
+let n = 0;
+const chave = () => `cardapio-${++n}-${Date.now()}-abcdef`;
+
+const H: Horarios = {
+  turnos: [
+    { id: 'almoco', nome: 'Almoço', inicio: '11:00', fim: '15:00' },
+    { id: 'noite', nome: 'Noite', inicio: '18:00', fim: '00:30' },
+  ],
+  dias: { '2': ['noite'], '3': ['almoco', 'noite'] },
+  especiais: [{ data: '2026-12-25', turnos: [], motivo: 'Natal' }],
+};
+
+beforeEach(async () => {
+  await limparBanco(db);
+  dono = await carregarAtor(db, (await criarPrimeiroProprietario(db, { nome: 'Valdeci' })).pessoa.id);
+  camila = await carregarAtor(db, (await criarPessoa(db, dono, { nome: 'Camila', cargo: 'Atendente', perfil: 'atendente' })).pessoa.id);
+  const pizzas = await criarCategoria(db, dono, { nome: 'Pizzas' });
+  grande = (await criarTamanho(db, dono, { nome: 'Grande' })).id;
+  calabresa = (await criarProduto(db, dono, { categoriaId: pizzas.id, nome: 'Calabresa', tipo: 'pizza', precos: [{ tamanhoId: grande, centavos: 6490 }] })).id;
+  coca = (await criarProduto(db, dono, { categoriaId: pizzas.id, nome: 'Coca-Cola 2 L', tipo: 'item', precos: [{ tamanhoId: null, centavos: 1400 }] })).id;
+  await definirHorarios(db, dono, H);
+  await db.updateTable('parametro').set({ valor: 'false' }).where('chave', '=', 'cardapio_confirmacao_automatica').execute();
+});
+
+describe('horários (C-05, C-Q16.1)', () => {
+  it('aberto no turno do dia; turno que passa da meia-noite vale na madrugada; data especial prevalece', () => {
+    expect(situacaoDoHorario(H, quartaNoite)).toMatchObject({ aberto: true, turno: { id: 'noite', ate: '00:30' } });
+    expect(situacaoDoHorario(H, quartaTarde)).toMatchObject({ aberto: false, turno: null });
+    // Quinta 00h10: ainda o turno da noite de quarta.
+    expect(situacaoDoHorario(H, new Date('2026-12-03T03:10:00Z')).aberto).toBe(true);
+    // Sexta 25/12 20h: Natal, fechado.
+    expect(situacaoDoHorario(H, new Date('2026-12-25T23:00:00Z'))).toMatchObject({ aberto: false, motivo: 'Natal' });
+  });
+
+  it('só os proprietários mudam; turno inexistente é recusado', async () => {
+    await expect(definirHorarios(db, camila, H)).rejects.toMatchObject({ code: 'sem_permissao' });
+    await expect(definirHorarios(db, dono, { ...H, dias: { '1': ['madrugada'] } })).rejects.toMatchObject({ code: 'turno_invalido' });
+    expect((await horarios(db)).especiais[0]!.motivo).toBe('Natal');
+  });
+});
+
+const pedido = (extra: Partial<Parameters<typeof criarPedidoDoCardapio>[1]> = {}) => ({
+  chave: chave(),
+  modo: 'delivery' as const,
+  nome: 'Luciana',
+  telefone: '(35) 99812-4470',
+  endereco: 'Rua das Acácias, 214',
+  pagamento: 'dinheiro' as const,
+  trocoPara: 10000,
+  itens: [
+    { quantidade: 1, sabores: [calabresa], tamanhoId: grande },
+    { quantidade: 1, sabores: [coca] },
+  ],
+  ...extra,
+});
+
+describe('pedido do cardápio (C-05, C-Q10, FIN-035)', () => {
+  it('fora do horário é recusado sem consumir número; dentro, entra aguardando com o pagamento como intenção', async () => {
+    await expect(criarPedidoDoCardapio(db, pedido(), quartaTarde)).rejects.toMatchObject({ code: 'fechado' });
+    const r = await criarPedidoDoCardapio(db, pedido(), quartaNoite);
+    expect(r).toMatchObject({ numero: 1001, etapa: 'aguardando', total: 6490 + 1400 + 800 });
+    const p = await db.selectFrom('pedido').selectAll().where('numero', '=', 1001).executeTakeFirstOrThrow();
+    expect(p).toMatchObject({ origem: 'cardapio', canal: 'delivery', pagamento_intencao: 'Dinheiro na entrega, troco para 100,00', taxa_entrega_manual: true, cliente_telefone: '35998124470' });
+  });
+
+  it('item indisponível recusa sem número; o mesmo envio repetido não cria outro pedido', async () => {
+    await definirDisponivel(db, dono, coca, false);
+    await expect(criarPedidoDoCardapio(db, pedido(), quartaNoite)).rejects.toMatchObject({ code: 'indisponivel' });
+    await definirDisponivel(db, dono, coca, true);
+    const k = chave();
+    const a = await criarPedidoDoCardapio(db, pedido({ chave: k }), quartaNoite);
+    const b = await criarPedidoDoCardapio(db, pedido({ chave: k }), quartaNoite);
+    expect([a.numero, b.numero]).toEqual([1001, 1001]);
+  });
+
+  it('o cliente acompanha pela chave; a equipe confirma e a etapa muda', async () => {
+    const k = chave();
+    await criarPedidoDoCardapio(db, pedido({ chave: k, modo: 'retirada', endereco: null }), quartaNoite);
+    const p = await db.selectFrom('pedido').select('id').where('chave_publica', '=', k).executeTakeFirstOrThrow();
+    await mudarEtapa(db, camila, p.id, 'preparo');
+    expect(await acompanhar(db, k)).toMatchObject({ etapa: 'preparo', situacao: 'Em preparo', modo: 'retirada', total: 7890 });
+    await expect(acompanhar(db, 'chave-que-nao-existe-123')).rejects.toMatchObject({ code: 'nao_encontrado' });
+  });
+
+  it('com confirmação automática, entra direto em preparo', async () => {
+    await db.updateTable('parametro').set({ valor: 'true' }).where('chave', '=', 'cardapio_confirmacao_automatica').execute();
+    expect((await criarPedidoDoCardapio(db, pedido(), quartaNoite)).etapa).toBe('preparo');
+  });
+
+  it('cria o cliente pelo telefone e liga os pedidos seguintes ao mesmo cadastro (FIN-032)', async () => {
+    await criarPedidoDoCardapio(db, pedido(), quartaNoite);
+    await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Luciana', clienteTelefone: '35998124470', itens: [{ quantidade: 1, sabores: [coca] }] });
+    const [c] = await listarClientes(db, camila, 'Luciana');
+    expect(c).toMatchObject({ nome: 'Luciana', telefone: '35998124470', pedidos: 2, enderecos: [{ rotulo: 'Do cardápio', endereco: 'Rua das Acácias, 214' }] });
+  });
+
+  it('o cardápio público mostra o catálogo do canal e se está aberto', async () => {
+    const c = await cardapioPublico(db, 'delivery', quartaNoite);
+    expect(c.horario.aberto).toBe(true);
+    expect(c.taxaEntrega).toBe(800);
+    expect(JSON.stringify(c.catalogo)).toContain('Calabresa');
+  });
+});
+
+describe('clientes e crédito do fiado (FIN-032, C-Q06, C-Q15)', () => {
+  it('telefone repetido só avisa; restrição completa só para quem tem a permissão', async () => {
+    await cadastrarCliente(db, dono, { nome: 'Seu Antônio', telefone: '35 3221-0000', restricao: 'Deu cheque sem fundo em 2025', restricaoCurta: 'Só à vista' });
+    await expect(cadastrarCliente(db, camila, { nome: 'Antônio filho', telefone: '3532210000' })).rejects.toMatchObject({ code: 'telefone_repetido' });
+    await cadastrarCliente(db, camila, { nome: 'Antônio filho', telefone: '3532210000', confirmarTelefone: true });
+    await expect(cadastrarCliente(db, camila, { nome: 'X', restricao: 'y' })).rejects.toMatchObject({ code: 'sem_permissao' });
+    const [deCamila] = await listarClientes(db, camila, 'Seu Antônio');
+    expect(deCamila).toMatchObject({ restricao: null, restricaoCurta: 'Só à vista' });
+    const [doDono] = await listarClientes(db, dono, 'Seu Antônio');
+    expect(doDono!.restricao).toBe('Deu cheque sem fundo em 2025');
+  });
+
+  it('fiado acima do limite ou com restrição pede exceção com motivo; o limite não muda', async () => {
+    const { id } = await cadastrarCliente(db, dono, { nome: 'Dona Cida', telefone: '35999990000' });
+    await definirCredito(db, dono, id, { limite: 3000, restricaoCredito: false });
+    const a = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Dona Cida', itens: [{ quantidade: 3, sabores: [coca] }] });
+    await expect(converterEmFiado(db, dono, { tipo: 'pedido', id: a.id }, { clienteId: id, clienteNome: 'Dona Cida' })).rejects.toMatchObject({ code: 'credito_bloqueado' });
+    await converterEmFiado(db, dono, { tipo: 'pedido', id: a.id }, { clienteId: id, clienteNome: 'Dona Cida', excecao: 'cliente antiga, pagou tudo em novembro' });
+    const [c] = await listarClientes(db, dono, 'Cida');
+    expect(c).toMatchObject({ limiteCredito: 3000, fiadoEmAberto: 4200 });
+    await definirCredito(db, dono, id, { limite: null, restricaoCredito: true });
+    const b = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Dona Cida', itens: [{ quantidade: 1, sabores: [coca] }] });
+    await expect(converterEmFiado(db, dono, { tipo: 'pedido', id: b.id }, { clienteId: id, clienteNome: 'Dona Cida' })).rejects.toThrow(/restrição de crédito/);
+    await expect(definirCredito(db, camila, id, { limite: 1, restricaoCredito: false })).rejects.toMatchObject({ code: 'sem_permissao' });
+  });
+});

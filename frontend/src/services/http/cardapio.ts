@@ -1,0 +1,81 @@
+import type { CardapioService } from '../contracts/cardapio';
+import type { Cardapio, MenuProduct } from '@/domain/cardapio';
+import type { Catalogo } from '@/domain/produtos';
+import { api } from './client';
+
+interface CardapioApi {
+  catalogo: Catalogo;
+  horario: { aberto: boolean; turno: { ate: string } | null; motivo: string | null };
+  taxaEntrega: number;
+  telefone: string;
+}
+interface AcompanhamentoApi {
+  numero: number;
+  etapa: string;
+  situacao: string;
+  total: number;
+  modo: 'delivery' | 'retirada';
+}
+
+/** Pizza por tamanho e item de preço único viram linhas do cardápio, como no simulado. */
+function produtos(c: Catalogo): MenuProduct[] {
+  const lista: MenuProduct[] = [];
+  for (const cat of c.categorias) {
+    for (const p of cat.produtos) {
+      for (const v of p.variacoes) {
+        lista.push({
+          id: v.tamanho ? `${p.id}|${v.tamanho.id}` : p.id,
+          cat: cat.id,
+          nome: v.tamanho ? `Pizza ${v.tamanho.nome.toLowerCase()} ${p.nome.toLowerCase()}` : p.nome,
+          desc: p.descricao ?? '',
+          preco: v.preco / 100,
+          ...(v.preco < v.base && { old: v.base / 100, tag: 'Promoção' }),
+          ...(!p.disponivel && { off: 'Indisponível agora' }),
+        });
+      }
+    }
+  }
+  return lista;
+}
+
+const paraAcompanhamento = (a: AcompanhamentoApi) => ({ ...a, total: a.total / 100 });
+
+export const httpCardapio: CardapioService = {
+  async getCardapio(): Promise<Cardapio> {
+    const r = await api<CardapioApi>('GET', '/publico/cardapio?canal=delivery', undefined, null);
+    return {
+      produtos: produtos(r.catalogo),
+      categorias: r.catalogo.categorias.filter((c) => c.produtos.length).map((c) => ({ id: c.id, label: c.nome })),
+      // FIN-034: o cardápio público não reconhece ninguém pelo telefone.
+      cliente: { nome: '', telefone: '', enderecos: [] },
+      telefoneRestaurante: r.telefone,
+      aberto: r.horario.aberto,
+      ateHora: r.horario.turno?.ate ?? null,
+      taxaEntrega: r.taxaEntrega / 100,
+    };
+  },
+  async enviarPedido(p) {
+    const r = await api<AcompanhamentoApi>(
+      'POST',
+      '/publico/pedidos',
+      {
+        chave: p.chave,
+        modo: p.modo,
+        nome: p.nome,
+        telefone: p.telefone,
+        endereco: p.modo === 'delivery' ? p.endereco : null,
+        pagamento: p.pagamento,
+        trocoPara: p.trocoPara ? Math.round(p.trocoPara * 100) : null,
+        itens: p.itens.map((i) => {
+          const [produtoId, tamanhoId] = i.id.split('|');
+          return { quantidade: i.q, sabores: [produtoId], tamanhoId: tamanhoId || null };
+        }),
+      },
+      null,
+    );
+    return paraAcompanhamento(r);
+  },
+  async acompanhar(chave) {
+    return paraAcompanhamento(await api<AcompanhamentoApi>('GET', `/publico/pedidos/${encodeURIComponent(chave)}`, undefined, null));
+  },
+};

@@ -215,6 +215,21 @@ Erros: `400 dados_invalidos`, `401 sem_sessao` ou `codigo_errado`, `403 sem_perm
 | `POST /compras/na-hora` | Acesso total ou gerente; em dinheiro, também `cx_despesa` |
 | `GET/POST /estoque`, `PUT /estoque/:id/minimo`, `POST /estoque/:id/contagens`, `/perdas` | Acesso total ou gerente |
 
+### 3.12 Cardápio do cliente, clientes e horários (`src/cardapio/`, `src/clientes/`, etapa 11a)
+
+- **Horários** (`horarios.ts`, parâmetro `horarios`): turnos com início e fim, turnos por dia da semana e datas especiais que prevalecem (C-Q16.1); `situacaoDoHorario` considera o turno de ontem que passa da meia-noite.
+- **Rotas públicas** (`/publico/*`, sem sessão): o catálogo do canal com a situação do horário; `criarPedidoDoCardapio` valida horário, itens e dados antes de tirar o número (C-Q10), entra `aguardando` (ou `preparo` com `cardapio_confirmacao_automatica`), grava a forma de pagamento como `pagamento_intencao` (FIN-035) e a chave do aparelho em `chave_publica` (única: reenviar não duplica). O acompanhamento devolve só número, etapa e total.
+- **Clientes** (`cliente` + `cliente_endereco`): telefone só com os dígitos; o pedido com telefone se liga ao cliente (`pedido.cliente_id`); restrição completa e CPF só com `cl_restr`.
+- **Crédito do fiado:** `converterEmFiado` com `clienteId` confere o limite (fiado em aberto + o que falta) e a restrição de crédito; sem `excecao`, recusa (C-Q06, C-Q15).
+- **Permissões:** CAR-001 do Documento Mestre.
+
+| Rota | Quem |
+|------|------|
+| `GET /publico/cardapio`, `POST /publico/pedidos`, `GET /publico/pedidos/:chave` | Sem login |
+| `GET /configuracoes/horarios` | Com sessão |
+| `PUT /configuracoes/horarios`, `PUT /configuracoes/cardapio`, `PUT /clientes/:id/credito` | Acesso total |
+| `GET/POST /clientes`, `POST /clientes/:id/enderecos` | `ped_criar` ou `cx_proprio` |
+
 Dados de exemplo (produtos e preços do design, bordas e promoção inventadas; só com o catálogo vazio):
 
 ```bash

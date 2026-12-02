@@ -190,6 +190,9 @@ export interface PedidoTable {
   taxa_calculada_centavos: Generated<number>;
   desconto_entrega_motivo: string | null;
   desconto_entrega_por: string | null;
+  cliente_id: ColumnType<string | null, string | null | undefined, string | null>;
+  pagamento_intencao: ColumnType<string | null, string | null | undefined, string | null>;
+  chave_publica: ColumnType<string | null, string | null | undefined, string | null>;
   servico_centesimos: Generated<number>;
   servico_removido_em: Date | null;
   servico_removido_por: string | null;
@@ -412,6 +415,8 @@ export interface ContaReceberTable {
   autorizado_por: string;
   motivo: string | null;
   criada_em: ColumnType<Date, never, never>;
+  cliente_id: ColumnType<string | null, string | null | undefined, string | null>;
+  excecao: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface ContaReceberRecebimentoTable {
@@ -567,6 +572,31 @@ export interface PendenciaFornecedorTable {
   resolvida_em: Date | null;
 }
 
+export interface ClienteTable {
+  id: Generated<string>;
+  nome: string;
+  telefone: string | null;
+  cpf: string | null;
+  observacoes: string | null;
+  preferencias: ColumnType<string[], string[] | undefined, string[]>;
+  restricao: string | null;
+  restricao_curta: string | null;
+  limite_credito_centavos: number | null;
+  restricao_credito: Generated<boolean>;
+  ativo: Generated<boolean>;
+  criado_por: string | null;
+  criado_em: ColumnType<Date, never, never>;
+}
+
+export interface ClienteEnderecoTable {
+  id: Generated<string>;
+  cliente_id: string;
+  rotulo: string;
+  endereco: string;
+  preferido: Generated<boolean>;
+  ativo: Generated<boolean>;
+}
+
 export interface Database {
   auditoria: AuditoriaTable;
   pessoa: PessoaTable;
@@ -612,6 +642,8 @@ export interface Database {
   compra_item: CompraItemTable;
   movimento_estoque: MovimentoEstoqueTable;
   pendencia_fornecedor: PendenciaFornecedorTable;
+  cliente: ClienteTable;
+  cliente_endereco: ClienteEnderecoTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;

@@ -14,6 +14,8 @@ export function ClienteForm({ open, onClose, onSave, canSeeRestriction }: { open
   const [prefs, setPrefs] = useState('');
   const [restr, setRestr] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // FIN-032: telefone de outro cliente só avisa; o segundo "Salvar" confirma que é outra pessoa.
+  const [avisoTelefone, setAvisoTelefone] = useState(false);
 
   const submit = async () => {
     const e: Record<string, string> = {};
@@ -21,13 +23,25 @@ export function ClienteForm({ open, onClose, onSave, canSeeRestriction }: { open
     if (tel.replace(/\D/g, '').length < 10) e.tel = 'Telefone com DDD, ex.: (35) 99418-7720.';
     setErrors(e);
     if (Object.keys(e).length) return;
-    const c = await services.clientes.cadastrar({
-      nome: nome.trim(),
-      tel: tel.trim(),
-      endereco: endereco.trim() || undefined,
-      prefs: prefs.split(',').map((p) => p.trim()).filter(Boolean),
-      restr: (canSeeRestriction && restr.trim()) || undefined,
-    });
+    let c;
+    try {
+      c = await services.clientes.cadastrar({
+        nome: nome.trim(),
+        tel: tel.trim(),
+        endereco: endereco.trim() || undefined,
+        prefs: prefs.split(',').map((p) => p.trim()).filter(Boolean),
+        restr: (canSeeRestriction && restr.trim()) || undefined,
+        confirmarTelefone: avisoTelefone,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Não foi possível cadastrar.';
+      if ((err as { codigo?: string }).codigo === 'telefone_repetido') {
+        setAvisoTelefone(true);
+        return setErrors({ tel: `${msg} Salve de novo para confirmar.` });
+      }
+      return setErrors({ nome: msg });
+    }
+    setAvisoTelefone(false);
     onSave(c);
     toast.show({ message: `${nome.trim()} cadastrado.` });
     setNome('');
