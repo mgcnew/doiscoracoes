@@ -18,6 +18,8 @@ import {
   retiradaPessoal,
   transferir,
 } from '../financeiro/financeiro.ts';
+import { conciliar, definirTaxas, listarRecebiveis } from '../financeiro/maquininha.ts';
+import { acertarAdiantamento, adiantar, repassarAoFuncionario, situacaoDosRepasses } from '../financeiro/repasses.ts';
 import { converterEmFiado } from '../pagamentos/pagamentos.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 
@@ -67,4 +69,25 @@ export function rotasFinanceiro(app: FastifyInstance, db: Db): void {
     return reply.code(204).send();
   });
   app.post('/contas/:tipo/:id/fiado', auth, async (request) => converterEmFiado(db, ator(request), contaSchema.parse(request.params), request.body as never));
+
+  app.get('/financeiro/maquininha', auth, async (request) => listarRecebiveis(db, ator(request)));
+  app.post('/financeiro/maquininha/conciliacoes', auth, async (request, reply) => reply.code(201).send(await conciliar(db, ator(request), request.body as never)));
+  app.put('/financeiro/maquininha/taxas', auth, async (request, reply) => {
+    await definirTaxas(db, ator(request), request.body as never);
+    return reply.code(204).send();
+  });
+
+  app.get('/financeiro/repasses', auth, async (request) => situacaoDosRepasses(db, ator(request)));
+  app.post('/financeiro/repasses', auth, async (request, reply) => {
+    await repassarAoFuncionario(db, ator(request), request.body as never);
+    return reply.code(204).send();
+  });
+  app.post('/financeiro/adiantamentos', auth, async (request, reply) => {
+    await adiantar(db, ator(request), request.body as never);
+    return reply.code(204).send();
+  });
+  app.post('/financeiro/adiantamentos/acertos', auth, async (request, reply) => {
+    await acertarAdiantamento(db, ator(request), request.body as never);
+    return reply.code(204).send();
+  });
 }

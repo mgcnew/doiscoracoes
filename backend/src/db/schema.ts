@@ -239,7 +239,7 @@ export interface TurnoCaixaTable {
   reconhecido_em: Date | null;
 }
 
-export type TipoMovimentoCaixa = 'suprimento' | 'sangria' | 'despesa' | 'venda' | 'devolucao_entregador' | 'reversao' | 'devolucao_cliente' | 'remuneracao_entregador' | 'recebimento_fiado';
+export type TipoMovimentoCaixa = 'suprimento' | 'sangria' | 'despesa' | 'venda' | 'devolucao_entregador' | 'reversao' | 'devolucao_cliente' | 'remuneracao_entregador' | 'recebimento_fiado' | 'repasse_funcionario' | 'adiantamento' | 'retirada_pessoal';
 
 export interface MovimentoCaixaTable {
   id: Generated<string>;
@@ -254,6 +254,7 @@ export interface MovimentoCaixaTable {
   lancado_em: ColumnType<Date, never, never>;
   lancado_depois: Generated<boolean>;
   reverte_id: string | null;
+  pessoa_id: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export type MeioPagamento = 'dinheiro' | 'pix' | 'credito' | 'debito' | 'vale';
@@ -349,6 +350,7 @@ export interface ContaFinanceiraTable {
   saldo_inicial_centavos: number;
   saldo_inicial_em: string;
   recebe_pix: Generated<boolean>;
+  recebe_maquininha: Generated<boolean>;
   ativa: Generated<boolean>;
   criada_por: string;
   criada_em: ColumnType<Date, never, never>;
@@ -434,6 +436,54 @@ export interface LancamentoContaTable {
   ocorrido_em: ColumnType<Date, Date | undefined, never>;
 }
 
+export interface ConciliacaoMaquininhaTable {
+  id: Generated<string>;
+  chave: string;
+  conta_destino_id: string;
+  esperado_centavos: number;
+  creditado_centavos: number;
+  taxa_centavos: number;
+  creditado_em: string;
+  referencia: string | null;
+  autor_id: string;
+  lancado_em: ColumnType<Date, never, never>;
+}
+
+export interface ConciliacaoItemTable {
+  conciliacao_id: string;
+  pagamento_id: string | null;
+  repasse_id: string | null;
+  valor_centavos: number;
+  esperado_centavos: number;
+}
+
+export interface RepasseFuncionarioTable {
+  id: Generated<string>;
+  chave: string;
+  categoria: 'servico' | 'gorjeta';
+  pessoa_id: string;
+  valor_centavos: number;
+  origem: 'caixa' | 'conta';
+  conta_id: string | null;
+  movimento_caixa_id: string | null;
+  autor_id: string;
+  lancado_em: ColumnType<Date, never, never>;
+}
+
+export interface AdiantamentoTable {
+  id: Generated<string>;
+  chave: string;
+  pessoa_id: string;
+  tipo: 'adiantamento' | 'acerto';
+  valor_centavos: number;
+  motivo: string;
+  origem: 'caixa' | 'conta' | null;
+  conta_id: string | null;
+  movimento_caixa_id: string | null;
+  autor_id: string;
+  lancado_em: ColumnType<Date, never, never>;
+}
+
 export interface Database {
   auditoria: AuditoriaTable;
   pessoa: PessoaTable;
@@ -469,6 +519,10 @@ export interface Database {
   conta_receber: ContaReceberTable;
   conta_receber_recebimento: ContaReceberRecebimentoTable;
   lancamento_conta: LancamentoContaTable;
+  conciliacao_maquininha: ConciliacaoMaquininhaTable;
+  conciliacao_item: ConciliacaoItemTable;
+  repasse_funcionario: RepasseFuncionarioTable;
+  adiantamento: AdiantamentoTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;

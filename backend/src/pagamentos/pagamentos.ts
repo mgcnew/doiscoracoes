@@ -408,6 +408,9 @@ export async function reverterPagamento(db: Db, ator: Ator, pagamentoId: string,
     if (estado.fechada) throw new ErroDeRegra('conta_fechada', 'Esta conta já foi fechada: use a devolução', 409);
     if (!(pode(ator, 'ped_cancel') || (p.autor_id === ator.id && podeReceber(ator)))) throw semPermissao('Você não tem permissão para desfazer este pagamento');
     if (p.reverte_id) throw new ErroDeRegra('nao_reversivel', 'Uma reversão não é desfeita', 409);
+    if (await trx.selectFrom('conciliacao_item').select('conciliacao_id').where('pagamento_id', '=', p.id).executeTakeFirst()) {
+      throw new ErroDeRegra('nao_reversivel', 'Este pagamento já foi conciliado com o repasse da maquininha: corrija pela devolução', 409);
+    }
     if (await trx.selectFrom('repasse_item').select('repasse_id').where('pagamento_id', '=', p.id).executeTakeFirst()) {
       throw new ErroDeRegra('nao_reversivel', 'O entregador já repassou parte deste pagamento: corrija pelo acerto', 409);
     }

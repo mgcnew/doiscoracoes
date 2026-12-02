@@ -1,4 +1,4 @@
-import type { FinanceiroService, FinanceiroState } from '../contracts/financeiro';
+import type { FinanceiroService, FinanceiroState, Maquininha, Repasses } from '../contracts/financeiro';
 import { BANKS, BILLS, CATEGORIAS_FIN, DESPESAS_MES, FORNECEDORES_CONTA, MOVIMENTOS_BANCO, PAGO_NOVEMBRO, RECEBER } from '@/mocks/financeiro';
 import { createStore } from './store';
 
@@ -15,6 +15,28 @@ const store = createStore<FinanceiroState>({
   origens: [...BANKS.map((b) => ({ value: b.id, label: b.nome })), { value: 'caixa', label: 'Dinheiro do caixa' }],
 });
 let nextId = 100;
+
+/** Demonstração da maquininha e dos repasses (dados inventados, coerentes com o design). */
+const maquininha: Maquininha = {
+  recebiveis: [
+    { id: 'r1', meio: 'credito', origem: 'Mesa 7', valor: 161.15, esperado: 161.15, quando: '28/11 20h31', previsto: null, atrasado: false },
+    { id: 'r2', meio: 'debito', origem: 'Pedido #1045', valor: 140, esperado: 140, quando: '28/11 20h44', previsto: null, atrasado: false },
+    { id: 'r3', meio: 'vale', origem: 'Mesa 3', valor: 100, esperado: 100, quando: '27/11 13h10', previsto: null, atrasado: false },
+  ],
+  conciliacoes: [{ id: 'c1', creditado: 7388.4, taxa: 0, creditadoEm: '26/11', conta: 'Conta principal', referencia: 'Semana de 16 a 22/11', autor: 'Vanessa' }],
+  taxas: {},
+};
+const repasses: Repasses = {
+  servico: { recebido: 1486.5, repassado: 1200, disponivel: 286.5 },
+  gorjeta: { recebido: 132, repassado: 100, disponivel: 32 },
+  historico: [{ id: 'h1', categoria: 'servico', valor: 1200, pessoa: 'Paulo', quando: '25/11', origem: 'conta', autor: 'Valdeci' }],
+  adiantamentos: [{ pessoaId: 'paulo', nome: 'Paulo', saldo: 150 }],
+  pessoas: [
+    { id: 'paulo', nome: 'Paulo' },
+    { id: 'camila', nome: 'Camila' },
+    { id: 'rafael', nome: 'Rafael' },
+  ],
+};
 const nomeDa = (origem: string) => store.get().origens.find((o) => o.value === origem)?.label ?? origem;
 
 export const mockFinanceiro: FinanceiroService = {
@@ -67,6 +89,44 @@ export const mockFinanceiro: FinanceiroService = {
   async transferir(de, para, valor, descricao) {
     const mov = { tipo: 'Transferência entre contas', desc: `28/11, da ${nomeDa(de).toLowerCase()} para a ${nomeDa(para).toLowerCase()}${descricao ? `, ${descricao}` : ''}`, valor };
     store.set((s) => ({ ...s, movimentosBanco: [mov, ...s.movimentosBanco] }));
+  },
+  async ajustarSaldo(bankId, valor, motivo) {
+    store.set((s) => ({ ...s, movimentosBanco: [{ tipo: 'Ajuste de saldo', desc: `28/11, ${nomeDa(bankId)}: ${motivo}`, valor: Math.abs(valor) }, ...s.movimentosBanco] }));
+  },
+  async retirada(origem, valor, motivo) {
+    store.set((s) => ({ ...s, movimentosBanco: [{ tipo: 'Retirada pessoal', desc: `28/11, ${nomeDa(origem).toLowerCase()}: ${motivo}`, valor }, ...s.movimentosBanco] }));
+  },
+  async maquininha() {
+    return structuredClone(maquininha);
+  },
+  async conciliar(c) {
+    const itens = maquininha.recebiveis.filter((r) => c.itens.includes(r.id));
+    const bruto = itens.reduce((t, r) => t + r.valor, 0);
+    maquininha.recebiveis = maquininha.recebiveis.filter((r) => !c.itens.includes(r.id));
+    maquininha.conciliacoes.unshift({ id: `c${nextId++}`, creditado: c.creditado, taxa: Math.round((bruto - c.creditado) * 100) / 100, creditadoEm: c.data.slice(0, 5), conta: nomeDa(c.contaDestino), referencia: c.referencia || null, autor: 'Valdeci' });
+  },
+  async definirTaxas(taxas) {
+    maquininha.taxas = taxas;
+  },
+  async repasses() {
+    return structuredClone(repasses);
+  },
+  async repassar(r) {
+    const cat = repasses[r.categoria];
+    if (r.valor > cat.disponivel) throw new Error('Acima do disponível para repasse');
+    cat.repassado += r.valor;
+    cat.disponivel = Math.round((cat.disponivel - r.valor) * 100) / 100;
+    repasses.historico.unshift({ id: `h${nextId++}`, categoria: r.categoria, valor: r.valor, pessoa: repasses.pessoas.find((p) => p.id === r.pessoaId)?.nome ?? '', quando: '28/11', origem: r.origem === 'caixa' ? 'caixa' : 'conta', autor: 'Valdeci' });
+  },
+  async adiantar(a) {
+    const p = repasses.adiantamentos.find((x) => x.pessoaId === a.pessoaId);
+    if (p) p.saldo += a.valor;
+    else repasses.adiantamentos.push({ pessoaId: a.pessoaId, nome: repasses.pessoas.find((x) => x.id === a.pessoaId)?.nome ?? '', saldo: a.valor });
+  },
+  async acertarAdiantamento(a) {
+    const p = repasses.adiantamentos.find((x) => x.pessoaId === a.pessoaId);
+    if (!p || a.valor > p.saldo) throw new Error('Maior que o saldo de adiantamento');
+    p.saldo -= a.valor;
   },
   async receber() {
     throw new Error('Na demonstração, os recebíveis não são baixados.');

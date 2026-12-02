@@ -16,6 +16,35 @@ export interface FinanceiroState {
   origens: Array<{ value: string; label: string }>;
 }
 
+/** Recebível da maquininha até a conciliação (FIN-015). Valores em reais. */
+export interface RecebivelMaquininha {
+  id: string;
+  meio: 'credito' | 'debito' | 'vale' | 'pix';
+  origem: string;
+  valor: number;
+  esperado: number;
+  /** "28/11 20h31". */
+  quando: string;
+  previsto: string | null;
+  atrasado: boolean;
+}
+
+export interface Maquininha {
+  recebiveis: RecebivelMaquininha[];
+  conciliacoes: Array<{ id: string; creditado: number; taxa: number; creditadoEm: string; conta: string; referencia: string | null; autor: string }>;
+  /** FIN-066: taxa em % e prazo em dias, opcionais por meio. */
+  taxas: Partial<Record<RecebivelMaquininha['meio'], { taxa: number | null; prazoDias: number | null }>>;
+}
+
+export interface Repasses {
+  servico: { recebido: number; repassado: number; disponivel: number };
+  gorjeta: { recebido: number; repassado: number; disponivel: number };
+  historico: Array<{ id: string; categoria: 'servico' | 'gorjeta'; valor: number; pessoa: string; quando: string; origem: 'caixa' | 'conta'; autor: string }>;
+  adiantamentos: Array<{ pessoaId: string; nome: string; saldo: number }>;
+  /** Para escolher a quem repassar. */
+  pessoas: Array<{ id: string; nome: string }>;
+}
+
 export interface NovaConta {
   fornecedor: string;
   valor: number;
@@ -52,9 +81,22 @@ export interface FinanceiroService {
   registrarDespesa(d: NovaDespesa): Promise<void>;
   informarSaldo(bankId: string, valor: number, por: string): Promise<void>;
   /** FIN-014: só os proprietários; saldo inicial em reais, data dd/mm/aaaa. */
-  criarConta(c: { nome: string; tipo: 'banco' | 'maquininha' | 'outra'; saldoInicial: number; desde: string; recebePix: boolean }): Promise<void>;
+  criarConta(c: { nome: string; tipo: 'banco' | 'maquininha' | 'outra'; saldoInicial: number; desde: string; recebePix: boolean; recebeMaquininha: boolean }): Promise<void>;
   /** FIN-013: transferência entre contas financeiras. */
   transferir(de: string, para: string, valor: number, descricao: string): Promise<void>;
   /** FIN-006: baixa parcial ou total de um recebível. */
   receber(id: string, valor: number, meio: 'dinheiro' | 'pix'): Promise<void>;
+  /** FIN-014: só proprietários, com motivo. */
+  ajustarSaldo(bankId: string, valor: number, motivo: string): Promise<void>;
+  /** FIN-012: retirada pessoal de quem está usando, de uma conta (`origem` = id) ou do caixa. */
+  retirada(origem: string, valor: number, motivo: string): Promise<void>;
+  maquininha(): Promise<Maquininha>;
+  /** Baixa os recebíveis escolhidos; a diferença vira taxa da operadora (FIN-066). Data dd/mm/aaaa. */
+  conciliar(c: { itens: string[]; creditado: number; data: string; contaDestino: string; referencia: string }): Promise<void>;
+  definirTaxas(taxas: Maquininha['taxas']): Promise<void>;
+  repasses(): Promise<Repasses>;
+  /** FIN-059, FIN-060: nunca acima do disponível da categoria. `origem` = id da conta ou 'caixa'. */
+  repassar(r: { categoria: 'servico' | 'gorjeta'; pessoaId: string; valor: number; origem: string }): Promise<void>;
+  adiantar(a: { pessoaId: string; valor: number; motivo: string; origem: string }): Promise<void>;
+  acertarAdiantamento(a: { pessoaId: string; valor: number; motivo: string }): Promise<void>;
 }

@@ -185,6 +185,20 @@ Erros: `400 dados_invalidos`, `401 sem_sessao` ou `codigo_errado`, `403 sem_perm
 | `POST /financeiro/contas-financeiras`, `/transferencias`, `/retiradas`, `/contas-financeiras/:id/ajustes`, `POST /contas/:tipo/:id/fiado` | Acesso total |
 | `POST /financeiro/contas-receber/:id/recebimentos` | `fin_ver`, ou `cx_proprio` em dinheiro |
 
+### 3.10 Maquininha e repasses (`src/financeiro/maquininha.ts`, `repasses.ts`, etapa 9b)
+
+- **Recebíveis** (`recebiveis`): pagamentos com destino `maquininha` e repasses de entregador pela maquininha, ainda sem `conciliacao_item`; desfeitos não entram. O esperado e a data prevista saem do parâmetro `maquininha_taxas` (FIN-066), calculados na hora.
+- **Conciliação** (`conciliacao_maquininha` + `conciliacao_item`, único por venda): idempotente pela chave; a taxa da operadora é o bruto menos o creditado, com restrição no banco. No extrato, a conta da maquininha (`recebe_maquininha`) recebe as vendas e perde o bruto conciliado; a conta de destino recebe o creditado.
+- **Serviço e gorjeta** (`disponivelParaRepasse`, seção 5.5): soma dos componentes em pagamentos não desfeitos e com o restaurante (com o entregador, só depois do repasse inteiro); serviço de conta com a taxa removida não conta; menos os `repasse_funcionario`. O repasse trava a categoria com `pg_advisory_xact_lock`, e o segundo pedido simultâneo vê o disponível já reduzido (critério 15).
+- **Adiantamento** (`adiantamento`, tipo `adiantamento` ou `acerto`): saldo por pessoa; acerto até o saldo.
+- **Caixa:** `repasse_funcionario`, `adiantamento` e `retirada_pessoal` são movimentos próprios (com `pessoa_id`).
+- **Permissões:** FNC-002 do Documento Mestre.
+
+| Rota | Quem |
+|------|------|
+| `GET /financeiro/maquininha`, `POST /financeiro/maquininha/conciliacoes`, `GET /financeiro/repasses` | `fin_ver` |
+| `PUT /financeiro/maquininha/taxas`, `POST /financeiro/repasses`, `/adiantamentos`, `/adiantamentos/acertos` | Acesso total |
+
 Dados de exemplo (produtos e preços do design, bordas e promoção inventadas; só com o catálogo vazio):
 
 ```bash

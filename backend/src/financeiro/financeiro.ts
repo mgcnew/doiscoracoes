@@ -29,6 +29,7 @@ export interface ContaFinanceira {
   nome: string;
   tipo: 'banco' | 'maquininha' | 'outra';
   recebePix: boolean;
+  recebeMaquininha: boolean;
   saldoInicial: number;
   saldoInicialEm: string;
   /** Saldo inicial mais tudo o que o sistema registrou nesta conta. */
@@ -45,9 +46,10 @@ export interface LinhaExtrato {
 /**
  * Extrato calculado (FIN-014): lançamentos manuais, contas pagas e fiado recebido nesta conta e,
  * na conta que recebe o Pix (seção 5.2), o Pix direto do cliente, o Pix repassado pelo entregador,
- * a remuneração paga no Pix e a devolução no Pix. A maquininha entra na etapa 9b.
+ * a remuneração paga no Pix e a devolução no Pix. Na conta da maquininha, as vendas entram na hora
+ * e saem quando o repasse é conciliado (FIN-015); a conta onde o repasse caiu recebe o creditado.
  */
-async function extratoDe(db: Kysely<Database>, conta: { id: string; recebe_pix: boolean; saldo_inicial_em: string }): Promise<LinhaExtrato[]> {
+async function extratoDe(db: Kysely<Database>, conta: { id: string; recebe_pix: boolean; recebe_maquininha: boolean; saldo_inicial_em: string }): Promise<LinhaExtrato[]> {
   const desde = sql<Date>`${conta.saldo_inicial_em}::date`;
   const linhas: LinhaExtrato[] = [];
   const manuais = await db.selectFrom('lancamento_conta').select(['ocorrido_em', 'descricao', 'valor_centavos']).where('conta_id', '=', conta.id).execute();
@@ -94,6 +96,31 @@ async function extratoDe(db: Kysely<Database>, conta: { id: string; recebe_pix: 
       .execute();
     linhas.push(...devolucoes.map((d) => ({ em: d.confirmado_em!, descricao: 'Devolução ao cliente no Pix', valor: -d.valor_centavos })));
   }
+  if (conta.recebe_maquininha) {
+    const vendas = await db.selectFrom('pagamento').select(['ocorrido_em', 'valor_centavos', 'meio']).where('destino', '=', 'maquininha').where('ocorrido_em', '>=', desde).execute();
+    linhas.push(...vendas.map((p) => ({ em: p.ocorrido_em, descricao: `${p.valor_centavos > 0 ? 'Venda' : 'Venda desfeita'} na maquininha (${p.meio})`, valor: p.valor_centavos })));
+    const repasses = await db
+      .selectFrom('repasse_entregador as r')
+      .innerJoin('pessoa', 'pessoa.id', 'r.entregador_id')
+      .select(['r.ocorrido_em', 'r.valor_centavos', 'pessoa.nome'])
+      .where('r.meio', '=', 'maquininha')
+      .where('r.ocorrido_em', '>=', desde)
+      .execute();
+    linhas.push(...repasses.map((r) => ({ em: r.ocorrido_em, descricao: `Pix na maquininha, repasse de ${r.nome}`, valor: r.valor_centavos })));
+    const saidas = await db
+      .selectFrom('conciliacao_maquininha as c')
+      .innerJoin('conciliacao_item as i', 'i.conciliacao_id', 'c.id')
+      .select(['c.lancado_em', sql<number>`sum(i.valor_centavos)::int`.as('valor')])
+      .groupBy(['c.id', 'c.lancado_em'])
+      .execute();
+    linhas.push(...saidas.map((c) => ({ em: c.lancado_em, descricao: 'Repasse da operadora conciliado', valor: -c.valor })));
+  }
+  const creditados = await db.selectFrom('conciliacao_maquininha').select(['lancado_em', 'creditado_centavos', 'taxa_centavos']).where('conta_destino_id', '=', conta.id).execute();
+  linhas.push(...creditados.map((c) => ({ em: c.lancado_em, descricao: `Repasse da maquininha${c.taxa_centavos ? ` (taxa ${reais(c.taxa_centavos)})` : ''}`, valor: c.creditado_centavos })));
+  const repassesFunc = await db.selectFrom('repasse_funcionario').select(['lancado_em', 'valor_centavos', 'categoria']).where('conta_id', '=', conta.id).execute();
+  linhas.push(...repassesFunc.map((r) => ({ em: r.lancado_em, descricao: `Repasse de ${r.categoria === 'servico' ? 'taxa de serviço' : 'gorjeta'} a funcionário`, valor: -r.valor_centavos })));
+  const adiant = await db.selectFrom('adiantamento').select(['lancado_em', 'valor_centavos']).where('conta_id', '=', conta.id).where('tipo', '=', 'adiantamento').execute();
+  linhas.push(...adiant.map((a) => ({ em: a.lancado_em, descricao: 'Adiantamento a funcionário', valor: -a.valor_centavos })));
   return linhas.sort((a, b) => b.em.getTime() - a.em.getTime());
 }
 
@@ -116,6 +143,7 @@ export async function listarContasFinanceiras(db: Kysely<Database>, ator: Ator):
         nome: c.nome,
         tipo: c.tipo,
         recebePix: c.recebe_pix,
+        recebeMaquininha: c.recebe_maquininha,
         saldoInicial: c.saldo_inicial_centavos,
         saldoInicialEm: c.saldo_inicial_em,
         saldoCalculado: c.saldo_inicial_centavos + extrato.reduce((t, l) => t + l.valor, 0),
@@ -132,6 +160,8 @@ export const contaFinanceiraSchema = z.object({
   saldoInicial: z.number().int(),
   saldoInicialEm: data,
   recebePix: z.boolean().default(false),
+  /** A conta interna da maquininha: recebe as vendas na hora e repassa na conciliação (FIN-015). */
+  recebeMaquininha: z.boolean().default(false),
 });
 
 /** FIN-014: só os proprietários criam contas e definem o saldo inicial. */
@@ -141,9 +171,10 @@ export async function criarContaFinanceira(db: Db, ator: Ator, entrada: z.input<
   return db.transaction().execute(async (trx) => {
     if (await trx.selectFrom('conta_financeira').select('id').where('nome', '=', d.nome).executeTakeFirst()) throw new ErroDeRegra('nome_repetido', 'Já existe uma conta com esse nome', 409);
     if (d.recebePix) await trx.updateTable('conta_financeira').set({ recebe_pix: false }).where('recebe_pix', '=', true).execute();
+    if (d.recebeMaquininha) await trx.updateTable('conta_financeira').set({ recebe_maquininha: false }).where('recebe_maquininha', '=', true).execute();
     const { id } = await trx
       .insertInto('conta_financeira')
-      .values({ nome: d.nome, tipo: d.tipo, saldo_inicial_centavos: d.saldoInicial, saldo_inicial_em: d.saldoInicialEm, recebe_pix: d.recebePix, criada_por: ator.id })
+      .values({ nome: d.nome, tipo: d.tipo, saldo_inicial_centavos: d.saldoInicial, saldo_inicial_em: d.saldoInicialEm, recebe_pix: d.recebePix, recebe_maquininha: d.recebeMaquininha, criada_por: ator.id })
       .returning('id')
       .executeTakeFirstOrThrow();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'conta_financeira.criar', entidade: 'conta_financeira', entidade_id: id, depois: d });
@@ -185,21 +216,39 @@ export async function transferir(db: Db, ator: Ator, entrada: z.input<typeof tra
   });
 }
 
-export const retiradaSchema = z.object({ contaId: z.uuid(), pessoaId: z.uuid(), valor: z.number().int().positive(), motivo: texto });
+export const retiradaSchema = z
+  .object({ origem: z.enum(['conta', 'caixa']).default('conta'), contaId: z.uuid().nullish(), pessoaId: z.uuid(), valor: z.number().int().positive(), motivo: texto })
+  .refine((r) => r.origem === 'caixa' || r.contaId, { message: 'Escolha a conta', path: ['contaId'] });
 
-/** FIN-012: retirada pessoal de um proprietário, fora da despesa operacional. */
-export async function retiradaPessoal(db: Db, ator: Ator, entrada: z.input<typeof retiradaSchema>): Promise<void> {
+/** FIN-012: retirada pessoal de um proprietário, de uma conta ou do caixa; fora da despesa operacional. */
+export async function retiradaPessoal(db: Db, ator: Ator, entrada: z.input<typeof retiradaSchema>, instante = new Date()): Promise<void> {
   exigirAcessoTotal(ator);
   const d = retiradaSchema.parse(entrada);
   await db.transaction().execute(async (trx) => {
     const p = await trx.selectFrom('pessoa').select(['nome', 'perfil']).where('id', '=', d.pessoaId).executeTakeFirst();
     if (!p || p.perfil !== 'proprietario') throw new ErroDeRegra('pessoa_invalida', 'Retirada pessoal é de um proprietário');
-    const { id } = await trx
-      .insertInto('lancamento_conta')
-      .values({ conta_id: d.contaId, tipo: 'retirada_pessoal', valor_centavos: -d.valor, descricao: `Retirada pessoal de ${p.nome}: ${d.motivo}`, pessoa_id: d.pessoaId, autor_id: ator.id })
-      .returning('id')
-      .executeTakeFirstOrThrow();
-    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'conta_financeira.retirada', entidade: 'lancamento_conta', entidade_id: id, motivo: d.motivo, depois: d });
+    const descricao = `Retirada pessoal de ${p.nome}: ${d.motivo}`;
+    let id: string;
+    if (d.origem === 'caixa') {
+      const turno = await trx.selectFrom('turno_caixa').select('id').where('fechado_em', 'is', null).forUpdate().executeTakeFirst();
+      if (!turno) throw new ErroDeRegra('caixa_fechado', 'Abra o caixa para retirar dinheiro', 409);
+      id = (
+        await trx
+          .insertInto('movimento_caixa')
+          .values({ turno_id: turno.id, tipo: 'retirada_pessoal', valor_centavos: -d.valor, descricao, pessoa_id: d.pessoaId, autor_id: ator.id, ocorrido_em: instante })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id;
+    } else {
+      id = (
+        await trx
+          .insertInto('lancamento_conta')
+          .values({ conta_id: d.contaId!, tipo: 'retirada_pessoal', valor_centavos: -d.valor, descricao, pessoa_id: d.pessoaId, autor_id: ator.id })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+      ).id;
+    }
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'conta_financeira.retirada', entidade: d.origem === 'caixa' ? 'movimento_caixa' : 'lancamento_conta', entidade_id: id, motivo: d.motivo, depois: d });
   });
 }
 
@@ -482,7 +531,19 @@ export async function resumoDespesas(db: Kysely<Database>, ator: Ator, mes: stri
         .executeTakeFirst()
     )?.v ?? 0,
   );
+  // FIN-066: a diferença da conciliação é despesa de taxa da operadora.
+  const taxaOperadora = Number(
+    (
+      await db
+        .selectFrom('conciliacao_maquininha')
+        .select((eb) => eb.fn.sum<number>('taxa_centavos').as('v'))
+        .where('creditado_em', '>=', inicio)
+        .where('creditado_em', '<', fim)
+        .executeTakeFirst()
+    )?.v ?? 0,
+  );
   const categorias = [...porCategoria.entries()].map(([nome, valor]) => ({ nome, tipo: tipoDe(nome), valor }));
+  if (taxaOperadora) categorias.push({ nome: 'Taxa da operadora', tipo: 'variavel', valor: taxaOperadora });
   const caixaTotal = -caixa.reduce((t, x) => t + x.valor_centavos, 0);
   if (caixaTotal) categorias.push({ nome: 'Pequenas despesas do caixa', tipo: 'variavel', valor: caixaTotal });
   if (remuneracao) categorias.push({ nome: 'Remuneração de entregadores', tipo: 'variavel', valor: remuneracao });

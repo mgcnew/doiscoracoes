@@ -1,4 +1,4 @@
-import type { FinanceiroService, FinanceiroState } from '../contracts/financeiro';
+import type { FinanceiroService, FinanceiroState, Maquininha } from '../contracts/financeiro';
 import type { BankAccount, Bill, ContaReceber, MovimentoBanco } from '@/domain/financeiro';
 import { api } from './client';
 import { createStore } from '../mock/store';
@@ -224,12 +224,72 @@ export const httpFinanceiro: FinanceiroService = {
     await recarregar();
   },
   async criarConta(c) {
-    await api('POST', '/financeiro/contas-financeiras', { nome: c.nome, tipo: c.tipo, saldoInicial: centavos(c.saldoInicial), saldoInicialEm: paraIso(c.desde), recebePix: c.recebePix });
+    await api('POST', '/financeiro/contas-financeiras', { nome: c.nome, tipo: c.tipo, saldoInicial: centavos(c.saldoInicial), saldoInicialEm: paraIso(c.desde), recebePix: c.recebePix, recebeMaquininha: c.recebeMaquininha });
     await recarregar();
   },
   async transferir(de, para, valor, descricao) {
     await api('POST', '/financeiro/transferencias', { de, para, valor: centavos(valor), descricao: descricao || null });
     await recarregar();
+  },
+  async ajustarSaldo(bankId, valor, motivo) {
+    await api('POST', `/financeiro/contas-financeiras/${bankId}/ajustes`, { valor: centavos(valor), motivo });
+    await recarregar();
+  },
+  async retirada(origem, valor, motivo) {
+    const { pessoa } = await api<{ pessoa: { id: string } }>('GET', '/acesso/eu');
+    await api('POST', '/financeiro/retiradas', { origem: origem === 'caixa' ? 'caixa' : 'conta', contaId: origem === 'caixa' ? null : origem, pessoaId: pessoa.id, valor: centavos(valor), motivo });
+    await recarregar();
+  },
+  async maquininha() {
+    const m = await api<{
+      recebiveis: Array<{ id: string; meio: Maquininha['recebiveis'][number]['meio']; origem: string; valor: number; esperado: number; vendidoEm: string; previstoPara: string | null; atrasado: boolean }>;
+      conciliacoes: Array<{ id: string; creditado: number; taxa: number; creditadoEm: string; conta: string; referencia: string | null; autor: string }>;
+      taxas: Record<string, { taxa?: number | null; prazoDias?: number | null }>;
+    }>('GET', '/financeiro/maquininha');
+    const quando = (iso: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)).replace(', ', ' ').replace(':', 'h');
+    return {
+      recebiveis: m.recebiveis.map((r) => ({ id: r.id, meio: r.meio, origem: r.origem, valor: reais(r.valor), esperado: reais(r.esperado), quando: quando(r.vendidoEm), previsto: r.previstoPara ? ddmm(r.previstoPara) : null, atrasado: r.atrasado })),
+      conciliacoes: m.conciliacoes.map((c) => ({ ...c, creditado: reais(c.creditado), taxa: reais(c.taxa), creditadoEm: ddmm(c.creditadoEm) })),
+      taxas: Object.fromEntries(Object.entries(m.taxas).map(([k, v]) => [k, { taxa: v.taxa != null ? v.taxa / 100 : null, prazoDias: v.prazoDias ?? null }])),
+    };
+  },
+  async conciliar(c) {
+    await api('POST', '/financeiro/maquininha/conciliacoes', { chave: chave(), itens: c.itens, creditado: centavos(c.creditado), creditadoEm: paraIso(c.data), contaDestinoId: c.contaDestino, referencia: c.referencia || null });
+    await recarregar();
+  },
+  async definirTaxas(taxas) {
+    const corpo = Object.fromEntries(Object.entries(taxas).map(([k, v]) => [k, { taxa: v?.taxa != null ? Math.round(v.taxa * 100) : null, prazoDias: v?.prazoDias ?? null }]));
+    await api('PUT', '/financeiro/maquininha/taxas', corpo);
+  },
+  async repasses() {
+    const [r, equipe] = await Promise.all([
+      api<{
+        servico: { recebido: number; repassado: number; disponivel: number };
+        gorjeta: { recebido: number; repassado: number; disponivel: number };
+        historico: Array<{ id: string; categoria: 'servico' | 'gorjeta'; valor: number; pessoa: string; em: string; origem: 'caixa' | 'conta'; autor: string }>;
+        adiantamentos: Array<{ pessoaId: string; nome: string; saldo: number }>;
+      }>('GET', '/financeiro/repasses'),
+      api<{ pessoas: Array<{ id: string; nome: string; ativo: boolean }> }>('GET', '/pessoas').catch(() => ({ pessoas: [] })),
+    ]);
+    const cat = (c: { recebido: number; repassado: number; disponivel: number }) => ({ recebido: reais(c.recebido), repassado: reais(c.repassado), disponivel: reais(c.disponivel) });
+    return {
+      servico: cat(r.servico),
+      gorjeta: cat(r.gorjeta),
+      historico: r.historico.map((h) => ({ ...h, valor: reais(h.valor), quando: ddmm(new Intl.DateTimeFormat('en-CA', { timeZone: FUSO }).format(new Date(h.em))) })),
+      adiantamentos: r.adiantamentos.map((a) => ({ ...a, saldo: reais(a.saldo) })),
+      pessoas: equipe.pessoas.filter((p) => p.ativo).map((p) => ({ id: p.id, nome: p.nome })),
+    };
+  },
+  async repassar(r) {
+    await api('POST', '/financeiro/repasses', { chave: chave(), categoria: r.categoria, pessoaId: r.pessoaId, valor: centavos(r.valor), origem: r.origem === 'caixa' ? 'caixa' : 'conta', contaId: r.origem === 'caixa' ? null : r.origem });
+    await recarregar();
+  },
+  async adiantar(a) {
+    await api('POST', '/financeiro/adiantamentos', { chave: chave(), pessoaId: a.pessoaId, valor: centavos(a.valor), motivo: a.motivo, origem: a.origem === 'caixa' ? 'caixa' : 'conta', contaId: a.origem === 'caixa' ? null : a.origem });
+    await recarregar();
+  },
+  async acertarAdiantamento(a) {
+    await api('POST', '/financeiro/adiantamentos/acertos', { chave: chave(), pessoaId: a.pessoaId, valor: centavos(a.valor), motivo: a.motivo });
   },
   async receber(id, valor, meio) {
     await api('POST', `/financeiro/contas-receber/${id}/recebimentos`, { chave: chave(), valor: centavos(valor), meio });

@@ -10,14 +10,18 @@ import { hojeDdMmAaaa, isValidDate } from '@/lib/date';
 import { cx } from '@/lib/cx';
 import { ContaForm, DespesaForm } from '../cadastros/FinanceiroForms';
 import { useFinanceiro } from './useFinanceiro';
+import { MaquininhaTab } from './MaquininhaTab';
+import { RepassesTab } from './RepassesTab';
 import { useBillActions } from './useBillActions';
 
-type Tab = 'pagar' | 'receber' | 'despesas' | 'bancos';
+type Tab = 'pagar' | 'receber' | 'despesas' | 'bancos' | 'maquininha' | 'equipe';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'pagar', label: 'Contas a pagar' },
   { id: 'receber', label: 'Contas a receber' },
   { id: 'despesas', label: 'Despesas' },
   { id: 'bancos', label: 'Contas bancárias' },
+  { id: 'maquininha', label: 'Maquininha' },
+  { id: 'equipe', label: 'Serviço e gorjeta' },
 ];
 const FILTERS: Array<{ id: BillFilter; label: string }> = [
   { id: 'vencidas', label: 'Vencidas' },
@@ -31,6 +35,8 @@ export function FinanceiroPage() {
   const [recebendo, setRecebendo] = useState<ContaReceber | null>(null);
   const [transferindo, setTransferindo] = useState(false);
   const [novaConta, setNovaConta] = useState(false);
+  const [ajustando, setAjustando] = useState<string | null>(null);
+  const [retirando, setRetirando] = useState(false);
   const user = useUser();
   const [tab, setTab] = useState<Tab>('pagar');
   const [filter, setFilter] = useState<BillFilter>('sete');
@@ -267,13 +273,20 @@ export function FinanceiroPage() {
                       ? `Informado em ${k.informadoEm}, há ${k.diasDesde} dias. Atualize antes de decidir.`
                       : `Informado${k.informadoPor ? ` por ${k.informadoPor}` : ''} em ${k.informadoEm}`}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setSaldoBank(k.id)}
-                    className="mt-1 h-10 self-start rounded-10 border border-est-line-2 bg-surface px-3 text-14 font-semibold text-info-ink hover:bg-info-bg"
-                  >
-                    Informar saldo de hoje
-                  </button>
+                  <span className="mt-1 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSaldoBank(k.id)}
+                      className="h-10 rounded-10 border border-est-line-2 bg-surface px-3 text-14 font-semibold text-info-ink hover:bg-info-bg"
+                    >
+                      Informar saldo de hoje
+                    </button>
+                    {user.profile === 'proprietario' && k.calculado !== undefined && (
+                      <button type="button" onClick={() => setAjustando(k.id)} className="h-10 rounded-10 border border-line bg-surface px-3 text-14 font-semibold text-body">
+                        Ajustar saldo
+                      </button>
+                    )}
+                  </span>
                 </EstimateCard>
               );
             })}
@@ -283,9 +296,14 @@ export function FinanceiroPage() {
               <h2 className="m-0 mb-2 text-16 font-semibold">Transferências e retiradas registradas</h2>
               <span className="flex flex-wrap gap-2">
                 {user.profile === 'proprietario' && (
-                  <Button size="sm" className="rounded-10" onClick={() => setNovaConta(true)}>
-                    Nova conta
-                  </Button>
+                  <>
+                    <Button size="sm" className="rounded-10" onClick={() => setNovaConta(true)}>
+                      Nova conta
+                    </Button>
+                    <Button size="sm" className="rounded-10" onClick={() => setRetirando(true)}>
+                      Retirada pessoal
+                    </Button>
+                  </>
                 )}
                 <Button size="sm" className="rounded-10" disabled={banks.length < 2} onClick={() => setTransferindo(true)}>
                   Transferir entre contas
@@ -305,7 +323,12 @@ export function FinanceiroPage() {
         </div>
       )}
 
+      {tab === 'maquininha' && <MaquininhaTab />}
+      {tab === 'equipe' && <RepassesTab />}
+
       <PayDialog bill={paying} onClose={() => setPaying(null)} />
+      {ajustando && <AjusteDialog bankId={ajustando} onClose={() => setAjustando(null)} />}
+      {retirando && <RetiradaDialog onClose={() => setRetirando(false)} />}
       {recebendo && <ReceberDialog conta={recebendo} onClose={() => setRecebendo(null)} />}
       {transferindo && <TransferDialog onClose={() => setTransferindo(false)} />}
       {novaConta && <NovaContaDialog onClose={() => setNovaConta(false)} />}
@@ -542,6 +565,7 @@ function NovaContaDialog({ onClose }: { onClose: () => void }) {
   const [saldo, setSaldo] = useState('');
   const [desde, setDesde] = useState(hojeDdMmAaaa);
   const [pix, setPix] = useState(banks.length === 0);
+  const [maq, setMaq] = useState(false);
   const [error, setError] = useState('');
   const confirm = async () => {
     const v = parseBRL(saldo || '0');
@@ -549,7 +573,7 @@ function NovaContaDialog({ onClose }: { onClose: () => void }) {
     if (v === null) return setError('Informe o saldo inicial.');
     if (!isValidDate(desde)) return setError('Use a data no formato dd/mm/aaaa.');
     try {
-      await services.financeiro.criarConta({ nome: nome.trim(), tipo, saldoInicial: v, desde, recebePix: pix });
+      await services.financeiro.criarConta({ nome: nome.trim(), tipo, saldoInicial: v, desde, recebePix: pix, recebeMaquininha: maq });
       toast.show({ message: `${nome.trim()} cadastrada.` });
       onClose();
     } catch (e) {
@@ -590,11 +614,109 @@ function NovaContaDialog({ onClose }: { onClose: () => void }) {
       <Checkbox checked={pix} onChange={setPix}>
         É nesta conta que cai o Pix dos clientes
       </Checkbox>
+      <Checkbox checked={maq} onChange={setMaq}>
+        É a conta da maquininha (recebe as vendas no cartão até o repasse)
+      </Checkbox>
       {error && (
         <span role="alert" className="text-13 font-medium text-bad-ink">
           {error}
         </span>
       )}
+    </Modal>
+  );
+}
+
+/** FIN-014: ajuste do saldo calculado, só por proprietário e com motivo. */
+function AjusteDialog({ bankId, onClose }: { bankId: string; onClose: () => void }) {
+  const { banks } = useFinanceiro();
+  const toast = useToast();
+  const bank = banks.find((b) => b.id === bankId);
+  const [valor, setValor] = useState('');
+  const [sinal, setSinal] = useState<'mais' | 'menos'>('menos');
+  const [motivo, setMotivo] = useState('');
+  const [error, setError] = useState('');
+  const confirm = async () => {
+    const v = parseBRL(valor);
+    if (v === null || v <= 0) return setError('Informe o valor do ajuste.');
+    if (!motivo.trim()) return setError('Diga o motivo, por exemplo uma tarifa do banco.');
+    try {
+      await services.financeiro.ajustarSaldo(bankId, sinal === 'mais' ? v : -v, motivo.trim());
+      toast.show({ message: 'Ajuste registrado.' });
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível ajustar.');
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Ajustar saldo, ${bank?.nome.toLowerCase() ?? ''}`}
+      subtitle="Para tarifas, juros ou diferenças conferidas com o extrato. Fica no histórico."
+      width={440}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button variant="primary" onClick={() => void confirm()}>
+            Registrar ajuste
+          </Button>
+        </>
+      }
+    >
+      <SelectField
+        label="Tipo"
+        value={sinal}
+        onChange={(e) => setSinal(e.target.value === 'mais' ? 'mais' : 'menos')}
+        options={[
+          { value: 'menos', label: 'Saiu dinheiro (tarifa, diferença)' },
+          { value: 'mais', label: 'Entrou dinheiro (juros, diferença)' },
+        ]}
+      />
+      <MoneyField label="Valor" value={valor} placeholder="0,00" onChange={(e) => setValor(e.target.value)} />
+      <TextField label="Motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} error={error || undefined} />
+    </Modal>
+  );
+}
+
+/** FIN-012: retirada pessoal de quem está usando, fora da despesa operacional. */
+function RetiradaDialog({ onClose }: { onClose: () => void }) {
+  const { origens } = useFinanceiro();
+  const toast = useToast();
+  const [origem, setOrigem] = useState(origens[0]?.value ?? 'caixa');
+  const [valor, setValor] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const [error, setError] = useState('');
+  const confirm = async () => {
+    const v = parseBRL(valor);
+    if (v === null || v <= 0) return setError('Informe o valor.');
+    if (!motivo.trim()) return setError('Diga o motivo.');
+    try {
+      await services.financeiro.retirada(origem, v, motivo.trim());
+      toast.show({ message: `Retirada de ${brl(v)} registrada.` });
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível registrar.');
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Retirada pessoal"
+      subtitle="Fica em categoria própria, fora das despesas do restaurante."
+      width={440}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button variant="primary" onClick={() => void confirm()}>
+            Registrar retirada
+          </Button>
+        </>
+      }
+    >
+      <SelectField label="De onde saiu" value={origem} onChange={(e) => setOrigem(e.target.value)} options={origens} />
+      <MoneyField label="Valor" value={valor} placeholder="0,00" onChange={(e) => setValor(e.target.value)} />
+      <TextField label="Motivo" value={motivo} placeholder="Ex.: pró-labore" onChange={(e) => setMotivo(e.target.value)} error={error || undefined} />
     </Modal>
   );
 }

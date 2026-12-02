@@ -38,12 +38,32 @@ test.describe('compras e financeiro', () => {
     await expect(page.getByText('R$ 64.318,45')).toBeVisible();
     await expect(page.getByText(/Gelo foi a mais frequente/)).toBeVisible();
     await page.getByRole('tab', { name: 'Contas bancárias' }).click();
-    await expect(page.getByText('Retirada pessoal')).toBeVisible();
+    await expect(page.getByText('25/11, Valdeci, da conta reserva')).toBeVisible();
 
     await page.getByRole('tab', { name: 'Contas a pagar' }).click();
     await page.getByRole('button', { name: 'Nova conta a pagar' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.locator('#fornecedores-conta option')).toHaveCount(8);
     await expect(dialog.getByLabel('Categoria').locator('option')).toHaveCount(8);
+  });
+
+  test('maquininha: conciliar com taxa; serviço: repasse limitado ao disponível', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/financeiro');
+    await page.getByRole('tab', { name: 'Maquininha' }).click();
+    await page.getByText('Vale-refeição, Mesa 3').click();
+    await page.getByRole('button', { name: /^Conciliar 1/ }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Caiu na conta').fill('94,00');
+    await expect(dialog.getByText(/R\$ 6,00 fica registrada como taxa da operadora/)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Conciliar' }).click();
+    await expect(page.getByText(/Repasse de R\$ 94,00 conciliado, R\$ 6,00 de taxa/)).toBeVisible();
+    await expect(page.getByText('Vale-refeição, Mesa 3')).toHaveCount(0);
+
+    await page.getByRole('tab', { name: 'Serviço e gorjeta' }).click();
+    await expect(page.getByText('R$ 286,50')).toBeVisible();
+    await page.getByRole('button', { name: 'Repassar' }).first().click();
+    await page.getByRole('dialog').getByLabel('Valor').fill('300,00');
+    await page.getByRole('dialog').getByRole('button', { name: 'Registrar' }).click();
+    await expect(page.getByRole('dialog').getByText('Acima do disponível para repasse')).toBeVisible();
   });
 });
