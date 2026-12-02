@@ -1,0 +1,565 @@
+# Documento Mestre — Restaurante e Pizzaria Dois Corações
+
+| Campo | Valor |
+|-------|-------|
+| Versão | **1.0** |
+| Data | 01/12/2026 |
+| Aprovação | Proprietário, nas conversas de planejamento e na reconciliação de 01/12/2026 |
+| Repositório na escrita | branch `contratos-servicos`, commit `22a5db9` |
+| Estado do sistema | Frontend simulado, sem backend, persistência ou autenticação. **Nenhuma regra deste documento está implementada só por estar aqui** (ver seção 9) |
+
+Este documento é a **fonte única das regras de negócio** do sistema. Quando o código, um mock, um teste ou outro documento discordar dele, vale este documento, e a divergência é registrada na seção 9. Nenhuma regra é herdada de comportamento do protótipo (invariante 12).
+
+### Changelog
+
+| Versão | Data | Mudança |
+|--------|------|---------|
+| 1.0 | 01/12/2026 | Primeira versão. Consolida a Base (`docs/BASE_DOCUMENTO_MESTRE.md`), o pacote de transferência (FIN-001 a FIN-056, decisões estruturais), o pacote de decisões aprovadas (C-Q01 a C-Q16, FIN-057, REG-*) e as respostas e aceites do proprietário em 01/12/2026 (alocação de pagamento, gorjeta ao entregador, vale-refeição, consumo de funcionário, promoções sobrepostas e interpretações I-1 a I-8). Atribui IDs definitivos às regras REG-* |
+
+### Limites de integridade desta versão
+
+1. **FIN-001 a FIN-056 estão em forma resumida.** O texto vem do pacote de transferência, que se declara "reconstituição resumida das confirmações", e não do texto original integral. Os critérios de aceite (seção 10) foram escritos sobre o resumo. Quando o texto original for anexado, ele prevalece e a diferença entra no changelog.
+2. Os textos de C-Q09, C-Q10, C-Q12, C-Q16.1, C-Q16.3 e C-Q16.5 também vieram resumidos, e o próprio pacote pede conferência da redação integral.
+3. Tratamento fiscal, contábil e trabalhista (faturamento, taxa de serviço, gorjetas, repasses) **depende de validação por profissional**. As classificações daqui são **gerenciais**.
+
+---
+
+## Sumário
+
+1. [Glossário](#1-glossário)
+2. [Invariantes](#2-invariantes)
+3. [Esquema de IDs e estados](#3-esquema-de-ids-e-estados)
+4. [Registro de decisões](#4-registro-de-decisões)
+5. [Regras consolidadas por tema](#5-regras-consolidadas-por-tema)
+6. [Parâmetros operacionais](#6-parâmetros-operacionais)
+7. [Fora do escopo da V1](#7-fora-do-escopo-da-v1)
+8. [Itens em aberto](#8-itens-em-aberto)
+9. [Protótipo: comportamentos superados](#9-protótipo-comportamentos-superados)
+10. [Critérios de aceite](#10-critérios-de-aceite)
+11. [Matriz de origem](#11-matriz-de-origem)
+
+---
+
+## 1. Glossário
+
+Os termos abaixo têm sentido fixo em todo o sistema, nas telas, no código e nos relatórios.
+
+| Termo | Definição |
+|-------|-----------|
+| **Comanda** | Conta aberta de uma mesa. Há no máximo uma comanda aberta por mesa, e ela reúne vários pedidos (D-10) |
+| **Pedido** | Conjunto de itens com número global, canal e estado único (D-08, D-12). Itens acrescentados a uma mesa depois de um pedido servido formam um novo pedido na mesma comanda |
+| **Conclusão do pedido** | Momento em que o pedido é servido (salão), retirado (balcão ou retirada) ou entregue (delivery). É quando o faturamento é reconhecido (FIN-058) |
+| **Pagamento** | Registro de um valor pago pelo cliente para um pedido ou comanda, com identificador, meio, recebedor efetivo, destino e composição por componente (FIN-051, FIN-061). Só reduz o saldo quando **confirmado** |
+| **Intenção de pagamento** | Forma de pagamento escolhida pelo cliente no cardápio. Não é pagamento (FIN-035) |
+| **Componentes da conta** | Produtos líquidos de desconto, taxa de entrega, taxa de serviço e gorjeta. Cada pagamento é atribuído a eles (FIN-061) |
+| **Movimento de dinheiro** | Linha do livro financeiro que registra a entrada ou a saída real de dinheiro num caixa ou numa conta financeira |
+| **Movimento interno** | Sangria, suprimento, fundo de troco do caixa ou do entregador e transferência entre contas. Não é receita nem despesa (FIN-008, FIN-013, FIN-049) |
+| **Conta financeira** | Lugar onde o restaurante guarda dinheiro: caixa físico, conta bancária, conta interna da maquininha. Saldo = saldo inicial + movimentos (FIN-014) |
+| **Saldo interno × saldo real** | O interno é o calculado pelo sistema; o real é o do banco ou da gaveta. Podem divergir; a conferência registra a diferença e não sobrescreve o interno (FIN-014, FIN-015) |
+| **Recebível** | Valor que alguém deve ao restaurante: fiado convertido (FIN-005), venda em cartão ou vale aguardando repasse da operadora (FIN-015). Recebível não é dinheiro recebido |
+| **Pendência do entregador** | Valor recebido do cliente pelo entregador (dinheiro, ou Pix na conta pessoal dele) que ainda não chegou ao restaurante (FIN-053) |
+| **Repasse** | (a) Do entregador ao restaurante, quitando uma pendência (FIN-053, FIN-054); (b) do restaurante a funcionários, de taxa de serviço e gorjeta (FIN-059). Repasse nunca é venda, receita nem novo pagamento do cliente |
+| **Remuneração do entregador** | Valor devido ao entregador pelas entregas. É despesa operacional e é distinta da taxa cobrada do cliente e do dinheiro que ele arrecadou (invariante 6, FIN-058) |
+| **Acerto** | Conferência por entregador e período entre o que ele recebeu, o que devolveu, a remuneração e as pendências (FIN-043) |
+| **Estorno ou reembolso** | Devolução real de dinheiro ao cliente. Fica pendente até a saída real ser confirmada (FIN-016) |
+| **Reversão administrativa** | Correção de um registro errado por um lançamento inverso vinculado, seguido do lançamento correto. Não movimenta dinheiro (FIN-050) |
+| **Cancelamento parcial** | Remoção de um item ou redução da quantidade num pedido confirmado (C-Q03) |
+| **Alteração de pedido** | Acréscimo, substituição ou outra mudança que não remova nem reduza item (FIN-037) |
+| **Adiantamento** | Dinheiro adiantado a um funcionário, descontado no acerto dele (FIN-011). Na Base e no protótipo era chamado de "vale"; o termo "vale" fica reservado ao **vale-refeição** |
+| **Autorizado** | Pessoa com a permissão específica para a operação, concedida individualmente (C-06, D-06). Toda operação "por autorizado" grava quem autorizou |
+| **Auditoria** | Registro de autor, autorizador, data e hora, motivo e valores antes e depois |
+
+## 2. Invariantes
+
+Valem para todas as telas, APIs e transações. Uma implementação que viole qualquer uma está errada, mesmo que passe nos testes de tela.
+
+1. Um evento financeiro real não pode gerar duas entradas ou saídas no mesmo livro de caixa ou conta.
+2. Pagamento confirmado do pedido não é sinônimo de dinheiro já entregue ao restaurante.
+3. Repasse de entregador não é nova venda, nova receita nem segundo pagamento do cliente.
+4. Reembolso efetivo é diferente de reversão administrativa de registro incorreto.
+5. Conta a receber de fiado não é dinheiro recebido.
+6. Remuneração do entregador é distinta da taxa cobrada ao cliente e do dinheiro arrecadado por ele, mesmo quando os valores coincidirem.
+7. Movimento interno (sangria, suprimento, fundo de troco, transferência) não é receita nem despesa.
+8. Estoque físico só muda por evento real autorizado, e não por simples registro de compra.
+9. Histórico confirmado não é sobrescrito; correções são eventos vinculados e auditados.
+10. Permissões sensíveis são aplicadas no backend, não só por menu oculto.
+11. Um pedido tem um identificador global estável; seus estados são centralizados.
+12. Quando uma regra estiver ausente, marca-se lacuna; não se herda automaticamente comportamento de mock.
+13. Valores monetários são guardados e calculados em centavos inteiros. *(Nova na v1; deriva da FIN-061.)*
+
+## 3. Esquema de IDs e estados
+
+**Famílias de ID**
+
+| Família | Conteúdo |
+|---------|----------|
+| `EST-xx` | Decisões estruturais e de tecnologia (no pacote, sem número: "Estrutura", "Entrega", "Tecnologia") |
+| `C-xx` | Achados da Base resolvidos no planejamento (C-03 a C-12) |
+| `D-xx` | Divergências do design resolvidas (D-01 a D-15) |
+| `DEC-xx` | Decisões 1 a 16 da Base |
+| `C-Qxx` | Questões da auditoria de rastreabilidade, já decididas |
+| `FIN-xxx` | Regras financeiras e operacionais |
+| `PRC-xxx` | Regras de preço, promoção e desconto |
+
+**Mapeamento dos IDs provisórios**
+
+| ID provisório | ID definitivo | Observação |
+|---------------|---------------|------------|
+| Estrutura | EST-01 | — |
+| Entrega | EST-02 | Alterada pela C-Q04 quanto à remuneração |
+| Tecnologia | EST-03 | — |
+| REG-DESC-01 | PRC-001 | — |
+| REG-FIN-058 | FIN-058 | Absorve a C-Q01, que repetia a mesma regra |
+| REG-FIN-059 | FIN-059 | — |
+| REG-FIN-060 | FIN-060 | Lida junto com a FIN-059 (seção 5.5) |
+| REG-FIN-061 | FIN-061 | — |
+| REG-FIN-062 | FIN-062 | — |
+| REG-FIN-063 | FIN-063 | — |
+
+Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta versão.
+
+**Estados de uma decisão:** `aprovada`; `aprovada com alteração` (texto original mantido e alteração indicada); `superada por <ID>`; `incorporada em <ID>`; `em aberto`.
+
+**Fontes citadas na coluna "Origem":**
+- **[PT]** pacote de transferência;
+- **[PD]** pacote de decisões aprovadas;
+- **[R01]** resposta ou aceite do proprietário na reconciliação de 01/12/2026;
+- **[Base]** `docs/BASE_DOCUMENTO_MESTRE.md`.
+
+---
+
+## 4. Registro de decisões
+
+### 4.1 Estrutura, acesso e segurança
+
+| ID | Regra | Origem | Estado |
+|----|-------|--------|--------|
+| EST-01 | Um único caixa físico em operação por vez; dois turnos diários, dia e noite. | [PT] | aprovada |
+| EST-03 | Frontend em React, TypeScript, Vite e Tailwind; backend planejado em Node e TypeScript, PostgreSQL e Docker numa VPS Hostinger; testes de ponta a ponta com Playwright. | [PT] | aprovada (backend **não autorizado**, DEC-13) |
+| C-06 | Atendente e garçom compartilham perfil-base, com permissões individuais e tela inicial configurável entre Pedidos e Mesas. | [PT] | aprovada |
+| C-09 | Perfil gerente disponível para o futuro, com Financeiro e Relatórios por permissão específica. | [PT] | aprovada |
+| D-03 | Menu inferior do garçom por permissão; Cardápio interno para consultar e adicionar a pedidos, distinto do cardápio público. | [PT] | aprovada |
+| D-04 | Entregador acessa dados pessoais, PIN, histórico e acertos pelo avatar, sem aba inferior Perfil. | [PT] | aprovada |
+| D-05 | A cozinha usa o **perfil-base de atendente**, com permissões próprias para ver pedidos e atualizar o preparo; não altera preços, descontos nem pagamentos; restrição aplicada no backend. | [PT]; texto confirmado em [R01] (S-2) | aprovada |
+| D-06 | Valdeci e Vanessa têm Configurações completas; só os proprietários alteram permissões, parâmetros financeiros sensíveis e integrações; seções não sensíveis podem ser delegadas por permissão; tudo com auditoria e controle no backend. | [PT] | aprovada |
+| D-11 | PIN inicial de 4 dígitos gerado automaticamente; troca obrigatória no primeiro acesso; reset autorizado; guardado como hash; limite de tentativas. | [PT] | aprovada |
+| C-Q16.4 | Procedimento administrativo controlado para pedidos da LGPD (acesso, correção, exportação quando cabível, avaliação de eliminação ou anonimização, revogação), com verificação de identidade, protocolo e auditoria, respeitando retenção legal e integridade financeira; sem portal automatizado na V1. | [PD] | aprovada |
+
+> **Nota sobre D-05.** O pacote de decisões aprovadas menciona "perfis-base atendente/garçom e cozinha". Prevalece o texto da D-05 original: não existe perfil-base próprio da cozinha. Como as permissões são individuais, o efeito prático é o mesmo.
+
+### 4.2 Pedidos, cardápio digital e horários
+
+| ID | Regra | Origem | Estado |
+|----|-------|--------|--------|
+| C-05 | Pedidos do cardápio digital exigem confirmação manual por padrão, com opção configurável de confirmação automática; fora do horário o cliente consulta o cardápio, mas não conclui novos pedidos. | [PT] | aprovada |
+| C-07 | Entregador escolhido manualmente por autorizado, no Quadro de Pedidos ou em Entregas; estado único do pedido e da entrega. | [PT] | aprovada |
+| D-08 | Pedido único com estados centralizados e sincronização em tempo real entre Quadro e Cozinha. | [PT] | aprovada |
+| D-10 | Uma comanda aberta por mesa, com vários pedidos; transferência de itens ou pedidos autorizada e auditada. | [PT] | aprovada |
+| D-12 | Número sequencial único, contínuo e global, sem reinício diário, gerado no backend na criação efetiva do pedido. | [PT] | aprovada; detalhada pela C-Q10 |
+| C-Q10 | O número é gerado na criação efetiva do pedido, inclusive no envio válido pelo cardápio digital, sem esperar a confirmação da equipe. **Envio rejeitado pela validação** (fora do horário, dados inválidos, produto bloqueado) não recebe número. **Pedido recusado pela equipe** já foi criado e mantém o número. | [PD]; interpretação aceita em [R01] (I-5) | aprovada |
+| D-13 | WhatsApp oficial: saudação com link do cardápio; notificações opcionais configuráveis, com consentimento, modelos, histórico e registro de falhas; sem chatbot nem pedidos pela conversa. | [PT] | aprovada |
+| C-Q03 | Remover um item inteiro ou reduzir a quantidade num pedido confirmado é **cancelamento parcial** e segue a FIN-001 (permissão, motivo, auditoria, recálculo e eventual estorno real pela FIN-016). Acréscimos, substituições e outras mudanças são alteração e seguem a FIN-037. Em etapas avançadas, avaliam-se as implicações operacionais do cancelamento parcial; essa avaliação não se aplica às alterações comuns. | [PD] | aprovada |
+| C-Q16.1 | O calendário de horários especiais e feriados prevalece sobre os horários semanais nas datas configuradas e depois volta à rotina. Fora do expediente o cardápio é consultável, mas o backend bloqueia a criação de pedidos. | [PD] | aprovada |
+| C-Q16.2 | Sem pedidos agendados na V1. Só pedidos imediatos, dentro do horário aplicável. Pedidos já criados continuam depois do fechamento. | [PD] | aprovada |
+
+### 4.3 Catálogo, preços, promoções e descontos
+
+| ID | Regra | Origem | Estado |
+|----|-------|--------|--------|
+| D-02 | Promoções e preços respeitam os canais de venda configurados; catálogo e preços centralizados. | [PT] | aprovada |
+| C-10 | Tamanhos são variações com preço; bordas e adicionais têm preço e compatibilidade próprios. Pizza meio a meio: ~~pelo sabor mais caro no tamanho escolhido~~ → ver C-Q13. | [PT] | aprovada com alteração (C-Q13) |
+| C-11 | Promoções para qualquer produto ou variação, com desconto percentual ou preço fixo, vigência, dias, horários e canais. | [PT] | aprovada |
+| C-03 | Descontos fixos ou percentuais, dados por proprietários ou usuários autorizados, com motivo e auditoria. | [PT] | aprovada |
+| C-Q13 | Pizza meio a meio custa o **maior dos preços efetivamente elegíveis** dos dois sabores no tamanho escolhido, incluindo promoções válidas para aquele canal, horário e produto, sem aplicar a mesma promoção duas vezes. Desconto manual posterior é separado, autorizado, com motivo e auditoria. | [PD] | aprovada |
+| PRC-001 | Aplica-se primeiro a promoção elegível e depois o desconto manual autorizado (em R$ ou %) sobre o preço promocional efetivamente aplicado, com motivo e auditoria, sem total negativo nem dupla aplicação. Exemplo: preço R$ 60, promoção R$ 50, desconto manual de 10% → R$ 45. | [PD] (REG-DESC-01) | aprovada |
+| PRC-002 | Quando duas ou mais promoções automáticas valem para o mesmo item, aplica-se **só a que der o menor preço ao cliente**. Promoções automáticas nunca se somam. | [R01] (P5) | aprovada |
+| C-Q16.5 | Sem fidelidade, cashback, pontos ou carteira de créditos promocionais na V1. Mantêm-se o histórico do cliente e as promoções comuns. | [PD] | aprovada |
+
+### 4.4 Estoque e disponibilidade
+
+| ID | Regra | Origem | Estado |
+|----|-------|--------|--------|
+| C-12 | Disponibilidade comercial independente do saldo de estoque; opção de indisponibilizar automaticamente itens controlados zerados; baixa automática de produtos controlados; venda interna sem saldo permitida com aviso e auditoria; sem baixa de ingredientes por ficha técnica na V1. | [PT] | aprovada; detalhada pela C-Q11 |
+| C-Q11 | Tratamento por canal. **Vendas internas** (salão, balcão, delivery lançado pela equipe) podem prosseguir com alerta e auditoria mesmo com estoque insuficiente, sem reativar produto indisponível. **Cardápio público** bloqueia produto controlado sem saldo quando a proteção automática configurável estiver ativa, com validação no backend e tratamento de concorrência. Estoque e disponibilidade comercial são independentes; sem ficha técnica de pizza na V1. | [PD] | aprovada |
+| FIN-020 a FIN-027 | Ver 4.7. | [PT] | aprovadas |
+
+### 4.5 Pagamentos, conta, taxa de serviço e gorjeta
+
+| ID | Regra | Origem | Estado |
+|----|-------|--------|--------|
+| FIN-001 | Cancelamento de pedidos ou itens só por usuários autorizados, com motivo obrigatório e auditoria; pedidos pagos exigem tratamento de estorno ou reembolso; histórico preservado, sem duplicar movimentação. | [PT] | aprovada |
+| FIN-002 | Divisão de conta em partes iguais ou por itens; pagamentos mistos e parciais; a comanda só encerra quitada ou com saldo formalmente convertido em recebível autorizado. | [PT] | aprovada; estendida pela FIN-062 |
+| FIN-003 | Taxa de serviço opcional, percentual configurável e removível a pedido do cliente; gorjeta espontânea separada dos produtos; registro e prestação de contas, sem distribuição automática a funcionários na V1. | [PT] | aprovada; base de cálculo na C-Q12 |
+| C-Q12 | A taxa de serviço é calculada sobre o **subtotal dos produtos líquidos de descontos**, sem a taxa de entrega, e pode ser removida a pedido do cliente. | [PD] | aprovada |
+| FIN-035 | A forma de pagamento escolhida no cardápio é intenção, **não pagamento confirmado**; só a confirmação real por operador autorizado ou integração válida conta; no dinheiro, pergunta-se se precisa de troco e para quanto; impedir duplicidade. | [PT] | aprovada |
+| FIN-050 | Pagamentos incorretos não são sobrescritos: faz-se uma reversão administrativa vinculada e um novo lançamento correto, ajustando saldos conforme a realidade, sem criar reembolso ou recebimento fictício; com autorização, motivo, antes e depois e auditoria. | [PT] | aprovada |
+| FIN-051 | Identificador único e idempotência para pagamentos; alerta de pagamentos semelhantes, mas permitindo pagamentos legítimos distintos com confirmação; duplicidade verdadeira se corrige por reversão administrativa, e devolução real pela FIN-016; auditoria. | [PT] | aprovada; estendida pela FIN-061 |
+| FIN-052 | Pagamentos antecipados, totais ou parciais, e sinais vinculados ao pedido com confirmação real, saldo pendente, meio, data e responsável; mudanças e cancelamentos preservam o histórico e exigem tratamento das diferenças, sem reembolso automático. | [PT] | aprovada (só para pedidos imediatos; C-Q16.2) |
+| FIN-061 | Cada pagamento confirmado discrimina, em centavos inteiros, os valores atribuídos a produtos líquidos, taxa de entrega, taxa de serviço e gorjeta; a soma é igual ao valor pago e nenhuma atribuição excede o saldo pendente do componente. Cada parcela tem meio, recebedor real, destino ou custódia, confirmação, identificador e auditoria. Backend transacional e idempotente; pagamentos confirmados não são reescritos. Pix ou dinheiro com o entregador quitam a parcela do cliente quando confirmados, mas não significam entrada no caixa ou conta do restaurante. | [PD] (REG-FIN-061) | aprovada |
+| FIN-064 | **Alocação padrão de um pagamento parcial:** o valor pago é distribuído entre os componentes **na proporção do saldo pendente de cada um** no momento do pagamento. O operador pode editar a distribuição antes de confirmar, respeitando a FIN-061. Os centavos são distribuídos pelo método do maior resto, de modo que a soma seja sempre o valor pago. Exemplo: saldo de R$ 100,00 em produtos e R$ 10,00 de serviço; pagamento de R$ 50,00 → R$ 45,45 em produtos e R$ 4,55 em serviço. | [R01] (P1) | aprovada |
+| FIN-062 | Produtos, entrega, serviço e gorjetas podem ser divididos entre pessoas ou pagamentos de forma igual, por itens ou flexível, inclusive com taxa de serviço desigual, respeitando o total e o saldo de cada componente. Redistribuição não é desconto; a remoção real da taxa segue a FIN-003. Parcelas não confirmadas podem ser redistribuídas; pagamentos confirmados permanecem imutáveis, com ajustes vinculados. A comanda só encerra quitada ou com conversão formal autorizada em recebível (FIN-005). | [PD] (REG-FIN-062) | aprovada |
+| FIN-063 | A taxa de serviço pode ser removida mesmo depois de pagamentos confirmados: recalculam-se total e saldo, preservam-se os pagamentos e composições originais e registram-se ajustes vinculados. Se o pago não exceder o novo total, reduz-se o saldo; se exceder, identifica-se o valor a devolver e registra-se o reembolso só quando efetivo (FIN-016). Recalcula-se a disponibilidade de repasse, sem apagar repasses anteriores; diferenças geram pendência de conferência ou regularização, sem compensação automática. | [PD] (REG-FIN-063) | aprovada; completada pela interpretação I-7 (seção 5.5) |
+| FIN-016 | Devoluções pelo mesmo meio ou por outro efetivamente usado, inclusive parciais por item ou valor; o estorno fica pendente até a confirmação da devolução real, com autorização, motivo, auditoria, histórico e proteção contra duplicidade. | [PT] | aprovada |
+| C-Q09 | Na V1, só **comprovantes internos não fiscais**, sem emissão integrada de NFC-e; documentos fiscais seguem o fluxo externo aplicável. | [PD] | aprovada (redação integral a conferir) |
+
+### 4.6 Meios de pagamento, recebíveis, fiado e contas financeiras
+
+| ID | Regra | Origem | Estado |
+|----|-------|--------|--------|
+| FIN-015 | Venda em cartão credita imediatamente a conta financeira **interna**; sem cálculo de taxa da maquininha na V1; conciliação manual dos repasses com confirmação, data, valores e auditoria, **sem lançar novamente o crédito**; distinguir saldo interno de saldo bancário real. | [PT] | aprovada com alteração (FIN-066: taxa opcional) |
+| C-Q02 | **(a) Pix pela maquininha do restaurante** é tratado como o cartão (FIN-015): crédito na conta interna da maquininha e conciliação do repasse sem novo crédito. **(b) Vale-refeição e vale-alimentação** são aceitos na V1, passados na maquininha, com o mesmo tratamento do cartão; cada bandeira usada é um meio de pagamento configurável. | (a) [R01] (I-1); (b) [R01] (P3) | aprovada |
+| FIN-066 | **Taxa e prazo da operadora são opcionais.** Para cada meio passado na maquininha (crédito, débito, Pix na maquininha, cada bandeira de vale), as Configurações podem ter taxa e prazo de repasse, ambos opcionais. Sem taxa, o recebível esperado é o valor integral da venda. Na conciliação, a diferença entre o esperado e o valor efetivamente creditado é registrada como **despesa de taxa da operadora**, vinculada ao repasse conciliado, sem novo crédito da venda. Sem prazo, o recebível não tem data prevista e não gera alerta de atraso. | [R01] (P3, I-8) | aprovada |
+| FIN-053 | Pix na V1 é confirmado manualmente por autorizado após conferência; comprovante opcional não confirma sozinho. Distinguem-se Pix direto ao restaurante, Pix pela maquininha do restaurante e Pix na **conta pessoal do entregador**. Pix do cliente ao entregador, após confirmação, quita a parcela do pedido e gera **pendência do entregador**, sem creditar caixa ou conta do restaurante. O repasse posterior do entregador pela maquininha do restaurante é operação **separada**, vinculada à pendência, com meio real, data, valor, responsável e referência; após confirmação reduz ou quita a pendência, **sem criar segunda venda, receita ou pagamento do pedido**. Não compensa automaticamente a remuneração; sem taxas de maquininha na V1 (ver FIN-066); histórico, auditoria e idempotência. | [PT] | aprovada |
+| FIN-055 | Pagamentos mistos no delivery, em parcelas de dinheiro, Pix, cartão ou outros, cada uma com recebedor efetivo e destino; só o confirmado reduz o saldo do pedido; parcelas pendentes preservadas; vínculo com pedido, caixa ou conta e acerto do entregador, sem duplicidade e com auditoria. | [PT] | aprovada; estendida pela FIN-061 |
+| FIN-004 | Fiado para cliente cadastrado, concedido por proprietários ou autorizados; dívida, vencimento, pagamentos parciais e histórico; não registrar recebimento fictício. | [PT] | aprovada |
+| FIN-005 | O saldo da comanda pode ser convertido formalmente em Contas a Receber, permitindo o encerramento operacional sem pagamento fictício; limite de crédito individual; autorização; sem duplicar receita ou recebimento. | [PT] | aprovada |
+| FIN-006 | Cobrança e baixa de recebíveis selecionados, pagamentos parciais, alertas de atraso e autorização especial para novo fiado em situação de restrição; sem juros nem multa automáticos na V1. | [PT] | aprovada |
+| C-Q06 | Fiado acima do limite individual exige exceção por proprietário ou usuário habilitado, com justificativa, valores anterior e novo, autorizador e auditoria; a exceção não altera o limite cadastrado. Sem autorização, não se converte em Contas a Receber. | [PD] | aprovada |
+| C-Q15 | Restrição de crédito ativa bloqueia o fiado mesmo com limite livre. Exceção para uma operação específica, por autorizado, com motivo e auditoria, sem remover a restrição. Se a operação também ultrapassar o limite (C-Q06), a autorização deve cobrir expressamente as duas condições. | [PD] | aprovada |
+| FIN-012 | Retiradas pessoais de Valdeci e Vanessa em categoria própria, que não é despesa operacional; origem real no caixa ou numa conta, identificação individual, valor, data, motivo e auditoria; registro único. | [PT] | aprovada |
+| FIN-013 | Transferência entre contas financeiras é uma operação, com saída e entrada vinculadas, origem e destino obrigatórios, sem receita nem despesa, auditada e sem duplicidade. | [PT] | aprovada |
+| FIN-014 | Saldo inicial por conta e saldo calculado pelas movimentações; sem integração bancária automática na V1; ajustes só autorizados, com justificativa e auditoria; o saldo interno pode divergir do real. | [PT] | aprovada |
+
+### 4.7 Caixa por turno
+
+| ID | Regra | Origem | Estado |
+|----|-------|--------|--------|
+| FIN-007 | O caixa pode fechar com sobra ou falta, com justificativa (inclusive "causa desconhecida"), auditoria e consulta e reconhecimento posterior pelos proprietários; não bloqueia o próximo turno. | [PT] | aprovada |
+| FIN-008 | Sangrias e suprimentos só com permissão, motivo, responsável e auditoria; são movimentos internos de dinheiro, não receita nem despesa. | [PT] | aprovada |
+| FIN-009 | Fundo de troco variável, informado a cada abertura; o único caixa físico mantém dinheiro entre turnos, com contagem por quem assume; divergência na abertura exige justificativa e auditoria, sem bloquear. | [PT] | aprovada |
+| C-Q07 | A sangria do excedente no fechamento ou na passagem de turno é **opcional** e feita por autorizado, registrando valor, destino, responsável, horário e auditoria. Quem assume conta o dinheiro real e registra o fundo variável; divergências justificadas não bloqueiam a abertura. | [PD] | aprovada |
+| FIN-010 | Despesa paga no caixa gera um único lançamento financeiro vinculado à saída real; categoria e descrição obrigatórias, comprovante opcional; um limite configurável (inicialmente R$ 150) gera **apenas aviso e auditoria**, sem bloqueio nem autorização extra. O limite vale para **despesas avulsas**; não se aplica ao pagamento de remuneração no acerto do entregador, que tem fluxo e permissão próprios (FIN-043). | [PT]; escopo do limite aceito em [R01] | aprovada |
+| FIN-011 | Adiantamentos por funcionário, com valor, data, motivo e responsável, pagos pelo caixa ou por outro meio real; controle de saldo e acerto ou desconto manual; sem folha automática na V1; sem duplicidade e com auditoria. | [PT] | aprovada (termo "vale" trocado por "adiantamento") |
+| C-Q14 | **Consumo de funcionário.** A refeição do turno **não é registrada** no sistema. O consumo além dela (por exemplo, pizza para levar) é **venda pelo preço do cardápio**, lançada como débito do funcionário e descontada no acerto dele pelo mesmo controle de saldo da FIN-011; esse consumo **baixa o estoque** dos produtos controlados. Aceita-se que o estoque dos itens das refeições do turno diverja do sistema até a próxima contagem (FIN-021). | [R01] (P4) | aprovada |
+
+### 4.8 Entregas e acerto do entregador
+
+| ID | Regra | Origem | Estado |
+|----|-------|--------|--------|
+| EST-02 | Taxa de entrega calculada pela distância rodoviária (Google Maps): valor-base até 3 km e adicional por km excedente, arredondado para cima; se o cálculo falhar, valor manual autorizado com motivo e auditoria (FIN-040). | [PT] | aprovada; parâmetros na seção 6 |
+| FIN-033 | Vários endereços por cliente, com rótulo e preferido; o pedido de delivery preserva cópia do endereço confirmado; selecionar ou adicionar endereço e confirmar os dados antes do despacho; taxa por distância. | [PT] | aprovada |
+| FIN-039 | Mudança de endereço recalcula a taxa pela distância rodoviária, cobra ou devolve a diferença, atualiza a remuneração da entrega quando cabível e preserva valores históricos e acertos. | [PT] | aprovada |
+| FIN-040 | Se o cálculo de rota falhar, usuário autorizado pode informar a taxa manualmente, identificada como manual, com motivo e auditoria. A taxa manual **vale como taxa calculada** também para a remuneração (C-Q04). | [PT]; efeito na remuneração aceito em [R01] (I-2) | aprovada |
+| FIN-041 | Tentativa frustrada, ausência, recusa ou retorno não cancelam o pedido automaticamente; o retorno de mercadoria e valores é confirmado por autorizado; o acerto considera só valores reais e a taxa devida conforme a situação. | [PT] | aprovada |
+| FIN-042 | Em entrega frustrada, usuário autorizado decide a remuneração do entregador, independentemente da taxa do cliente; registra-se quem suporta o custo, sem movimento fictício. | [PT] | aprovada |
+| FIN-047 | ~~Entregador recebe integralmente a taxa de entrega **cobrada** nas entregas concluídas~~ → recebe a **taxa calculada pela regra normal da rota** (C-Q04), com exceções em falhas e ajustes autorizados; regra geral para todos; mudanças futuras não retroagem; alterações auditadas. | [PT]; alteração aceita em [R01] (S-1) | aprovada com alteração (C-Q04) |
+| C-Q04 | Quando há desconto, promoção ou frete grátis, o entregador recebe a **remuneração calculada pela regra normal da rota, antes do desconto comercial**, e o restaurante assume a diferença. Registram-se taxa calculada, desconto, taxa cobrada, remuneração e autorizador, sem compensação automática. | [PD] | aprovada; parâmetros na seção 6 |
+| FIN-043 | Acerto por entregador e período, com entregas e pendências, valores efetivamente arrecadados e devolvidos e taxas; devolver dinheiro e pagar remuneração são operações distintas; compensação só explícita; permissão e auditoria. | [PT] | aprovada |
+| FIN-044 | Liquidações parciais de acertos; pendências individualizadas e vinculadas; a conferência operacional pode encerrar com saldo pendente justificado e auditado, sem marcar quitação integral. | [PT] | aprovada |
+| FIN-045 | Acertos confirmados são imutáveis; correção por ajustes vinculados, com recálculo de saldo e movimentação financeira só com dinheiro efetivo; permissão, motivo, antes e depois e auditoria. | [PT] | aprovada |
+| FIN-046 | Comprovantes de acerto detalhados para consultar, imprimir ou gerar: período, entregas, recebidos, devoluções, taxas, ajustes, liquidações e pendências; histórico imutável; proprietários e autorizados veem todos, o entregador só os próprios. | [PT] | aprovada |
+| FIN-048 | Registra-se tudo o que o entregador efetivamente recebeu do cliente, incluindo a taxa, **sem descontar automaticamente a remuneração**: dinheiro entregue, troco real e líquido; diferencia-se dinheiro, Pix, cartão e outros, e o recebedor efetivo; vínculo ao pedido e ao acerto. | [PT] | aprovada; ver FIN-065 |
+| FIN-065 | **Gorjeta ou troco deixado diretamente com o entregador** (por exemplo, "pode ficar com o troco") pertence ao entregador e **fica fora do sistema**: não entra no caixa, no controle de gorjetas nem nos repasses. No acerto, o restaurante cobra exatamente o valor dos pedidos; uma sobra em mãos do entregador não gera diferença nem alerta, e só a falta gera pendência (FIN-056). Gorjetas pagas ao restaurante (Pix na conta da casa, cartão, dinheiro no caixa) seguem a FIN-003 e a FIN-059. | [R01] (P2) | aprovada |
+| FIN-049 | Fundo de troco individual variável do entregador; entrega e devolução são movimentos internos, não receita, despesa nem remuneração; confere-se utilização, devolução e diferenças, com pendências e auditoria. | [PT] | aprovada |
+| FIN-054 | Repasses parciais do Pix recebido na conta pessoal do entregador reduzem só os valores confirmados; as diferenças por entregador e pedido continuam pendentes, com regularização posterior vinculada, autorizada e auditada, sem recebimentos fictícios nem compensação automática com a remuneração. | [PT] | aprovada |
+| FIN-056 | Divergências de acerto exigem valor esperado, conferido, diferença, pessoa, período, responsável, classificação e justificativa; a pendência se mantém; regulariza-se por devolução real, correção administrativa ou ajuste autorizado, sem movimento fictício; a conferência operacional pode fechar sem quitação; só autorizado aprova ajustes, tudo auditado. | [PT] | aprovada |
+| C-Q16.3 | O período de trabalho do entregador é **independente do turno do caixa**: passar ou fechar o caixa não encerra o período do entregador, e encerrar o período não significa quitação financeira. | [PD] | aprovada |
+| FIN-057 | O entregador pode iniciar um novo período com pendências financeiras anteriores **só depois de alerta obrigatório e ciência registrada por autorizado**; as pendências continuam ligadas aos períodos originais, sem compensação, transferência, quitação ou reconhecimento definitivo de dívida contestada. | [PD] | aprovada (estava pausada no pacote de transferência) |
+
+### 4.9 Classificação gerencial e repasses a funcionários
+
+| ID | Regra | Origem | Estado |
+|----|-------|--------|--------|
+| FIN-058 | **Faturamento gerencial principal** = produtos líquidos de descontos + taxa de entrega efetivamente cobrada, reconhecido na **conclusão efetiva do pedido**. **Recebimentos** são reconhecidos na confirmação real de cada pagamento, inclusive antecipados e parciais. A remuneração do entregador é **despesa operacional** separada. Taxa de serviço e gorjetas são **controles separados**, fora do faturamento principal. Recebimentos efetivos, pendências e repasses permanecem discriminados. Tratamento fiscal, contábil e trabalhista exige validação profissional. | [PD] (REG-FIN-058 + C-Q01) | aprovada |
+| C-Q01 | Incorporada à FIN-058. | [PD] | incorporada em FIN-058 |
+| FIN-059 | Na V1, repasses de taxa de serviço e gorjetas a funcionários são **manuais** e registrados só depois do pagamento real, sem distribuição ou obrigação automática. Identificam funcionário, valor e composição por origem, conta ou caixa de saída, meio, data e hora, responsável, permissão e auditoria. Duplicidades são impedidas; correções são vinculadas, sem apagar histórico. Não alteram o faturamento original nem criam despesa ou pagamento fictício. | [PD] (REG-FIN-059) | aprovada |
+| FIN-060 | Repasses superiores aos valores **efetivamente recebidos e ainda não repassados** são bloqueados, separadamente para taxa de serviço e gorjeta, com validação atômica no backend, concorrência e idempotência; valores só cobrados não estão disponíveis. Distingue-se o saldo disponível da categoria do dinheiro efetivamente sob custódia do restaurante: **só conta como disponível o valor que está sob guarda do restaurante**; Pix na conta pessoal do entregador ou dinheiro ainda com ele não liberam repasse até chegarem ao restaurante (FIN-053). Correções na origem, auditadas, sem créditos fictícios. | [PD] (REG-FIN-060); custódia aceita em [R01] (I-6) | aprovada |
+
+### 4.10 Compras, fornecedores, estoque e contas a pagar
+
+| ID | Regra | Origem | Estado |
+|----|-------|--------|--------|
+| FIN-017 | Contas vencidas continuam no total a pagar e aparecem destacadas; pagamentos parciais e histórico; recorrentes geram vencimentos futuros; evitar duplicidade. | [PT] | aprovada |
+| C-Q08 | **Parcelas:** valores iguais, e a última parcela ajusta os centavos para a soma bater com o total; vencimentos no mesmo dia do mês (no último dia do mês quando o dia não existir); sem ajuste para dia útil na V1; datas sempre editáveis; em compras com nota fiscal, valem as datas do fornecedor. | [R01] (I-4) | aprovada |
+| FIN-018 | Compras vinculadas a estoque e a Contas a Pagar; parcelas por vencimento e saldo; entrada em estoque só após a conferência da quantidade realmente recebida, inclusive parcial; compra, recebimento e pagamento separados. | [PT] | aprovada |
+| C-Q05 | **Falta no recebimento de compra:** a conta a pagar permanece pelo valor da nota; a falta conferida vira **pendência com o fornecedor**, tratada por abatimento, crédito ou reembolso conforme a FIN-019 e corrigida por operação vinculada (FIN-028). O estoque entra só pela quantidade recebida (FIN-018). | [R01] (I-3) | aprovada |
+| FIN-019 | Devolução a fornecedor vinculada à compra, com estoque ajustado pela movimentação física real; tratamento financeiro por abatimento, crédito ou reembolso, sem duplicar; motivo, permissão, auditoria e histórico. | [PT] | aprovada |
+| FIN-020 | Perdas, quebras e vencimentos ajustam o estoque com motivo, quantidade, autorização e auditoria; sem lançamento financeiro fictício. | [PT] | aprovada |
+| FIN-021 | Inventário total ou parcial, com contagem por pessoas habilitadas e ajuste só por permissão específica; esperado, contado, diferença, responsáveis, datas, justificativa e auditoria; sem ajuste duplicado nem movimento financeiro fictício. | [PT] | aprovada |
+| FIN-022 | Estoque mínimo por produto controlado; alertas e sugestão de compra, sem pedido automático; disponibilidade comercial independente do saldo. | [PT] | aprovada |
+| FIN-023 | Controle de validade na V1 sem lotes nem quantidades por validade; alertas e restrições respeitam essa limitação. | [PT] | aprovada; especificada pela FIN-024 |
+| FIN-024 | Uma data de validade de referência, manual, por produto, sem lotes; alerta interno com antecedência configurável, opção de bloqueio comercial conforme configuração e auditoria de exceções; não inferir unidades vencidas. | [PT] | aprovada |
+| FIN-025 | Um único saldo de estoque por produto no estabelecimento, sem localizações; mover entre depósito e atendimento não é transferência de estoque; ajustes auditados, sem receita ou despesa fictícia. | [PT] | aprovada |
+| FIN-026 | Compras por embalagem convertidas à unidade-base só após o recebimento conferido, com fator por apresentação de compra; frações só se a unidade-base permitir; estoque único e auditoria. | [PT] | aprovada |
+| FIN-027 | Custo médio ponderado só sobre o estoque realmente recebido; margem bruta estimada só para itens controlados com custo conhecido, não para ingredientes de pizza por ficha técnica na V1. | [PT] | aprovada |
+| FIN-028 | Compra recebida não é sobrescrita; correção por operação vinculada, afetando estoque, custo e Contas a Pagar só quando pertinente; permissão, justificativa e auditoria, sem duplicidade. | [PT] | aprovada |
+| FIN-029 | Compra sem recebimento pode ser cancelada; com recebimento parcial ou total, exige devolução ou ajuste real; cancelam-se só obrigações não pagas; valores pagos exigem crédito ou reembolso; histórico, autorização, motivo e auditoria. | [PT] | aprovada |
+| FIN-030 | Fornecedor exige nome ou razão social; CPF/CNPJ, contatos, endereço e observações opcionais; CPF/CNPJ único quando informado; alerta de nomes parecidos; com histórico, só inativar; alterações auditadas. | [PT] | aprovada |
+| FIN-031 | Condição padrão opcional por fornecedor, editável na compra; histórico de preço por produto, fornecedor, data e unidade de compra, com comparação; sem módulo de cotação automática na V1. | [PT] | aprovada |
+
+### 4.11 Clientes e cardápio digital
+
+| ID | Regra | Origem | Estado |
+|----|-------|--------|--------|
+| FIN-032 | Cliente exige só o nome; telefone, CPF, endereço e observações opcionais conforme a operação; CPF único se informado; alerta de telefone repetido; com histórico não se exclui definitivamente, mas pode-se inativar conforme a LGPD. | [PT] | aprovada |
+| FIN-034 | Cardápio digital sem conta nem senha; coletam-se dados mínimos conforme entrega ou retirada; a consulta por telefone não pode expor nem reutilizar dados de terceiro sem confirmação segura. | [PT] | aprovada |
+| FIN-036 | O cliente solicita cancelamento pelo cardápio, mas só autorizado efetiva; pedidos não iniciados podem ser cancelados, etapas avançadas exigem avaliação específica; motivo e auditoria; pedido pago exige estorno ou reembolso vinculado, sem duplicidade. | [PT] | aprovada |
+| FIN-037 | Usuário autorizado pode alterar pedido confirmado em qualquer etapa, inclusive despachado, **sem avaliação prévia obrigatória da etapa**; histórico e recálculo de preços, descontos e saldo, com cobrança complementar ou estorno, e auditoria. Alteração é diferente de cancelamento (C-Q03). | [PT] | aprovada |
+| FIN-038 | Alteração de pedido despachado sincroniza e destaca a mudança para o entregador; nova preparação, retirada ou endereço gera pendência operacional, sem bloquear; auditoria de antes e depois, responsável, data e hora, notificações e efeitos financeiros. | [PT] | aprovada |
+
+### 4.12 Decisões da Base (DEC-1 a DEC-16) e divergências D-01 a D-15
+
+Quando a coluna "Resolvida por" cita outro ID, a regra vigente é a daquele ID.
+
+| Item da Base | Resolvida por | Estado |
+|--------------|---------------|--------|
+| DEC-1 / D-01: painel inclui conta vencida? | FIN-017 (vencidas no total, destacadas) | superada por FIN-017 |
+| DEC-2 / D-02: promoção vale em quais canais? | D-02 + C-11 (cada promoção define seus canais) | superada por C-11 |
+| DEC-3 / D-03: barra do atendente | D-03 (menu por permissão) | superada por D-03 |
+| DEC-4 / D-04: aba Perfil do entregador | D-04 (pelo avatar) | superada por D-04 |
+| DEC-5 / D-05: perfil Cozinha | D-05 | superada por D-05 |
+| DEC-6 / D-06: quem acessa Configurações | D-06 | superada por D-06 |
+| DEC-7 / D-07: gerente e Financeiro | C-09 (permissão específica) | superada por C-09 |
+| DEC-8 / D-09: telas iniciais | C-06 para atendente e garçom; caixa → Caixa do turno e entregador → Minhas entregas, como no design | superada por C-06 |
+| DEC-9 / D-13: WhatsApp | D-13 | superada por D-13 |
+| DEC-10 / D-11: código de acesso | D-11 | superada por D-11 |
+| DEC-11 / C-01: taxa de entrega | EST-02 + FIN-039/040/047 + C-Q04 | superada; parâmetros na seção 6 |
+| DEC-12: Playwright | Aprovada | aprovada |
+| DEC-13: início do backend | — | **em aberto** (seção 8) |
+| DEC-14 / D-15: lista única de produtos | D-02 (catálogo central) + C-10 (variações) | superada por D-02 |
+| DEC-15: o adiantamento sai do caixa? | FIN-011 (pago pelo caixa ou por outro meio real, com movimento) | superada por FIN-011 |
+| DEC-16: pagamento em dinheiro entra no caixa? | FIN-048, FIN-053, FIN-055, FIN-061 (seção 5.2) | superada; regra derivada |
+| D-08, D-10, D-14: dados divergentes entre telas | D-08 e D-10 (fonte única de pedidos e comandas; a ocupação das mesas vem das comandas abertas) | superada |
+| D-12: número fixo no cardápio | D-12 + C-Q10 | superada |
+| C-04: painel não reflete a operação | FIN-058 (definições) | superada |
+| C-08: um caixa e um operador fixos | EST-01 (caixa único) + FIN-009 (quem assume conta) | superada |
+
+---
+
+## 5. Regras consolidadas por tema
+
+Esta seção não cria regras: mostra como as regras da seção 4 se combinam nos pontos em que a leitura isolada pode levar a erro.
+
+### 5.1 Ordem de cálculo do valor de um pedido
+
+1. Preço da variação (C-10) no canal do pedido (D-02).
+2. Promoção automática: só a de menor preço quando houver mais de uma (PRC-002). Meio a meio: maior preço elegível dos dois sabores, já com promoção (C-Q13).
+3. Bordas e adicionais, com preço próprio (C-10).
+4. Desconto manual autorizado sobre o preço já promocional (PRC-001, C-03), sem total negativo.
+5. **Subtotal de produtos líquidos** = soma dos itens depois dos passos 1 a 4, sem itens cancelados (C-Q03).
+6. Taxa de entrega cobrada (EST-02, com o desconto comercial, se houver; C-Q04).
+7. Taxa de serviço = percentual × subtotal de produtos líquidos (C-Q12), quando aplicada e não removida (FIN-003).
+8. Gorjeta espontânea paga ao restaurante (FIN-003).
+9. **Total da conta** = 5 + 6 + 7 + 8.
+
+### 5.2 Para onde vai o dinheiro de cada pagamento (DEC-16 derivada)
+
+| Meio e recebedor | Ao confirmar | Entra no restaurante quando |
+|------------------|--------------|-----------------------------|
+| Dinheiro recebido no caixa | Quita a parcela; lança entrada no caixa aberto | Na confirmação |
+| Dinheiro recebido pelo entregador | Quita a parcela; gera pendência do entregador | Quando ele devolve no acerto (FIN-043), com entrada no caixa |
+| Pix direto na conta do restaurante | Quita a parcela; lança entrada na conta | Na confirmação manual (FIN-053) |
+| Pix na conta pessoal do entregador | Quita a parcela; gera pendência do entregador; **não** credita o restaurante | Quando ele repassa (FIN-053, FIN-054) |
+| Cartão, Pix na maquininha ou vale | Quita a parcela; credita a conta interna da maquininha e cria o recebível de repasse | Na conciliação do repasse, sem novo crédito; a diferença vira taxa da operadora (FIN-015, FIN-066) |
+| Fiado | Não é pagamento: o saldo vira recebível (FIN-005) | Quando o cliente paga o recebível |
+
+Nunca há dois lançamentos do mesmo dinheiro (invariante 1). O protótipo mostrava "Pix e cartão entraram no caixa do turno", o que é incorreto: o caixa físico só recebe dinheiro.
+
+### 5.3 Pagamento parcial, divisão e remoção da taxa de serviço
+
+- Cada pagamento é atribuído aos componentes (FIN-061). Por padrão, a atribuição é proporcional ao saldo pendente (FIN-064); o operador pode editar e dividir livremente (FIN-062).
+- O saldo de cada componente nunca fica negativo por atribuição. Quando a remoção da taxa de serviço (FIN-063) deixa o valor pago acima do novo total, o excedente é **valor a devolver**, e o reembolso só é registrado quando a devolução é efetiva (FIN-016).
+- A comanda só encerra quitada ou com o saldo convertido formalmente em recebível (FIN-002, FIN-005, FIN-062).
+
+### 5.4 Remuneração do entregador
+
+- Base: **taxa calculada** pela rota (EST-02, FIN-047 alterada, C-Q04), ou a taxa manual quando o cálculo falhou (FIN-040).
+- Desconto ou frete grátis para o cliente não reduz a remuneração; o restaurante assume a diferença (C-Q04).
+- Exceções: entrega frustrada (FIN-042) e ajustes autorizados.
+- Mudança de endereço recalcula a taxa e, quando cabível, a remuneração (FIN-039).
+- O pagamento da remuneração é operação separada da devolução de dinheiro (FIN-043); nenhum cálculo os compensa automaticamente (FIN-048, FIN-053).
+- Gorjeta deixada com o entregador é dele e não entra no acerto (FIN-065).
+
+### 5.5 Repasse de taxa de serviço e gorjeta a funcionários
+
+- **Disponível para repasse**, por categoria (serviço e gorjeta) = valores atribuídos à categoria em pagamentos confirmados **e sob guarda do restaurante** − repasses já feitos (FIN-060, FIN-061).
+- Exemplo: se o pagamento de R$ 50 da seção 4.5 foi em Pix na conta pessoal do entregador, os R$ 4,55 de serviço só ficam disponíveis depois do repasse do entregador ao restaurante.
+- **Taxa removida depois de repassada (FIN-063, interpretação I-7):** o saldo disponível da categoria pode ficar **negativo**; ele aparece para os proprietários como pendência de conferência; novos repasses da categoria ficam bloqueados enquanto o saldo for negativo (FIN-060); **nenhuma ação automática** recai sobre o funcionário. A forma de regularização é decidida manualmente, caso a caso, e deve ser validada por profissional trabalhista.
+
+### 5.6 Caixa, entregador e períodos
+
+- O turno do caixa (EST-01, FIN-007, FIN-009, C-Q07) e o período do entregador (C-Q16.3) são independentes. Fechar o caixa não fecha nem quita o período do entregador.
+- Pendências do entregador são guardadas **por evento**, ligadas a entregador, pedido e período de origem (FIN-044, FIN-054, FIN-057).
+- Iniciar novo período com pendências antigas exige alerta e ciência registrada de autorizado (FIN-057); não há bloqueio automático nem compensação.
+
+### 5.7 Faturamento, recebimento e resultado (FIN-058)
+
+| Indicador | Composição | Momento |
+|-----------|-----------|---------|
+| Faturamento principal | Produtos líquidos + taxa de entrega cobrada | Conclusão do pedido (servido, retirado ou entregue) |
+| Cancelamento depois da conclusão | Reduz o faturamento | Na data do cancelamento, sem reescrever o período original |
+| Recebimentos | Pagamentos confirmados, por meio e recebedor | Confirmação de cada pagamento |
+| Taxa de serviço e gorjetas | Controle separado: cobrado, recebido, repassado, disponível | — |
+| Remuneração de entregadores | Despesa operacional | Quando devida |
+| Taxa da operadora | Despesa | Na conciliação (FIN-066) |
+| Movimentos internos e retiradas pessoais | Fora de receita e de despesa operacional | — |
+
+> O tratamento do cancelamento depois da conclusão e a definição de "conclusão" por tipo de pedido são leituras técnicas da FIN-058 apresentadas na reconciliação de 01/12/2026.
+
+---
+
+## 6. Parâmetros operacionais
+
+São **dados**, não decisões: o sistema tem de permitir configurá-los, e nenhum valor abaixo pode ser fixado no código. Onde o protótipo tem um valor de exemplo, ele **não** é o valor aprovado.
+
+| Parâmetro | Regra | Valor | Valor do protótipo (não aprovado) |
+|-----------|-------|-------|-----------------------------------|
+| Valor-base da entrega (até 3 km) | EST-02 | **a informar** | R$ 8 fixo; faixas de 2 km |
+| Adicional por km excedente | EST-02 | **a informar** | — |
+| Endereço de origem das rotas | EST-02 | **a informar** | — |
+| Distância máxima ou área atendida | EST-02 | **a informar** | "acima de 8 km não entrega" |
+| Percentual da taxa de serviço | FIN-003 | **a informar** | — |
+| Contas financeiras e saldos iniciais | FIN-014 | **a informar** | — |
+| Conta de destino de cada meio de pagamento | FIN-015, FIN-053 | **a informar** | — |
+| Bandeiras de vale aceitas; taxa e prazo por meio (opcionais) | C-Q02, FIN-066 | **a informar** | — |
+| Limite de aviso para despesa no caixa | FIN-010 | R$ 150 (valor inicial aprovado) | — |
+| Horários semanais por turno e calendário especial | C-Q16.1 | **a informar** | horários do design |
+| Confirmação automática de pedidos do cardápio | C-05 | manual (padrão aprovado) | — |
+| Proteção automática de estoque no cardápio público | C-Q11 | **a informar** (ligada ou desligada) | — |
+| Dados do restaurante (CNPJ, endereço, domínio do cardápio) | — | **a informar** | — |
+| Categorias de produtos, despesas e retiradas | FIN-010, FIN-012 | **a informar** | categorias do design |
+| Antecedência do alerta de validade | FIN-024 | **a informar** | — |
+| Bloqueio comercial por validade | FIN-024 | **a informar** | — |
+| Atraso para alerta de recebível | FIN-006, FIN-066 | **a informar** | — |
+| Estoque mínimo por produto | FIN-022 | **a informar** | — |
+| Limite de crédito por cliente | FIN-005 | **a informar** | — |
+| Fatores de embalagem por apresentação | FIN-026 | **a informar** | — |
+| Tempo para alerta de atraso na cozinha | — | **a informar** | 12 min |
+| Modelos de mensagem do WhatsApp | D-13 | **a informar** | — |
+
+## 7. Fora do escopo da V1
+
+| Tema | Origem |
+|------|--------|
+| Emissão integrada de NFC-e | C-Q09 |
+| Pedidos agendados e encomendas com data futura | C-Q16.2 |
+| Fidelidade, cashback, pontos e carteira de créditos | C-Q16.5 |
+| Chatbot e pedidos pela conversa do WhatsApp | D-13 |
+| Portal automatizado de LGPD | C-Q16.4 |
+| Integração bancária automática | FIN-014 |
+| Juros e multa automáticos | FIN-006 |
+| Distribuição automática de taxa de serviço e gorjeta; folha automática | FIN-003, FIN-011, FIN-059 |
+| Ficha técnica com baixa de ingredientes | C-12, FIN-027 |
+| Lotes e validade por quantidade | FIN-023, FIN-024 |
+| Localizações de estoque | FIN-025 |
+| Cotação automática de compras | FIN-031 |
+| Ajuste de vencimento para dia útil | C-Q08 |
+| Confirmação automática de Pix | FIN-053 |
+
+## 8. Itens em aberto
+
+| # | Item | Natureza | Bloqueia |
+|---|------|----------|----------|
+| 1 | **Autorização para iniciar o backend** (DEC-13) | Autorização do proprietário | Toda a implementação |
+| 2 | Parâmetros da seção 6 | Dados do proprietário | Taxa de entrega, taxa de serviço, contas e horários, na configuração inicial; não bloqueiam o modelo |
+| 3 | Texto original integral de FIN-001 a FIN-056 e de C-Q09, C-Q10, C-Q12, C-Q16.1, C-Q16.3 e C-Q16.5 | Fonte documental | Nada; pode refinar critérios de aceite |
+| 4 | Validação fiscal, contábil e trabalhista da FIN-058, da FIN-059 e da regularização da FIN-063 | Profissional externo | Relatórios oficiais; não bloqueia o controle gerencial |
+| 5 | Escala e folga de entregadores e funcionários (Base 10.2) | Não decidido | Nada na V1; o sistema não registra escala até haver decisão |
+| 6 | Cupons promocionais com código (Base 10.2) | Não decidido; a C-Q16.5 só exclui fidelidade e cashback | Nada na V1; sem cupons até haver decisão |
+| 7 | Impressão térmica: modelo e conexão | Dado técnico do restaurante | Impressão de comandas e comprovantes |
+
+---
+
+## 9. Protótipo: comportamentos superados
+
+O frontend atual foi feito a partir do design, antes destas decisões. Os comportamentos abaixo **contrariam** este documento. Eles não são apagados do histórico; serão corrigidos quando a implementação for autorizada. As linhas citadas referem-se ao commit `22a5db9`.
+
+### 9.1 Código
+
+| Comportamento do protótipo | Onde | Regra vigente |
+|----------------------------|------|---------------|
+| Fundo de troco fixo de R$ 200; "movimento a retirar" = tudo acima disso | `frontend/src/domain/caixa.ts:14,36` | FIN-009, C-Q07 |
+| "Desfazer" apaga o último movimento do caixa | `frontend/src/services/mock/caixa.ts:17-19` | FIN-050, invariante 9 |
+| Taxa de entrega fixa de R$ 8 e remuneração = entregas × R$ 8 | `frontend/src/domain/entregas.ts:3,43` | EST-02, FIN-047, C-Q04 |
+| Acerto bloqueado enquanto houver pendência; recebe tudo ou nada | `frontend/src/domain/entregas.ts:48-53`; `frontend/src/services/mock/entregas.ts:22-31` | FIN-044, FIN-057, C-Q16.3 |
+| "Pix, já pago" sem confirmação | `frontend/src/domain/entregas.ts:29` | FIN-035, FIN-053 |
+| Uma única forma de pagamento por entrega | `frontend/src/domain/entregas.ts:24` | FIN-055, FIN-061 |
+| Entregador padrão "Diego" no Quadro | `frontend/src/domain/pedidos.ts:86` | C-07 |
+| Número do pedido gerado no navegador | `frontend/src/services/mock/pedidos.ts:10` | D-12, C-Q10 |
+| Acrescentar itens reabre pedido concluído | `frontend/src/services/mock/pedidos.ts:54-60` | D-10 (novo pedido na comanda) |
+| Receber pagamento não lança nada no caixa | `frontend/src/services/mock/pedidos.ts:61-64` | Seção 5.2 |
+| Mensagem "entraram no caixa do turno", incluindo Pix e cartão | `frontend/src/features/pedidos/ReceberPagamentoPage.tsx:85` | Seção 5.2 |
+| `Payment` sem identificador, recebedor, destino nem componentes | `frontend/src/domain/pagamento.ts:13-17` | FIN-051, FIN-061 |
+| Pagamento prévio fixo no componente | `frontend/src/features/pedidos/ReceberPagamentoPage.tsx:22` | FIN-052 |
+| "Marcar como paga" sobrescreve o valor da conta | `frontend/src/services/mock/financeiro.ts:21-23`; `frontend/src/features/financeiro/FinanceiroPage.tsx:330` | FIN-017 |
+| Cartão listado como conta a receber | `frontend/src/mocks/financeiro.ts:23-24` | FIN-015 |
+| "Informar saldo" sobrescreve o saldo calculado | `frontend/src/services/mock/financeiro.ts:50-52` | FIN-014 |
+| Total de contas a pagar do painel exclui as vencidas | `frontend/src/domain/painel.ts:142-143` | FIN-017 |
+| Cardápio abre com os dados de uma cliente real do design | `frontend/src/domain/cardapio.ts:27` | FIN-034 |
+| Cadastro de cliente exige telefone | `frontend/src/features/cadastros/ClienteForm.tsx:21` | FIN-032 |
+| Interruptores de disponibilidade separados em Estoque e Produtos | `frontend/src/services/mock/estoque.ts:20`; `frontend/src/services/mock/produtos.ts` | C-12, C-Q11 |
+| Título "A pizzaria está aberta" fixo; bloqueio só por produto | `frontend/src/features/cardapio/CardapioClientePage.tsx:100,158` | C-05, C-Q16.1 |
+| Interruptor "confirmar pedidos do cardápio" sem efeito | `frontend/src/services/mock/pedidos.ts:36` | C-05 |
+| Permissões por perfil, não por pessoa; menu não segue as permissões | `frontend/src/domain/access.ts`; `frontend/src/mocks/permissoes.ts` | C-06, D-05, D-06, C-09 |
+| Perfil "Cozinha" na tela de Permissões | `frontend/src/mocks/permissoes.ts:12` | D-05 |
+| Qualquer PIN de 4 dígitos entra | `frontend/src/services/mock/auth.ts:15-19` | D-11 |
+| Rótulo "Até R$ 150,00 por saída" sugere teto | `frontend/src/mocks/permissoes.ts:17` | FIN-010 (só aviso) |
+| Adiantamento chamado de "vale" e sem saída do caixa | `frontend/src/features/funcionarios/FuncionariosPage.tsx:13`; `frontend/src/services/mock/funcionarios.ts` | FIN-011, glossário |
+| "Encomenda de 40 pizzas" em contas a receber | `frontend/src/mocks/financeiro.ts:26` | C-Q16.2 |
+| Contagem de estoque ajusta o saldo direto | `frontend/src/services/mock/estoque.ts:11-19` | FIN-021 |
+| Contas das parcelas pelo valor integral, sem entrada no estoque; parcelas com data e centavos errados | `frontend/src/services/mock/compras.ts`; `frontend/src/services/mock/financeiro.ts:31-41` | FIN-018, C-Q05, C-Q08 |
+
+### 9.2 Testes que fixam regra superada
+
+Devem ser atualizados junto com o código correspondente, nunca antes.
+
+| Teste | Regra antiga | Regra vigente |
+|-------|--------------|---------------|
+| `frontend/src/domain/painel.test.ts:43` | Total sem vencidas | FIN-017 |
+| `frontend/src/domain/entregas.test.ts:12,15` | Entregas × R$ 8; acerto bloqueado | FIN-044, FIN-047, C-Q04 |
+| `frontend/src/domain/caixa.test.ts:6` | Esperado que depende do fundo de R$ 200 do mock | FIN-009 |
+| `frontend/e2e/entregas.spec.ts:7` | "Enviar com Diego" | C-07 |
+| `frontend/e2e/pedidos.spec.ts:26` | Taxa de R$ 8,00 | EST-02 |
+| `frontend/e2e/compras-financeiro.spec.ts:4-14` | Parcelas viram contas pelo valor integral, sem estoque | FIN-018, C-Q05 |
+| `frontend/e2e/compras-financeiro.spec.ts:21` | Compra paga em dinheiro só sai do caixa | FIN-010 |
+
+### 9.3 O que já está compatível e testado
+
+Divisão em partes iguais, validação de pagamento misto e parcial e cálculo de troco (`frontend/src/domain/pagamento.ts`, testados em `frontend/src/domain/pedidos.test.ts:23-35`), compatíveis com parte da FIN-002 e da FIN-062. A conferência de diferença do caixa (`frontend/src/domain/caixa.ts:31-45`) é compatível com a FIN-007 e pode servir de modelo para a FIN-056. Tudo o mais está ausente ou superado.
+
+---
+
+## 10. Critérios de aceite
+
+Cada critério se verifica por teste automatizado no backend. Os critérios 1 a 13 vêm da auditoria de rastreabilidade (`docs/AUDITORIA_RASTREABILIDADE.md`, D.5); os 14 a 27 cobrem as decisões desta versão.
+
+1. **Idempotência:** reenviar o mesmo pagamento (mesma chave) não cria um segundo registro; dois pagamentos legítimos iguais exigem confirmação explícita e ficam com IDs distintos (FIN-051).
+2. **Pix no entregador:** a confirmação quita a parcela do pedido, cria uma pendência do entregador e **não** altera caixa nem conta; o repasse pela maquininha reduz a pendência e **não** cria venda, receita nem pagamento do pedido (FIN-053).
+3. **Repasse parcial do entregador:** de R$ 50 de pendência, um repasse de R$ 30 deixa R$ 20 pendentes, ligados ao pedido e ao entregador (FIN-054).
+4. **Remuneração:** nenhum cálculo desconta a remuneração do dinheiro devolvido sem uma operação explícita de compensação (FIN-043, FIN-048).
+5. **Cartão:** a venda credita a conta interna uma vez; a conciliação do repasse muda o estado para "conciliado" sem novo crédito (FIN-015).
+6. **Reversão:** corrigir um pagamento gera uma reversão e um novo lançamento; o saldo final é igual ao de um lançamento correto feito desde o início; nada é apagado (FIN-050).
+7. **Estorno:** a devolução fica pendente até a confirmação da saída real; uma segunda devolução do mesmo valor é recusada (FIN-016).
+8. **Caixa:** fechar com diferença sem justificativa é recusado; com "causa desconhecida", é aceito; o próximo turno abre normalmente (FIN-007, FIN-009).
+9. **Fiado:** converter em recebível encerra a comanda sem criar pagamento; o recebível não aparece em "recebido" (FIN-005, invariante 5).
+10. **Compra:** registrar a compra não muda o estoque; só o recebimento conferido muda, pela quantidade recebida (FIN-018, invariante 8).
+11. **Movimentos internos:** sangria, suprimento, fundo do entregador e transferência não aparecem em receita nem em despesa (FIN-008, FIN-013, FIN-049).
+12. **Autorização:** para cada operação sensível, uma chamada de API com usuário sem permissão é recusada e não grava nada (D-06, invariante 10).
+13. **Conta a pagar parcial:** pagar R$ 100 de uma conta de R$ 300 deixa R$ 200 em aberto, e a conta continua entre as pendentes (FIN-017).
+14. **Alocação proporcional:** com saldo de R$ 100,00 em produtos e R$ 10,00 em serviço, um pagamento de R$ 50,00 sem edição é atribuído como R$ 45,45 e R$ 4,55; a soma das atribuições é sempre igual ao valor pago; uma edição que exceda o saldo de um componente é recusada (FIN-061, FIN-064).
+15. **Disponibilidade de repasse:** com R$ 4,55 de serviço recebidos no caixa e nada repassado, um repasse de R$ 4,56 é recusado e um de R$ 4,55 é aceito; duas requisições simultâneas de R$ 4,55 resultam em um único repasse (FIN-060).
+16. **Custódia:** serviço atribuído a um Pix na conta pessoal do entregador não fica disponível para repasse até o repasse do entregador ser confirmado (FIN-060, FIN-053).
+17. **Remoção da taxa depois do repasse:** remover a taxa de serviço de uma conta cuja taxa já foi repassada deixa o saldo da categoria negativo, visível aos proprietários; o repasse anterior continua no histórico; um novo repasse da categoria é recusado (FIN-063, FIN-060).
+18. **Remoção da taxa com pago acima do novo total:** o excedente aparece como valor a devolver, sem reembolso registrado até a confirmação da devolução real (FIN-063, FIN-016).
+19. **Remuneração com desconto:** numa entrega com taxa calculada de R$ X e frete grátis, a taxa cobrada é zero, a remuneração é R$ X e o desconto fica registrado com o autorizador (C-Q04).
+20. **Gorjeta ao entregador:** num pedido de R$ 47 pago com R$ 50 em dinheiro, em que o entregador ficou com o troco, o acerto espera R$ 47; a entrega de R$ 47 fecha sem diferença; a entrega de R$ 45 gera pendência de R$ 2 (FIN-065, FIN-056).
+21. **Taxa da operadora:** com taxa em branco, uma venda de R$ 100 em vale cria recebível de R$ 100; um repasse de R$ 94 conciliado registra R$ 6 de despesa de taxa da operadora, quita o recebível e não altera a venda nem o faturamento (FIN-066).
+22. **Promoções sobrepostas:** com duas promoções automáticas válidas para o mesmo item, o preço aplicado é o menor, e só uma promoção fica registrada no item (PRC-002).
+23. **Ordem promoção e desconto:** preço R$ 60, promoção R$ 50 e desconto manual de 10% resultam em R$ 45; um desconto que levaria o total abaixo de zero é recusado (PRC-001).
+24. **Novo período do entregador com pendências:** iniciar o período sem a ciência registrada de um autorizado é recusado; com ciência, o período inicia e as pendências antigas continuam ligadas aos períodos de origem (FIN-057).
+25. **Número do pedido:** um envio do cardápio recusado pela validação não consome número; um pedido criado e depois recusado pela equipe mantém o número, e a sequência não tem buracos causados por validação (C-Q10, D-12).
+26. **Parcelas:** R$ 100,00 em 3 parcelas a partir de 31/01 gera R$ 33,33, R$ 33,33 e R$ 33,34, com vencimentos em 31/01, 28/02 (ou 29/02) e 31/03 (C-Q08).
+27. **Falta no recebimento:** nota de 10 unidades com 8 recebidas gera conta a pagar pelo valor da nota, entrada de 8 no estoque e uma pendência com o fornecedor pelo valor de 2 (C-Q05).
+
+---
+
+## 11. Matriz de origem
+
+De onde vem cada ID desta versão. A matriz de rastreabilidade com o código continua em `docs/AUDITORIA_RASTREABILIDADE.md` (seção B), que deve ser atualizada a cada versão deste documento.
+
+| Fonte | IDs |
+|-------|-----|
+| Base (`docs/BASE_DOCUMENTO_MESTRE.md`, commit `03fe273`) | DEC-1 a DEC-16, D-01 a D-15, C-01 a C-12 (achados) |
+| Pacote de transferência (01/12/2026) | EST-01 a EST-03, C-03, C-05, C-06, C-07, C-09 a C-12, D-02 a D-06, D-08, D-10 a D-13, FIN-001 a FIN-056, invariantes 1 a 12 |
+| Pacote de decisões aprovadas (01/12/2026) | C-Q01, C-Q03, C-Q04, C-Q06, C-Q07, C-Q09 a C-Q13, C-Q15, C-Q16.1 a C-Q16.5, FIN-057, PRC-001 (REG-DESC-01), FIN-058 a FIN-063 (REG-FIN-058 a 063) |
+| Reconciliação com o proprietário (01/12/2026) | FIN-064 (P1), FIN-065 (P2), C-Q02 e FIN-066 (P3, I-1, I-8), C-Q14 (P4), PRC-002 (P5), C-Q05 (I-3), C-Q08 (I-4); alterações e complementos em FIN-010, FIN-040 (I-2), FIN-047 (S-1), FIN-060 (I-6), FIN-063 (I-7), C-Q10 (I-5), D-05 (S-2); invariante 13 |
