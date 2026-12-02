@@ -1,4 +1,5 @@
 import type { ColumnType, Generated, Insertable, Selectable } from 'kysely';
+import type { Perfil, Permissao, TelaInicial } from '../acesso/permissoes.ts';
 
 /** Colunas `jsonb`: grava qualquer valor serializável, lê como `unknown`. */
 type Json = ColumnType<unknown, unknown, never>;
@@ -21,9 +22,31 @@ export interface AuditoriaTable {
   request_id: string | null;
 }
 
+export interface PessoaTable {
+  id: Generated<string>;
+  nome: string;
+  apelido: string | null;
+  cargo: string;
+  perfil: Perfil;
+  tela_inicial: TelaInicial | null;
+  celular: string | null;
+  ativo: Generated<boolean>;
+  criado_em: ColumnType<Date, never, never>;
+  atualizado_em: ColumnType<Date, never, Date>;
+}
+
+export interface PessoaPermissaoTable {
+  pessoa_id: string;
+  permissao: Permissao;
+}
+
 export interface Database {
   auditoria: AuditoriaTable;
+  pessoa: PessoaTable;
+  pessoa_permissao: PessoaPermissaoTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;
 export type NovaAuditoria = Insertable<AuditoriaTable>;
+
+export type Pessoa = Selectable<PessoaTable>;

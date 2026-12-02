@@ -1,7 +1,9 @@
 import type { Migration } from 'kysely/migration';
 import * as m0001 from './0001_fundacao.ts';
+import * as m0002 from './0002_pessoas.ts';
 
 /** Lista explícita, em ordem. Uma migração nova entra aqui com o próximo número. */
 export const migrations: Record<string, Migration> = {
   '0001_fundacao': m0001,
+  '0002_pessoas': m0002,
 };

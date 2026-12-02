@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyServerOptions } from 'fastify';
+import { z } from 'zod';
 import type { Db } from './db/index.ts';
 import { rotasSaude } from './routes/saude.ts';
 
@@ -25,6 +26,9 @@ export function buildApp({ db, logger = false }: AppDeps) {
   });
 
   app.setErrorHandler((err: Error & { statusCode?: number; code?: string }, request, reply) => {
+    if (err instanceof z.ZodError) {
+      return reply.code(400).send({ erro: { codigo: 'dados_invalidos', mensagem: z.prettifyError(err) } });
+    }
     const status = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
     if (status >= 500) request.log.error({ err }, 'erro interno');
     // Erros internos não expõem detalhes; o request id liga a resposta ao log.
