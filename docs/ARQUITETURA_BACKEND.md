@@ -199,6 +199,22 @@ Erros: `400 dados_invalidos`, `401 sem_sessao` ou `codigo_errado`, `403 sem_perm
 | `GET /financeiro/maquininha`, `POST /financeiro/maquininha/conciliacoes`, `GET /financeiro/repasses` | `fin_ver` |
 | `PUT /financeiro/maquininha/taxas`, `POST /financeiro/repasses`, `/adiantamentos`, `/adiantamentos/acertos` | Acesso total |
 
+### 3.11 Compras, fornecedores e estoque (`src/compras/`, etapa 10)
+
+- **Quantidades em milésimos** da unidade base (1 kg = 1000), em `item_estoque` (un, kg, l). O **saldo** é a soma de `movimento_estoque` (entrada de compra, contagem com esperado e contado, perda com motivo).
+- **Compra** (`compra` + `compra_item`): registrar cria as contas a pagar com as parcelas da nota (`conta_pagar.compra_id`, `fornecedor_id`) e não mexe no estoque (critério 10). A chave da NF-e é única.
+- **Conferência** (`receberCompra`): todo item ligado a um item de estoque; entra o recebido na unidade base (`quantidade_compra × fator`); custo médio ponderado em `custo_medio` (centésimos de centavo por unidade, FIN-027); a falta vira `pendencia_fornecedor` pelo custo unitário da nota (C-Q05, critério 27).
+- **XML da NF-e:** lido no navegador (`frontend/src/domain/nfe.ts`); o backend recebe a compra já estruturada.
+- **Compra paga na hora:** conta a pagar do fornecedor quitada na mesma transação, pelo caixa (despesa) ou por uma conta.
+- **Permissões:** COM-001 do Documento Mestre.
+
+| Rota | Quem |
+|------|------|
+| `GET/POST /fornecedores`, `POST /fornecedores/pendencias/:id/resolver` | Acesso total ou gerente |
+| `POST /compras`, `GET /compras/:id`, `POST /compras/:id/recebimento` | Acesso total ou gerente |
+| `POST /compras/na-hora` | Acesso total ou gerente; em dinheiro, também `cx_despesa` |
+| `GET/POST /estoque`, `PUT /estoque/:id/minimo`, `POST /estoque/:id/contagens`, `/perdas` | Acesso total ou gerente |
+
 Dados de exemplo (produtos e preços do design, bordas e promoção inventadas; só com o catálogo vazio):
 
 ```bash

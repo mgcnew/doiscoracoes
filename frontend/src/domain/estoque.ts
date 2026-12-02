@@ -1,7 +1,7 @@
 /** Estoque: quantidades, mínimo e contagem. */
 
-export type StockUnit = 'un' | 'kg';
-export type StockCat = 'Bebida' | 'Ingrediente' | 'Embalagem';
+export type StockUnit = 'un' | 'kg' | 'l';
+export type StockCat = 'Bebida' | 'Ingrediente' | 'Embalagem' | 'Limpeza' | 'Outro';
 
 export interface StockMove {
   tipo: string;
@@ -20,13 +20,15 @@ export interface StockItem {
   contadoCurto: string;
   /** Bebidas baixam sozinhas a cada venda; o resto por contagem. */
   autoBaixa: boolean;
+  /** Com a API: custo médio por unidade, em reais (FIN-027). */
+  custoMedio?: number;
   /** null = não aparece no cardápio digital (ingrediente). */
   noCardapio: boolean | null;
   movs: StockMove[];
 }
 
 export const fmtQtd = (v: number, u: StockUnit) =>
-  u === 'kg' ? new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(v) + ' kg' : `${v} un`;
+  u === 'un' ? `${v} un` : new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(v) + ` ${u}`;
 
 export const abaixoDoMinimo = (i: Pick<StockItem, 'q' | 'min'>) => i.q < i.min;
 

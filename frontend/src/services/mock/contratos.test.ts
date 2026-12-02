@@ -24,13 +24,13 @@ describe('contratos simulados', () => {
 
   it('fornecedores: compra paga na hora em dinheiro sai do caixa; no Pix vira despesa paga', async () => {
     const movesAntes = mockCaixa.snapshot().moves.length;
-    await mockFornecedores.registrarCompraNaHora({ fornecedorId: 'horti', valor: 50, descricao: 'Tomate', forma: 'caixa', por: 'Rafael' });
+    await mockFornecedores.registrarCompraNaHora({ fornecedorId: 'horti', valor: 50, descricao: 'Tomate', origem: 'caixa', categoria: 'Alimentos', por: 'Rafael' });
     expect(mockCaixa.snapshot().moves.at(-1)).toMatchObject({ kind: 'despesa', valor: -50 });
     expect(mockCaixa.snapshot().moves.length).toBe(movesAntes + 1);
 
-    await mockFornecedores.registrarCompraNaHora({ fornecedorId: 'horti', valor: 30, descricao: 'Alface', forma: 'pix', por: 'Rafael' });
+    await mockFornecedores.registrarCompraNaHora({ fornecedorId: 'horti', valor: 30, descricao: 'Alface', origem: 'principal', categoria: 'Alimentos', por: 'Rafael' });
     expect(mockFinanceiro.snapshot().despesasRegistradas[0]).toMatchObject({ valor: 30, paga: true });
-    expect(mockFornecedores.snapshot().find((s) => s.id === 'horti')?.hist.slice(0, 2).map((h) => h.forma)).toEqual(['Pix', 'Dinheiro do caixa']);
+    expect(mockFornecedores.snapshot().find((s) => s.id === 'horti')?.hist.slice(0, 2).map((h) => h.forma)).toEqual(['Conta principal', 'Dinheiro do caixa']);
   });
 
   it('pedidos: dados de apoio do salão', async () => {
@@ -44,17 +44,19 @@ describe('contratos simulados', () => {
     const c = await mockCatalogo.getCatalogo();
     expect(c.categorias.map((x) => x.id)).toEqual(['G', 'M', 'B', 'R']);
     const nota = await mockCompras.notaEmConferencia();
-    expect(nota.numero).toBe('4907');
-    expect(nota.itens).toHaveLength(7);
+    expect(nota?.numero).toBe('4907');
+    expect(nota?.itens).toHaveLength(7);
   });
 
-  it('compras: confirmar cria uma conta a pagar por parcela escolhida', async () => {
+  it('compras: confirmar cria uma conta a pagar por parcela da nota (C-Q05: pelo valor da nota)', async () => {
     const nota = await mockCompras.notaEmConferencia();
+    if (!nota) throw new Error('sem nota');
     const antes = mockFinanceiro.snapshot().bills.length;
-    await mockCompras.confirmarCompra(nota, ['p2']);
+    const r = await mockCompras.confirmarCompra(nota, { recebido: { d: 90 }, vinculos: {}, fatores: {} });
     const novas = mockFinanceiro.snapshot().bills.filter((b) => b.fornecedor === nota.fornecedor && b.valor === 1106.4);
-    expect(mockFinanceiro.snapshot().bills.length).toBe(antes + 1);
-    expect(novas.map((b) => b.data)).toEqual(['28/12']);
+    expect(mockFinanceiro.snapshot().bills.length).toBe(antes + 2);
+    expect(novas.map((b) => b.data)).toEqual(['14/12', '28/12']);
+    expect(r.pendencias).toBe(1);
   });
 
   it('auth: sem armazenamento disponível, não há sessão para restaurar', async () => {

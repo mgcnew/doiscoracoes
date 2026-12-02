@@ -1,6 +1,6 @@
 /**
  * Ponto único de escolha das implementações de serviço.
- * Com VITE_API_URL definido (`npm run dev:api`), o acesso, a equipe, o catálogo, os pedidos, o caixa, os pagamentos, as entregas e o financeiro usam a API; o resto ainda é
+ * Com VITE_API_URL definido (`npm run dev:api`), o acesso, a equipe, o catálogo, os pedidos, o caixa, os pagamentos, as entregas, o financeiro, as compras e o estoque usam a API; o resto ainda é
  * simulado em memória (dados do Claude Design) e muda para HTTP módulo a módulo.
  */
 import { httpAuth } from './http/auth';
@@ -9,6 +9,9 @@ import { httpCaixa } from './http/caixa';
 import { httpContas } from './http/contas';
 import { httpEntregas } from './http/entregas';
 import { httpFinanceiro } from './http/financeiro';
+import { httpCompras } from './http/compras';
+import { httpEstoque } from './http/estoque';
+import { httpFornecedores } from './http/fornecedores';
 import { httpCatalogo, httpPedidos } from './http/pedidos';
 import { httpProdutos, httpPromocoes } from './http/produtos';
 import { mockAuth } from './mock/auth';
@@ -39,18 +42,18 @@ export const services = {
   contas: import.meta.env.VITE_API_URL ? httpContas : mockContas,
   entregas: import.meta.env.VITE_API_URL ? httpEntregas : mockEntregas,
   financeiro: import.meta.env.VITE_API_URL ? httpFinanceiro : mockFinanceiro,
-  estoque: mockEstoque,
+  estoque: import.meta.env.VITE_API_URL ? httpEstoque : mockEstoque,
   produtos: import.meta.env.VITE_API_URL ? httpProdutos : mockProdutos,
   promocoes: import.meta.env.VITE_API_URL ? httpPromocoes : mockPromocoes,
   clientes: mockClientes,
   funcionarios: mockFuncionarios,
-  fornecedores: mockFornecedores,
+  fornecedores: import.meta.env.VITE_API_URL ? httpFornecedores : mockFornecedores,
   equipe: import.meta.env.VITE_API_URL ? httpEquipe : mockEquipe,
   relatorios: mockRelatorios,
   configuracoes: mockConfiguracoes,
   catalogo: import.meta.env.VITE_API_URL ? httpCatalogo : mockCatalogo,
   cardapio: mockCardapio,
-  compras: mockCompras,
+  compras: import.meta.env.VITE_API_URL ? httpCompras : mockCompras,
 };
 
 export type Services = typeof services;

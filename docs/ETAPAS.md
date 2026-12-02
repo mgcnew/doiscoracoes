@@ -2,7 +2,7 @@
 
 Plano aprovado pelo proprietário em 02/12/2026. As etapas seguem a ordem em que uma depende da outra. Uma etapa só fica **concluída** quando dá para testar o resultado na tela, não só no backend. A situação é atualizada a cada entrega; as regras continuam no `docs/DOCUMENTO_MESTRE.md`.
 
-**Onde estamos:** etapas 1 a 9 concluídas; a próxima é a 10 (compras, fornecedores e estoque). Pelo esforço, perto de 50% do total: as regras mais pesadas já passaram, e as etapas 10 a 12 têm integrações externas.
+**Onde estamos:** etapas 1 a 10 concluídas; a próxima é a 11 (cardápio do cliente e integrações). Pelo esforço, perto de 60% do total: o que falta depende mais de integrações externas (Google, WhatsApp, impressora) e da homologação.
 
 | # | Etapa | Conteúdo | Situação |
 |---|-------|----------|----------|
@@ -15,7 +15,7 @@ Plano aprovado pelo proprietário em 02/12/2026. As etapas seguem a ordem em que
 | 7 | Pagamentos e caixa do turno | Pagamento misto e parcial, taxa de serviço e gorjeta, sangria, fechamento | ✅ Concluída (falta você conferir com a API e confirmar a PAG-001) |
 | 8 | Entregas e acerto do entregador | Despacho, dinheiro e Pix com o entregador, remuneração, acerto parcial | ✅ Concluída (falta você conferir com a API e confirmar a ENT-001) |
 | 9 | Financeiro | Contas a pagar e a receber, fiado, contas financeiras, recebíveis da maquininha, adiantamentos | ✅ Concluída (falta você conferir com a API e confirmar a FNC-001 e a FNC-002) |
-| 10 | Compras, fornecedores e estoque | Compra com nota (XML), recebimento, contagem, alertas | ⬜ |
+| 10 | Compras, fornecedores e estoque | Compra com nota (XML), recebimento, contagem, alertas | ✅ Concluída (falta você conferir com a API e confirmar a COM-001) |
 | 11 | Cardápio do cliente e integrações | Cardápio público, taxa de entrega pelo Google, WhatsApp, impressão na Celark | ⬜ |
 | 12 | Painel e relatórios | Indicadores da FIN-058, relatórios gerenciais | ⬜ |
 | 13 | Homologação | VPS, domínio, HTTPS, backup no Google Drive, teste nos aparelhos do restaurante | ⬜ |
@@ -41,7 +41,8 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 02/12/2026 | 7b | Receber pagamento ligado à API: vários meios na mesma conta, parcial com distribuição proporcional (FIN-064), gorjeta, troco, destino do dinheiro (só o dinheiro no caixa entra na gaveta), proteção contra pagamento repetido, desfazer por reversão, remover a taxa de serviço, fechar a conta da mesa, devolução pendente até confirmar, lançamento posterior com horário real; caixa mostra o recebido fora da gaveta (`b6278b8`) |
 | 02/12/2026 | 8 | Entregas ligadas à API: período do entregador (abre no primeiro despacho; com pendência antiga, só com ciência), "entreguei e recebi" com o meio de pagamento, pendência por pedido, repasse parcial em dinheiro ou Pix, remuneração pela taxa calculada paga à parte, ajustes com motivo, encerramento sem quitação; telas de Entregas, Minhas entregas e Meu acerto; cancelar pedido pago leva à devolução (`366eebe`) |
 | 02/12/2026 | 9a | Financeiro ligado à API: contas financeiras com saldo calculado e saldo informado ao lado, contas a pagar com pagamento parcial, parcelas, recorrência, aviso de conta repetida e desfazer por reversão, pagamento pelo caixa, despesas do mês (inclusive as do caixa e a remuneração dos entregadores), fiado a partir do Receber pagamento com recebimento parcial, transferência entre contas (`c096f21`) |
-| 02/12/2026 | 9b | Maquininha: vendas no cartão, vale e Pix na maquininha viram valores a receber, conciliação do repasse com a taxa da operadora nas despesas, taxas e prazos opcionais; repasse de taxa de serviço e gorjeta limitado ao que está com o restaurante; adiantamentos com acerto; retirada pessoal e ajuste de saldo pela tela, retirada também pelo caixa |
+| 02/12/2026 | 9b | Maquininha: vendas no cartão, vale e Pix na maquininha viram valores a receber, conciliação do repasse com a taxa da operadora nas despesas, taxas e prazos opcionais; repasse de taxa de serviço e gorjeta limitado ao que está com o restaurante; adiantamentos com acerto; retirada pessoal e ajuste de saldo pela tela, retirada também pelo caixa (`c1f5b60`) |
+| 02/12/2026 | 10 | Compras ligadas à API: leitura do XML da NF-e no navegador, conferência com vínculo ao estoque e unidades por embalagem, contas a pagar pelas parcelas da nota, falta como pendência com o fornecedor, nota repetida recusada; fornecedores com cadastro, histórico e compra paga na hora; estoque com item novo, contagem, perda, mínimo e custo médio |
 
 ## Pendências deixadas pelas etapas
 
@@ -73,3 +74,8 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 9b | Desfazer um repasse a funcionário, um adiantamento ou uma conciliação (hoje não há; a correção seria um lançamento novo) | Quando a equipe pedir |
 | 9b | Uma venda da maquininha que a operadora repassa em duas vezes (parcelado no crédito) | Quando a equipe pedir |
 | 9b | Faturamento gerencial principal (FIN-058) e relatórios | Etapa 12 |
+| 10 | Baixa automática do estoque pela venda (bebidas), ligando o item de estoque ao produto do cardápio | Quando a equipe pedir, ou na etapa 11 |
+| 10 | Devolução a fornecedor, cancelamento de compra e correção de compra recebida (FIN-019, FIN-028, FIN-029) | Quando a equipe pedir |
+| 10 | Conferência em mais de uma etapa (parte hoje, parte amanhã) | Quando a equipe pedir |
+| 10 | Leitor de código de barras na contagem e histórico de preço por fornecedor (FIN-031) | Quando a equipe pedir |
+| 10 | Editar e inativar fornecedor | Quando a equipe pedir |

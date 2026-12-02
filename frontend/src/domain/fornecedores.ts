@@ -17,9 +17,7 @@ export interface Supplier {
   dados: string;
   cards: Array<[string, string]>;
   hist: SupplierPurchase[];
+  /** Faltas de mercadoria esperando acerto com o fornecedor (C-Q05). */
+  pendencias?: Array<{ id: string; texto: string; valor: number }>;
 }
 
-/** Como uma compra paga na hora foi paga. */
-export type FormaCompra = 'caixa' | 'pix' | 'cartao';
-
-export const FORMA_COMPRA_LABEL: Record<FormaCompra, string> = { caixa: 'Dinheiro do caixa', pix: 'Pix', cartao: 'Cartão' };

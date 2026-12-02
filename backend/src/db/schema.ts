@@ -381,6 +381,8 @@ export interface ContaPagarTable {
   cancelada_em: Date | null;
   cancelada_por: string | null;
   motivo_cancelamento: string | null;
+  fornecedor_id: string | null;
+  compra_id: string | null;
 }
 
 export interface ContaPagarPagamentoTable {
@@ -484,6 +486,87 @@ export interface AdiantamentoTable {
   lancado_em: ColumnType<Date, never, never>;
 }
 
+export interface FornecedorTable {
+  id: Generated<string>;
+  nome: string;
+  documento: string | null;
+  contato: string | null;
+  observacoes: string | null;
+  condicao_padrao: string | null;
+  ativo: Generated<boolean>;
+  criado_por: string;
+  criado_em: ColumnType<Date, never, never>;
+}
+
+export type UnidadeEstoque = 'un' | 'kg' | 'l';
+export type CategoriaEstoque = 'bebida' | 'ingrediente' | 'embalagem' | 'limpeza' | 'outro';
+
+export interface ItemEstoqueTable {
+  id: Generated<string>;
+  nome: string;
+  categoria: CategoriaEstoque;
+  unidade: UnidadeEstoque;
+  minimo_mil: Generated<number>;
+  custo_medio: Generated<number>;
+  ativo: Generated<boolean>;
+  criado_por: string;
+  criado_em: ColumnType<Date, never, never>;
+}
+
+export interface CompraTable {
+  id: Generated<string>;
+  fornecedor_id: string;
+  numero_nota: string | null;
+  chave_nfe: string | null;
+  emitida_em: string;
+  categoria: string;
+  total_centavos: number;
+  criada_por: string;
+  criada_em: ColumnType<Date, never, never>;
+  recebida_por: string | null;
+  recebida_em: Date | null;
+  cancelada_em: Date | null;
+  motivo_cancelamento: string | null;
+}
+
+export interface CompraItemTable {
+  id: Generated<string>;
+  compra_id: string;
+  ordem: number;
+  descricao: string;
+  item_estoque_id: string | null;
+  unidade_compra: string;
+  quantidade_compra_mil: number;
+  fator_mil: Generated<number>;
+  total_centavos: number;
+  recebido_mil: number | null;
+}
+
+export interface MovimentoEstoqueTable {
+  id: Generated<string>;
+  item_id: string;
+  tipo: 'entrada_compra' | 'contagem' | 'perda' | 'ajuste';
+  quantidade_mil: number;
+  compra_item_id: string | null;
+  esperado_mil: number | null;
+  contado_mil: number | null;
+  motivo: string | null;
+  autor_id: string;
+  ocorrido_em: ColumnType<Date, Date | undefined, never>;
+}
+
+export interface PendenciaFornecedorTable {
+  id: Generated<string>;
+  compra_id: string;
+  compra_item_id: string;
+  quantidade_mil: number;
+  valor_centavos: number;
+  resolucao: 'abatimento' | 'credito' | 'reembolso' | 'entregue_depois' | null;
+  observacao: string | null;
+  resolvida_por: string | null;
+  resolvida_em: Date | null;
+}
+
 export interface Database {
   auditoria: AuditoriaTable;
   pessoa: PessoaTable;
@@ -523,6 +606,12 @@ export interface Database {
   conciliacao_item: ConciliacaoItemTable;
   repasse_funcionario: RepasseFuncionarioTable;
   adiantamento: AdiantamentoTable;
+  fornecedor: FornecedorTable;
+  item_estoque: ItemEstoqueTable;
+  compra: CompraTable;
+  compra_item: CompraItemTable;
+  movimento_estoque: MovimentoEstoqueTable;
+  pendencia_fornecedor: PendenciaFornecedorTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;

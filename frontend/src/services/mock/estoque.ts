@@ -17,6 +17,14 @@ export const mockEstoque: EstoqueService = {
       ),
     );
   },
+  async criarItem(i) {
+    const item = { id: `item-${Date.now()}`, nome: i.nome, cat: i.cat, u: i.u, q: 0, min: i.min, contagem: 'Nunca contado', contadoCurto: 'nunca', autoBaixa: false, noCardapio: null, movs: [] };
+    store.set((list) => [...list, item]);
+    return item;
+  },
+  async registrarPerda(id, quantidade, motivo) {
+    store.set((list) => list.map((i) => (i.id === id ? { ...i, q: ajuste(i.q - quantidade, 0), movs: [{ tipo: 'Perda', onde: `Agora, ${motivo}`, valor: -quantidade }, ...i.movs] } : i)));
+  },
   async definirDisponivel(id, disponivel) {
     store.set((list) => list.map((i) => (i.id === id && i.noCardapio !== null ? { ...i, noCardapio: disponivel } : i)));
   },

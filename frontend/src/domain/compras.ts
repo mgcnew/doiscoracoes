@@ -3,11 +3,20 @@
 export interface NoteItem {
   id: string;
   nome: string;
+  /** Texto da unidade, como aparece na tela ("8 fardos de 6, R$ 7,20 cada"). */
   unidade: string;
+  /** Na unidade base do estoque (quantidade da nota × unidades por embalagem). */
   qNota: number;
+  /** Por unidade base. */
   preco: number;
   /** Produto do estoque vinculado ("" = item novo). */
   vinculo: string;
+  /** Com a API: id do item de estoque vinculado. */
+  vinculoId?: string;
+  /** Como veio na nota: unidade, quantidade e total (FIN-026). */
+  unidadeNota?: string;
+  quantidadeNota?: number;
+  totalNota?: number;
   estoqueAtual: number;
   /** Quantidade recebida sugerida pelo design (quando difere da nota). */
   recebidoInicial?: number;
@@ -48,6 +57,10 @@ export interface ParcelaNota {
 export interface NotaFiscal {
   numero: string;
   fornecedor: string;
+  /** Lidos do XML: chave de acesso, CNPJ do emitente e emissão AAAA-MM-DD. */
+  chave?: string | null;
+  documento?: string | null;
+  emitidaIso?: string;
   emitida: string;
   chegou: string;
   parcelas: ParcelaNota[];

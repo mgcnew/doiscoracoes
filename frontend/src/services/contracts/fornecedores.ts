@@ -1,21 +1,27 @@
-import type { FormaCompra, Supplier } from '@/domain/fornecedores';
+import type { Supplier } from '@/domain/fornecedores';
 
 export interface CompraNaHora {
   fornecedorId: string;
   valor: number;
   descricao: string;
-  forma: FormaCompra;
+  /** 'caixa' ou o id da conta financeira de onde saiu. */
+  origem: string;
+  /** Categoria da despesa (Financeiro). */
+  categoria: string;
   /** Quem registrou. */
   por: string;
 }
 
 /**
- * Fornecedores e compras. A compra paga na hora sai do caixa do turno
- * (dinheiro) ou vira despesa paga no financeiro (Pix ou cartão).
- * Futuro: API + cadastro de fornecedor.
+ * Fornecedores e compras. A compra paga na hora sai do caixa do turno (dinheiro) ou de uma conta,
+ * e fica no histórico do fornecedor.
  */
 export interface FornecedoresService {
   snapshot(): Supplier[];
   subscribe(listener: () => void): () => void;
   registrarCompraNaHora(c: CompraNaHora): Promise<void>;
+  /** FIN-030: CPF ou CNPJ opcional e único; nome parecido pede confirmação (`codigo` 'nome_parecido'). */
+  cadastrar(f: { nome: string; documento?: string; contato?: string; observacoes?: string; confirmarParecido?: boolean }): Promise<void>;
+  /** C-Q05, FIN-019: como a falta foi resolvida com o fornecedor. */
+  resolverPendencia(id: string, resolucao: 'abatimento' | 'credito' | 'reembolso' | 'entregue_depois', observacao: string): Promise<void>;
 }

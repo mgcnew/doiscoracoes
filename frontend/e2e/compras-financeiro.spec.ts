@@ -1,17 +1,17 @@
 import { test, expect, entrarComo } from './fixtures';
 
 test.describe('compras e financeiro', () => {
-  test('nota fiscal: item novo bloqueia, e as 2 parcelas viram contas a pagar', async ({ page }) => {
+  test('nota fiscal: item novo bloqueia, falta registrada e as 2 parcelas viram contas a pagar', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/compras/nota-fiscal');
     await expect(page.getByText('NF-e 4907, Distribuidora Serra Bebidas').first()).toBeVisible();
     await expect(page.getByText('1 item novo precisa ser criado no estoque antes de continuar.')).toBeVisible();
     await page.getByRole('button', { name: 'Novo: criar no estoque' }).click();
     await page.getByRole('button', { name: 'Registrar entrada no estoque' }).click();
     await expect(page.getByText('A nota traz 2 parcelas em boleto')).toBeVisible();
-    // O checkbox do design esconde o input nativo atrás do desenho.
-    for (const box of await page.getByRole('checkbox').all()) await box.check({ force: true });
+    await expect(page.getByText(/Faltaram 6 un\. de Cerveja 600 ml/)).toBeVisible();
     await page.getByRole('button', { name: 'Confirmar compra' }).click();
     await expect(page.getByText('2 contas a pagar foram criadas, R$ 2.212,80, ligadas à NF-e 4907.')).toBeVisible();
+    await expect(page.getByText('1 item ficou como pendência com o fornecedor. Resolva em Compras e fornecedores.')).toBeVisible();
 
     await page.getByRole('link', { name: 'Financeiro', exact: true }).filter({ visible: true }).first().click();
     await page.getByRole('button', { name: /^Todas/ }).click();
