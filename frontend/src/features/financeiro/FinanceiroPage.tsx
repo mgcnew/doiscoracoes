@@ -16,6 +16,8 @@ import { useFinanceiro } from './useFinanceiro';
 import { MaquininhaTab } from './MaquininhaTab';
 import { RepassesTab } from './RepassesTab';
 import { useBillActions } from './useBillActions';
+import { useCarregando } from '@/hooks/useLive';
+import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 type Tab = 'pagar' | 'receber' | 'despesas' | 'bancos' | 'maquininha' | 'equipe';
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -33,7 +35,13 @@ const FILTERS: Array<{ id: BillFilter; label: string }> = [
   { id: 'pagas', label: 'Pagas agora' },
 ];
 
+/** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
 export function FinanceiroPage() {
+  const carregando = useCarregando(services.financeiro);
+  return carregando ? <EsqueletoPagina formato="cartoes" titulo="Financeiro" /> : <FinanceiroPageConteudo />;
+}
+
+function FinanceiroPageConteudo() {
   const { bills, banks, pagoNoMes, receber, despesasMes, movimentosBanco } = useFinanceiro();
   const [recebendo, setRecebendo] = useState<ContaReceber | null>(null);
   const [transferindo, setTransferindo] = useState(false);

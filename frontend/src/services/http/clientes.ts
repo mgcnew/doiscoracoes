@@ -48,23 +48,46 @@ function paraCustomer(c: ClienteApi): Customer {
   };
 }
 
-const store = createStore<Customer[]>([]);
+const store = createStore<Customer[]>([], { carregado: false });
 let assinantes = 0;
 
+/** Página atual: 50 por vez, com a busca no servidor (nome ou telefone). */
+const POR_PAGINA = 50;
+let busca = '';
+let temMais = false;
+
+async function pagina(offset: number) {
+  const q = new URLSearchParams({ offset: String(offset), limite: String(POR_PAGINA), ...(busca && { busca }) });
+  return api<{ clientes: ClienteApi[]; temMais: boolean }>('GET', `/clientes?${q}`);
+}
+
 async function recarregar(): Promise<void> {
-  const { clientes } = await api<{ clientes: ClienteApi[] }>('GET', '/clientes');
-  store.set(() => clientes.map(paraCustomer));
+  const r = await pagina(0);
+  temMais = r.temMais;
+  store.set(() => r.clientes.map(paraCustomer));
 }
 
 export const httpClientes: ClientesService = {
+  carregado: () => store.carregado(),
   snapshot: () => store.get(),
   subscribe(listener) {
     const off = store.subscribe(listener);
-    if (assinantes++ === 0) void recarregar().catch(() => undefined);
+    if (assinantes++ === 0) void recarregar().catch(() => store.marcarCarregado());
     return () => {
       off();
       assinantes--;
     };
+  },
+  temMais: () => temMais,
+  async buscar(texto) {
+    busca = texto.trim();
+    await recarregar();
+  },
+  async carregarMais() {
+    const r = await pagina(store.get().length);
+    temMais = r.temMais;
+    const novos = r.clientes.map(paraCustomer);
+    store.set((atuais) => [...atuais, ...novos.filter((n) => !atuais.some((a) => a.id === n.id))]);
   },
   async cadastrar(c) {
     const { id } = await api<{ id: string }>('POST', '/clientes', {

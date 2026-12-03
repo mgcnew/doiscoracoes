@@ -7,10 +7,17 @@ export const mockPainel: PainelService = {
   async getPainel() {
     return data;
   },
+  async getPeriodoPronto(chave) {
+    const p = data.periods[chave];
+    if (!p) throw new Error('Período sem dados');
+    return p;
+  },
   async getPeriodo(de, ate) {
     // Simulado: os números do mês, com o rótulo das datas escolhidas.
     const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
-    return { ...data.periods.mes, key: 'outro', label: 'Outras datas', subtitle: `De ${dm(de)} a ${dm(ate)}`, short: 'outras datas' };
+    const mes = data.periods.mes;
+    if (!mes) throw new Error('Período sem dados');
+    return { ...mes, key: 'outro', label: 'Outras datas', subtitle: `De ${dm(de)} a ${dm(ate)}`, short: 'outras datas' };
   },
   async informarSaldo(valor) {
     data = { ...data, projecao: { ...data.projecao, saldoInformado: valor, saldoInformadoEm: 'agora' } };

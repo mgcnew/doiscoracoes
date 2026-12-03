@@ -153,3 +153,17 @@ describe('clientes e crédito do fiado (FIN-032, C-Q06, C-Q15)', () => {
     await expect(definirCredito(db, camila, id, { limite: 1, restricaoCredito: false })).rejects.toMatchObject({ code: 'sem_permissao' });
   });
 });
+
+describe('clientes em páginas', () => {
+  it('devolve 50 por vez e diz se há mais; a busca vai ao banco', async () => {
+    const { paginaDeClientes } = await import('../src/clientes/clientes.ts');
+    for (let i = 0; i < 55; i++) await cadastrarCliente(db, dono, { nome: `Cliente ${String(i).padStart(2, '0')}`, telefone: `3599${String(1000000 + i)}` });
+    const p1 = await paginaDeClientes(db, dono, undefined, 0, 50);
+    expect(p1.clientes).toHaveLength(50);
+    expect(p1.temMais).toBe(true);
+    const p2 = await paginaDeClientes(db, dono, undefined, 50, 50);
+    expect(p2.temMais).toBe(false);
+    expect(new Set([...p1.clientes, ...p2.clientes].map((c) => c.id)).size).toBe(p1.clientes.length + p2.clientes.length);
+    expect((await paginaDeClientes(db, dono, 'cliente 54', 0, 50)).clientes.map((c) => c.nome)).toEqual(['Cliente 54']);
+  });
+});

@@ -4,6 +4,8 @@ import type { IconName } from '@/components/ui';
 
 export type PeriodKey = 'hoje' | 'ontem' | 'semana' | 'mes';
 
+export const PERIOD_LABEL: Record<PeriodKey, string> = { hoje: 'Hoje', ontem: 'Ontem', semana: 'Esta semana', mes: 'Este mês' };
+
 export type BarKind = 'value' | 'now' | 'closed' | 'future';
 
 export interface SalesBar {
@@ -113,7 +115,8 @@ export interface PainelData {
   saudacao: string;
   dataHora: string;
   agora: NowStatus;
-  periods: Record<PeriodKey, SalesPeriod>;
+  /** Só o período aberto vem com o painel; os outros chegam quando a pessoa clica. */
+  periods: Partial<Record<PeriodKey, SalesPeriod>>;
   pipeline: PipelineStage[];
   orders: LiveOrder[];
   alerts: Alert[];

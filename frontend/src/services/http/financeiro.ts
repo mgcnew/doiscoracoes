@@ -110,7 +110,7 @@ const store = createStore<FinanceiroState>({
   categorias: [],
   fornecedoresConta: [],
   origens: [],
-});
+}, { carregado: false });
 const contasApi = new Map<string, ContaPagarApi>();
 let assinantes = 0;
 
@@ -158,9 +158,10 @@ async function recarregar(): Promise<void> {
   }));
 }
 
-const recarregarSemErro = () => recarregar().catch(() => undefined);
+const recarregarSemErro = () => recarregar().catch(() => store.marcarCarregado());
 
 export const httpFinanceiro: FinanceiroService = {
+  carregado: () => store.carregado(),
   snapshot: () => store.get(),
   subscribe(listener) {
     const off = store.subscribe(listener);

@@ -88,14 +88,39 @@ export async function listarFornecedores(db: Kysely<Database>, ator: Ator, insta
     .where('c.cancelada_em', 'is', null)
     .groupBy('c.id')
     .execute();
-  const compras = await db
-    .selectFrom('compra as c')
-    .leftJoin('pessoa as r', 'r.id', 'c.recebida_por')
-    .select(['c.id', 'c.fornecedor_id', 'c.numero_nota', 'c.emitida_em', 'c.total_centavos', 'c.recebida_em', 'r.nome as recebida_por'])
-    .where('c.cancelada_em', 'is', null)
-    .orderBy('c.emitida_em', 'desc')
-    .execute();
-  const itens = await db.selectFrom('compra_item').select(['compra_id', sql<number>`count(*)::int`.as('n')]).groupBy('compra_id').execute();
+  // Histórico da tela: as compras do último ano bastam (mostra 15 e o total do mês); a última compra vem à parte.
+  const umAnoAtras = new Date(instante.getTime() - 366 * 86_400_000).toISOString().slice(0, 10);
+  const [compras, ultimas] = await Promise.all([
+    db
+      .selectFrom('compra as c')
+      .leftJoin('pessoa as r', 'r.id', 'c.recebida_por')
+      .select(['c.id', 'c.fornecedor_id', 'c.numero_nota', 'c.emitida_em', 'c.total_centavos', 'c.recebida_em', 'r.nome as recebida_por'])
+      .where('c.cancelada_em', 'is', null)
+      .where('c.emitida_em', '>=', umAnoAtras)
+      .orderBy('c.emitida_em', 'desc')
+      .execute(),
+    db.selectFrom('compra').select(['fornecedor_id', sql<string>`max(emitida_em)::text`.as('ultima')]).where('cancelada_em', 'is', null).groupBy('fornecedor_id').execute(),
+  ]);
+  const itens = compras.length
+    ? await db
+        .selectFrom('compra_item')
+        .select(['compra_id', sql<number>`count(*)::int`.as('n')])
+        .where('compra_id', 'in', compras.map((c) => c.id))
+        .groupBy('compra_id')
+        .execute()
+    : [];
+  const nItens = new Map(itens.map((i) => [i.compra_id, i.n]));
+  const agrupar = <T,>(lista: T[], chave: (x: T) => string | null) => {
+    const m = new Map<string, T[]>();
+    for (const x of lista) {
+      const k = chave(x);
+      if (k) m.set(k, [...(m.get(k) ?? []), x]);
+    }
+    return m;
+  };
+  const contasDe = agrupar(contas, (c) => c.fornecedor_id);
+  const comprasDe = agrupar(compras, (c) => c.fornecedor_id);
+  const ultimaDe = new Map(ultimas.map((u) => [u.fornecedor_id, u.ultima]));
   const pendencias = await db
     .selectFrom('pendencia_fornecedor as p')
     .innerJoin('compra as c', 'c.id', 'p.compra_id')
@@ -104,8 +129,8 @@ export async function listarFornecedores(db: Kysely<Database>, ator: Ator, insta
     .where('p.resolvida_em', 'is', null)
     .execute();
   return fornecedores.map((f) => {
-    const minhas = contas.filter((c) => c.fornecedor_id === f.id);
-    const minhasCompras = compras.filter((c) => c.fornecedor_id === f.id);
+    const minhas = contasDe.get(f.id) ?? [];
+    const minhasCompras = comprasDe.get(f.id) ?? [];
     const emAberto = minhas.reduce((t, c) => t + Math.max(0, c.valor_centavos - c.pago), 0);
     const vencidas = minhas.filter((c) => c.pago < c.valor_centavos && c.vencimento < horaLocal(instante).data).length;
     const aVista = minhas.filter((c) => !c.compra_id);
@@ -116,7 +141,7 @@ export async function listarFornecedores(db: Kysely<Database>, ator: Ator, insta
         return {
           id: c.id,
           data: c.emitida_em,
-          titulo: `${c.numero_nota ? `NF-e ${c.numero_nota}` : 'Compra'}, ${itens.find((i) => i.compra_id === c.id)?.n ?? 0} itens`,
+          titulo: `${c.numero_nota ? `NF-e ${c.numero_nota}` : 'Compra'}, ${nItens.get(c.id) ?? 0} itens`,
           detalhe: c.recebida_em ? `Conferida por ${c.recebida_por}${pend.length ? `, faltou ${pend.map((p) => p.descricao).join(', ')}` : ''}` : 'Aguardando a conferência',
           forma: parcelas.length > 1 ? `Boleto ${parcelas.length}x` : parcelas[0]?.origem === 'caixa' ? 'Dinheiro do caixa' : parcelas[0] && parcelas[0].pago >= parcelas[0].valor_centavos ? 'Paga na hora' : 'Boleto',
           valor: c.total_centavos,
@@ -135,7 +160,8 @@ export async function listarFornecedores(db: Kysely<Database>, ator: Ator, insta
       contasEmAberto: minhas.filter((c) => c.pago < c.valor_centavos).length,
       vencidas,
       compradoNoMes: historico.filter((h) => h.data.startsWith(mes)).reduce((t, h) => t + h.valor, 0),
-      ultimaCompra: historico[0]?.data ?? null,
+      // A mais recente entre a última nota (de qualquer época) e o histórico (que inclui compras pagas na hora).
+      ultimaCompra: [ultimaDe.get(f.id), historico[0]?.data].filter((d): d is string => !!d).sort().at(-1) ?? null,
       historico: historico.slice(0, 15),
       pendencias: pendencias.filter((p) => p.fornecedor_id === f.id).map((p) => ({ id: p.id, nota: p.numero_nota, item: p.descricao, quantidade: p.quantidade_mil, valor: p.valor_centavos })),
     };

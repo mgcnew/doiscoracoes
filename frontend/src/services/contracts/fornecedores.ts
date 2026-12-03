@@ -18,6 +18,8 @@ export interface CompraNaHora {
  */
 export interface FornecedoresService {
   snapshot(): Supplier[];
+  /** Com o servidor: já chegou a primeira carga? (a tela mostra o esqueleto até lá) */
+  carregado?(): boolean;
   subscribe(listener: () => void): () => void;
   registrarCompraNaHora(c: CompraNaHora): Promise<void>;
   /** FIN-030: CPF ou CNPJ opcional e único; nome parecido pede confirmação (`codigo` 'nome_parecido'). */

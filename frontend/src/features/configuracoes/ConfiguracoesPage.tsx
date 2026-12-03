@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Banner, Button, Card, Checkbox, ErrorState, Icon, LoadingRows, MoneyField, Switch, TextField, useToast } from '@/components/ui';
+import { Banner, Button, Card, Checkbox, ErrorState, Icon, MoneyField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { usePending } from '@/hooks/usePending';
@@ -29,6 +29,7 @@ import { brl } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { cx } from '@/lib/cx';
 import { AcessoRede } from './AcessoRede';
+import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 const EDITAVEIS: readonly SecaoId[] = ['restaurante', 'horarios', 'entrega', 'servico', 'cardapio', 'salao', 'caixa'];
 const ehEditavel = (s: SecaoId): s is SecaoEditavel => EDITAVEIS.includes(s);
@@ -42,13 +43,7 @@ export function ConfiguracoesPage() {
   const load = useCallback(() => services.configuracoes.get(), []);
   const res = useResource(load);
   if (res.status === 'loading')
-    return (
-      <Page>
-        <Card className="p-5">
-          <LoadingRows label="Carregando configurações" />
-        </Card>
-      </Page>
-    );
+    return <EsqueletoPagina formato="lista" titulo="Configurações" />;
   if (res.status === 'error')
     return (
       <Page>

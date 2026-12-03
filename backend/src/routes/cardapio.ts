@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { acompanhar, cardapioPublico, criarPedidoDoCardapio, definirConfirmacaoAutomatica, definirHorarios, horarios } from '../cardapio/cardapio.ts';
 import { parametro } from '../pedidos/pedidos.ts';
 import { situacaoDoHorario } from '../cardapio/horarios.ts';
-import { adicionarEndereco, cadastrarCliente, definirCredito, listarClientes } from '../clientes/clientes.ts';
+import { adicionarEndereco, cadastrarCliente, definirCredito, paginaDeClientes } from '../clientes/clientes.ts';
 import type { Db } from '../db/index.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 
@@ -34,7 +34,10 @@ export function rotasCardapio(app: FastifyInstance, db: Db): void {
   });
   app.put('/configuracoes/horarios', auth, async (request) => ({ horarios: await definirHorarios(db, ator(request), request.body) }));
 
-  app.get('/clientes', auth, async (request) => ({ clientes: await listarClientes(db, ator(request), z.object({ busca: z.string().optional() }).parse(request.query).busca) }));
+  app.get('/clientes', auth, async (request) => {
+    const q = z.object({ busca: z.string().optional(), offset: z.coerce.number().int().min(0).default(0), limite: z.coerce.number().int().min(1).max(100).default(50) }).parse(request.query);
+    return paginaDeClientes(db, ator(request), q.busca, q.offset, q.limite);
+  });
   app.post('/clientes', auth, async (request, reply) => reply.code(201).send(await cadastrarCliente(db, ator(request), request.body as never)));
   app.put('/clientes/:id/credito', auth, async (request, reply) => {
     await definirCredito(db, ator(request), idSchema.parse(request.params).id, request.body as never);

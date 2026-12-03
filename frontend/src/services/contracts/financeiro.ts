@@ -72,6 +72,8 @@ export interface NovaDespesa {
  */
 export interface FinanceiroService {
   snapshot(): FinanceiroState;
+  /** Com o servidor: já chegou a primeira carga? (a tela mostra o esqueleto até lá) */
+  carregado?(): boolean;
   subscribe(listener: () => void): () => void;
   /** Pagamento parcial ou total (FIN-017). `origem` é o id da conta financeira ou 'caixa'; data dd/mm/aaaa. */
   marcarPaga(id: string, origem: string, data: string, valor: number): Promise<void>;

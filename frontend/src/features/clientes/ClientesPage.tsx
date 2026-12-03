@@ -1,22 +1,42 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, ButtonLink, Card, Icon, SearchField } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { usePending } from '@/hooks/usePending';
-import { useLive } from '@/hooks/useLive';
 import { services } from '@/services';
 import { cx } from '@/lib/cx';
 import { ClienteForm } from '../cadastros/ClienteForm';
+import { useCarregando, useLive } from '@/hooks/useLive';
+import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 /** Clientes (artboard desktop 1440). A restrição completa só aparece para proprietários e gerentes. */
+/** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
 export function ClientesPage() {
+  const carregando = useCarregando(services.clientes);
+  return carregando ? <EsqueletoPagina formato="lista" titulo="Clientes" /> : <ClientesPageConteudo />;
+}
+
+function ClientesPageConteudo() {
   const user = useUser();
   const privileged = user.profile === 'proprietario' || user.profile === 'gerente';
   const list = useLive(services.clientes);
   const [cur, setCur] = useState('luciana');
   const [q, setQ] = useState('');
   const [form, setForm] = useState(false);
+  const [maisCarregando, setMaisCarregando] = useState(false);
   const pending = usePending();
+
+  // A busca vai ao servidor depois de uma pausa na digitação (os clientes vêm em páginas de 50).
+  const buscado = useRef('');
+  useEffect(() => {
+    // Ao abrir, a primeira página já veio com a tela; só busca quando o texto muda de verdade.
+    if (q.trim() === buscado.current) return;
+    const t = setTimeout(() => {
+      buscado.current = q.trim();
+      void services.clientes.buscar(q).catch(() => undefined);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
 
   const t = q.trim().toLowerCase();
   const digits = q.replace(/\D/g, '');
@@ -57,6 +77,24 @@ export function ClientesPage() {
               <span className="text-13 whitespace-nowrap text-meta">{x.pedidos}</span>
             </button>
           ))}
+          {services.clientes.temMais() && (
+            <Button
+              block
+              variant="quiet"
+              className="mt-1"
+              loading={maisCarregando}
+              onClick={async () => {
+                setMaisCarregando(true);
+                try {
+                  await services.clientes.carregarMais();
+                } finally {
+                  setMaisCarregando(false);
+                }
+              }}
+            >
+              Carregar mais clientes
+            </Button>
+          )}
         </Card>
         {c && (
           <section className="flex min-w-0 flex-[3_1_560px] flex-col gap-4">

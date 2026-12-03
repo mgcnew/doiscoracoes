@@ -21,6 +21,8 @@ export interface Fechar {
  */
 export interface CaixaService {
   snapshot(): CaixaState;
+  /** Com o servidor: já chegou a primeira carga? (a tela mostra o esqueleto até lá) */
+  carregado?(): boolean;
   subscribe(listener: () => void): () => void;
   /** FIN-009: fundo contado; diferente do que ficou na gaveta exige justificativa. */
   abrir(fundoContado: number, justificativa?: string): Promise<void>;

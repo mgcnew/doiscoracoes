@@ -41,7 +41,7 @@ function paraSupplier(f: FornecedorApi): Supplier {
   };
 }
 
-const store = createStore<Supplier[]>([]);
+const store = createStore<Supplier[]>([], { carregado: false });
 let assinantes = 0;
 const chave = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `c-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
@@ -55,10 +55,11 @@ async function recarregar(): Promise<void> {
 }
 
 export const httpFornecedores: FornecedoresService = {
+  carregado: () => store.carregado(),
   snapshot: () => store.get(),
   subscribe(listener) {
     const off = store.subscribe(listener);
-    if (assinantes++ === 0) void recarregar().catch(() => undefined);
+    if (assinantes++ === 0) void recarregar().catch(() => store.marcarCarregado());
     return () => {
       off();
       assinantes--;

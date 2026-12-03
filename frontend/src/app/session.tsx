@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { StaffUser } from '@/domain/user';
 import { services } from '@/services';
 import { SESSAO_ENCERRADA } from '@/services/http/client';
+import { preCarregar } from './preCarga';
 
 /**
  * Pessoa que está usando o aparelho, para adaptar menu e tela inicial ao perfil.
@@ -56,6 +57,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     window.addEventListener(SESSAO_ENCERRADA, onEncerrada);
     return () => window.removeEventListener(SESSAO_ENCERRADA, onEncerrada);
   }, []);
+
+  // Com a pessoa conhecida, a tela inicial dela já começa a baixar.
+  useEffect(() => {
+    if (user) preCarregar(user.profile);
+  }, [user]);
 
   const signIn = useCallback((u: StaffUser) => {
     setAviso(null);

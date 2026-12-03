@@ -8,9 +8,17 @@ import { services } from '@/services';
 import { brl, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { comSelo } from '@/features/financeiro/comSelo';
+import { useCarregando } from '@/hooks/useLive';
+import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 /** Fornecedores e compra paga na hora (artboard desktop 1440), lista + detalhe empilham no celular. */
+/** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
 export function FornecedoresPage() {
+  const carregando = useCarregando(services.fornecedores);
+  return carregando ? <EsqueletoPagina formato="lista" titulo="Fornecedores" /> : <FornecedoresPageConteudo />;
+}
+
+function FornecedoresPageConteudo() {
   const user = useUser();
   const toast = useToast();
   const suppliers = useLive(services.fornecedores);

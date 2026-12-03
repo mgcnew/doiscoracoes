@@ -8,6 +8,7 @@ import { services } from '@/services';
 import { homePathOf, type StaffUser } from '@/domain/user';
 import { iniciaisDe } from '@/domain/equipe';
 import { cx } from '@/lib/cx';
+import { preCarregar } from '@/app/preCarga';
 
 /** pin → (novo → confirma, se o PIN for provisório) → in */
 type Step = 'pick' | 'pin' | 'novo' | 'confirma' | 'in';
@@ -46,6 +47,7 @@ export function LoginPage() {
         const r = await services.auth.verifyPin(porNome ? { nome: who.name } : { id: who.id }, code);
         if (!r.ok) return setErr(r.message);
         setEntered(r.user);
+        preCarregar(r.user.profile);
         if (r.mustChangePin) {
           setAtual(code);
           setStep('novo');

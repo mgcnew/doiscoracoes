@@ -18,6 +18,8 @@ export interface MinhasEntregas extends Entregador {
  */
 export interface EntregasService {
   snapshot(): EntregasState;
+  /** Com o servidor: já chegou a primeira carga? (a tela mostra o esqueleto até lá) */
+  carregado?(): boolean;
   subscribe(listener: () => void): () => void;
   /** Tela do entregador: o próprio período, pendências e acertos anteriores. */
   minhas(): Promise<MinhasEntregas>;

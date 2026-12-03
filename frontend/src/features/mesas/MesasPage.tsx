@@ -10,6 +10,8 @@ import { contaLinhas, type Mesa, type Order, type OrderItem } from '@/domain/ped
 import { tem } from '@/domain/user';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { useCarregando } from '@/hooks/useLive';
+import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 /** Linha da conta da mesa; com a API, sabe de qual pedido e item veio (para cancelar). */
 type LinhaDaConta = { descricao: string; valor: number; status?: OrderItem['status']; pedido?: number; item?: OrderItem };
@@ -18,7 +20,13 @@ type LinhaDaConta = { descricao: string; valor: number; status?: OrderItem['stat
 const pedidosDaMesa = (orders: Order[], n: number) => orders.filter((o) => o.mesa === n && o.stage !== 'recusado' && o.stage !== 'cancelado');
 
 /** Garçom: mapa de mesas (artboard celular 390), adaptado a telas maiores. */
+/** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
 export function MesasPage() {
+  const carregando = useCarregando(services.pedidos);
+  return carregando ? <EsqueletoPagina formato="cartoes" titulo="Mesas" /> : <MesasPageConteudo />;
+}
+
+function MesasPageConteudo() {
   const load = useCallback(() => services.pedidos.mesas(), []);
   const res = useResource(load);
   if (res.status === 'loading') return <Page className="max-w-[960px]"><Card className="p-5"><LoadingRows label="Carregando mesas" /></Card></Page>;

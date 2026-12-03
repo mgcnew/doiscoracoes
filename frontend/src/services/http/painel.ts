@@ -65,7 +65,7 @@ const ALERTA: Record<string, Pick<Alert, 'icon' | 'tone'>> = {
   entregadores: { icon: 'entregas', tone: 'warning' },
 };
 
-function periodo(p: PeriodoApi | null, chave: PeriodKey | 'outro'): SalesPeriod {
+function periodo(p: Omit<PeriodoApi, 'remuneracaoAPagar'> | null, chave: PeriodKey | 'outro'): SalesPeriod {
   const sub = p ? (p.de === p.ate ? `${chave === 'outro' ? 'Dia' : ROTULO[chave]} ${ddmm(p.de)}` : `De ${ddmm(p.de)} a ${ddmm(p.ate)}`) : ROTULO[chave];
   const variacao = p && p.anterior.faturamento > 0 ? Math.round((p.faturamento / p.anterior.faturamento - 1) * 1000) / 10 : null;
   // Outras datas: o servidor escolhe hora (um dia), dia (até 14 dias) ou semana; aqui segue o mesmo corte.
@@ -100,11 +100,15 @@ function periodo(p: PeriodoApi | null, chave: PeriodKey | 'outro'): SalesPeriod 
   };
 }
 
+/** `/painel/vendas`: o período sem o que é de agora (em aberto, remuneração), que vem com o painel. */
+type VendasApi = Omit<PeriodoApi, 'emAberto' | 'remuneracaoAPagar'>;
+/** Pedidos ainda não pagos agora: igual em qualquer período, vem do painel de hoje. */
+let emAbertoAgora = 0;
+
 async function carregar(): Promise<PainelData> {
-  const chaves: PeriodKey[] = ['hoje', 'ontem', 'semana', 'mes'];
-  const [primeiro, ...resto] = await Promise.all(chaves.map((c) => api<PainelApi>('GET', `/painel?periodo=${c}`)));
-  const base = primeiro as PainelApi;
-  const todos = [base, ...resto];
+  // Só hoje: os outros períodos vêm por `/painel/vendas` quando a pessoa clica (bem mais leve).
+  const base = await api<PainelApi>('GET', '/painel?periodo=hoje');
+  emAbertoAgora = base.financeiro?.periodo.emAberto ?? 0;
   const a = base.agora;
   const agora = new Date();
   const h = Number(new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, hour: 'numeric', hourCycle: 'h23' }).format(agora));
@@ -130,7 +134,7 @@ async function carregar(): Promise<PainelData> {
       taxasAcertar: { total: reais(f?.periodo.remuneracaoAPagar ?? 0), detalhe: 'Remuneração dos entregadores a pagar' },
       atualizadoAs: hora(agora),
     },
-    periods: Object.fromEntries(chaves.map((c, k) => [c, periodo(todos[k]?.financeiro?.periodo ?? null, c)])) as Record<PeriodKey, SalesPeriod>,
+    periods: { hoje: periodo(base.financeiro?.periodo ?? null, 'hoje') },
     pipeline: [
       { label: 'Aguardando confirmação', labelShort: 'Aguardando', count: a.pedidos.aguardando, tone: 'warning' },
       { label: 'Em preparo', labelShort: 'Preparo', count: a.pedidos.preparo, tone: 'info' },
@@ -167,10 +171,11 @@ async function carregar(): Promise<PainelData> {
 
 export const httpPainel: PainelService = {
   getPainel: carregar,
+  async getPeriodoPronto(chave) {
+    return periodo({ ...(await api<VendasApi>('GET', `/painel/vendas?periodo=${chave}`)), emAberto: emAbertoAgora }, chave);
+  },
   async getPeriodo(de, ate) {
-    const r = await api<PainelApi>('GET', `/painel?periodo=outro&de=${de}&ate=${ate}`);
-    if (!r.financeiro) throw new Error('Você não tem acesso às vendas.');
-    return periodo(r.financeiro.periodo, 'outro');
+    return periodo({ ...(await api<VendasApi>('GET', `/painel/vendas?periodo=outro&de=${de}&ate=${ate}`)), emAberto: emAbertoAgora }, 'outro');
   },
   async informarSaldo(valor) {
     // O saldo informado vai para a conta que recebe o Pix (a conta principal), ou a primeira.

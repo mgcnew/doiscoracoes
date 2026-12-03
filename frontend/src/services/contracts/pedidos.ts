@@ -34,6 +34,8 @@ export interface NewOrderInput {
 export interface PedidosService {
   /** Lista síncrona do estado atual (para useSyncExternalStore). */
   snapshot(): Order[];
+  /** Com o servidor: já chegou a primeira carga? (a tela mostra o esqueleto até lá) */
+  carregado?(): boolean;
   subscribe(listener: () => void): () => void;
   update(id: number, patch: Partial<Order>): Promise<void>;
   refuse(id: number, motivo: string): Promise<void>;

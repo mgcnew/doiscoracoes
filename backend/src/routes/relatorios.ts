@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '../db/index.ts';
-import { painel, relatorioCaixa, relatorioEntregadores, relatorioServico, relatorioVendas } from '../relatorios/relatorios.ts';
+import { painel, painelVendas, relatorioCaixa, relatorioEntregadores, relatorioServico, relatorioVendas } from '../relatorios/relatorios.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 
 const periodo = z.object({ de: z.string(), ate: z.string() });
@@ -15,6 +15,11 @@ export function rotasRelatorios(app: FastifyInstance, db: Db): void {
     const q = z.object({ periodo: z.enum(['hoje', 'ontem', 'semana', 'mes', 'outro']).default('hoje'), de: z.string().optional(), ate: z.string().optional() }).parse(request.query);
     // "Outras datas": de e ate (AAAA-MM-DD), conferidos na janela.
     return painel(db, ator(request), q.periodo, new Date(), q.periodo === 'outro' ? { de: q.de ?? '', ate: q.ate ?? '' } : undefined);
+  });
+  // Trocar de período ou escolher outras datas: só as vendas, sem recalcular o resto do Início.
+  app.get('/painel/vendas', auth, async (request) => {
+    const q = z.object({ periodo: z.enum(['hoje', 'ontem', 'semana', 'mes', 'outro']).default('hoje'), de: z.string().optional(), ate: z.string().optional() }).parse(request.query);
+    return painelVendas(db, ator(request), q.periodo, new Date(), q.periodo === 'outro' ? { de: q.de ?? '', ate: q.ate ?? '' } : undefined);
   });
   app.get('/relatorios/vendas', auth, async (request) =>
     relatorioVendas(db, ator(request), periodo.extend({ agrupar: z.enum(['dia', 'semana']).default('dia') }).parse(request.query)),

@@ -169,12 +169,8 @@ export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePerio
   };
   if (!veFinanceiro(ator)) return { ...operacional, financeiro: null };
 
-  const j = janela(chave, instante, livre);
-  const [{ vendas, ajustes }, anterior, receb, despesas, contas, financeiras, aReceber, receb2, difCaixa, devem, remuneracao] = await Promise.all([
-    vendasEntre(db, j.inicio, j.fim),
-    vendasEntre(db, j.anterior.inicio, j.anterior.fim),
-    recebimentosEntre(db, j.inicio, j.fim),
-    despesasEntre(db, j.de, j.ate),
+  const [vendasPeriodo, contas, financeiras, aReceber, receb2, difCaixa, devem, remuneracao] = await Promise.all([
+    vendasDoPeriodo(db, chave, instante, livre),
     listarContasPagar(db, ator, instante),
     listarContasFinanceiras(db, ator),
     db
@@ -206,8 +202,6 @@ export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePerio
       .where('pe.encerrado_em', 'is', null)
       .executeTakeFirstOrThrow(),
   ]);
-  const r = resumir(vendas, ajustes);
-  const ant = resumir(anterior.vendas, anterior.ajustes);
   const hoje = horaLocal(instante).data;
   const limite = somarDias(hoje, 7);
   const abertas = contas.filter((c) => c.restante > 0);
@@ -227,23 +221,12 @@ export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePerio
     ...operacional,
     financeiro: {
       periodo: {
-        chave,
-        de: j.de,
-        ate: somarDias(j.ate, -1),
-        faturamento: r.faturamento,
-        pedidos: r.pedidos,
-        anterior: { faturamento: ant.faturamento, rotulo: j.anterior.rotulo },
-        turnos: r.turnos,
-        canais: r.canais,
-        recebimentos: receb,
-        despesas: despesas.total,
+        ...vendasPeriodo,
         aReceber: aReceber.reduce((t, c) => t + Math.max(0, c.valor_centavos - c.recebido), 0),
-        pedidosPorCanal: r.pedidosPorCanal,
         // Pedidos e mesas em andamento ainda não pagos (a mesa sem a taxa de serviço).
         emAberto: emAbertoAgora(emAndamento),
         remuneracaoAPagar: Math.max(0, remuneracao.v),
         entregadoresDevem: devem.v,
-        barras: barras(chave, j, vendas, instante),
       },
       contas: {
         vencidas: vencidas.map((c) => ({ fornecedor: c.fornecedor, descricao: c.descricao, valor: c.restante, vencimento: c.vencimento, boleto: !!c.linhaDigitavel })),
@@ -258,6 +241,42 @@ export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePerio
       },
     },
   };
+}
+
+/**
+ * Só as vendas de um período do Início (faturamento, turnos, canais, recebimentos, despesas e barras),
+ * sem pedidos, contas e saldos: é o que muda ao trocar de período ou escolher outras datas.
+ */
+export async function vendasDoPeriodo(db: Kysely<Database>, chave: ChavePeriodo, instante = new Date(), livre?: { de: string; ate: string }) {
+  const j = janela(chave, instante, livre);
+  const [{ vendas, ajustes }, anterior, receb, despesas] = await Promise.all([
+    vendasEntre(db, j.inicio, j.fim),
+    vendasEntre(db, j.anterior.inicio, j.anterior.fim),
+    recebimentosEntre(db, j.inicio, j.fim),
+    despesasEntre(db, j.de, j.ate),
+  ]);
+  const r = resumir(vendas, ajustes);
+  const ant = resumir(anterior.vendas, anterior.ajustes);
+  return {
+    chave,
+    de: j.de,
+    ate: somarDias(j.ate, -1),
+    faturamento: r.faturamento,
+    pedidos: r.pedidos,
+    anterior: { faturamento: ant.faturamento, rotulo: j.anterior.rotulo },
+    turnos: r.turnos,
+    canais: r.canais,
+    recebimentos: receb,
+    despesas: despesas.total,
+    pedidosPorCanal: r.pedidosPorCanal,
+    barras: barras(chave, j, vendas, instante),
+  };
+}
+
+/** Início, só as vendas do período (REL-004: com "Ver financeiro e relatórios"). */
+export async function painelVendas(db: Kysely<Database>, ator: Ator, chave: ChavePeriodo, instante = new Date(), livre?: { de: string; ate: string }) {
+  exigirFinanceiro(ator);
+  return vendasDoPeriodo(db, chave, instante, livre);
 }
 
 function emAbertoAgora(pedidos: Awaited<ReturnType<typeof pedidosEmAndamento>>): number {

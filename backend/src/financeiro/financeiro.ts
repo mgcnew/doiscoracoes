@@ -53,77 +53,117 @@ export interface LinhaExtrato {
  */
 async function extratoDe(db: Kysely<Database>, conta: { id: string; recebe_pix: boolean; recebe_maquininha: boolean; saldo_inicial_em: string }): Promise<LinhaExtrato[]> {
   const desde = sql<Date>`${conta.saldo_inicial_em}::date`;
-  const linhas: LinhaExtrato[] = [];
-  const manuais = await db.selectFrom('lancamento_conta').select(['ocorrido_em', 'descricao', 'valor_centavos']).where('conta_id', '=', conta.id).execute();
-  linhas.push(...manuais.map((l) => ({ em: l.ocorrido_em, descricao: l.descricao, valor: l.valor_centavos })));
-  const pagas = await db
-    .selectFrom('conta_pagar_pagamento as p')
-    .innerJoin('conta_pagar as c', 'c.id', 'p.conta_pagar_id')
-    .select(['p.lancado_em', 'p.valor_centavos', 'c.fornecedor', 'p.reverte_id'])
-    .where('p.conta_id', '=', conta.id)
-    .execute();
-  linhas.push(...pagas.map((p) => ({ em: p.lancado_em, descricao: `${p.reverte_id ? 'Desfeito: ' : ''}Pagamento, ${p.fornecedor}`, valor: -p.valor_centavos })));
-  const fiado = await db
-    .selectFrom('conta_receber_recebimento as r')
-    .innerJoin('conta_receber as c', 'c.id', 'r.conta_receber_id')
-    .select(['r.recebido_em', 'r.valor_centavos', 'c.cliente_nome'])
-    .where('r.conta_id', '=', conta.id)
-    .execute();
-  linhas.push(...fiado.map((r) => ({ em: r.recebido_em, descricao: `Fiado recebido, ${r.cliente_nome}`, valor: r.valor_centavos })));
-  if (conta.recebe_pix) {
-    const pix = await db.selectFrom('pagamento').select(['ocorrido_em', 'valor_centavos']).where('destino', '=', 'conta').where('ocorrido_em', '>=', desde).execute();
-    linhas.push(...pix.map((p) => ({ em: p.ocorrido_em, descricao: p.valor_centavos > 0 ? 'Pix de cliente' : 'Pix de cliente desfeito', valor: p.valor_centavos })));
-    const repasses = await db
-      .selectFrom('repasse_entregador as r')
-      .innerJoin('pessoa', 'pessoa.id', 'r.entregador_id')
-      .select(['r.ocorrido_em', 'r.valor_centavos', 'pessoa.nome'])
-      .where('r.meio', '=', 'conta')
-      .where('r.ocorrido_em', '>=', desde)
-      .execute();
-    linhas.push(...repasses.map((r) => ({ em: r.ocorrido_em, descricao: `Pix repassado por ${r.nome}`, valor: r.valor_centavos })));
-    const remuneracoes = await db
-      .selectFrom('remuneracao_lancamento')
+  const nada = async (): Promise<LinhaExtrato[]> => [];
+  // Cada origem é uma consulta independente: correm juntas, em vez de uma esperar a outra.
+  const partes = await Promise.all([
+    db
+      .selectFrom('lancamento_conta')
+      .select(['ocorrido_em', 'descricao', 'valor_centavos'])
+      .where('conta_id', '=', conta.id)
+      .execute()
+      .then((r) => r.map((l) => ({ em: l.ocorrido_em, descricao: l.descricao, valor: l.valor_centavos }))),
+    db
+      .selectFrom('conta_pagar_pagamento as p')
+      .innerJoin('conta_pagar as c', 'c.id', 'p.conta_pagar_id')
+      .select(['p.lancado_em', 'p.valor_centavos', 'c.fornecedor', 'p.reverte_id'])
+      .where('p.conta_id', '=', conta.id)
+      .execute()
+      .then((r) => r.map((p) => ({ em: p.lancado_em, descricao: `${p.reverte_id ? 'Desfeito: ' : ''}Pagamento, ${p.fornecedor}`, valor: -p.valor_centavos }))),
+    db
+      .selectFrom('conta_receber_recebimento as r')
+      .innerJoin('conta_receber as c', 'c.id', 'r.conta_receber_id')
+      .select(['r.recebido_em', 'r.valor_centavos', 'c.cliente_nome'])
+      .where('r.conta_id', '=', conta.id)
+      .execute()
+      .then((r) => r.map((x) => ({ em: x.recebido_em, descricao: `Fiado recebido, ${x.cliente_nome}`, valor: x.valor_centavos }))),
+    conta.recebe_pix
+      ? db
+          .selectFrom('pagamento')
+          .select(['ocorrido_em', 'valor_centavos'])
+          .where('destino', '=', 'conta')
+          .where('ocorrido_em', '>=', desde)
+          .execute()
+          .then((r) => r.map((p) => ({ em: p.ocorrido_em, descricao: p.valor_centavos > 0 ? 'Pix de cliente' : 'Pix de cliente desfeito', valor: p.valor_centavos })))
+      : nada(),
+    conta.recebe_pix
+      ? db
+          .selectFrom('repasse_entregador as r')
+          .innerJoin('pessoa', 'pessoa.id', 'r.entregador_id')
+          .select(['r.ocorrido_em', 'r.valor_centavos', 'pessoa.nome'])
+          .where('r.meio', '=', 'conta')
+          .where('r.ocorrido_em', '>=', desde)
+          .execute()
+          .then((r) => r.map((x) => ({ em: x.ocorrido_em, descricao: `Pix repassado por ${x.nome}`, valor: x.valor_centavos })))
+      : nada(),
+    conta.recebe_pix
+      ? db
+          .selectFrom('remuneracao_lancamento')
+          .select(['lancado_em', 'valor_centavos'])
+          .where('tipo', '=', 'pagamento')
+          .where('meio', '=', 'pix')
+          .where('lancado_em', '>=', desde)
+          .execute()
+          .then((r) => r.map((x) => ({ em: x.lancado_em, descricao: 'Remuneração de entregador no Pix', valor: -x.valor_centavos })))
+      : nada(),
+    conta.recebe_pix
+      ? db
+          .selectFrom('devolucao')
+          .select(['confirmado_em', 'valor_centavos'])
+          .where('meio', '=', 'pix')
+          .where('confirmado_em', 'is not', null)
+          .where('confirmado_em', '>=', desde)
+          .execute()
+          .then((r) => r.flatMap((d) => (d.confirmado_em ? [{ em: d.confirmado_em, descricao: 'Devolução ao cliente no Pix', valor: -d.valor_centavos }] : [])))
+      : nada(),
+    conta.recebe_maquininha
+      ? db
+          .selectFrom('pagamento')
+          .select(['ocorrido_em', 'valor_centavos', 'meio'])
+          .where('destino', '=', 'maquininha')
+          .where('ocorrido_em', '>=', desde)
+          .execute()
+          .then((r) => r.map((p) => ({ em: p.ocorrido_em, descricao: `${p.valor_centavos > 0 ? 'Venda' : 'Venda desfeita'} na maquininha (${p.meio})`, valor: p.valor_centavos })))
+      : nada(),
+    conta.recebe_maquininha
+      ? db
+          .selectFrom('repasse_entregador as r')
+          .innerJoin('pessoa', 'pessoa.id', 'r.entregador_id')
+          .select(['r.ocorrido_em', 'r.valor_centavos', 'pessoa.nome'])
+          .where('r.meio', '=', 'maquininha')
+          .where('r.ocorrido_em', '>=', desde)
+          .execute()
+          .then((r) => r.map((x) => ({ em: x.ocorrido_em, descricao: `Pix na maquininha, repasse de ${x.nome}`, valor: x.valor_centavos })))
+      : nada(),
+    conta.recebe_maquininha
+      ? db
+          .selectFrom('conciliacao_maquininha as c')
+          .innerJoin('conciliacao_item as i', 'i.conciliacao_id', 'c.id')
+          .select(['c.lancado_em', sql<number>`sum(i.valor_centavos)::int`.as('valor')])
+          .groupBy(['c.id', 'c.lancado_em'])
+          .execute()
+          .then((r) => r.map((c) => ({ em: c.lancado_em, descricao: 'Repasse da operadora conciliado', valor: -c.valor })))
+      : nada(),
+    db
+      .selectFrom('conciliacao_maquininha')
+      .select(['lancado_em', 'creditado_centavos', 'taxa_centavos'])
+      .where('conta_destino_id', '=', conta.id)
+      .execute()
+      .then((r) => r.map((c) => ({ em: c.lancado_em, descricao: `Repasse da maquininha${c.taxa_centavos ? ` (taxa ${reais(c.taxa_centavos)})` : ''}`, valor: c.creditado_centavos }))),
+    db
+      .selectFrom('repasse_funcionario')
+      .select(['lancado_em', 'valor_centavos', 'categoria'])
+      .where('conta_id', '=', conta.id)
+      .execute()
+      .then((r) => r.map((x) => ({ em: x.lancado_em, descricao: `Repasse de ${x.categoria === 'servico' ? 'taxa de serviço' : 'gorjeta'} a funcionário`, valor: -x.valor_centavos }))),
+    db
+      .selectFrom('adiantamento')
       .select(['lancado_em', 'valor_centavos'])
-      .where('tipo', '=', 'pagamento')
-      .where('meio', '=', 'pix')
-      .where('lancado_em', '>=', desde)
-      .execute();
-    linhas.push(...remuneracoes.map((r) => ({ em: r.lancado_em, descricao: 'Remuneração de entregador no Pix', valor: -r.valor_centavos })));
-    const devolucoes = await db
-      .selectFrom('devolucao')
-      .select(['confirmado_em', 'valor_centavos'])
-      .where('meio', '=', 'pix')
-      .where('confirmado_em', 'is not', null)
-      .where('confirmado_em', '>=', desde)
-      .execute();
-    linhas.push(...devolucoes.map((d) => ({ em: d.confirmado_em!, descricao: 'Devolução ao cliente no Pix', valor: -d.valor_centavos })));
-  }
-  if (conta.recebe_maquininha) {
-    const vendas = await db.selectFrom('pagamento').select(['ocorrido_em', 'valor_centavos', 'meio']).where('destino', '=', 'maquininha').where('ocorrido_em', '>=', desde).execute();
-    linhas.push(...vendas.map((p) => ({ em: p.ocorrido_em, descricao: `${p.valor_centavos > 0 ? 'Venda' : 'Venda desfeita'} na maquininha (${p.meio})`, valor: p.valor_centavos })));
-    const repasses = await db
-      .selectFrom('repasse_entregador as r')
-      .innerJoin('pessoa', 'pessoa.id', 'r.entregador_id')
-      .select(['r.ocorrido_em', 'r.valor_centavos', 'pessoa.nome'])
-      .where('r.meio', '=', 'maquininha')
-      .where('r.ocorrido_em', '>=', desde)
-      .execute();
-    linhas.push(...repasses.map((r) => ({ em: r.ocorrido_em, descricao: `Pix na maquininha, repasse de ${r.nome}`, valor: r.valor_centavos })));
-    const saidas = await db
-      .selectFrom('conciliacao_maquininha as c')
-      .innerJoin('conciliacao_item as i', 'i.conciliacao_id', 'c.id')
-      .select(['c.lancado_em', sql<number>`sum(i.valor_centavos)::int`.as('valor')])
-      .groupBy(['c.id', 'c.lancado_em'])
-      .execute();
-    linhas.push(...saidas.map((c) => ({ em: c.lancado_em, descricao: 'Repasse da operadora conciliado', valor: -c.valor })));
-  }
-  const creditados = await db.selectFrom('conciliacao_maquininha').select(['lancado_em', 'creditado_centavos', 'taxa_centavos']).where('conta_destino_id', '=', conta.id).execute();
-  linhas.push(...creditados.map((c) => ({ em: c.lancado_em, descricao: `Repasse da maquininha${c.taxa_centavos ? ` (taxa ${reais(c.taxa_centavos)})` : ''}`, valor: c.creditado_centavos })));
-  const repassesFunc = await db.selectFrom('repasse_funcionario').select(['lancado_em', 'valor_centavos', 'categoria']).where('conta_id', '=', conta.id).execute();
-  linhas.push(...repassesFunc.map((r) => ({ em: r.lancado_em, descricao: `Repasse de ${r.categoria === 'servico' ? 'taxa de serviço' : 'gorjeta'} a funcionário`, valor: -r.valor_centavos })));
-  const adiant = await db.selectFrom('adiantamento').select(['lancado_em', 'valor_centavos']).where('conta_id', '=', conta.id).where('tipo', '=', 'adiantamento').execute();
-  linhas.push(...adiant.map((a) => ({ em: a.lancado_em, descricao: 'Adiantamento a funcionário', valor: -a.valor_centavos })));
-  return linhas.sort((a, b) => b.em.getTime() - a.em.getTime());
+      .where('conta_id', '=', conta.id)
+      .where('tipo', '=', 'adiantamento')
+      .execute()
+      .then((r) => r.map((a) => ({ em: a.lancado_em, descricao: 'Adiantamento a funcionário', valor: -a.valor_centavos }))),
+  ]);
+  return partes.flat().sort((a, b) => b.em.getTime() - a.em.getTime());
 }
 
 export async function listarContasFinanceiras(db: Kysely<Database>, ator: Ator): Promise<Array<ContaFinanceira & { extrato: LinhaExtrato[] }>> {
@@ -306,9 +346,28 @@ export interface ContaPagar {
   pagamentos: Array<{ id: string; valor: number; pagoEm: string; origem: 'conta' | 'caixa'; conta: string | null; autor: string; desfeito: boolean; reversao: boolean }>;
 }
 
-async function carregarContasPagar(db: Kysely<Database>, ids: string[] | null, hoje: string): Promise<ContaPagar[]> {
-  let q = db.selectFrom('conta_pagar').selectAll().where('cancelada_em', 'is', null).orderBy('vencimento').orderBy('fornecedor');
-  if (ids) q = q.where('id', 'in', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
+/**
+ * `filtro.vencimento`: só as que vencem no intervalo (fim exclusivo). `filtro.relevantesDesde`: as
+ * ainda com algo a pagar, mais as que tiveram pagamento desde a data (o resto do histórico não vem).
+ */
+async function carregarContasPagar(
+  db: Kysely<Database>,
+  ids: string[] | null,
+  hoje: string,
+  filtro: { vencimento?: { de: string; ate: string }; relevantesDesde?: string } = {},
+): Promise<ContaPagar[]> {
+  let q = db.selectFrom('conta_pagar as cp').selectAll('cp').where('cp.cancelada_em', 'is', null).orderBy('cp.vencimento').orderBy('cp.fornecedor');
+  if (ids) q = q.where('cp.id', 'in', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
+  if (filtro.vencimento) q = q.where('cp.vencimento', '>=', filtro.vencimento.de).where('cp.vencimento', '<', filtro.vencimento.ate);
+  if (filtro.relevantesDesde) {
+    const desde = filtro.relevantesDesde;
+    q = q.where((eb) =>
+      eb.or([
+        eb('cp.valor_centavos', '>', sql<number>`coalesce((select sum(valor_centavos) from conta_pagar_pagamento where conta_pagar_id = cp.id), 0)`),
+        eb.exists(eb.selectFrom('conta_pagar_pagamento as pp').select('pp.id').whereRef('pp.conta_pagar_id', '=', 'cp.id').where('pp.pago_em', '>=', desde)),
+      ]),
+    );
+  }
   const contas = await q.execute();
   if (!contas.length) return [];
   const pags = await db
@@ -320,8 +379,10 @@ async function carregarContasPagar(db: Kysely<Database>, ids: string[] | null, h
     .orderBy('p.lancado_em')
     .execute();
   const desfeitos = new Set(pags.map((p) => p.reverte_id).filter(Boolean));
+  const porConta = new Map<string, typeof pags>();
+  for (const p of pags) porConta.set(p.conta_pagar_id, [...(porConta.get(p.conta_pagar_id) ?? []), p]);
   return contas.map((c) => {
-    const meus = pags.filter((p) => p.conta_pagar_id === c.id);
+    const meus = porConta.get(c.id) ?? [];
     const pago = meus.reduce((t, p) => t + p.valor_centavos, 0);
     const vivos = meus.filter((p) => !p.reverte_id && !desfeitos.has(p.id));
     return {
@@ -348,8 +409,9 @@ async function carregarContasPagar(db: Kysely<Database>, ids: string[] | null, h
 export async function listarContasPagar(db: Kysely<Database>, ator: Ator, instante = new Date()): Promise<ContaPagar[]> {
   exigirVer(ator);
   const hoje = horaLocal(instante).data;
-  const todas = await carregarContasPagar(db, null, hoje);
   const corte = mesSeguinte(...(hoje.split('-').map(Number) as [number, number, number]), -1);
+  // O banco já traz só as abertas e as pagas no último mês; o filtro abaixo confere a quitação.
+  const todas = await carregarContasPagar(db, null, hoje, { relevantesDesde: corte });
   return todas.filter((c) => c.restante > 0 || (c.quitadaEm ?? '') >= corte);
 }
 
@@ -526,7 +588,7 @@ export async function resumoDespesas(db: Kysely<Database>, ator: Ator, mes: stri
  */
 export async function despesasEntre(db: Kysely<Database>, inicio: string, fim: string) {
   const cats = await parametro<Array<{ nome: string; tipo: 'fixa' | 'variavel' }>>(db, 'categorias_financeiro', []);
-  const contas = (await carregarContasPagar(db, null, '9999-12-31')).filter((c) => c.vencimento >= inicio && c.vencimento < fim);
+  const contas = await carregarContasPagar(db, null, '9999-12-31', { vencimento: { de: inicio, ate: fim } });
   const porCategoria = new Map<string, number>();
   for (const c of contas) porCategoria.set(c.categoria, (porCategoria.get(c.categoria) ?? 0) + c.valor);
   const tipoDe = (nome: string) => cats.find((c) => c.nome === nome)?.tipo ?? 'variavel';

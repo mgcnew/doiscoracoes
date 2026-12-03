@@ -51,8 +51,9 @@ export function ImpressaoPage() {
       }
     };
     void rodar();
-    const t = setInterval(() => void rodar(), 4000);
-    // Os avisos ao vivo dos pedidos chegam antes dos 4 s.
+    // Os avisos ao vivo dos pedidos disparam a impressão na hora; a leitura a cada 15 s é só reserva
+    // (por exemplo, se a conexão dos avisos cair).
+    const t = setInterval(() => void rodar(), 15_000);
     const soltar = services.pedidos.subscribe(() => void rodar());
     return () => {
       clearInterval(t);

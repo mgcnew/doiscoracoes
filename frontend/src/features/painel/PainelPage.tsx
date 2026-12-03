@@ -9,7 +9,6 @@ import {
   ErrorState,
   Icon,
   IconButton,
-  LoadingRows,
   Modal,
   MoneyBand,
   MoneyField,
@@ -37,6 +36,7 @@ import {
   totalContas,
   totalGrupo,
   type PainelData,
+  PERIOD_LABEL,
   type PeriodKey,
   type SalesPeriod,
 } from '@/domain/painel';
@@ -45,6 +45,7 @@ import { cx } from '@/lib/cx';
 import { isValidDate } from '@/lib/date';
 import { SalesChart } from './SalesChart';
 import { useOutletContext } from 'react-router';
+import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 const PERIOD_ORDER: PeriodKey[] = ['hoje', 'ontem', 'semana', 'mes'];
 
@@ -62,16 +63,14 @@ export function PainelPage() {
   const [outro, setOutro] = useState<SalesPeriod | null>(null);
   const [datasOpen, setDatasOpen] = useState(false);
   const [saldoOpen, setSaldoOpen] = useState(false);
+  // Ontem, semana e mês: buscados quando a pessoa clica, e guardados enquanto a tela está aberta.
+  const [extras, setExtras] = useState<Partial<Record<PeriodKey, SalesPeriod>>>({});
+  const [buscando, setBuscando] = useState<PeriodKey | null>(null);
+  const toast = useToast();
   const user = useUser();
 
   if (res.status === 'loading') {
-    return (
-      <Page>
-        <Card className="p-5">
-          <LoadingRows label="Carregando painel" />
-        </Card>
-      </Page>
-    );
+    return <EsqueletoPagina formato="cartoes" titulo="Início" />;
   }
   if (res.status === 'error') {
     return (
@@ -84,8 +83,24 @@ export function PainelPage() {
   }
 
   const data = res.data;
-  const p = period === 'outro' && outro ? outro : data.periods[period === 'outro' ? 'hoje' : period];
-  const periodProps = { data, p, period, setPeriod, onOutrasDatas: () => setDatasOpen(true) };
+  const prontos = { ...extras, ...data.periods };
+  const hoje = prontos.hoje;
+  if (!hoje) return null;
+  const p = period === 'outro' ? (outro ?? hoje) : (prontos[period] ?? hoje);
+  const escolher = async (k: Periodo) => {
+    if (k === 'outro' || prontos[k]) return setPeriod(k);
+    setBuscando(k);
+    try {
+      const sp = await services.painel.getPeriodoPronto(k);
+      setExtras((e) => ({ ...e, [k]: sp }));
+      setPeriod(k);
+    } catch (e) {
+      toast.show({ message: e instanceof Error ? e.message : 'Não foi possível carregar o período.' });
+    } finally {
+      setBuscando(null);
+    }
+  };
+  const periodProps = { data, p, period: buscando ?? period, setPeriod: (k: Periodo) => void escolher(k), onOutrasDatas: () => setDatasOpen(true), buscando: !!buscando };
 
   return (
     <Page>
@@ -150,6 +165,8 @@ interface PeriodProps {
   setPeriod: (k: Periodo) => void;
   /** Abre a escolha de "Outras datas". */
   onOutrasDatas: () => void;
+  /** Buscando as vendas do período escolhido: o bloco de vendas fica esmaecido. */
+  buscando?: boolean;
 }
 
 function useBills(data: PainelData) {
@@ -159,7 +176,7 @@ function useBills(data: PainelData) {
 
 /* ---------------------------------- Desktop / tablet ---------------------------------- */
 
-function DesktopPainel({ data, p, period, setPeriod, onOutrasDatas, onSaldo }: PeriodProps & { onSaldo: () => void }) {
+function DesktopPainel({ data, p, period, setPeriod, onOutrasDatas, buscando, onSaldo }: PeriodProps & { onSaldo: () => void }) {
   const pending = usePending();
   // REL-004: sem "Ver financeiro e relatórios", só o operacional.
   const fin = data.financeiroVisivel !== false;
@@ -179,7 +196,7 @@ function DesktopPainel({ data, p, period, setPeriod, onOutrasDatas, onSaldo }: P
 
       {/* Vendas */}
       {fin && (
-      <section aria-labelledby="h-vendas" className="flex flex-col gap-4">
+      <section aria-labelledby="h-vendas" aria-busy={buscando} className={cx('flex flex-col gap-4 transition-opacity', buscando && 'opacity-60')}>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-col gap-0.5">
             <h2 id="h-vendas" className="m-0 font-display text-22 font-semibold">
@@ -192,7 +209,7 @@ function DesktopPainel({ data, p, period, setPeriod, onOutrasDatas, onSaldo }: P
               label="Período"
               value={period}
               onChange={setPeriod}
-              options={PERIOD_ORDER.map((k) => ({ value: k, label: data.periods[k].label }))}
+              options={PERIOD_ORDER.map((k) => ({ value: k, label: PERIOD_LABEL[k] }))}
             />
             <Button
               size="sm"
@@ -605,7 +622,7 @@ function ResultCard({ p, compact }: { p: SalesPeriod; compact?: boolean }) {
 
 /* ---------------------------------- Celular ---------------------------------- */
 
-function MobilePainel({ data, p, period, setPeriod, onOutrasDatas }: PeriodProps) {
+function MobilePainel({ data, p, period, setPeriod, onOutrasDatas, buscando }: PeriodProps) {
   const fin = data.financeiroVisivel !== false;
   const receb = recebimentosComPercentual(p.recebimentos);
   const best = melhorBarra(p.bars);
@@ -640,7 +657,7 @@ function MobilePainel({ data, p, period, setPeriod, onOutrasDatas }: PeriodProps
         scroll
         value={period}
         onChange={setPeriod}
-        options={PERIOD_ORDER.map((k) => ({ value: k, label: data.periods[k].label }))}
+        options={PERIOD_ORDER.map((k) => ({ value: k, label: PERIOD_LABEL[k] }))}
         trailing={
           <button
             type="button"
@@ -657,7 +674,7 @@ function MobilePainel({ data, p, period, setPeriod, onOutrasDatas }: PeriodProps
         }
       />
 
-      <Card as="section" radius={18} aria-labelledby="m-fat" className="flex flex-col gap-4 px-[18px] py-5">
+      <Card as="section" radius={18} aria-labelledby="m-fat" aria-busy={buscando} className={cx('flex flex-col gap-4 px-[18px] py-5 transition-opacity', buscando && 'opacity-60')}>
         <div className="flex flex-col gap-1.5">
           <h2 id="m-fat" className="m-0 text-14 font-semibold text-support">
             Faturamento, {p.short}

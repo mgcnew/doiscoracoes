@@ -17,6 +17,13 @@ export interface NovoCliente {
  */
 export interface ClientesService {
   snapshot(): Customer[];
+  /** Com o servidor: já chegou a primeira carga? (a tela mostra o esqueleto até lá) */
+  carregado?(): boolean;
   subscribe(listener: () => void): () => void;
   cadastrar(c: NovoCliente): Promise<Customer>;
+  /** Paginação: há mais clientes além dos carregados? */
+  temMais(): boolean;
+  /** Busca no servidor (nome ou telefone) e volta para a primeira página. */
+  buscar(texto: string): Promise<void>;
+  carregarMais(): Promise<void>;
 }

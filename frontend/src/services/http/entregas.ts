@@ -85,7 +85,7 @@ const entregador = (e: EntregadorApi): Entregador => ({
   pendenteTotal: e.pendenteTotal,
 });
 
-const store = createStore<EntregasState>({ prontos: [], entregadores: [], carregado: false });
+const store = createStore<EntregasState>({ prontos: [], entregadores: [], carregado: false }, { carregado: false });
 let assinantes = 0;
 let soltar: (() => void) | null = null;
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -96,10 +96,12 @@ async function recarregar(): Promise<void> {
     store.set(() => ({ prontos: s.prontos.map(entrega), entregadores: s.entregadores.map(entregador), carregado: true }));
   } catch {
     // Sem conexão ou sem permissão: mantém o que já está na tela.
+    store.marcarCarregado();
   }
 }
 
 export const httpEntregas: EntregasService = {
+  carregado: () => store.carregado(),
   snapshot: () => store.get(),
   subscribe(listener) {
     const off = store.subscribe(listener);

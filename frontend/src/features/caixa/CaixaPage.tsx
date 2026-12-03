@@ -21,6 +21,8 @@ import {
 import { brl, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { TONE_CLASSES } from '@/components/ui/tone';
+import { useCarregando } from '@/hooks/useLive';
+import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 const STEPS: Array<{ id: CashStep; label: string }> = [
   { id: 'abrir', label: 'Abrir' },
@@ -54,7 +56,13 @@ function useCaixa() {
  * Caixa do turno (artboards desktop 1440 e celular 390): abrir contando o fundo (FIN-009),
  * movimentar (troco, sangria, despesa), conferir e fechar com sangria opcional (C-Q07).
  */
+/** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
 export function CaixaPage() {
+  const carregando = useCarregando(services.caixa);
+  return carregando ? <EsqueletoPagina formato="cartoes" titulo="Caixa do turno" /> : <CaixaPageConteudo />;
+}
+
+function CaixaPageConteudo() {
   const { step, moves, fechamento, info } = useCaixa();
   const turno = info.turno;
   const toast = useToast();

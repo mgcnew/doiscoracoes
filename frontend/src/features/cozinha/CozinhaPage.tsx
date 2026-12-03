@@ -6,12 +6,20 @@ import { horaCurta, useAgora } from '@/hooks/useAgora';
 import { services } from '@/services';
 import { isLate } from '@/domain/pedidos';
 import { cx } from '@/lib/cx';
+import { useCarregando } from '@/hooks/useLive';
+import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 /**
  * Tela da cozinha (artboard tablet deitado 1024). Tela cheia, sem menu,
  * letras grandes. Mostra os pedidos "Em preparo" do quadro.
  */
+/** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
 export function CozinhaPage() {
+  const carregando = useCarregando(services.pedidos);
+  return carregando ? <EsqueletoPagina formato="quadro" titulo="Cozinha" /> : <CozinhaPageConteudo />;
+}
+
+function CozinhaPageConteudo() {
   const orders = useOrders();
   const toast = useToast();
   const agora = useAgora();

@@ -8,6 +8,8 @@ import { services } from '@/services';
 import { STOCK_FILTERS, abaixoDoMinimo, ajuste, fmtQtd, type StockCat, type StockFilter, type StockItem, type StockUnit } from '@/domain/estoque';
 import { brl, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { useCarregando } from '@/hooks/useLive';
+import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 function useStock() {
   return useSyncExternalStore(services.estoque.subscribe, services.estoque.snapshot);
@@ -24,7 +26,13 @@ const FILTERS: Array<{ id: StockFilter; label: string }> = [
  * Estoque: no tablet/desktop, tabela com movimentações (artboard desktop);
  * no celular, lista com contagem rápida (artboard 390).
  */
+/** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
 export function EstoquePage() {
+  const carregando = useCarregando(services.estoque);
+  return carregando ? <EsqueletoPagina formato="tabela" titulo="Estoque" /> : <EstoquePageConteudo />;
+}
+
+function EstoquePageConteudo() {
   const items = useStock();
   return (
     <>

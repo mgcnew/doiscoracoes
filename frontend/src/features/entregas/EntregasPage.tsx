@@ -7,6 +7,8 @@ import type { PayMethod } from '@/domain/pagamento';
 import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { useEntregas } from './useEntregas';
+import { useCarregando } from '@/hooks/useLive';
+import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 const novaChave = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `e-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 const centavos = (t: string) => Math.round((parseBRL(t) ?? 0) * 100);
@@ -30,7 +32,13 @@ type Dialogo =
   | { tipo: 'ciencia'; entregador: Entregador; depois?: { pedidoId: string; numero: number } };
 
 /** Entregas e acerto com os entregadores (artboard desktop 1440), responsivo até o celular. */
+/** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
 export function EntregasPage() {
+  const carregando = useCarregando(services.entregas);
+  return carregando ? <EsqueletoPagina formato="quadro" titulo="Entregas" /> : <EntregasPageConteudo />;
+}
+
+function EntregasPageConteudo() {
   const { prontos, entregadores } = useEntregas();
   const toast = useToast();
   const [pick, setPick] = useState<Record<string, string>>({});

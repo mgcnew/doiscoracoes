@@ -99,7 +99,7 @@ const vazio: CaixaState = {
   },
 };
 
-const store = createStore<CaixaState>(vazio);
+const store = createStore<CaixaState>(vazio, { carregado: false });
 // Etapas que são só da tela: conferindo antes de fechar, ou o resumo logo depois de fechar.
 let local: 'fechar' | 'fechado' | null = null;
 let aberto: TurnoApi | null = null;
@@ -136,10 +136,11 @@ async function recarregar(): Promise<void> {
 const turnoDoDia = () => (Number(fmt({ hour: '2-digit', hourCycle: 'h23' }).format(new Date())) < 16 ? 'dia' : 'noite');
 
 export const httpCaixa: CaixaService = {
+  carregado: () => store.carregado(),
   snapshot: () => store.get(),
   subscribe(listener) {
     const off = store.subscribe(listener);
-    if (assinantes++ === 0) void recarregar().catch(() => undefined);
+    if (assinantes++ === 0) void recarregar().catch(() => store.marcarCarregado());
     return () => {
       off();
       assinantes--;

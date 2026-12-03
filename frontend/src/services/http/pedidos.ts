@@ -99,12 +99,38 @@ export function paraOrder(p: PedidoApi): Order {
 
 // Cache dos pedidos em andamento. Enquanto alguém assina, fica ouvindo os avisos ao vivo do
 // servidor (D-08) e relê a cada 30 s, para o caso de a conexão cair sem avisar.
-const store = createStore<Order[]>([]);
+const store = createStore<Order[]>([], { carregado: false });
 const uuidDoNumero = new Map<number, string>();
 const ultimaMesa = new Map<number, number>();
 let timer: ReturnType<typeof setInterval> | null = null;
 let aoVivo: AbortController | null = null;
 let assinantes = 0;
+
+/**
+ * Avisos em rajada (no pico chegam vários de uma vez): junta os que vêm em 250 ms numa carga só e
+ * nunca roda duas cargas ao mesmo tempo; o que chegar durante uma carga pede mais uma no fim.
+ */
+let agendada: ReturnType<typeof setTimeout> | null = null;
+let emCurso = false;
+let deNovo = false;
+function agendarRecarga(): void {
+  if (agendada) return;
+  agendada = setTimeout(() => {
+    agendada = null;
+    if (emCurso) {
+      deNovo = true;
+      return;
+    }
+    emCurso = true;
+    void recarregar().finally(() => {
+      emCurso = false;
+      if (deNovo) {
+        deNovo = false;
+        agendarRecarga();
+      }
+    });
+  }, 250);
+}
 
 /** Lê o fluxo `/eventos/pedidos` com fetch (o EventSource não manda o cabeçalho da sessão). */
 async function ouvirAvisos(sinal: AbortSignal): Promise<void> {
@@ -117,7 +143,7 @@ async function ouvirAvisos(sinal: AbortSignal): Promise<void> {
       for (;;) {
         const { value, done } = await leitor.read();
         if (done) break;
-        if (value.includes('event: pedidos')) void recarregar();
+        if (value.includes('event: pedidos')) agendarRecarga();
       }
     } catch {
       if (sinal.aborted) return;
@@ -137,6 +163,7 @@ async function recarregar(): Promise<void> {
     store.set(() => pedidos.map(paraOrder));
   } catch {
     // Sem conexão: mantém o que já está na tela até a próxima leitura.
+    store.marcarCarregado();
   }
 }
 
@@ -167,6 +194,7 @@ export const httpPedidos: PedidosService = {
     if (r.tipo === 'fora_da_area') return { tipo: 'fora_da_area', km: r.metros / 1000 };
     return r;
   },
+  carregado: () => store.carregado(),
   snapshot: () => store.get(),
   subscribe(listener) {
     const off = store.subscribe(listener);

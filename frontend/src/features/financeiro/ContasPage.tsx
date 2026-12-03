@@ -9,9 +9,17 @@ import { hojeDdMmAaaa } from '@/lib/date';
 import { useBillActions } from './useBillActions';
 import { useFinanceiro } from './useFinanceiro';
 import { comSelo } from '@/features/financeiro/comSelo';
+import { useCarregando } from '@/hooks/useLive';
+import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 /** Contas a pagar no celular (artboard 390): até 7 dias, agrupadas por data. */
+/** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
 export function ContasPage() {
+  const carregando = useCarregando(services.financeiro);
+  return carregando ? <EsqueletoPagina formato="tabela" titulo="Contas a pagar" /> : <ContasPageConteudo />;
+}
+
+function ContasPageConteudo() {
   const { bills, origens, banks } = useFinanceiro();
   const toast = useToast();
   const { copy } = useBillActions();

@@ -40,7 +40,7 @@ export function paraStock(i: ItemApi): StockItem {
   };
 }
 
-const store = createStore<StockItem[]>([]);
+const store = createStore<StockItem[]>([], { carregado: false });
 let assinantes = 0;
 
 async function recarregar(): Promise<void> {
@@ -49,10 +49,11 @@ async function recarregar(): Promise<void> {
 }
 
 export const httpEstoque: EstoqueService = {
+  carregado: () => store.carregado(),
   snapshot: () => store.get(),
   subscribe(listener) {
     const off = store.subscribe(listener);
-    if (assinantes++ === 0) void recarregar().catch(() => undefined);
+    if (assinantes++ === 0) void recarregar().catch(() => store.marcarCarregado());
     return () => {
       off();
       assinantes--;

@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Button, Card, ErrorState, LoadingRows, Segmented } from '@/components/ui';
+import { Button, Card, ErrorState, Segmented } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
@@ -7,6 +7,7 @@ import { toCsv, totalAlmoco, variacao, variacaoTexto, type RelatoriosExtras, typ
 import { brl, int } from '@/lib/format';
 import { downloadText } from '@/lib/download';
 import { cx } from '@/lib/cx';
+import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 /** Relatórios (artboard desktop 1440). "Baixar planilha" gera CSV dos dados simulados. */
 export function RelatoriosPage() {
@@ -15,13 +16,7 @@ export function RelatoriosPage() {
   const [key, setKey] = useState<ReportKey>('semana');
 
   if (res.status === 'loading')
-    return (
-      <Page>
-        <Card className="p-5">
-          <LoadingRows label="Carregando relatórios" />
-        </Card>
-      </Page>
-    );
+    return <EsqueletoPagina formato="cartoes" titulo="Relatórios" />;
   if (res.status === 'error')
     return (
       <Page>

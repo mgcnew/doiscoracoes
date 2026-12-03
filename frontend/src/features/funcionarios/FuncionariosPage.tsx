@@ -12,6 +12,7 @@ import { cx } from '@/lib/cx';
 import { FuncionarioForm } from '../cadastros/FuncionarioForm';
 import { FichaForm } from './FichaForm';
 import { AcessoDialog, AdiantamentoDialog, DesligarDialog, PinDialog } from './Dialogos';
+import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 type Aba = 'ficha' | 'salario' | 'documentos' | 'adiantamentos';
 
@@ -32,13 +33,7 @@ export function FuncionariosPage() {
   const [verDesligados, setVerDesligados] = useState(false);
 
   if (lista.status === 'loading')
-    return (
-      <Page>
-        <Card className="p-5">
-          <LoadingRows label="Carregando a equipe" />
-        </Card>
-      </Page>
-    );
+    return <EsqueletoPagina formato="lista" titulo="Funcionários" />;
   if (lista.status === 'error')
     return (
       <Page>

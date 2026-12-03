@@ -13,6 +13,8 @@ import { imprimirHtml } from '@/lib/imprimir';
 import { LIVE_STAGES, TYPE_TAG, isLive, matchesSearch, matchesType, nextStep, type Order, type TypeFilter } from '@/domain/pedidos';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { useCarregando } from '@/hooks/useLive';
+import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 const FILTERS: Array<{ value: TypeFilter; label: string }> = [
   { value: 'todos', label: 'Todos' },
@@ -22,7 +24,13 @@ const FILTERS: Array<{ value: TypeFilter; label: string }> = [
 ];
 
 /** Quadro do salão e da cozinha: uma coluna por etapa (desktop, tablet e celular). */
+/** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
 export function PedidosPage() {
+  const carregando = useCarregando(services.pedidos);
+  return carregando ? <EsqueletoPagina formato="quadro" titulo="Pedidos" /> : <PedidosPageConteudo />;
+}
+
+function PedidosPageConteudo() {
   const orders = useOrders();
   const navigate = useNavigate();
   const toast = useToast();

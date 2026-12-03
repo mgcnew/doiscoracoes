@@ -33,9 +33,23 @@ export interface Cliente {
   historico: Array<{ numero: number; em: Date; canal: string; total: number; itens: string }>;
 }
 
-export async function listarClientes(db: Kysely<Database>, ator: Ator, busca?: string): Promise<Cliente[]> {
+/** Uma página da lista (50 por vez), dizendo se há mais: a tela mostra "Carregar mais". */
+export async function paginaDeClientes(db: Kysely<Database>, ator: Ator, busca: string | undefined, offset: number, limite: number) {
+  // Um a mais que o pedido só para saber se existe a próxima página.
+  const clientes = await listarClientes(db, ator, busca, { offset, limite: limite + 1 });
+  return { clientes: clientes.slice(0, limite), temMais: clientes.length > limite };
+}
+
+export async function listarClientes(db: Kysely<Database>, ator: Ator, busca?: string, pagina: { offset?: number; limite?: number } = {}): Promise<Cliente[]> {
   exigirAtendimento(ator);
-  let q = db.selectFrom('cliente').selectAll().where('ativo', '=', true).orderBy('nome').limit(200);
+  let q = db
+    .selectFrom('cliente')
+    .selectAll()
+    .where('ativo', '=', true)
+    .orderBy('nome')
+    .orderBy('id')
+    .offset(pagina.offset ?? 0)
+    .limit(pagina.limite ?? 200);
   const b = busca?.trim();
   if (b) {
     const dig = soDigitos(b);

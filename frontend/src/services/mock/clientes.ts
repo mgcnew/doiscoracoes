@@ -7,6 +7,10 @@ const store = createStore<Customer[]>(structuredClone(CUSTOMERS));
 let nextId = 1;
 
 export const mockClientes: ClientesService = {
+  // Simulado: todos já estão na memória; a tela filtra.
+  temMais: () => false,
+  async buscar() {},
+  async carregarMais() {},
   snapshot: () => store.get(),
   subscribe: (l) => store.subscribe(l),
   async cadastrar(c) {
