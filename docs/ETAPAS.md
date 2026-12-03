@@ -18,7 +18,7 @@ Plano aprovado pelo proprietário em 02/12/2026. As etapas seguem a ordem em que
 | 10 | Compras, fornecedores e estoque | Compra com nota (XML), recebimento, contagem, alertas | ✅ Concluída (falta você conferir com a API e confirmar a COM-001) |
 | 11 | Cardápio do cliente e integrações | Cardápio público, taxa de entrega pelo Google, WhatsApp, impressão na Celark | ✅ Concluída (Google e WhatsApp ligam com as chaves dos itens 4 e 5 da seção 8; falta você confirmar a CAR-001) |
 | 12 | Painel e relatórios | Indicadores da FIN-058, relatórios gerenciais | ✅ Concluída (falta você conferir com a API, com vendas de verdade) |
-| 13 | Homologação | VPS, domínio, HTTPS, backup no Google Drive, teste nos aparelhos do restaurante | ⬜ |
+| 13 | Homologação | VPS, domínio, HTTPS, backup no Google Drive, acesso só pelo Wi-Fi do restaurante (EST-10), teste nos aparelhos do restaurante | ⬜ |
 | 14 | Virada | Cadastros, 3 a 7 dias em paralelo, produção | ⬜ |
 
 Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 7 já dá para testar o salão no restaurante.

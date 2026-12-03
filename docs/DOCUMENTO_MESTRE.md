@@ -28,6 +28,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.11 | 02/12/2026 | Cardápio do cliente, clientes e horários no backend (etapa 11a): detalhes registrados como CAR-001, a confirmar; horários de exemplo no sistema (seção 6) |
 | 1.12 | 03/12/2026 | Integrações (etapa 11b), com decisões do proprietário de 03/12/2026: taxa manual só quando o cálculo falha e liberação fora da área pela equipe (INT-001), avisos pelo WhatsApp (INT-002), comandas impressas na Celark do caixa e cupom sob pedido (INT-003). Item 7 da seção 8 resolvido quanto à cozinha. A partir desta versão, regra que falta é decidida com o proprietário antes de implementar |
 | 1.13 | 03/12/2026 | Painel e relatórios (etapa 12), com decisões do proprietário de 03/12/2026: momento do faturamento e cancelamento depois da conclusão (REL-001), almoço e noite pelo horário do pedido (REL-002), despesas pelo vencimento (REL-003), o que cada pessoa vê no Início (REL-004), relatórios da V1 (REL-005) e saldo da projeção (REL-006) |
+| 1.14 | 03/12/2026 | Acesso só pela rede do restaurante, com a permissão individual "Entrar fora do restaurante" (EST-10), a pedido da gerente e aprovado pelo proprietário; localização por GPS descartada |
 
 ### Limites de integridade desta versão
 
@@ -138,7 +139,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 - **[PD]** pacote de decisões aprovadas;
 - **[R01]** resposta ou aceite do proprietário na reconciliação de 01/12/2026;
 - **[R02]** resposta do proprietário no chat de 02/12/2026;
-- **[R03]** resposta do proprietário no chat de 03/12/2026 (integrações);
+- **[R03]** resposta do proprietário no chat de 03/12/2026 (integrações, painel e relatórios, acesso pela rede do restaurante);
 - **[IMPL]** detalhe decidido na implementação, onde as regras não dizem; fica marcado até o proprietário confirmar;
 - **[Base]** `docs/BASE_DOCUMENTO_MESTRE.md`.
 
@@ -158,6 +159,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 | EST-07 | **Backup.** Uma cópia do banco por dia, criptografada, enviada para uma pasta no **Google Drive** dos proprietários, fora da Hostinger. A restauração é testada antes da virada. | [R02] (item 8) | aprovada |
 | EST-08 | **Virada com uso em paralelo.** Nos primeiros **3 a 7 dias** a equipe usa o sistema e mantém o controle atual ao mesmo tempo, conferindo caixa e pedidos. Ao fim do período, os proprietários decidem quando só o sistema passa a valer. A data da virada ainda será definida (seção 8, item 9). | [R02] (item 9) | aprovada |
 | EST-09 | **Impressora.** O restaurante já tem uma térmica **Celark CE-01509R**, 203 dpi, com USB, Wi-Fi e rede por cabo; a porta RJ11 dessas impressoras costuma ser a da gaveta de dinheiro. A preferência é ligá-la **pela rede**, para que qualquer aparelho imprima por meio do servidor. A compatibilidade com o padrão ESC/POS e a largura do papel são confirmadas num teste de impressão. Ela fica **perto do caixa** e imprime contas, comprovantes e o resumo do turno. **Nesta primeira fase a cozinha não tem impressora.** | [R02] (item 6) | aprovada; teste pendente |
+| EST-10 | **Acesso só pelo restaurante.** Sem a permissão individual **"Entrar fora do restaurante"**, a pessoa só entra e só usa o sistema conectada ao **Wi-Fi do restaurante**; a regra vale a cada uso, não só na entrada (sessão aberta no restaurante e usada de casa é recusada). A rede é reconhecida pelo endereço de internet (IP) do restaurante, mantido em dia pelo computador do caixa marcado como aparelho do restaurante, porque a operadora pode mudar o endereço. Fora da rede, a tela de entrada não mostra a lista de nomes. Têm a permissão, de início: proprietários, a gerente e os entregadores (que trabalham na rua e só veem as próprias entregas e o próprio acerto). Garçons, caixa e cozinha, só no restaurante; nos dados móveis (4G) eles não entram. A localização do aparelho (GPS) **não** é usada: é fácil de falsificar, depende de autorização e erra dentro do prédio. | [R03] (pedido da Vanessa, aprovado pelo proprietário em 03/12/2026) | aprovada; implementação na etapa 13 |
 | C-06 | Atendente e garçom compartilham perfil-base, com permissões individuais e tela inicial configurável entre Pedidos e Mesas. | [PT] | aprovada |
 | C-09 | Perfil gerente disponível para o futuro, com Financeiro e Relatórios por permissão específica. | [PT] | aprovada |
 | D-03 | Menu inferior do garçom por permissão; Cardápio interno para consultar e adicionar a pedidos, distinto do cardápio público. | [PT] | aprovada |
