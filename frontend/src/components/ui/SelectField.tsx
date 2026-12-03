@@ -7,6 +7,8 @@ import { Icon } from './Icon';
 export interface OpcaoLista {
   value: string;
   label: string;
+  /** Desenho à esquerda do texto (ex.: o selo do banco). */
+  icone?: ReactNode;
 }
 
 interface SelectFieldProps {
@@ -174,6 +176,7 @@ export function ListaSuspensa({
           className,
         )}
       >
+        {atual?.icone && <span className="flex flex-none">{atual.icone}</span>}
         <span className={cx('min-w-0 flex-1 truncate', !atual && 'text-meta')}>{atual?.label ?? placeholder ?? 'Escolha'}</span>
         <Icon name="chevronBaixo" size={18} className={cx('flex-none text-body transition-transform duration-150', aberta && 'rotate-180')} />
       </button>
@@ -204,6 +207,7 @@ export function ListaSuspensa({
                   escolhida ? 'font-semibold text-wine' : 'text-ink',
                 )}
               >
+                {o.icone && <span className="flex flex-none">{o.icone}</span>}
                 <span className="min-w-0 flex-1">{o.label}</span>
                 {escolhida && <Icon name="ok" size={16} className="flex-none" />}
               </li>

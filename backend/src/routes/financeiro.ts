@@ -6,6 +6,7 @@ import {
   cancelarContaPagar,
   categoriasFinanceiro,
   criarContaFinanceira,
+  definirBancoDaConta,
   criarContaPagar,
   desfazerPagamentoConta,
   informarSaldo,
@@ -34,6 +35,10 @@ export function rotasFinanceiro(app: FastifyInstance, db: Db): void {
 
   app.get('/financeiro/contas-financeiras', auth, async (request) => ({ contas: await listarContasFinanceiras(db, ator(request)) }));
   app.post('/financeiro/contas-financeiras', auth, async (request, reply) => reply.code(201).send(await criarContaFinanceira(db, ator(request), request.body as never)));
+  app.put('/financeiro/contas-financeiras/:id/banco', auth, async (request, reply) => {
+    await definirBancoDaConta(db, ator(request), id(request), request.body);
+    return reply.code(204).send();
+  });
   app.post('/financeiro/contas-financeiras/:id/saldo-informado', auth, async (request, reply) => {
     await informarSaldo(db, ator(request), id(request), z.object({ valor: z.number() }).parse(request.body).valor);
     return reply.code(204).send();

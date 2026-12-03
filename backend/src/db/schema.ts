@@ -361,6 +361,8 @@ export interface ContaFinanceiraTable {
   ativa: Generated<boolean>;
   criada_por: string;
   criada_em: ColumnType<Date, never, never>;
+  /** Banco escolhido para o selo da tela (ex.: "nubank"); sem regra de negócio. */
+  banco: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface SaldoInformadoTable {

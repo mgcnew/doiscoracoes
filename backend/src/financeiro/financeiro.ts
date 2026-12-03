@@ -30,6 +30,8 @@ export interface ContaFinanceira {
   tipo: 'banco' | 'maquininha' | 'outra';
   recebePix: boolean;
   recebeMaquininha: boolean;
+  /** Banco do selo da tela (ex.: "nubank"), ou null. */
+  banco: string | null;
   saldoInicial: number;
   saldoInicialEm: string;
   /** Saldo inicial mais tudo o que o sistema registrou nesta conta. */
@@ -144,6 +146,7 @@ export async function listarContasFinanceiras(db: Kysely<Database>, ator: Ator):
         tipo: c.tipo,
         recebePix: c.recebe_pix,
         recebeMaquininha: c.recebe_maquininha,
+        banco: c.banco,
         saldoInicial: c.saldo_inicial_centavos,
         saldoInicialEm: c.saldo_inicial_em,
         saldoCalculado: c.saldo_inicial_centavos + extrato.reduce((t, l) => t + l.valor, 0),
@@ -162,7 +165,21 @@ export const contaFinanceiraSchema = z.object({
   recebePix: z.boolean().default(false),
   /** A conta interna da maquininha: recebe as vendas na hora e repassa na conciliação (FIN-015). */
   recebeMaquininha: z.boolean().default(false),
+  /** Só para o selo da tela (sigla e cor do banco). */
+  banco: z.string().regex(/^[a-z0-9]{1,30}$/).nullish(),
 });
+
+/** Troca o banco do selo de uma conta (só aparência). Proprietários, como o cadastro. */
+export async function definirBancoDaConta(db: Db, ator: Ator, contaId: string, entrada: unknown): Promise<void> {
+  exigirAcessoTotal(ator);
+  const { banco } = z.object({ banco: z.string().regex(/^[a-z0-9]{1,30}$/).nullable() }).parse(entrada);
+  await db.transaction().execute(async (trx) => {
+    const c = await trx.selectFrom('conta_financeira').select(['banco']).where('id', '=', contaId).executeTakeFirst();
+    if (!c) throw naoEncontrado('Conta');
+    await trx.updateTable('conta_financeira').set({ banco }).where('id', '=', contaId).execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'conta_financeira.banco', entidade: 'conta_financeira', entidade_id: contaId, antes: { banco: c.banco }, depois: { banco } });
+  });
+}
 
 /** FIN-014: só os proprietários criam contas e definem o saldo inicial. */
 export async function criarContaFinanceira(db: Db, ator: Ator, entrada: z.input<typeof contaFinanceiraSchema>) {
@@ -174,7 +191,7 @@ export async function criarContaFinanceira(db: Db, ator: Ator, entrada: z.input<
     if (d.recebeMaquininha) await trx.updateTable('conta_financeira').set({ recebe_maquininha: false }).where('recebe_maquininha', '=', true).execute();
     const { id } = await trx
       .insertInto('conta_financeira')
-      .values({ nome: d.nome, tipo: d.tipo, saldo_inicial_centavos: d.saldoInicial, saldo_inicial_em: d.saldoInicialEm, recebe_pix: d.recebePix, recebe_maquininha: d.recebeMaquininha, criada_por: ator.id })
+      .values({ nome: d.nome, tipo: d.tipo, saldo_inicial_centavos: d.saldoInicial, saldo_inicial_em: d.saldoInicialEm, recebe_pix: d.recebePix, recebe_maquininha: d.recebeMaquininha, banco: d.banco ?? null, criada_por: ator.id })
       .returning('id')
       .executeTakeFirstOrThrow();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'conta_financeira.criar', entidade: 'conta_financeira', entidade_id: id, depois: d });

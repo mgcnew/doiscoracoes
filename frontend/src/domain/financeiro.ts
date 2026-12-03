@@ -72,6 +72,9 @@ export interface BankAccount {
   diasDesde: number;
   /** Com a API: saldo inicial mais os lançamentos registrados (FIN-014). */
   calculado?: number;
+  /** Selo da tela: banco escolhido (ver `domain/bancos.ts`) e tipo da conta. */
+  banco?: string | null;
+  tipo?: 'banco' | 'maquininha' | 'outra';
 }
 
 export const SALDO_DESATUALIZADO_DIAS = 7;

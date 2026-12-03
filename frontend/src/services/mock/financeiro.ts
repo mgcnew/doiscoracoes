@@ -78,11 +78,14 @@ export const mockFinanceiro: FinanceiroService = {
   async informarSaldo(bankId, valor, por) {
     store.set((s) => ({ ...s, banks: s.banks.map((b) => (b.id === bankId ? { ...b, saldo: valor, informadoPor: por, informadoEm: '28/11', diasDesde: 0 } : b)) }));
   },
+  async definirBanco(bankId, banco) {
+    store.set((s) => ({ ...s, banks: s.banks.map((b) => (b.id === bankId ? { ...b, banco } : b)) }));
+  },
   async criarConta(c) {
     const id = `conta-${nextId++}`;
     store.set((s) => ({
       ...s,
-      banks: [...s.banks, { id, nome: c.nome, saldo: c.saldoInicial, informadoEm: c.desde.slice(0, 5), diasDesde: 0 }],
+      banks: [...s.banks, { id, nome: c.nome, saldo: c.saldoInicial, informadoEm: c.desde.slice(0, 5), diasDesde: 0, banco: c.banco ?? null, tipo: c.tipo }],
       origens: [...s.origens.slice(0, -1), { value: id, label: c.nome }, ...s.origens.slice(-1)],
     }));
   },

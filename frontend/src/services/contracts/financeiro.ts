@@ -81,7 +81,9 @@ export interface FinanceiroService {
   registrarDespesa(d: NovaDespesa): Promise<void>;
   informarSaldo(bankId: string, valor: number, por: string): Promise<void>;
   /** FIN-014: só os proprietários; saldo inicial em reais, data dd/mm/aaaa. */
-  criarConta(c: { nome: string; tipo: 'banco' | 'maquininha' | 'outra'; saldoInicial: number; desde: string; recebePix: boolean; recebeMaquininha: boolean }): Promise<void>;
+  criarConta(c: { nome: string; tipo: 'banco' | 'maquininha' | 'outra'; saldoInicial: number; desde: string; recebePix: boolean; recebeMaquininha: boolean; banco?: string | null }): Promise<void>;
+  /** Troca o banco do selo de uma conta (só aparência). */
+  definirBanco(bankId: string, banco: string | null): Promise<void>;
   /** FIN-013: transferência entre contas financeiras. */
   transferir(de: string, para: string, valor: number, descricao: string): Promise<void>;
   /** FIN-006: baixa parcial ou total de um recebível. */

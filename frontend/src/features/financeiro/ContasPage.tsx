@@ -8,10 +8,11 @@ import { cx } from '@/lib/cx';
 import { hojeDdMmAaaa } from '@/lib/date';
 import { useBillActions } from './useBillActions';
 import { useFinanceiro } from './useFinanceiro';
+import { comSelo } from '@/features/financeiro/comSelo';
 
 /** Contas a pagar no celular (artboard 390): até 7 dias, agrupadas por data. */
 export function ContasPage() {
-  const { bills, origens } = useFinanceiro();
+  const { bills, origens, banks } = useFinanceiro();
   const toast = useToast();
   const { copy } = useBillActions();
   const [cur, setCur] = useState<Bill | null>(null);
@@ -94,7 +95,7 @@ export function ContasPage() {
                   label="Pago pela conta"
                   value={conta}
                   onChange={(e) => setConta(e.target.value)}
-                  options={origens}
+                  options={comSelo(origens, banks)}
                 />
                 <Button variant="primary" size="lg" onClick={() => void pay()}>
                   Marcar como paga

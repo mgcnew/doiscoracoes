@@ -23,6 +23,8 @@ interface ContaPagarApi {
 interface ContaFinanceiraApi {
   id: string;
   nome: string;
+  tipo: 'banco' | 'maquininha' | 'outra';
+  banco: string | null;
   saldoCalculado: number;
   ultimoInformado: { valor: number; por: string; em: string } | null;
   extrato: Array<{ em: string; descricao: string; valor: number }>;
@@ -90,6 +92,8 @@ function paraBanco(c: ContaFinanceiraApi): BankAccount {
     informadoEm: inf ? ddmm(new Intl.DateTimeFormat('en-CA', { timeZone: FUSO }).format(new Date(inf.em))) : 'nunca',
     diasDesde: inf ? dias : 0,
     calculado: reais(c.saldoCalculado),
+    banco: c.banco,
+    tipo: c.tipo,
   };
 }
 
@@ -223,8 +227,12 @@ export const httpFinanceiro: FinanceiroService = {
     await api('POST', `/financeiro/contas-financeiras/${bankId}/saldo-informado`, { valor: centavos(valor) });
     await recarregar();
   },
+  async definirBanco(bankId, banco) {
+    await api('PUT', `/financeiro/contas-financeiras/${bankId}/banco`, { banco });
+    await recarregar();
+  },
   async criarConta(c) {
-    await api('POST', '/financeiro/contas-financeiras', { nome: c.nome, tipo: c.tipo, saldoInicial: centavos(c.saldoInicial), saldoInicialEm: paraIso(c.desde), recebePix: c.recebePix, recebeMaquininha: c.recebeMaquininha });
+    await api('POST', '/financeiro/contas-financeiras', { nome: c.nome, tipo: c.tipo, saldoInicial: centavos(c.saldoInicial), saldoInicialEm: paraIso(c.desde), recebePix: c.recebePix, recebeMaquininha: c.recebeMaquininha, banco: c.banco ?? null });
     await recarregar();
   },
   async transferir(de, para, valor, descricao) {

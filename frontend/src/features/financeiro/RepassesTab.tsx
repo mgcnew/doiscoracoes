@@ -6,6 +6,7 @@ import type { Repasses } from '@/services/contracts/financeiro';
 import { brl, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { useFinanceiro } from './useFinanceiro';
+import { comSelo } from '@/features/financeiro/comSelo';
 
 const NOME = { servico: 'Taxa de serviço', gorjeta: 'Gorjeta' } as const;
 
@@ -117,7 +118,7 @@ function Dialogo({
   onDone: () => void;
 }) {
   const toast = useToast();
-  const { origens } = useFinanceiro();
+  const { origens, banks } = useFinanceiro();
   const acerto = dialogo.tipo === 'acerto';
   const [pessoa, setPessoa] = useState(acerto ? dialogo.pessoaId : (dados.pessoas[0]?.id ?? ''));
   const [valor, setValor] = useState('');
@@ -157,7 +158,7 @@ function Dialogo({
     >
       {!acerto && <SelectField label="Para quem" value={pessoa} onChange={(e) => setPessoa(e.target.value)} options={dados.pessoas.map((p) => ({ value: p.id, label: p.nome }))} />}
       <MoneyField label="Valor" value={valor} placeholder="0,00" onChange={(e) => setValor(e.target.value)} error={error || undefined} />
-      {!acerto && <SelectField label="Saiu de" value={origem} onChange={(e) => setOrigem(e.target.value)} options={origens} />}
+      {!acerto && <SelectField label="Saiu de" value={origem} onChange={(e) => setOrigem(e.target.value)} options={comSelo(origens, banks)} />}
       {dialogo.tipo !== 'repasse' && <TextField label="Motivo" value={motivo} placeholder={acerto ? 'Ex.: descontado no pagamento de dezembro' : 'Ex.: farmácia'} onChange={(e) => setMotivo(e.target.value)} />}
     </Modal>
   );

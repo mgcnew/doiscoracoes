@@ -7,6 +7,9 @@ import { services } from '@/services';
 import { SALDO_DESATUALIZADO_DIAS, billStatus, isPaid, matchesBill, pendentes, proximos7, soma, vencidas, type Bill, type BillFilter, type ContaReceber } from '@/domain/financeiro';
 import { brl, brlInput, parseBRL } from '@/lib/format';
 import { hojeDdMmAaaa, isValidDate } from '@/lib/date';
+import { BANCOS } from '@/domain/bancos';
+import { SeloConta } from './SeloConta';
+import { comSelo } from './comSelo';
 import { cx } from '@/lib/cx';
 import { ContaForm, DespesaForm } from '../cadastros/FinanceiroForms';
 import { useFinanceiro } from './useFinanceiro';
@@ -35,6 +38,7 @@ export function FinanceiroPage() {
   const [recebendo, setRecebendo] = useState<ContaReceber | null>(null);
   const [transferindo, setTransferindo] = useState(false);
   const [novaConta, setNovaConta] = useState(false);
+  const [trocandoBanco, setTrocandoBanco] = useState<string | null>(null);
   const [ajustando, setAjustando] = useState<string | null>(null);
   const [retirando, setRetirando] = useState(false);
   const user = useUser();
@@ -257,7 +261,15 @@ export function FinanceiroPage() {
               const stale = k.diasDesde > SALDO_DESATUALIZADO_DIAS;
               return (
                 <EstimateCard key={k.id} className="flex flex-col gap-0.5 p-[18px]">
-                  <span className="font-semibold">{k.nome}</span>
+                  <span className="mb-1.5 flex items-center gap-2.5">
+                    <SeloConta conta={k} tamanho={36} />
+                    <span className="min-w-0 flex-1 truncate font-semibold">{k.nome}</span>
+                    {user.profile === 'proprietario' && (
+                      <button type="button" onClick={() => setTrocandoBanco(k.id)} className="tap h-9 border-0 bg-transparent px-1 text-13 font-semibold text-info-ink">
+                        Trocar banco
+                      </button>
+                    )}
+                  </span>
                   {k.calculado !== undefined && (
                     <>
                       <span className="text-13 font-semibold text-body">Saldo calculado pelo sistema</span>
@@ -332,6 +344,7 @@ export function FinanceiroPage() {
       {recebendo && <ReceberDialog conta={recebendo} onClose={() => setRecebendo(null)} />}
       {transferindo && <TransferDialog onClose={() => setTransferindo(false)} />}
       {novaConta && <NovaContaDialog onClose={() => setNovaConta(false)} />}
+      {trocandoBanco && <BancoDialog bankId={trocandoBanco} onClose={() => setTrocandoBanco(null)} />}
       <SaldoDialog bankId={saldoBank} onClose={() => setSaldoBank(null)} />
       <DespesaForm open={form === 'despesa'} onClose={() => setForm(null)} />
       <ContaForm open={form === 'conta'} onClose={() => setForm(null)} />
@@ -360,7 +373,7 @@ function Line({ label, value, className }: { label: string; value: string; class
 /** "Marcar como paga" com valor, data e conta de saída. Desfazer pela mensagem rápida. */
 export function PayDialog({ bill, onClose }: { bill: Bill | null; onClose: () => void }) {
   const toast = useToast();
-  const { origens } = useFinanceiro();
+  const { origens, banks } = useFinanceiro();
   const [valor, setValor] = useState('');
   const [data, setData] = useState(hojeDdMmAaaa);
   const [escolhida, setConta] = useState('');
@@ -417,7 +430,7 @@ export function PayDialog({ bill, onClose }: { bill: Bill | null; onClose: () =>
         <MoneyField label="Valor pago agora" value={valor} onChange={(e) => setValor(e.target.value)} className="font-semibold" />
         <DateField label="Data do pagamento" value={data} onChange={(e) => setData(e.target.value)} />
       </div>
-      <SelectField label="Saiu de qual conta" value={conta} onChange={(e) => setConta(e.target.value)} options={origens} error={error || undefined} />
+      <SelectField label="Saiu de qual conta" value={conta} onChange={(e) => setConta(e.target.value)} options={comSelo(origens, banks)} error={error || undefined} />
       <p className="m-0 text-13 text-support">Pode pagar só uma parte: o resto continua em aberto, com o mesmo vencimento.</p>
     </Modal>
   );
@@ -517,7 +530,7 @@ function TransferDialog({ onClose }: { onClose: () => void }) {
   const [valor, setValor] = useState('');
   const [desc, setDesc] = useState('');
   const [error, setError] = useState('');
-  const opcoes = banks.map((b) => ({ value: b.id, label: b.nome }));
+  const opcoes = comSelo(banks.map((b) => ({ value: b.id, label: b.nome })), banks);
   const confirm = async () => {
     const v = parseBRL(valor);
     if (v === null || v <= 0) return setError('Informe o valor.');
@@ -562,6 +575,7 @@ function NovaContaDialog({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const [nome, setNome] = useState('');
   const [tipo, setTipo] = useState<'banco' | 'maquininha' | 'outra'>('banco');
+  const [banco, setBanco] = useState('');
   const [saldo, setSaldo] = useState('');
   const [desde, setDesde] = useState(hojeDdMmAaaa);
   const [pix, setPix] = useState(banks.length === 0);
@@ -573,7 +587,7 @@ function NovaContaDialog({ onClose }: { onClose: () => void }) {
     if (v === null) return setError('Informe o saldo inicial.');
     if (!isValidDate(desde)) return setError('Use a data no formato dd/mm/aaaa.');
     try {
-      await services.financeiro.criarConta({ nome: nome.trim(), tipo, saldoInicial: v, desde, recebePix: pix, recebeMaquininha: maq });
+      await services.financeiro.criarConta({ nome: nome.trim(), tipo, saldoInicial: v, desde, recebePix: pix, recebeMaquininha: maq, banco: tipo === 'banco' && banco && banco !== 'outro' ? banco : null });
       toast.show({ message: `${nome.trim()} cadastrada.` });
       onClose();
     } catch (e) {
@@ -596,20 +610,35 @@ function NovaContaDialog({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <TextField label="Nome" value={nome} placeholder="Ex.: Conta principal" onChange={(e) => setNome(e.target.value)} />
       <SelectField
         label="Tipo"
         value={tipo}
         onChange={(e) => setTipo(e.target.value as typeof tipo)}
         options={[
-          { value: 'banco', label: 'Conta de banco' },
-          { value: 'maquininha', label: 'Conta da maquininha' },
-          { value: 'outra', label: 'Outra' },
+          { value: 'banco', label: 'Conta de banco', icone: <SeloConta conta={{ nome: 'Banco', tipo: 'banco' }} tamanho={26} /> },
+          { value: 'maquininha', label: 'Conta da maquininha', icone: <SeloConta conta={{ nome: '', tipo: 'maquininha' }} tamanho={26} /> },
+          { value: 'outra', label: 'Outra', icone: <SeloConta conta={{ nome: '', tipo: 'outra' }} tamanho={26} /> },
         ]}
       />
+      {tipo === 'banco' && (
+        <SelectField
+          label="Banco"
+          value={banco}
+          placeholder="Escolha o banco"
+          hint="Só para o selo da conta. Banco fora da lista: use “Outro banco”."
+          onChange={(e) => {
+            const b = BANCOS.find((x) => x.id === e.target.value);
+            // Nome vazio: já sugere o nome do banco.
+            if (b && !nome.trim()) setNome(b.nome);
+            setBanco(e.target.value);
+          }}
+          options={opcoesBanco(nome)}
+        />
+      )}
+      <TextField label="Nome" value={nome} placeholder="Ex.: Conta principal" onChange={(e) => setNome(e.target.value)} />
       <div className="grid grid-cols-2 gap-2.5">
         <MoneyField label="Saldo inicial" value={saldo} placeholder="0,00" onChange={(e) => setSaldo(e.target.value)} />
-        <TextField label="Saldo do dia" value={desde} inputMode="numeric" onChange={(e) => setDesde(e.target.value)} />
+        <DateField label="Saldo do dia" value={desde} onChange={(e) => setDesde(e.target.value)} />
       </div>
       <Checkbox checked={pix} onChange={setPix}>
         É nesta conta que cai o Pix dos clientes
@@ -617,6 +646,61 @@ function NovaContaDialog({ onClose }: { onClose: () => void }) {
       <Checkbox checked={maq} onChange={setMaq}>
         É a conta da maquininha (recebe as vendas no cartão até o repasse)
       </Checkbox>
+      {error && (
+        <span role="alert" className="text-13 font-medium text-bad-ink">
+          {error}
+        </span>
+      )}
+    </Modal>
+  );
+}
+
+/** Bancos para escolher, cada um com o selo; "Outro banco" usa as iniciais do nome da conta. */
+function opcoesBanco(nome: string) {
+  return [
+    ...BANCOS.map((b) => ({ value: b.id, label: b.nome, icone: <SeloConta conta={{ nome: b.nome, banco: b.id }} tamanho={26} /> })),
+    { value: 'outro', label: 'Outro banco', icone: <SeloConta conta={{ nome: nome || 'Outro banco', tipo: 'banco' }} tamanho={26} /> },
+  ];
+}
+
+/** Troca o banco do selo de uma conta já cadastrada (só aparência). */
+function BancoDialog({ bankId, onClose }: { bankId: string; onClose: () => void }) {
+  const { banks } = useFinanceiro();
+  const toast = useToast();
+  const conta = banks.find((b) => b.id === bankId);
+  const [banco, setBanco] = useState(conta?.banco ?? 'outro');
+  const [error, setError] = useState('');
+  if (!conta) return null;
+  const salvar = async () => {
+    try {
+      await services.financeiro.definirBanco(bankId, banco === 'outro' ? null : banco);
+      toast.show({ message: `Selo de ${conta.nome} atualizado.` });
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível salvar.');
+    }
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Trocar banco"
+      subtitle={`O selo que aparece para ${conta.nome}. Não muda saldos nem lançamentos.`}
+      width={420}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancelar</Button>
+          <Button variant="primary" onClick={() => void salvar()}>
+            Salvar
+          </Button>
+        </>
+      }
+    >
+      <div className="flex items-center gap-3">
+        <SeloConta conta={{ ...conta, banco: banco === 'outro' ? null : banco, tipo: 'banco' }} tamanho={48} />
+        <strong className="text-16 font-semibold">{conta.nome}</strong>
+      </div>
+      <SelectField label="Banco" value={banco} onChange={(e) => setBanco(e.target.value)} options={opcoesBanco(conta.nome)} />
       {error && (
         <span role="alert" className="text-13 font-medium text-bad-ink">
           {error}
@@ -680,7 +764,7 @@ function AjusteDialog({ bankId, onClose }: { bankId: string; onClose: () => void
 
 /** FIN-012: retirada pessoal de quem está usando, fora da despesa operacional. */
 function RetiradaDialog({ onClose }: { onClose: () => void }) {
-  const { origens } = useFinanceiro();
+  const { origens, banks } = useFinanceiro();
   const toast = useToast();
   const [origem, setOrigem] = useState(origens[0]?.value ?? 'caixa');
   const [valor, setValor] = useState('');
@@ -714,7 +798,7 @@ function RetiradaDialog({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <SelectField label="De onde saiu" value={origem} onChange={(e) => setOrigem(e.target.value)} options={origens} />
+      <SelectField label="De onde saiu" value={origem} onChange={(e) => setOrigem(e.target.value)} options={comSelo(origens, banks)} />
       <MoneyField label="Valor" value={valor} placeholder="0,00" onChange={(e) => setValor(e.target.value)} />
       <TextField label="Motivo" value={motivo} placeholder="Ex.: pró-labore" onChange={(e) => setMotivo(e.target.value)} error={error || undefined} />
     </Modal>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { Button, Card, Checkbox, EmptyState, Icon, LoadingRows, Modal, MoneyField, PayPicker, Segmented, SelectField, TextField, buttonClasses, useToast } from '@/components/ui';
+import { Button, Card, Checkbox, DateField, EmptyState, Icon, LoadingRows, Modal, MoneyField, PayPicker, Segmented, SelectField, TextField, buttonClasses, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { services } from '@/services';
@@ -586,7 +586,7 @@ function FiadoModal({ open, valor, onClose, onConfirm }: { open: boolean; valor:
         <TextField label="Nome do cliente" value={nome} onChange={(e) => setNome(e.target.value)} />
         <div className="grid grid-cols-2 gap-2.5">
           <TextField label="Telefone (opcional)" value={tel} inputMode="tel" onChange={(e) => setTel(e.target.value)} />
-          <TextField label="Combinado para (opcional)" value={venc} placeholder="dd/mm/aaaa" inputMode="numeric" onChange={(e) => setVenc(e.target.value)} />
+          <DateField label="Combinado para (opcional)" value={venc} onChange={(e) => setVenc(e.target.value)} />
         </div>
       </div>
     </Modal>

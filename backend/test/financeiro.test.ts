@@ -9,6 +9,7 @@ import {
   cancelarContaPagar,
   criarContaFinanceira,
   criarContaPagar,
+  definirBancoDaConta,
   desfazerPagamentoConta,
   informarSaldo,
   listarContasFinanceiras,
@@ -185,5 +186,18 @@ describe('despesas do mês (seção 5.7)', () => {
     await criarContaPagar(db, gerente, { fornecedor: 'Aluguel do salão', categoria: 'Aluguel e fixas', valor: 450000, vencimento: '2026-12-02' }, agora);
     const r = await resumoDespesas(db, gerente, '2026-12');
     expect(r).toMatchObject({ total: 453000, fixas: 450000, variaveis: 3000, naoPagas: 450000, caixa: { saidas: 2, total: 3000, maisFrequente: 'Gelo', vezes: 2 } });
+  });
+});
+
+describe('banco da conta (selo da tela)', () => {
+  it('guarda o banco no cadastro e troca depois; só os proprietários', async () => {
+    const { id } = await criarContaFinanceira(db, dono, { nome: 'Nubank', tipo: 'banco', saldoInicial: 0, saldoInicialEm: '2026-12-01', banco: 'nubank' });
+    expect((await listarContasFinanceiras(db, dono)).find((c) => c.id === id)?.banco).toBe('nubank');
+    await definirBancoDaConta(db, dono, id, { banco: 'itau' });
+    expect((await listarContasFinanceiras(db, dono)).find((c) => c.id === id)?.banco).toBe('itau');
+    await definirBancoDaConta(db, dono, id, { banco: null });
+    expect((await listarContasFinanceiras(db, dono)).find((c) => c.id === id)?.banco).toBeNull();
+    await expect(definirBancoDaConta(db, gerente, id, { banco: 'bb' })).rejects.toMatchObject({ code: 'sem_permissao' });
+    await expect(definirBancoDaConta(db, dono, id, { banco: 'Banco <x>' })).rejects.toThrow();
   });
 });

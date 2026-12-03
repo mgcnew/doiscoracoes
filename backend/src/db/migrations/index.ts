@@ -15,6 +15,7 @@ import * as m0013 from './0013_clientes_cardapio.ts';
 import * as m0014 from './0014_integracoes.ts';
 import * as m0015 from './0015_relatorios.ts';
 import * as m0016 from './0016_acesso_rede.ts';
+import * as m0017 from './0017_banco_da_conta.ts';
 
 /** Lista explícita, em ordem. Uma migração nova entra aqui com o próximo número. */
 export const migrations: Record<string, Migration> = {
@@ -34,4 +35,5 @@ export const migrations: Record<string, Migration> = {
   '0014_integracoes': m0014,
   '0015_relatorios': m0015,
   '0016_acesso_rede': m0016,
+  '0017_banco_da_conta': m0017,
 };

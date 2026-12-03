@@ -7,13 +7,14 @@ import { useLive } from '@/hooks/useLive';
 import { services } from '@/services';
 import { brl, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { comSelo } from '@/features/financeiro/comSelo';
 
 /** Fornecedores e compra paga na hora (artboard desktop 1440), lista + detalhe empilham no celular. */
 export function FornecedoresPage() {
   const user = useUser();
   const toast = useToast();
   const suppliers = useLive(services.fornecedores);
-  const { origens: origensFin, categorias } = useFinanceiro();
+  const { origens: origensFin, categorias, banks } = useFinanceiro();
   const origens = origensFin.length ? origensFin : [{ value: 'caixa', label: 'Dinheiro do caixa' }];
   const [selecionado, setCur] = useState('serra');
   const [cadastro, setCadastro] = useState(false);
@@ -180,7 +181,7 @@ export function FornecedoresPage() {
           <TextField label="O que foi comprado" value={oque} onChange={(e) => setOque(e.target.value)} />
         </div>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          <SelectField label="Pago com" value={way} onChange={(e) => setWay(e.target.value)} options={origens} />
+          <SelectField label="Pago com" value={way} onChange={(e) => setWay(e.target.value)} options={comSelo(origens, banks)} />
           {categorias.length > 0 && (
             <SelectField label="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} options={categorias.map((x) => ({ value: x, label: x }))} />
           )}

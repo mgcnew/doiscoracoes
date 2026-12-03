@@ -5,6 +5,7 @@ import { services } from '@/services';
 import type { Maquininha, RecebivelMaquininha } from '@/services/contracts/financeiro';
 import { brl, brlInput, parseBRL } from '@/lib/format';
 import { hojeDdMmAaaa, isValidDate } from '@/lib/date';
+import { comSelo } from './comSelo';
 import { useFinanceiro } from './useFinanceiro';
 
 const MEIO: Record<RecebivelMaquininha['meio'], string> = { credito: 'Crédito', debito: 'Débito', vale: 'Vale-refeição', pix: 'Pix na maquininha' };
@@ -174,7 +175,7 @@ function ConciliarDialog({ itens, onClose, onDone }: { itens: RecebivelMaquininh
         <MoneyField label="Caiu na conta" value={creditado} onChange={(e) => setCreditado(e.target.value)} />
         <DateField label="Data do crédito" value={data} onChange={(e) => setData(e.target.value)} />
       </div>
-      <SelectField label="Em qual conta" value={conta} onChange={(e) => setConta(e.target.value)} options={banks.map((b) => ({ value: b.id, label: b.nome }))} />
+      <SelectField label="Em qual conta" value={conta} onChange={(e) => setConta(e.target.value)} options={comSelo(banks.map((b) => ({ value: b.id, label: b.nome })), banks)} />
       <TextField label="Referência (opcional)" value={ref} placeholder="Ex.: semana de 23 a 29/11" onChange={(e) => setRef(e.target.value)} />
       {taxa > 0 && <p className="m-0 rounded-12 bg-bg px-3.5 py-3 text-14 text-body">A diferença de {brl(taxa)} fica registrada como taxa da operadora, nas despesas do mês.</p>}
       {error && (

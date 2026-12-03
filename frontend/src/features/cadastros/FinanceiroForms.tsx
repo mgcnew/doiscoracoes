@@ -7,6 +7,7 @@ import { brl, parseBRL } from '@/lib/format';
 import { hojeDdMmAaaa, isValidDate } from '@/lib/date';
 import { cx } from '@/lib/cx';
 import { useFinanceiro } from '../financeiro/useFinanceiro';
+import { comSelo } from '@/features/financeiro/comSelo';
 
 interface FormProps {
   open: boolean;
@@ -16,7 +17,7 @@ interface FormProps {
 /** Cadastro "Registrar despesa" (painel lateral). */
 export function DespesaForm({ open, onClose }: FormProps) {
   const toast = useToast();
-  const { categorias, origens } = useFinanceiro();
+  const { categorias, origens, banks } = useFinanceiro();
   const pending = usePending();
   const [origem, setOrigem] = useState('');
   const [descricao, setDescricao] = useState('');
@@ -86,7 +87,7 @@ export function DespesaForm({ open, onClose }: FormProps) {
           </Radio>
         </div>
       </div>
-      {paga && <SelectField label="Pago com" value={origem || origens[0]?.value || ''} onChange={(e) => setOrigem(e.target.value)} options={origens} />}
+      {paga && <SelectField label="Pago com" value={origem || origens[0]?.value || ''} onChange={(e) => setOrigem(e.target.value)} options={comSelo(origens, banks)} />}
       <div className="flex flex-col gap-1.5">
         <span className="text-14 font-semibold">
           Comprovante <span className="font-normal text-meta">(opcional)</span>
