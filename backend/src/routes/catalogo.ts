@@ -17,6 +17,7 @@ import {
 } from '../catalogo/catalogo.ts';
 import type { Db } from '../db/index.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
+import { alterarCategoria, alterarComplemento, alterarTamanho, definirDisponivelComplemento, estruturaDoCatalogo } from '../catalogo/estrutura.ts';
 
 const idSchema = z.object({ id: z.uuid() });
 const canalSchema = z.object({ canal: z.enum(CANAIS).default('salao') });
@@ -37,6 +38,19 @@ export function rotasCatalogo(app: FastifyInstance, db: Db): void {
 
   app.post('/catalogo/preco', auth, async (request) => calcularItem(db, request.body as never));
 
+  // Estrutura para a tela de Produtos: categorias, tamanhos, bordas e adicionais (inclusive desativados).
+  app.get('/catalogo/estrutura', auth, async () => estruturaDoCatalogo(db));
+  app.patch('/categorias/:id', auth, async (request) => alterarCategoria(db, ator(request), idSchema.parse(request.params).id, request.body));
+  app.patch('/tamanhos/:id', auth, async (request) => alterarTamanho(db, ator(request), idSchema.parse(request.params).id, request.body));
+  app.put('/complementos/:id', auth, async (request, reply) => {
+    await alterarComplemento(db, ator(request), idSchema.parse(request.params).id, request.body);
+    return reply.code(204).send();
+  });
+  app.post('/complementos/:id/disponibilidade', auth, async (request, reply) => {
+    const { disponivel } = z.object({ disponivel: z.boolean() }).parse(request.body);
+    await definirDisponivelComplemento(db, ator(request), idSchema.parse(request.params).id, disponivel);
+    return reply.code(204).send();
+  });
   app.post('/categorias', auth, async (request, reply) => reply.code(201).send(await criarCategoria(db, ator(request), request.body as never)));
   app.post('/tamanhos', auth, async (request, reply) => reply.code(201).send(await criarTamanho(db, ator(request), request.body as never)));
   app.post('/complementos', auth, async (request, reply) => reply.code(201).send(await criarComplemento(db, ator(request), request.body as never)));

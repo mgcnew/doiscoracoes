@@ -51,13 +51,14 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 03/12/2026 | — | Selo das contas financeiras: sigla e cor do banco (16 bancos, sem logos), ícone para maquininha e dinheiro, iniciais para outro banco; escolha no cadastro, "Trocar banco" nos cartões e selo nas listas de conta (Pago com, Saiu de, transferência, maquininha). Listas, calendários e sugestões com o tema do sistema |
 | 03/12/2026 | — | Funcionários ligados à API (FUN-001 a FUN-003): cadastro com acesso ao sistema opcional, dar e tirar acesso, ficha com dados pessoais, salário mensal, quinzenal ou semanal gerando contas a pagar (até o fim do mês seguinte, refeitas quando o salário muda, canceladas no desligamento), documentos em PDF ou foto com auditoria de cada abertura, adiantamentos e acertos; dados pessoais e documentos só para os proprietários |
 | 03/12/2026 | — | Desempenho: Início carrega só o período aberto (os outros por `/painel/vendas`, ao clicar); 34 índices para as buscas que crescem com o tempo; extrato das contas com as consultas em paralelo; Contas a pagar e despesas filtradas no banco; histórico de fornecedores do último ano, agrupado numa passada; esqueletos com o formato de cada tela até a primeira carga; Clientes em páginas de 50 com busca no servidor e "Carregar mais"; pacote inicial sem os dados de demonstração (151,8 → 137 kB comprimidos) e tela inicial do perfil pré-carregada na entrada; avisos dos pedidos em rajada juntados numa carga; impressora com leitura de reserva a cada 15 s. `npm run build:api` gera a versão com servidor |
+| 03/12/2026 | — | Catálogo pela tela, para a virada: categorias e tamanhos (criar, renomear, ordenar, fatias, ativar; não desativa o que tem produto ativo), bordas e adicionais (preço por tamanho ou único, categorias em que valem, disponível para quando acaba, ativar) |
 
 ## Pendências deixadas pelas etapas
 
 | Etapa | Pendência | Vai para |
 |-------|-----------|----------|
 | 5 | Esconder o produto fora do turno de venda (almoço, noite): depende dos horários da seção 6 do Mestre | Etapa 11, ou antes, quando os horários forem configurados |
-| 5 | Cadastrar bordas, adicionais, categorias e tamanhos pela tela (hoje só pela API ou pelo comando de exemplo) | Etapa 6, junto com o Novo pedido, que é onde eles são escolhidos |
+| 5 | ~~Cadastrar bordas, adicionais, categorias e tamanhos pela tela~~ — feito em 03/12/2026 (Produtos e cardápio, abas "Categorias e tamanhos" e "Bordas e adicionais") | — |
 | 5 | "Onde aparece" da promoção (banner, etiqueta ou aviso ao abrir o cardápio) saiu da tela: não há regra nem lugar para guardar | Etapa 11 (cardápio do cliente) |
 | 5 | ~~Novo pedido e Mesas usam a lista antiga~~ — com a API, leem o catálogo único por um adaptador (uma linha por pizza e tamanho). O cardápio do cliente continua na lista antiga | Etapa 11 |
 | 6b | Na tela: transferir só um item para outra mesa e acrescentar itens em pedido de balcão ou delivery já enviado (o backend já faz os dois) | Quando a equipe pedir, ou na etapa 7 |

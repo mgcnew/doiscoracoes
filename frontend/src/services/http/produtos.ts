@@ -1,6 +1,6 @@
 import type { ProdutosService } from '../contracts/produtos';
 import type { PromocoesService } from '../contracts/promocoes';
-import type { Catalogo, Promocao } from '@/domain/produtos';
+import type { Catalogo, EstruturaCatalogo, Promocao } from '@/domain/produtos';
 import { api } from './client';
 
 /** Rotas `/catalogo` e `/produtos` do backend. */
@@ -15,6 +15,28 @@ export const httpProdutos: ProdutosService = {
   },
   async criar(produto) {
     await api('POST', '/produtos', produto);
+  },
+  estrutura: () => api<EstruturaCatalogo>('GET', '/catalogo/estrutura'),
+  async criarCategoria(nome) {
+    await api('POST', '/categorias', { nome, ordem: 99 });
+  },
+  async alterarCategoria(id, mudanca) {
+    await api('PATCH', `/categorias/${id}`, mudanca);
+  },
+  async criarTamanho(nome, fatias) {
+    await api('POST', '/tamanhos', { nome, fatias, ordem: 99 });
+  },
+  async alterarTamanho(id, mudanca) {
+    await api('PATCH', `/tamanhos/${id}`, mudanca);
+  },
+  async criarComplemento(tipo, d) {
+    await api('POST', '/complementos', { tipo, nome: d.nome, precos: d.precos, categorias: d.categorias });
+  },
+  async alterarComplemento(id, d) {
+    await api('PUT', `/complementos/${id}`, d);
+  },
+  async definirDisponivelComplemento(id, disponivel) {
+    await api('POST', `/complementos/${id}/disponibilidade`, { disponivel });
   },
 };
 

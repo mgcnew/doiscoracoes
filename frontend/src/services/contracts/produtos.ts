@@ -1,4 +1,4 @@
-import type { Catalogo, DadosProduto, NovoProduto, PrecoDe } from '@/domain/produtos';
+import type { Catalogo, CategoriaAdm, DadosComplemento, DadosProduto, EstruturaCatalogo, NovoProduto, PrecoDe, TamanhoAdm } from '@/domain/produtos';
 
 /**
  * Produtos e cardápio: o catálogo único (D-02). Com a API, quem tem "Alterar preços"
@@ -11,4 +11,15 @@ export interface ProdutosService {
   definirDisponivel(id: string, disponivel: boolean): Promise<void>;
   salvar(id: string, dados: DadosProduto, precos: PrecoDe[]): Promise<void>;
   criar(produto: NovoProduto): Promise<void>;
+
+  /** Categorias, tamanhos, bordas e adicionais, inclusive desativados (administração). */
+  estrutura(): Promise<EstruturaCatalogo>;
+  criarCategoria(nome: string): Promise<void>;
+  alterarCategoria(id: string, mudanca: Partial<Pick<CategoriaAdm, 'nome' | 'ordem' | 'ativo'>>): Promise<void>;
+  criarTamanho(nome: string, fatias: number | null): Promise<void>;
+  alterarTamanho(id: string, mudanca: Partial<Pick<TamanhoAdm, 'nome' | 'fatias' | 'ordem' | 'ativo'>>): Promise<void>;
+  criarComplemento(tipo: 'borda' | 'adicional', dados: Omit<DadosComplemento, 'ativo'>): Promise<void>;
+  alterarComplemento(id: string, dados: DadosComplemento): Promise<void>;
+  /** Acabou a borda: some do pedido até voltar. */
+  definirDisponivelComplemento(id: string, disponivel: boolean): Promise<void>;
 }

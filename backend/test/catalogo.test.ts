@@ -216,3 +216,37 @@ describe('pela API', () => {
     expect(cal.variacoes.map((v: { tamanho: { nome: string } }) => v.tamanho.nome)).toEqual(['Grande']);
   });
 });
+
+describe('estrutura do catálogo pela tela (pendência da etapa 5)', () => {
+  it('lista tudo, com quantos produtos usam cada categoria e tamanho', async () => {
+    const { estruturaDoCatalogo } = await import('../src/catalogo/estrutura.ts');
+    const e = await estruturaDoCatalogo(db);
+    expect(e.categorias.find((c) => c.id === ids.pizzas)).toMatchObject({ nome: 'Pizzas', produtos: 2, ativo: true });
+    expect(e.tamanhos.find((t) => t.id === ids.g)?.produtos).toBeGreaterThanOrEqual(2);
+    expect(e.complementos.find((c) => c.id === ids.borda)).toMatchObject({ tipo: 'borda', precos: expect.arrayContaining([{ tamanhoId: ids.g, centavos: 1000 }]) });
+  });
+
+  it('não desativa categoria nem tamanho em uso; renomeia e reordena', async () => {
+    const { alterarCategoria, alterarTamanho } = await import('../src/catalogo/estrutura.ts');
+    await expect(alterarCategoria(db, dono, ids.pizzas, { ativo: false })).rejects.toMatchObject({ code: 'categoria_em_uso' });
+    await expect(alterarTamanho(db, dono, ids.g, { ativo: false })).rejects.toMatchObject({ code: 'tamanho_em_uso' });
+    expect(await alterarCategoria(db, dono, ids.bebidas, { nome: 'Bebidas geladas', ordem: 5 })).toMatchObject({ nome: 'Bebidas geladas', ordem: 5 });
+    expect(await alterarTamanho(db, dono, ids.m, { fatias: 4 })).toMatchObject({ fatias: 4 });
+  });
+
+  it('troca preço e categorias da borda e vale no pedido; acabou, sai do pedido', async () => {
+    const { alterarComplemento, definirDisponivelComplemento } = await import('../src/catalogo/estrutura.ts');
+    await alterarComplemento(db, dono, ids.borda, { nome: 'Catupiry', precos: [{ tamanhoId: ids.m, centavos: 900 }, { tamanhoId: ids.g, centavos: 1200 }], categorias: [ids.pizzas], ativo: true });
+    const comBorda = await calcularItem(db, { canal: 'salao', sabores: [ids.calabresa], tamanhoId: ids.g, complementos: [ids.borda] }, noite);
+    const semBorda = await calcularItem(db, { canal: 'salao', sabores: [ids.calabresa], tamanhoId: ids.g }, noite);
+    expect(comBorda.unitario - semBorda.unitario).toBe(1200);
+    await definirDisponivelComplemento(db, dono, ids.borda, false);
+    await expect(calcularItem(db, { canal: 'salao', sabores: [ids.calabresa], tamanhoId: ids.g, complementos: [ids.borda] }, noite)).rejects.toMatchObject({ code: 'indisponivel' });
+  });
+
+  it('sem "Alterar preços" não muda a estrutura', async () => {
+    const { alterarCategoria } = await import('../src/catalogo/estrutura.ts');
+    const camila = await carregarAtor(db, (await criarPessoa(db, dono, { nome: 'Camila', cargo: 'Atendente', perfil: 'atendente' })).pessoa.id);
+    await expect(alterarCategoria(db, camila, ids.bebidas, { nome: 'X' })).rejects.toMatchObject({ code: 'sem_permissao' });
+  });
+});

@@ -166,3 +166,43 @@ export function vigencia(p: Pick<Promocao, 'inicio' | 'fim' | 'horaInicio' | 'ho
   const h = (x: string) => x.slice(0, 5).replace(':', 'h');
   return p.horaInicio && p.horaFim ? `${datas}, das ${h(p.horaInicio)} às ${h(p.horaFim)}` : datas;
 }
+
+/**
+ * Estrutura do catálogo para a administração (Produtos e cardápio): inclusive o que está desativado,
+ * com quantos produtos ativos usam cada categoria e tamanho. Preços em centavos.
+ */
+export interface CategoriaAdm {
+  id: string;
+  nome: string;
+  ordem: number;
+  ativo: boolean;
+  produtos: number;
+}
+export interface TamanhoAdm extends Tamanho {
+  ordem: number;
+  ativo: boolean;
+  produtos: number;
+}
+export interface ComplementoAdm extends Complemento {
+  ativo: boolean;
+}
+export interface EstruturaCatalogo {
+  categorias: CategoriaAdm[];
+  tamanhos: TamanhoAdm[];
+  complementos: ComplementoAdm[];
+}
+export interface DadosComplemento {
+  nome: string;
+  precos: PrecoDe[];
+  categorias: string[];
+  ativo: boolean;
+}
+
+/** "M R$ 8,00 · G R$ 10,00" ou "R$ 6,00" (preço único). */
+export function resumoPrecos(precos: PrecoDe[], tamanhos: Pick<Tamanho, 'id' | 'nome'>[]): string {
+  const reais = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  if (precos.length === 1 && precos[0]?.tamanhoId === null) return reais(precos[0].centavos);
+  return precos
+    .map((p) => `${tamanhos.find((t) => t.id === p.tamanhoId)?.nome ?? '?'} ${reais(p.centavos)}`)
+    .join(' · ');
+}

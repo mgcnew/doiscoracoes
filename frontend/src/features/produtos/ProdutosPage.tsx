@@ -8,6 +8,7 @@ import { services } from '@/services';
 import { TURNO_LABEL, type Catalogo, type PrecoDe, type Produto, type Turno } from '@/domain/produtos';
 import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { EstruturaCatalogoAba } from './EstruturaCatalogo';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível salvar. Tente de novo.');
 const TURNOS: Turno[] = ['almoco', 'noite'];
@@ -16,15 +17,38 @@ const TURNOS: Turno[] = ['almoco', 'noite'];
  * Produtos e cardápio (artboard desktop 1440): o catálogo único (D-02). Pizza tem preço
  * por tamanho; bebidas e refeições, preço único. O preço com promoção vem do backend.
  */
+type Aba = 'produtos' | 'estrutura' | 'complementos';
+
 export function ProdutosPage() {
+  const [aba, setAba] = useState<Aba>('produtos');
+  return (
+    <Page className="xl:px-8 xl:pb-10">
+      <Segmented
+        label="Partes do cardápio"
+        value={aba}
+        onChange={setAba}
+        options={[
+          { value: 'produtos', label: 'Produtos' },
+          { value: 'estrutura', label: 'Categorias e tamanhos' },
+          { value: 'complementos', label: 'Bordas e adicionais' },
+        ]}
+        className="self-start"
+      />
+      {/* Cada aba busca o próprio dado ao abrir; voltar a Produtos relê o catálogo com o que mudou. */}
+      {aba === 'produtos' ? <ProdutosAba /> : <EstruturaCatalogoAba aba={aba} />}
+    </Page>
+  );
+}
+
+function ProdutosAba() {
   const load = useCallback(() => services.produtos.catalogo(), []);
   const catalogo = useResource(load);
   return (
-    <Page className="xl:px-8 xl:pb-10">
+    <>
       {catalogo.status === 'loading' && <LoadingRows label="Carregando produtos" />}
       {catalogo.status === 'error' && <ErrorState title="Não foi possível carregar os produtos" onRetry={catalogo.reload} />}
       {catalogo.status === 'ready' && <Produtos inicial={catalogo.data} />}
-    </Page>
+    </>
   );
 }
 
