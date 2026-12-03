@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Button, Card, Checkbox, EstimateCard, Icon, IconButton, Modal, MoneyField, SelectField, StatusPill, TextField, useToast } from '@/components/ui';
+import { Button, Card, Checkbox, DateField, EstimateCard, Icon, IconButton, Modal, MoneyField, SelectField, StatusPill, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { services } from '@/services';
@@ -415,7 +415,7 @@ export function PayDialog({ bill, onClose }: { bill: Bill | null; onClose: () =>
       </p>
       <div className="grid grid-cols-2 gap-2.5">
         <MoneyField label="Valor pago agora" value={valor} onChange={(e) => setValor(e.target.value)} className="font-semibold" />
-        <TextField label="Data do pagamento" value={data} onChange={(e) => setData(e.target.value)} inputMode="numeric" />
+        <DateField label="Data do pagamento" value={data} onChange={(e) => setData(e.target.value)} />
       </div>
       <SelectField label="Saiu de qual conta" value={conta} onChange={(e) => setConta(e.target.value)} options={origens} error={error || undefined} />
       <p className="m-0 text-13 text-support">Pode pagar só uma parte: o resto continua em aberto, com o mesmo vencimento.</p>

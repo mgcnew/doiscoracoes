@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Card, Checkbox, LoadingRows, Modal, MoneyField, SelectField, StatusPill, TextField, useToast } from '@/components/ui';
+import { Button, Card, Checkbox, DateField, LoadingRows, Modal, MoneyField, SelectField, StatusPill, TextField, useToast } from '@/components/ui';
 import { useUser } from '@/app/session';
 import { services } from '@/services';
 import type { Maquininha, RecebivelMaquininha } from '@/services/contracts/financeiro';
@@ -172,7 +172,7 @@ function ConciliarDialog({ itens, onClose, onDone }: { itens: RecebivelMaquininh
     >
       <div className="grid grid-cols-2 gap-2.5">
         <MoneyField label="Caiu na conta" value={creditado} onChange={(e) => setCreditado(e.target.value)} />
-        <TextField label="Data do crédito" value={data} inputMode="numeric" onChange={(e) => setData(e.target.value)} />
+        <DateField label="Data do crédito" value={data} onChange={(e) => setData(e.target.value)} />
       </div>
       <SelectField label="Em qual conta" value={conta} onChange={(e) => setConta(e.target.value)} options={banks.map((b) => ({ value: b.id, label: b.nome }))} />
       <TextField label="Referência (opcional)" value={ref} placeholder="Ex.: semana de 23 a 29/11" onChange={(e) => setRef(e.target.value)} />

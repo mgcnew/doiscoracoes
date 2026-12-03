@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Banner, Button, Icon, Modal, MoneyField, Radio, SelectField, Switch, TextField, useToast } from '@/components/ui';
+import { Banner, Button, ComboField, DateField, Icon, Modal, MoneyField, Radio, SelectField, Switch, TextField, useToast } from '@/components/ui';
 import { usePending } from '@/hooks/usePending';
 import { services } from '@/services';
 import { possivelDuplicada } from '@/domain/financeiro';
@@ -63,7 +63,7 @@ export function DespesaForm({ open, onClose }: FormProps) {
       <TextField label="Descrição" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: conserto do forno de pizza" error={errors.descricao} />
       <div className="grid grid-cols-2 gap-3">
         <MoneyField label="Valor" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" error={errors.valor} />
-        <TextField label="Data" value={data} onChange={(e) => setData(e.target.value)} inputMode="numeric" error={errors.data} />
+        <DateField label="Data" value={data} onChange={(e) => setData(e.target.value)} error={errors.data} />
         <SelectField label="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} options={categorias.map((c) => ({ value: c, label: c }))} />
         <SelectField
           label="Tipo"
@@ -158,15 +158,17 @@ export function ContaForm({ open, onClose }: FormProps) {
         </Button>
       }
     >
-      <TextField label="Fornecedor ou descrição" value={fornecedor} list="fornecedores-conta" placeholder="Ex.: Energia elétrica" onChange={(e) => setFornecedor(e.target.value)} error={errors.fornecedor} />
-      <datalist id="fornecedores-conta">
-        {fornecedoresConta.map((f) => (
-          <option key={f} value={f} />
-        ))}
-      </datalist>
+      <ComboField
+        label="Fornecedor ou descrição"
+        value={fornecedor}
+        sugestoes={fornecedoresConta}
+        placeholder="Ex.: Energia elétrica"
+        onChange={(e) => setFornecedor(e.target.value)}
+        error={errors.fornecedor}
+      />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <MoneyField label="Valor" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="0,00" error={errors.valor} />
-        <TextField label="Vencimento" value={venc} onChange={(e) => setVenc(e.target.value)} placeholder="dd/mm/aaaa" inputMode="numeric" error={errors.venc} />
+        <DateField label="Vencimento" value={venc} onChange={(e) => setVenc(e.target.value)} error={errors.venc} />
         <TextField label="Parcelas" value={parcelas} onChange={(e) => setParcelas(e.target.value)} inputMode="numeric" error={errors.parcelas} />
       </div>
       <SelectField label="Categoria" value={categoria} onChange={(e) => setCategoria(e.target.value)} options={categorias.map((c) => ({ value: c, label: c }))} />

@@ -164,6 +164,17 @@
   animation: dc-dica 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Listas suspensas, calendário e sugestões: aparecem com um leve deslize. */
+@keyframes dc-flutuante {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@utility animate-dc-flutuante {
+  animation: dc-flutuante 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 @keyframes dc-spin {
   to {
     transform: rotate(360deg);

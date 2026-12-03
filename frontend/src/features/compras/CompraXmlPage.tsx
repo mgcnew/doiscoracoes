@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router';
-import { Banner, Button, Card, ErrorState, Icon, LoadingRows, SelectField, Stepper, useToast } from '@/components/ui';
+import { Banner, Button, Card, ErrorState, Icon, ListaSuspensa, LoadingRows, SelectField, Stepper, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { services } from '@/services';
 import { useResource } from '@/hooks/useResource';
@@ -263,24 +263,14 @@ function CompraXml({ inicial }: { inicial: NotaFiscal | null }) {
                         ) : (
                           <span className="flex flex-col gap-1.5">
                             {estoque.length > 0 && i.quantidadeNota !== undefined && (
-                              <select
+                              <ListaSuspensa
+                                compacta
                                 aria-label={`Produto do estoque para ${i.nome}`}
+                                placeholder="Ligar a um item do estoque"
                                 value=""
-                                onChange={(e) =>
-                                  setVinculos({
-                                    ...vinculos,
-                                    [i.id]: e.target.value,
-                                  })
-                                }
-                                className="h-10 rounded-10 border border-field bg-surface px-2 text-14"
-                              >
-                                <option value="">Ligar a um item do estoque</option>
-                                {estoque.map((x) => (
-                                  <option key={x.id} value={x.id}>
-                                    {x.nome}
-                                  </option>
-                                ))}
-                              </select>
+                                options={estoque.map((x) => ({ value: x.id, label: x.nome }))}
+                                onChange={(v) => setVinculos({ ...vinculos, [i.id]: v })}
+                              />
                             )}
                             <button
                               type="button"

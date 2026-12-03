@@ -17,7 +17,7 @@ import {
   StatusPill,
   Dot,
   Tag,
-  TextField,
+  DateField,
   ToneIcon,
   useToast,
 } from '@/components/ui';
@@ -42,6 +42,7 @@ import {
 } from '@/domain/painel';
 import { brl, int, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { isValidDate } from '@/lib/date';
 import { SalesChart } from './SalesChart';
 import { useOutletContext } from 'react-router';
 
@@ -865,18 +866,23 @@ const rotuloDatas = (p: SalesPeriod) => p.subtitle.replace(/^De /, '');
 
 /** Hoje em São Paulo, AAAA-MM-DD. */
 const hojeLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const paraBr = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+const paraIso = (br: string) => `${br.slice(6, 10)}-${br.slice(3, 5)}-${br.slice(0, 2)}`;
 const somarDias = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 /** "Outras datas": escolhe o intervalo e carrega as vendas dele, comparadas com o período anterior do mesmo tamanho. */
 function DatasDialog({ open, onClose, onCarregado }: { open: boolean; onClose: () => void; onCarregado: (p: SalesPeriod) => void }) {
   const hoje = hojeLocal();
-  const [de, setDe] = useState(() => somarDias(hojeLocal(), -6));
-  const [ate, setAte] = useState(hoje);
+  // Na tela as datas são "dd/mm/aaaa" (DateField); para o servidor, AAAA-MM-DD.
+  const [deBr, setDe] = useState(() => paraBr(somarDias(hojeLocal(), -6)));
+  const [ateBr, setAte] = useState(() => paraBr(hoje));
+  const de = isValidDate(deBr) ? paraIso(deBr) : '';
+  const ate = isValidDate(ateBr) ? paraIso(ateBr) : '';
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(false);
 
   const ver = async () => {
-    if (!de || !ate) return setErro('Escolha as duas datas.');
+    if (!de || !ate) return setErro('Escolha as duas datas, como 01/12/2026.');
     if (de > ate) return setErro('A data inicial vem antes da final.');
     if (ate > hoje) return setErro('A data final não pode passar de hoje.');
     if (somarDias(de, 366) <= ate) return setErro('Escolha um período de até um ano.');
@@ -892,8 +898,8 @@ function DatasDialog({ open, onClose, onCarregado }: { open: boolean; onClose: (
   };
 
   const atalho = (dias: number) => {
-    setDe(somarDias(hoje, -(dias - 1)));
-    setAte(hoje);
+    setDe(paraBr(somarDias(hoje, -(dias - 1))));
+    setAte(paraBr(hoje));
     setErro('');
   };
 
@@ -914,8 +920,8 @@ function DatasDialog({ open, onClose, onCarregado }: { open: boolean; onClose: (
     >
       <div className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-3">
-          <TextField label="De" type="date" value={de} max={hoje} onChange={(e) => setDe(e.target.value)} />
-          <TextField label="Até" type="date" value={ate} max={hoje} onChange={(e) => setAte(e.target.value)} />
+          <DateField label="De" value={deBr} max={paraBr(hoje)} onChange={(e) => setDe(e.target.value)} />
+          <DateField label="Até" value={ateBr} max={paraBr(hoje)} onChange={(e) => setAte(e.target.value)} />
         </div>
         <div className="flex flex-wrap gap-2">
           {[

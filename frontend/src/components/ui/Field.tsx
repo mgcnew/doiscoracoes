@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { cx } from '@/lib/cx';
 import { Icon } from './Icon';
 
@@ -129,34 +129,6 @@ export function TextArea({ label, hint, error, id, rows = 2, wrapperClassName, c
         )}
         {...rest}
       />
-    </FieldShell>
-  );
-}
-
-interface SelectFieldProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'id'> {
-  label: ReactNode;
-  hint?: ReactNode;
-  error?: ReactNode;
-  id?: string;
-  options: Array<{ value: string; label: string }>;
-  wrapperClassName?: string;
-}
-
-export function SelectField({ label, hint, error, id, options, wrapperClassName, className, ...rest }: SelectFieldProps) {
-  const auto = useId();
-  const fid = id ?? auto;
-  return (
-    <FieldShell label={label} hint={hint} error={error} htmlFor={fid} className={wrapperClassName}>
-      <span className="relative flex">
-        <select id={fid} className={cx(CONTROL, 'appearance-none pr-10', !!error && INVALID, className)} {...rest}>
-          {options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <Icon name="chevronBaixo" size={18} className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2" />
-      </span>
     </FieldShell>
   );
 }
