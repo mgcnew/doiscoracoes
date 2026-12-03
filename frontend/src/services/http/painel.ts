@@ -4,7 +4,7 @@ import { api } from './client';
 
 /** Como o backend devolve (`backend/src/relatorios`). Valores em centavos. */
 interface PeriodoApi {
-  chave: PeriodKey;
+  chave: PeriodKey | 'outro';
   de: string;
   ate: string;
   faturamento: number;
@@ -49,7 +49,7 @@ const quando = (iso: string) => (dia(iso) === dia(new Date()) ? hora(iso) : `${d
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const reais = (c: number) => c / 100;
 const hhmm = (t: string) => t.replace(':00', 'h').replace(':', 'h');
-const ROTULO: Record<PeriodKey, string> = { hoje: 'Hoje', ontem: 'Ontem', semana: 'Esta semana', mes: 'Este mês' };
+const ROTULO: Record<PeriodKey | 'outro', string> = { hoje: 'Hoje', ontem: 'Ontem', semana: 'Esta semana', mes: 'Este mês', outro: 'Outras datas' };
 const ETAPA: Record<string, { texto: string; tone: LiveOrder['tone'] }> = {
   aguardando: { texto: 'Aguardando confirmação', tone: 'warning' },
   preparo: { texto: 'Em preparo', tone: 'info' },
@@ -65,10 +65,12 @@ const ALERTA: Record<string, Pick<Alert, 'icon' | 'tone'>> = {
   entregadores: { icon: 'entregas', tone: 'warning' },
 };
 
-function periodo(p: PeriodoApi | null, chave: PeriodKey): SalesPeriod {
-  const sub = p ? (p.de === p.ate ? `${ROTULO[chave]}, ${ddmm(p.de)}` : `De ${ddmm(p.de)} a ${ddmm(p.ate)}`) : ROTULO[chave];
+function periodo(p: PeriodoApi | null, chave: PeriodKey | 'outro'): SalesPeriod {
+  const sub = p ? (p.de === p.ate ? `${chave === 'outro' ? 'Dia' : ROTULO[chave]} ${ddmm(p.de)}` : `De ${ddmm(p.de)} a ${ddmm(p.ate)}`) : ROTULO[chave];
   const variacao = p && p.anterior.faturamento > 0 ? Math.round((p.faturamento / p.anterior.faturamento - 1) * 1000) / 10 : null;
-  const unit = chave === 'mes' ? 'semana' : chave === 'semana' ? 'dia' : 'hora';
+  // Outras datas: o servidor escolhe hora (um dia), dia (até 14 dias) ou semana; aqui segue o mesmo corte.
+  const diasLivre = p && chave === 'outro' ? Math.round((Date.parse(p.ate) - Date.parse(p.de)) / 86_400_000) + 1 : 0;
+  const unit = chave === 'mes' || diasLivre > 14 ? 'semana' : chave === 'semana' || diasLivre > 1 ? 'dia' : 'hora';
   const KIND: Record<string, BarKind> = { valor: 'value', agora: 'now', futuro: 'future' };
   return {
     key: chave,
@@ -165,6 +167,11 @@ async function carregar(): Promise<PainelData> {
 
 export const httpPainel: PainelService = {
   getPainel: carregar,
+  async getPeriodo(de, ate) {
+    const r = await api<PainelApi>('GET', `/painel?periodo=outro&de=${de}&ate=${ate}`);
+    if (!r.financeiro) throw new Error('Você não tem acesso às vendas.');
+    return periodo(r.financeiro.periodo, 'outro');
+  },
   async informarSaldo(valor) {
     // O saldo informado vai para a conta que recebe o Pix (a conta principal), ou a primeira.
     const { contas } = await api<{ contas: Array<{ id: string; recebePix: boolean }> }>('GET', '/financeiro/contas-financeiras');

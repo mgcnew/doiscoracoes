@@ -5,7 +5,7 @@ import { horarios } from '../cardapio/cardapio.ts';
 import { situacaoDoHorario } from '../cardapio/horarios.ts';
 import { horaLocal } from '../catalogo/preco.ts';
 import type { Database } from '../db/schema.ts';
-import { semPermissao } from '../erros.ts';
+import { ErroDeRegra, semPermissao } from '../erros.ts';
 import { despesasEntre, listarContasFinanceiras, listarContasPagar } from '../financeiro/financeiro.ts';
 import { recebiveis } from '../financeiro/maquininha.ts';
 import { disponivelParaRepasse } from '../financeiro/repasses.ts';
@@ -22,7 +22,10 @@ const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta'
 const ddmm = (data: string) => `${data.slice(8, 10)}/${data.slice(5, 7)}`;
 const diaSemana = (data: string) => new Date(`${data}T12:00:00Z`).getUTCDay();
 
-export type ChavePeriodo = 'hoje' | 'ontem' | 'semana' | 'mes';
+export type ChavePeriodo = 'hoje' | 'ontem' | 'semana' | 'mes' | 'outro';
+
+/** "Outras datas" no Início: no máximo um ano, sem passar de hoje. */
+export const MAX_DIAS_LIVRE = 366;
 
 interface Janela {
   inicio: Date;
@@ -34,8 +37,26 @@ interface Janela {
 }
 
 /** Período do painel e o período anterior equivalente, até o mesmo ponto (comparação justa). */
-export function janela(chave: ChavePeriodo, instante: Date): Janela {
+export function janela(chave: ChavePeriodo, instante: Date, livre?: { de: string; ate: string }): Janela {
   const hoje = horaLocal(instante).data;
+  if (chave === 'outro') {
+    if (!livre) throw new ErroDeRegra('dados_invalidos', 'Escolha as datas do período');
+    const { de, ate } = periodoSchema.parse(livre);
+    if (ate > hoje) throw new ErroDeRegra('dados_invalidos', 'A data final não pode passar de hoje');
+    const dias = Math.round((Date.parse(somarDias(ate, 1)) - Date.parse(de)) / 86_400_000);
+    if (dias > MAX_DIAS_LIVRE) throw new ErroDeRegra('dados_invalidos', 'Escolha um período de até um ano');
+    // Terminando hoje, vale até agora; o período anterior tem o mesmo tamanho, logo antes.
+    const fimDia = inicioDoDia(somarDias(ate, 1));
+    const fim = ate === hoje ? instante : fimDia;
+    const antes = somarDias(de, -dias);
+    return {
+      inicio: inicioDoDia(de),
+      fim,
+      de,
+      ate: somarDias(ate, 1),
+      anterior: { inicio: inicioDoDia(antes), fim: new Date(inicioDoDia(antes).getTime() + (fim.getTime() - inicioDoDia(de).getTime())), rotulo: 'período anterior' },
+    };
+  }
   const decorrido = instante.getTime() - inicioDoDia(hoje).getTime();
   if (chave === 'hoje' || chave === 'ontem') {
     const dia = chave === 'hoje' ? hoje : somarDias(hoje, -1);
@@ -66,16 +87,21 @@ export function janela(chave: ChavePeriodo, instante: Date): Janela {
 /** Barras do gráfico: por hora (dia), por dia (semana) ou por semana do mês. */
 function barras(chave: ChavePeriodo, j: Janela, vendas: Venda[], instante: Date) {
   const agora = horaLocal(instante);
-  if (chave === 'hoje' || chave === 'ontem') {
+  const dias = Math.round((Date.parse(j.ate) - Date.parse(j.de)) / 86_400_000);
+  // Outras datas: um dia por hora, até duas semanas por dia (mais que isso não cabe), depois por semana.
+  const porHora = chave === 'hoje' || chave === 'ontem' || (chave === 'outro' && dias === 1);
+  const porDia = chave === 'semana' || (chave === 'outro' && dias > 1 && dias <= 14);
+  if (porHora) {
+    const ehHoje = j.de === agora.data;
     return Array.from({ length: 14 }, (_, k) => {
       const h = 10 + k;
       const valor = vendas.filter((v) => Number(horaLocal(v.concluidaEm).hora.slice(0, 2)) === h).reduce((t, v) => t + v.valor, 0);
-      const tipo = chave === 'hoje' && h > Number(agora.hora.slice(0, 2)) ? 'futuro' : chave === 'hoje' && h === Number(agora.hora.slice(0, 2)) ? 'agora' : 'valor';
+      const tipo = ehHoje && h > Number(agora.hora.slice(0, 2)) ? 'futuro' : ehHoje && h === Number(agora.hora.slice(0, 2)) ? 'agora' : 'valor';
       return { rotulo: `${h}h`, valor: tipo === 'futuro' ? null : valor, tipo };
     });
   }
-  if (chave === 'semana') {
-    return Array.from({ length: 7 }, (_, k) => {
+  if (porDia) {
+    return Array.from({ length: dias }, (_, k) => {
       const dia = somarDias(j.de, k);
       const tipo = dia > agora.data ? 'futuro' : dia === agora.data ? 'agora' : 'valor';
       const valor = vendas.filter((v) => horaLocal(v.concluidaEm).data === dia).reduce((t, v) => t + v.valor, 0);
@@ -101,7 +127,7 @@ function barras(chave: ChavePeriodo, j: Janela, vendas: Venda[], instante: Date)
  * Início (painel). REL-004: o operacional vai para todos que veem o Início; vendas, despesas,
  * contas e saldos só com "Ver financeiro e relatórios" (e a API não manda sem a permissão).
  */
-export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePeriodo, instante = new Date()) {
+export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePeriodo, instante = new Date(), livre?: { de: string; ate: string }) {
   const [h, emAndamento, caixa, naRua, baixoEstoque] = await Promise.all([
     horarios(db),
     pedidosEmAndamento(db),
@@ -143,7 +169,7 @@ export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePerio
   };
   if (!veFinanceiro(ator)) return { ...operacional, financeiro: null };
 
-  const j = janela(chave, instante);
+  const j = janela(chave, instante, livre);
   const [{ vendas, ajustes }, anterior, receb, despesas, contas, financeiras, aReceber, receb2, difCaixa, devem, remuneracao] = await Promise.all([
     vendasEntre(db, j.inicio, j.fim),
     vendasEntre(db, j.anterior.inicio, j.anterior.fim),

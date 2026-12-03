@@ -17,6 +17,7 @@ import {
   StatusPill,
   Dot,
   Tag,
+  TextField,
   ToneIcon,
   useToast,
 } from '@/components/ui';
@@ -55,7 +56,10 @@ const PERIOD_ORDER: PeriodKey[] = ['hoje', 'ontem', 'semana', 'mes'];
 export function PainelPage() {
   const load = useCallback(() => services.painel.getPainel(), []);
   const res = useResource(load);
-  const [period, setPeriod] = useState<PeriodKey>('hoje');
+  const [period, setPeriod] = useState<Periodo>('hoje');
+  // "Outras datas": o período escolhido, carregado à parte do resto do painel.
+  const [outro, setOutro] = useState<SalesPeriod | null>(null);
+  const [datasOpen, setDatasOpen] = useState(false);
   const [saldoOpen, setSaldoOpen] = useState(false);
   const user = useUser();
 
@@ -79,18 +83,28 @@ export function PainelPage() {
   }
 
   const data = res.data;
-  const p = data.periods[period];
+  const p = period === 'outro' && outro ? outro : data.periods[period === 'outro' ? 'hoje' : period];
+  const periodProps = { data, p, period, setPeriod, onOutrasDatas: () => setDatasOpen(true) };
 
   return (
     <Page>
       <Logo width={150} className="hidden md:block xl:hidden" />
       <HeaderBlock data={data} name={user.name} />
       <div className="md:hidden">
-        <MobilePainel data={data} p={p} period={period} setPeriod={setPeriod} />
+        <MobilePainel {...periodProps} />
       </div>
       <div className="hidden flex-col gap-6 md:flex xl:gap-7">
-        <DesktopPainel data={data} p={p} period={period} setPeriod={setPeriod} onSaldo={() => setSaldoOpen(true)} />
+        <DesktopPainel {...periodProps} onSaldo={() => setSaldoOpen(true)} />
       </div>
+      <DatasDialog
+        open={datasOpen}
+        onClose={() => setDatasOpen(false)}
+        onCarregado={(sp) => {
+          setOutro(sp);
+          setPeriod('outro');
+          setDatasOpen(false);
+        }}
+      />
       <SaldoDialog
         open={saldoOpen}
         onClose={() => setSaldoOpen(false)}
@@ -126,11 +140,15 @@ function HeaderBlock({ data, name }: { data: PainelData; name: string }) {
   );
 }
 
+type Periodo = PeriodKey | 'outro';
+
 interface PeriodProps {
   data: PainelData;
   p: SalesPeriod;
-  period: PeriodKey;
-  setPeriod: (k: PeriodKey) => void;
+  period: Periodo;
+  setPeriod: (k: Periodo) => void;
+  /** Abre a escolha de "Outras datas". */
+  onOutrasDatas: () => void;
 }
 
 function useBills(data: PainelData) {
@@ -140,7 +158,7 @@ function useBills(data: PainelData) {
 
 /* ---------------------------------- Desktop / tablet ---------------------------------- */
 
-function DesktopPainel({ data, p, period, setPeriod, onSaldo }: PeriodProps & { onSaldo: () => void }) {
+function DesktopPainel({ data, p, period, setPeriod, onOutrasDatas, onSaldo }: PeriodProps & { onSaldo: () => void }) {
   const pending = usePending();
   // REL-004: sem "Ver financeiro e relatórios", só o operacional.
   const fin = data.financeiroVisivel !== false;
@@ -175,8 +193,16 @@ function DesktopPainel({ data, p, period, setPeriod, onSaldo }: PeriodProps & { 
               onChange={setPeriod}
               options={PERIOD_ORDER.map((k) => ({ value: k, label: data.periods[k].label }))}
             />
-            <Button size="sm" variant="quiet" icon="calendario" iconSize={17} className="font-medium" onClick={() => pending('Outras datas')}>
-              Outras datas
+            <Button
+              size="sm"
+              variant={period === 'outro' ? 'secondary' : 'quiet'}
+              icon="calendario"
+              iconSize={17}
+              aria-pressed={period === 'outro'}
+              className={cx('font-medium', period === 'outro' && 'border-wine text-wine')}
+              onClick={onOutrasDatas}
+            >
+              {period === 'outro' ? rotuloDatas(p) : 'Outras datas'}
             </Button>
           </div>
         </div>
@@ -578,8 +604,7 @@ function ResultCard({ p, compact }: { p: SalesPeriod; compact?: boolean }) {
 
 /* ---------------------------------- Celular ---------------------------------- */
 
-function MobilePainel({ data, p, period, setPeriod }: PeriodProps) {
-  const pending = usePending();
+function MobilePainel({ data, p, period, setPeriod, onOutrasDatas }: PeriodProps) {
   const fin = data.financeiroVisivel !== false;
   const receb = recebimentosComPercentual(p.recebimentos);
   const best = melhorBarra(p.bars);
@@ -618,11 +643,15 @@ function MobilePainel({ data, p, period, setPeriod }: PeriodProps) {
         trailing={
           <button
             type="button"
-            onClick={() => pending('Outras datas')}
-            className="flex h-10 flex-none items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-14 font-medium text-ink"
+            onClick={onOutrasDatas}
+            aria-pressed={period === 'outro'}
+            className={cx(
+              'flex h-10 flex-none items-center gap-1.5 rounded-full border px-3.5 text-14 font-medium',
+              period === 'outro' ? 'border-wine bg-wine-50 text-wine' : 'border-line bg-surface text-ink',
+            )}
           >
             <Icon name="calendario" size={16} />
-            Datas
+            {period === 'outro' ? rotuloDatas(p) : 'Datas'}
           </button>
         }
       />
@@ -830,6 +859,85 @@ function MobilePainel({ data, p, period, setPeriod }: PeriodProps) {
 }
 
 /* ---------------------------------- Saldo informado ---------------------------------- */
+
+/** "De 10/11 a 16/11" vira "10/11 a 16/11" no botão; um dia só, "Dia 10/11". */
+const rotuloDatas = (p: SalesPeriod) => p.subtitle.replace(/^De /, '');
+
+/** Hoje em São Paulo, AAAA-MM-DD. */
+const hojeLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const somarDias = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** "Outras datas": escolhe o intervalo e carrega as vendas dele, comparadas com o período anterior do mesmo tamanho. */
+function DatasDialog({ open, onClose, onCarregado }: { open: boolean; onClose: () => void; onCarregado: (p: SalesPeriod) => void }) {
+  const hoje = hojeLocal();
+  const [de, setDe] = useState(() => somarDias(hojeLocal(), -6));
+  const [ate, setAte] = useState(hoje);
+  const [erro, setErro] = useState('');
+  const [carregando, setCarregando] = useState(false);
+
+  const ver = async () => {
+    if (!de || !ate) return setErro('Escolha as duas datas.');
+    if (de > ate) return setErro('A data inicial vem antes da final.');
+    if (ate > hoje) return setErro('A data final não pode passar de hoje.');
+    if (somarDias(de, 366) <= ate) return setErro('Escolha um período de até um ano.');
+    setErro('');
+    setCarregando(true);
+    try {
+      onCarregado(await services.painel.getPeriodo(de, ate));
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível carregar o período.');
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const atalho = (dias: number) => {
+    setDe(somarDias(hoje, -(dias - 1)));
+    setAte(hoje);
+    setErro('');
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Outras datas"
+      subtitle="As vendas do período, comparadas com o período anterior do mesmo tamanho."
+      footer={
+        <>
+          <Button onClick={onClose}>Voltar</Button>
+          <Button variant="primary" loading={carregando} onClick={() => void ver()}>
+            Ver vendas
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-2 gap-3">
+          <TextField label="De" type="date" value={de} max={hoje} onChange={(e) => setDe(e.target.value)} />
+          <TextField label="Até" type="date" value={ate} max={hoje} onChange={(e) => setAte(e.target.value)} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {[
+            [7, 'Últimos 7 dias'],
+            [15, 'Últimos 15 dias'],
+            [30, 'Últimos 30 dias'],
+            [90, 'Últimos 90 dias'],
+          ].map(([n, rotulo]) => (
+            <Button key={n} size="sm" onClick={() => atalho(Number(n))}>
+              {rotulo}
+            </Button>
+          ))}
+        </div>
+        {erro && (
+          <span role="alert" className="text-14 font-semibold text-bad-ink">
+            {erro}
+          </span>
+        )}
+      </div>
+    </Modal>
+  );
+}
 
 function SaldoDialog({ open, onClose, atual, onSaved }: { open: boolean; onClose: () => void; atual: number; onSaved: () => void }) {
   const toast = useToast();

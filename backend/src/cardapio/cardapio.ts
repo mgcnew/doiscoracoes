@@ -1,6 +1,6 @@
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
-import { temAcessoTotal, type Ator } from '../acesso/permissoes.ts';
+import { pode, type Ator } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
 import { montarCatalogo } from '../catalogo/catalogo.ts';
 import type { Db } from '../db/index.ts';
@@ -18,9 +18,9 @@ export async function horarios(db: Kysely<Database>): Promise<Horarios> {
   return horariosSchema.parse(await parametro(db, 'horarios', HORARIOS_PADRAO));
 }
 
-/** C-Q16.1, D-06: horários são parâmetro do restaurante; só os proprietários mudam. */
+/** C-Q16.1, D-06, CFG-001: horários são do dia a dia (proprietários e quem tem a permissão). */
 export async function definirHorarios(db: Db, ator: Ator, entrada: unknown): Promise<Horarios> {
-  if (!temAcessoTotal(ator.perfil)) throw semPermissao('Só os proprietários mudam os horários');
+  if (!pode(ator, 'cfg_dia_a_dia')) throw semPermissao('Você não tem permissão para mudar os horários');
   const h = horariosSchema.parse(entrada);
   const ids = new Set(h.turnos.map((t) => t.id));
   if ([...Object.values(h.dias).flat(), ...h.especiais.flatMap((e) => e.turnos)].some((t) => !ids.has(t))) {
@@ -38,9 +38,9 @@ export async function definirHorarios(db: Db, ator: Ator, entrada: unknown): Pro
   return h;
 }
 
-/** C-05: confirmação automática dos pedidos do cardápio, desligada por padrão; só os proprietários. */
+/** C-05: confirmação automática dos pedidos do cardápio, desligada por padrão; do dia a dia (CFG-001). */
 export async function definirConfirmacaoAutomatica(db: Db, ator: Ator, ligada: boolean): Promise<void> {
-  if (!temAcessoTotal(ator.perfil)) throw semPermissao('Só os proprietários mudam esta configuração');
+  if (!pode(ator, 'cfg_dia_a_dia')) throw semPermissao('Você não tem permissão para mudar esta configuração');
   const v = z.boolean().parse(ligada);
   await db.transaction().execute(async (trx) => {
     const antes = await parametro(trx, 'cardapio_confirmacao_automatica', false);

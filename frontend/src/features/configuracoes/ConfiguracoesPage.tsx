@@ -1,30 +1,42 @@
-import { useCallback, useState } from 'react';
-import { Link } from 'react-router';
-import { Banner, Button, Card, ErrorState, Icon, LoadingRows, MoneyField, Switch, TextField, useToast } from '@/components/ui';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { Banner, Button, Card, Checkbox, ErrorState, Icon, LoadingRows, MoneyField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
+import { useUser } from '@/app/session';
 import { usePending } from '@/hooks/usePending';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import { DIAS, type Configuracoes } from '@/domain/configuracoes';
-import { brlInput, parseBRL } from '@/lib/format';
+import { tem } from '@/domain/user';
+import {
+  CANAIS,
+  DIAS,
+  GRUPOS_SECOES,
+  QUEM_ALTERA,
+  SECOES,
+  alterada,
+  converter,
+  numero,
+  podeAlterar,
+  rascunhoDe,
+  secaoPorId,
+  type Configuracoes,
+  type Rascunho,
+  type Secao,
+  type SecaoEditavel,
+  type SecaoId,
+} from '@/domain/configuracoes';
+import { brl } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { cx } from '@/lib/cx';
 import { AcessoRede } from './AcessoRede';
 
-type Tab = 'rest' | 'hor' | 'ent' | 'caixa' | 'imp' | 'card' | 'acesso';
-const TABS: Array<{ id: Tab; label: string }> = [
-  { id: 'rest', label: 'Restaurante' },
-  { id: 'hor', label: 'Horários' },
-  { id: 'ent', label: 'Entrega' },
-  { id: 'caixa', label: 'Caixa' },
-  { id: 'imp', label: 'Impressão' },
-  { id: 'card', label: 'Cardápio digital' },
-  { id: 'acesso', label: 'Acesso' },
-];
+const EDITAVEIS: readonly SecaoId[] = ['restaurante', 'horarios', 'entrega', 'servico', 'cardapio', 'salao', 'caixa'];
+const ehEditavel = (s: SecaoId): s is SecaoEditavel => EDITAVEIS.includes(s);
 
 /**
- * Configurações (artboard desktop 1440). Abas laterais no desktop, roláveis no celular.
- * Dados em `services.configuracoes` (simulado: o que é salvo vale até recarregar a página).
+ * Configurações. Cada seção salva sozinha e diz quem pode alterá-la (D-06, CFG-001):
+ * as sensíveis só os proprietários; as do dia a dia, também quem tem a permissão.
+ * O que está sendo editado fica guardado ao trocar de seção, até salvar ou desfazer.
  */
 export function ConfiguracoesPage() {
   const load = useCallback(() => services.configuracoes.get(), []);
@@ -43,358 +55,544 @@ export function ConfiguracoesPage() {
         <ErrorState title="As configurações não carregaram" onRetry={res.reload} />
       </Page>
     );
-  return <ConfiguracoesForm inicial={res.data} />;
+  return <Configuracoes inicial={res.data} />;
 }
 
-function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
-  const toast = useToast();
-  const pending = usePending();
-  const [tab, setTab] = useState<Tab>('hor');
-  const [cfg, setCfg] = useState(inicial);
-  const [ent, setEnt] = useState(() => ({
-    base: brlInput(inicial.entrega.base),
-    kmBase: String(inicial.entrega.kmBase).replace('.', ','),
-    porKm: brlInput(inicial.entrega.porKm),
-    maxKm: String(inicial.entrega.maxKm).replace('.', ','),
-    origem: inicial.entrega.origem,
-  }));
-  const [fundo, setFundo] = useState(brlInput(inicial.caixa.fundoFixo));
-  const [limite, setLimite] = useState(brlInput(inicial.caixa.limiteDespesa));
-  const [error, setError] = useState('');
-  const cardapioUrl = `${window.location.origin}/cardapio`;
-  const rest = cfg.restaurante;
-  const setRest = (patch: Partial<Configuracoes['restaurante']>) => setCfg({ ...cfg, restaurante: { ...rest, ...patch } });
+function aplicar(c: Configuracoes, s: SecaoEditavel, valor: unknown): Configuracoes {
+  return s === 'horarios' ? { ...c, ...(valor as Rascunho['horarios']) } : { ...c, [s]: valor };
+}
 
-  const save = async () => {
-    const num = (t: string) => {
-      const v = Number(t.replace(',', '.'));
-      return t.trim() && Number.isFinite(v) && v >= 0 ? v : null;
-    };
-    const entrega = { base: parseBRL(ent.base), kmBase: num(ent.kmBase), porKm: parseBRL(ent.porKm), maxKm: num(ent.maxKm) };
-    const fundoN = parseBRL(fundo);
-    const limiteN = parseBRL(limite);
-    if (entrega.base === null || entrega.porKm === null || entrega.kmBase === null || !entrega.maxKm || entrega.base < 0 || entrega.porKm < 0) {
-      return setError('Confira a taxa de entrega: use valores como 8,00 e distâncias como 3.');
-    }
-    if (entrega.maxKm < entrega.kmBase) return setError('A distância máxima precisa ser maior que a da taxa base.');
-    if (fundoN === null || fundoN < 0 || limiteN === null || limiteN < 0) return setError('Confira o fundo fixo e o limite por despesa do caixa.');
-    if (
-      cfg.turnos.some((t) => t.id && !/^([01]\d|2[0-3]):[0-5]\d$/.test(t.inicio ?? '')) ||
-      cfg.turnos.some((t) => t.id && !/^([01]\d|2[0-3]):[0-5]\d$/.test(t.fim ?? ''))
-    ) {
-      return setError('Use os horários no formato 18:00.');
-    }
-    setError('');
-    try {
-      await services.configuracoes.salvar({
-        ...cfg,
-        entrega: { base: entrega.base, kmBase: entrega.kmBase, porKm: entrega.porKm, maxKm: entrega.maxKm, origem: ent.origem.trim() },
-        caixa: { ...cfg.caixa, fundoFixo: fundoN, limiteDespesa: limiteN },
-      });
-    } catch (e) {
-      return setError(e instanceof Error ? e.message : 'Não foi possível salvar.');
-    }
-    toast.show({
-      message: cfg.turnos.some((t) => t.id)
-        ? 'Horários e cardápio digital salvos. As outras seções ainda são simuladas.'
-        : 'Configurações salvas nesta sessão (simulado: valem até recarregar a página).',
-      actionLabel: 'Ok',
-    });
+const SALVAR: { [K in SecaoEditavel]: (v: never) => Promise<void> } = {
+  restaurante: (v) => services.configuracoes.salvarRestaurante(v),
+  horarios: (v) => services.configuracoes.salvarHorarios(v),
+  entrega: (v) => services.configuracoes.salvarEntrega(v),
+  servico: (v) => services.configuracoes.salvarServico(v),
+  cardapio: (v) => services.configuracoes.salvarCardapio(v),
+  salao: (v) => services.configuracoes.salvarSalao(v),
+  caixa: (v) => services.configuracoes.salvarCaixa(v),
+};
+
+function Configuracoes({ inicial }: { inicial: Configuracoes }) {
+  const user = useUser();
+  const toast = useToast();
+  const quem = { proprietario: user.profile === 'proprietario', diaADia: tem(user, 'cfg_dia_a_dia') };
+  const [params, setParams] = useSearchParams();
+  // Quem só tem a permissão do dia a dia abre direto numa seção que pode alterar.
+  const primeira = SECOES.find((s) => podeAlterar(s, quem))?.id ?? 'horarios';
+  const atual = SECOES.find((s) => s.id === params.get('secao')) ?? secaoPorId(primeira);
+  const [salvo, setSalvo] = useState(inicial);
+  const [r, setR] = useState(() => rascunhoDe(inicial));
+  const [erros, setErros] = useState<Partial<Record<SecaoEditavel, string>>>({});
+  const [salvando, setSalvando] = useState(false);
+
+  const pendentes = EDITAVEIS.filter((s): s is SecaoEditavel => ehEditavel(s) && alterada(s, r, salvo));
+  const temPendente = pendentes.length > 0;
+
+  // Sair da página com alteração não salva: o navegador pergunta antes.
+  useEffect(() => {
+    if (!temPendente) return;
+    const avisar = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', avisar);
+    return () => window.removeEventListener('beforeunload', avisar);
+  }, [temPendente]);
+
+  const escolher = (id: SecaoId) => setParams({ secao: id }, { replace: true });
+  const editar = <S extends SecaoEditavel>(s: S, valor: Rascunho[S]) => {
+    setR((x) => ({ ...x, [s]: valor }));
+    setErros((e) => ({ ...e, [s]: undefined }));
   };
+
+  const salvar = async (s: SecaoEditavel) => {
+    const c = converter(s, r);
+    if (!c.ok) return setErros((e) => ({ ...e, [s]: c.erro }));
+    setSalvando(true);
+    try {
+      await SALVAR[s](c.valor as never);
+      const novo = aplicar(salvo, s, c.valor);
+      setSalvo(novo);
+      // Volta ao formato salvo (listas sem repetição, valores com centavos).
+      setR((x) => ({ ...x, [s]: rascunhoDe(novo)[s] }));
+      toast.show({ message: `${SECOES.find((x) => x.id === s)?.titulo ?? 'Seção'}: alterações salvas.`, actionLabel: 'Ok' });
+    } catch (e) {
+      setErros((x) => ({ ...x, [s]: e instanceof Error ? e.message : 'Não foi possível salvar.' }));
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const desfazer = (s: SecaoEditavel) => {
+    setR((x) => ({ ...x, [s]: rascunhoDe(salvo)[s] }));
+    setErros((e) => ({ ...e, [s]: undefined }));
+  };
+
+  const pode = podeAlterar(atual, quem);
+  const editavel = ehEditavel(atual.id) ? atual.id : null;
 
   return (
     <Page className="xl:px-9 xl:pb-10">
       <PageHeader
         title="Configurações"
-        description="Regras que valem para todo o sistema. Só os proprietários alteram."
+        description="Regras que valem para todo o sistema. Cada seção é salva separadamente."
         actions={
-          <Link to="/design-system" className="tap text-14 font-semibold no-underline">
-            Ver design system
-          </Link>
+          quem.proprietario && (
+            <Link to="/permissoes" className="tap inline-flex items-center gap-1.5 text-14 font-semibold no-underline">
+              <Icon name="permissoes" size={18} />
+              Usuários e permissões
+            </Link>
+          )
         }
       />
-      <div className="flex flex-wrap items-start gap-5">
-        <div
-          role="tablist"
-          aria-orientation="vertical"
-          aria-label="Seções"
-          className="no-scrollbar -mx-4 flex w-[calc(100%+2rem)] gap-1 overflow-x-auto px-4 md:mx-0 md:w-[220px] md:flex-none md:flex-col md:rounded-16 md:border md:border-line md:bg-surface md:p-2"
-        >
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={t.id === tab}
-              onClick={() => setTab(t.id)}
-              className={cx(
-                'min-h-11 flex-none rounded-10 border-0 px-3 text-left text-15 whitespace-nowrap',
-                t.id === tab ? 'bg-wine-50 font-semibold text-wine' : 'bg-transparent font-medium text-ink-2 hover:bg-hover',
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-        <Card as="section" radius={18} role="tabpanel" className="flex min-w-0 flex-[1_1_560px] flex-col gap-4 p-5 md:p-6">
-          {tab === 'rest' && (
-            <>
-              <h2 className="m-0 text-20 font-semibold">Dados do restaurante</h2>
-              <div
-                className="grid gap-3.5"
-                style={{
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))',
-                }}
-              >
-                <TextField label="Nome no cardápio" value={rest.nome} onChange={(e) => setRest({ nome: e.target.value })} />
-                <TextField
-                  label="CNPJ"
-                  value={rest.cnpj}
-                  onChange={(e) => setRest({ cnpj: e.target.value })}
-                  placeholder="[CNPJ DO RESTAURANTE]"
-                  hint="Dado não informado no design."
-                />
-                <TextField label="Telefone para clientes" value={rest.telefone} onChange={(e) => setRest({ telefone: e.target.value })} type="tel" />
-                <TextField
-                  label="Endereço"
-                  value={rest.endereco}
-                  onChange={(e) => setRest({ endereco: e.target.value })}
-                  placeholder="[ENDEREÇO DO RESTAURANTE]"
-                  hint="Dado não informado no design."
-                />
-              </div>
-            </>
-          )}
-          {tab === 'hor' && (
-            <>
-              <div className="flex flex-col gap-1">
-                <h2 className="m-0 text-20 font-semibold">Horários de funcionamento</h2>
-                <p className="m-0 text-14 text-body">O cardápio digital usa estes horários para escolher o que destacar e o que deixar só para consulta.</p>
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {cfg.turnos.map((turno, k) => (
-                  <div key={turno.titulo} className="flex flex-col gap-0.5 rounded-14 border border-line-2 bg-subtle px-4 py-3.5">
-                    <strong className="font-semibold">{turno.titulo}</strong>
-                    {turno.id ? (
-                      <div className="mt-1 grid grid-cols-2 gap-2">
-                        <TextField
-                          label="Abre"
-                          value={turno.inicio ?? ''}
-                          placeholder="18:00"
-                          inputMode="numeric"
-                          onChange={(e) =>
-                            setCfg({
-                              ...cfg,
-                              turnos: cfg.turnos.map((t, j) => (j === k ? { ...t, inicio: e.target.value } : t)),
-                            })
-                          }
-                        />
-                        <TextField
-                          label="Fecha"
-                          value={turno.fim ?? ''}
-                          placeholder="23:30"
-                          inputMode="numeric"
-                          onChange={(e) =>
-                            setCfg({
-                              ...cfg,
-                              turnos: cfg.turnos.map((t, j) => (j === k ? { ...t, fim: e.target.value } : t)),
-                            })
-                          }
-                        />
-                      </div>
-                    ) : (
-                      <span className="text-22 font-semibold">{turno.horario}</span>
-                    )}
-                    <span className="text-13 text-support">{turno.destaque}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[420px] border-collapse text-14">
-                  <thead>
-                    <tr>
-                      {['Dia', 'Almoço', 'Noite'].map((h) => (
-                        <th key={h} scope="col" className="border-b border-line-2 px-2 py-2 text-left text-13 font-semibold text-meta">
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {DIAS.map((d) => (
-                      <tr key={d}>
-                        <th scope="row" className="border-b border-line-3 px-2 py-1.5 text-left font-semibold">
-                          {d}
-                        </th>
-                        {(['almoco', 'noite'] as const).map((k) => {
-                          const v = cfg.horarios[d][k];
-                          return (
-                            <td key={k} className="border-b border-line-3 px-2 py-1.5">
-                              <span className="flex min-h-11 items-center gap-2.5">
-                                <Switch
-                                  checked={v}
-                                  label={`${k === 'almoco' ? 'Almoço' : 'Noite'} de ${d}`}
-                                  onChange={(nv) =>
-                                    setCfg({
-                                      ...cfg,
-                                      horarios: {
-                                        ...cfg.horarios,
-                                        [d]: { ...cfg.horarios[d], [k]: nv },
-                                      },
-                                    })
-                                  }
-                                />
-                                <span className={cx('text-14', v ? 'text-ok-ink' : 'text-meta')}>{v ? 'Aberto' : 'Fechado'}</span>
-                              </span>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-          {tab === 'ent' && (
-            <>
-              <div className="flex flex-col gap-1">
-                <h2 className="m-0 text-20 font-semibold">Taxa de entrega</h2>
-                <p className="m-0 text-14 text-body">
-                  Pela distância de carro, do restaurante até o cliente: um valor-base até uma distância e um valor por km excedente, arredondado para cima (EST-02).
-                </p>
-              </div>
-              <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))' }}>
-                <MoneyField label="Valor-base" value={ent.base} onChange={(e) => setEnt({ ...ent, base: e.target.value })} />
-                <TextField label="Vale até (km)" value={ent.kmBase} inputMode="decimal" onChange={(e) => setEnt({ ...ent, kmBase: e.target.value })} />
-                <MoneyField label="Por km excedente" value={ent.porKm} onChange={(e) => setEnt({ ...ent, porKm: e.target.value })} />
-                <TextField label="Entrega até (km)" value={ent.maxKm} inputMode="decimal" onChange={(e) => setEnt({ ...ent, maxKm: e.target.value })} hint="Acima disso, só a equipe libera, com motivo." />
-              </div>
-              <TextField label="Endereço do restaurante (de onde a rota parte)" value={ent.origem} placeholder="Rua, número, bairro, cidade" onChange={(e) => setEnt({ ...ent, origem: e.target.value })} />
-              <Banner tone={cfg.integracoes.rota ? 'success' : 'info'} title={cfg.integracoes.rota ? 'Cálculo pela rota ligado' : 'Cálculo pela rota desligado'}>
-                {cfg.integracoes.rota
-                  ? 'A taxa sai do cálculo pelo Google. Se o cálculo falhar, a equipe informa a taxa e o motivo fica registrado.'
-                  : 'Falta a chave do Google Maps no servidor. Enquanto isso, a equipe informa a taxa em cada pedido e o cardápio do cliente usa a taxa fixa.'}
+      <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-6">
+        <Navegacao atual={atual.id} quem={quem} pendentes={pendentes} onEscolher={escolher} />
+
+        <Card as="section" radius={18} aria-labelledby="secao-titulo" className="flex min-w-0 flex-1 flex-col">
+          <header className="flex flex-col gap-1.5 border-b border-line-2 px-5 pt-5 pb-4 md:px-7 md:pt-6">
+            <h2 id="secao-titulo" className="m-0 text-20 font-semibold text-balance">
+              {atual.titulo}
+            </h2>
+            <p className="m-0 max-w-[62ch] text-14 text-body">{atual.resumo}</p>
+            <span className="mt-1 flex items-center gap-1.5 text-13 text-meta">
+              <Icon name={atual.quem === 'dia_a_dia' ? 'funcionarios' : atual.quem === 'proprietarios' ? 'cadeado' : 'info'} size={15} />
+              {QUEM_ALTERA[atual.quem]}
+            </span>
+          </header>
+
+          <div className="flex flex-col gap-5 px-5 py-5 md:px-7 md:py-6">
+            {!pode && atual.quem !== 'ninguem' && (
+              <Banner tone="info" title="Você pode consultar esta seção">
+                {atual.quem === 'proprietarios' ? 'Só os proprietários alteram.' : 'Para alterar, peça a um proprietário a permissão "Alterar configurações do dia a dia".'}
               </Banner>
-              <Banner tone="info" title="Remuneração do entregador">
-                O entregador recebe a taxa calculada de cada entrega, mesmo com frete grátis para o cliente, e é pago à parte, no acerto.
-              </Banner>
-            </>
-          )}
-          {tab === 'caixa' && (
-            <>
-              <h2 className="m-0 text-20 font-semibold">Caixa por turno</h2>
-              <div
-                className="grid gap-3.5"
-                style={{
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))',
-                }}
-              >
-                <MoneyField label="Fundo fixo" value={fundo} onChange={(e) => setFundo(e.target.value)} hint="Fica na gaveta de um turno para o outro." />
-                <MoneyField
-                  label="Limite por despesa paga pelo caixa"
-                  value={limite}
-                  onChange={(e) => setLimite(e.target.value)}
-                  hint="Acima disso, só proprietários registram."
-                />
-              </div>
-              <div className="flex flex-col gap-2">
-                <span className="text-14 font-semibold">Categorias de pequenas despesas</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {cfg.caixa.categorias.map((c) => (
-                    <span key={c} className="rounded-full bg-chip px-3 py-1.5 text-14">
-                      {c}
-                    </span>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => pending('Nova categoria')}
-                    className="min-h-9 rounded-full border-[1.5px] border-dashed border-field bg-transparent px-3 text-14 text-body"
-                  >
-                    Nova categoria
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-          {tab === 'imp' && (
-            <>
-              <h2 className="m-0 text-20 font-semibold">Impressão</h2>
-              <div className="flex flex-wrap items-center gap-3 rounded-14 border border-line-2 px-4 py-3.5">
-                <Icon name="imprimir" size={22} />
-                <span className="flex min-w-[180px] flex-1 flex-col">
-                  <strong className="font-semibold">Celark do caixa, bobina de 80 mm</strong>
-                  <span className="text-13 text-support">Comandas da cozinha (pedido, acréscimo, cancelamento e mudança de mesa) saem sozinhas. O cupom do cliente, só quando alguém pede.</span>
-                </span>
-                <Link to="/impressao" className="tap text-14 font-semibold no-underline">
-                  Abrir a tela da impressora
-                </Link>
-              </div>
-              <p className="m-0 text-13 text-meta">A impressão é feita pelo navegador do computador ligado à Celark, que deve ficar com a tela da impressora aberta.</p>
-            </>
-          )}
-          {tab === 'card' && (
-            <>
-              <h2 className="m-0 text-20 font-semibold">Cardápio digital</h2>
-              <div className="flex flex-wrap items-center gap-4">
-                <span
-                  aria-hidden
-                  className="flex size-[120px] items-center justify-center rounded-14 border-[1.5px] border-dashed border-field bg-subtle p-2 text-center text-13 text-meta"
-                >
-                  QR code do cardápio
-                </span>
-                <div className="flex min-w-[240px] flex-1 flex-col gap-2">
-                  <TextField label="Endereço do cardápio" value={cardapioUrl} readOnly hint="No protótipo é o endereço local; o definitivo depende do domínio na VPS." />
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      icon="copiar"
-                      onClick={async () => {
-                        const ok = await copyText(cardapioUrl);
-                        toast.show({
-                          message: ok ? 'Link do cardápio copiado.' : 'O navegador não permitiu copiar.',
-                          actionLabel: 'Ok',
-                        });
-                      }}
-                    >
-                      Copiar link
-                    </Button>
-                    <Button size="sm" onClick={() => pending('Baixar QR para imprimir')}>
-                      Baixar QR para imprimir
-                    </Button>
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center justify-between gap-3 rounded-14 border border-line-2 px-4 py-3.5">
-                <span className="flex flex-col">
-                  <strong className="font-semibold">Confirmar pedidos do cardápio antes de preparar</strong>
-                  <span className="text-13 text-support">O pedido entra como "Aguardando confirmação" para a equipe conferir.</span>
-                </span>
-                <Switch
-                  checked={cfg.cardapio.confirmarPedidos}
-                  onChange={(v) => setCfg({ ...cfg, cardapio: { confirmarPedidos: v } })}
-                  label="Confirmar pedidos do cardápio antes de preparar"
-                />
-              </div>
-              <Banner tone={cfg.integracoes.whatsapp ? 'success' : 'info'} title={cfg.integracoes.whatsapp ? 'Avisos pelo WhatsApp ligados' : 'Avisos pelo WhatsApp desligados'}>
-                {cfg.integracoes.whatsapp
-                  ? 'Quem aceitar no cardápio recebe: confirmado, alterado, pronto para retirar, saiu para entrega, recusado ou cancelado.'
-                  : 'Falta a conta do WhatsApp oficial no servidor (item 5 da seção 8). Os avisos ficam registrados como não enviados.'}
-              </Banner>
-            </>
-          )}
-          {tab === 'acesso' && <AcessoRede />}
-          {/* O acesso pela rede salva cada ação na hora; as outras abas, pelo botão. */}
-          {tab !== 'acesso' && (
-            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line-2 pt-2">
-              {error && <span className="text-13 font-medium text-bad-ink">{error}</span>}
-              <Button variant="primary" className="h-12 px-5" onClick={() => void save()}>
-                Salvar alterações
-              </Button>
-            </div>
+            )}
+            <fieldset disabled={!pode} className="m-0 flex min-w-0 flex-col gap-5 border-0 p-0">
+              <Conteudo secao={atual} pode={pode} r={r} salvo={salvo} editar={editar} />
+            </fieldset>
+          </div>
+
+          {editavel && pode && (
+            <Rodape
+              alterada={pendentes.includes(editavel)}
+              erro={erros[editavel]}
+              salvando={salvando}
+              onDesfazer={() => desfazer(editavel)}
+              onSalvar={() => void salvar(editavel)}
+            />
           )}
         </Card>
       </div>
     </Page>
   );
+}
+
+function Navegacao({
+  atual,
+  quem,
+  pendentes,
+  onEscolher,
+}: {
+  atual: SecaoId;
+  quem: { proprietario: boolean; diaADia: boolean };
+  pendentes: SecaoEditavel[];
+  onEscolher: (id: SecaoId) => void;
+}) {
+  return (
+    <nav aria-label="Seções das configurações" className="md:sticky md:top-6 md:w-[244px] md:flex-none">
+      {/* Celular: uma faixa que rola para o lado. */}
+      <div className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 md:hidden">
+        {SECOES.map((s) => (
+          <ItemNavegacao key={s.id} s={s} compacto atual={atual} quem={quem} pendentes={pendentes} onEscolher={onEscolher} />
+        ))}
+      </div>
+      <div className="hidden flex-col gap-4 rounded-16 border border-line bg-surface p-2 md:flex">
+        {GRUPOS_SECOES.map((g) => (
+          <div key={g.nome} className="flex flex-col gap-0.5">
+            <span className="px-3 pt-2 pb-1 text-12 font-semibold text-meta">{g.nome}</span>
+            {g.secoes.map((s) => (
+              <ItemNavegacao key={s.id} s={s} atual={atual} quem={quem} pendentes={pendentes} onEscolher={onEscolher} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+function ItemNavegacao({
+  s,
+  compacto,
+  atual,
+  quem,
+  pendentes,
+  onEscolher,
+}: {
+  s: Secao;
+  compacto?: boolean;
+  atual: SecaoId;
+  quem: { proprietario: boolean; diaADia: boolean };
+  pendentes: SecaoEditavel[];
+  onEscolher: (id: SecaoId) => void;
+}) {
+  const ativo = s.id === atual;
+  const pendente = (pendentes as SecaoId[]).includes(s.id);
+  const bloqueada = s.quem !== 'ninguem' && !podeAlterar(s, quem);
+  return (
+    <button
+      type="button"
+      aria-current={ativo ? 'page' : undefined}
+      onClick={() => onEscolher(s.id)}
+      className={cx(
+        'flex min-h-11 items-center gap-2 rounded-10 border-0 text-left text-15 whitespace-nowrap',
+        compacto ? 'flex-none px-3.5' : 'w-full px-3',
+        ativo ? 'bg-wine-50 font-semibold text-wine' : 'bg-transparent font-medium text-ink-2 hover:bg-hover',
+      )}
+    >
+      <span className="min-w-0 flex-1 truncate">{s.titulo}</span>
+      {pendente && (
+        <span className="flex items-center" title="Alterações não salvas">
+          <span aria-hidden className="size-2 rounded-full bg-gold" />
+          <span className="sr-only">, com alterações não salvas</span>
+        </span>
+      )}
+      {bloqueada && !pendente && (
+        <span className="flex items-center text-meta" title="Só consulta para você">
+          <Icon name="cadeado" size={14} />
+          <span className="sr-only">, só consulta</span>
+        </span>
+      )}
+    </button>
+  );
+}
+
+function Rodape({ alterada, erro, salvando, onDesfazer, onSalvar }: { alterada: boolean; erro?: string; salvando: boolean; onDesfazer: () => void; onSalvar: () => void }) {
+  return (
+    <footer className="sticky bottom-[84px] z-10 flex flex-wrap md:bottom-0 items-center gap-3 rounded-b-18 border-t border-line-2 bg-surface px-5 py-3.5 md:px-7">
+      <span role="status" className={cx('flex min-w-0 flex-1 items-center gap-2 text-14', erro ? 'font-semibold text-bad-ink' : alterada ? 'text-ink' : 'text-meta')}>
+        {erro ? (
+          <>
+            <Icon name="alerta" size={17} />
+            {erro}
+          </>
+        ) : alterada ? (
+          <>
+            <span aria-hidden className="size-2 flex-none rounded-full bg-gold" />
+            Alterações não salvas
+          </>
+        ) : (
+          <>
+            <Icon name="ok" size={16} />
+            Tudo salvo
+          </>
+        )}
+      </span>
+      <div className="flex gap-2">
+        <Button variant="quiet" disabled={!alterada || salvando} onClick={onDesfazer}>
+          Desfazer
+        </Button>
+        <Button variant="primary" className="px-5" disabled={!alterada} loading={salvando} onClick={onSalvar}>
+          Salvar
+        </Button>
+      </div>
+    </footer>
+  );
+}
+
+/** Linha de uma opção liga-desliga: texto à esquerda, interruptor à direita. */
+function Opcao({ titulo, texto, children }: { titulo: string; texto: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-y border-line-3 py-3.5">
+      <span className="flex flex-col gap-0.5">
+        <strong className="font-semibold">{titulo}</strong>
+        <span className="text-13 text-support">{texto}</span>
+      </span>
+      {children}
+    </div>
+  );
+}
+
+/** Lista de textos com remover e acrescentar (categorias, motivos de recusa). */
+function ListaEditavel({ rotulo, itens, onChange, exemplo }: { rotulo: string; itens: string[]; onChange: (l: string[]) => void; exemplo: string }) {
+  const [novo, setNovo] = useState('');
+  const acrescentar = () => {
+    const t = novo.trim();
+    if (!t) return;
+    if (!itens.some((i) => i.toLowerCase() === t.toLowerCase())) onChange([...itens, t]);
+    setNovo('');
+  };
+  return (
+    <div className="flex flex-col gap-2.5">
+      <span className="text-14 font-semibold">{rotulo}</span>
+      {itens.length === 0 && <p className="m-0 text-14 text-meta">Nenhum ainda.</p>}
+      <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+        {itens.map((i) => (
+          <li key={i} className="flex min-h-9 items-center gap-1 rounded-full bg-chip py-1 pr-1 pl-3 text-14">
+            {i}
+            <button
+              type="button"
+              aria-label={`Tirar ${i}`}
+              onClick={() => onChange(itens.filter((x) => x !== i))}
+              className="flex size-7 items-center justify-center rounded-full border-0 bg-transparent text-meta hover:bg-hover hover:text-ink disabled:hidden"
+            >
+              <Icon name="fechar" size={14} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-end gap-2">
+        <TextField
+          label={`Acrescentar a ${rotulo.toLowerCase()}`}
+          value={novo}
+          placeholder={exemplo}
+          onChange={(e) => setNovo(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              acrescentar();
+            }
+          }}
+          wrapperClassName="min-w-[200px] flex-1"
+        />
+        <Button icon="novo" disabled={!novo.trim()} onClick={acrescentar}>
+          Acrescentar
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const grade = 'grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))]';
+
+function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boolean; r: Rascunho; salvo: Configuracoes; editar: <S extends SecaoEditavel>(s: S, v: Rascunho[S]) => void }) {
+  const toast = useToast();
+  const pending = usePending();
+
+  switch (secao.id) {
+    case 'restaurante': {
+      const v = r.restaurante;
+      const set = (p: Partial<typeof v>) => editar('restaurante', { ...v, ...p });
+      return (
+        <div className={grade}>
+          <TextField label="Nome no cardápio e no cupom" value={v.nome} onChange={(e) => set({ nome: e.target.value })} />
+          <TextField label="CNPJ" value={v.cnpj} onChange={(e) => set({ cnpj: e.target.value })} placeholder="00.000.000/0000-00" inputMode="numeric" />
+          <TextField label="Telefone para clientes" value={v.telefone} onChange={(e) => set({ telefone: e.target.value })} type="tel" />
+          <TextField label="Endereço" value={v.endereco} onChange={(e) => set({ endereco: e.target.value })} placeholder="Rua, número, bairro, cidade" />
+        </div>
+      );
+    }
+
+    case 'horarios': {
+      const v = r.horarios;
+      return (
+        <>
+          <div className="flex flex-col">
+            {v.turnos.map((t, k) => (
+              <div key={t.id} className="flex flex-wrap items-end gap-x-6 gap-y-3 border-b border-line-3 py-4 first:pt-0">
+                <span className="flex min-w-[180px] flex-1 flex-col gap-0.5 self-center">
+                  <strong className="font-semibold">{t.titulo}</strong>
+                  <span className="text-13 text-support">{t.destaque}</span>
+                </span>
+                {(['inicio', 'fim'] as const).map((campo) => (
+                  <TextField
+                    key={campo}
+                    label={campo === 'inicio' ? 'Abre às' : 'Fecha às'}
+                    value={t[campo]}
+                    placeholder={campo === 'inicio' ? '18:00' : '23:30'}
+                    inputMode="numeric"
+                    wrapperClassName="w-[120px]"
+                    onChange={(e) => editar('horarios', { ...v, turnos: v.turnos.map((x, j) => (j === k ? { ...x, [campo]: e.target.value } : x)) })}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+          <div className="flex flex-col gap-2">
+            <h3 className="m-0 text-16 font-semibold">Dias da semana</h3>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[360px] border-collapse text-14">
+                <thead>
+                  <tr>
+                    {['Dia', 'Almoço', 'Noite'].map((h) => (
+                      <th key={h} scope="col" className="border-b border-line-2 px-2 py-2 text-left text-13 font-semibold text-meta">
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {DIAS.map((d) => (
+                    <tr key={d}>
+                      <th scope="row" className="border-b border-line-3 px-2 py-1 text-left font-semibold">
+                        {d}
+                      </th>
+                      {(['almoco', 'noite'] as const).map((k) => {
+                        const on = v.horarios[d][k];
+                        return (
+                          <td key={k} className="border-b border-line-3 px-2 py-1">
+                            <span className="flex min-h-11 items-center gap-2.5">
+                              <Switch
+                                checked={on}
+                                label={`${k === 'almoco' ? 'Almoço' : 'Noite'} de ${d}`}
+                                onChange={(nv) => editar('horarios', { ...v, horarios: { ...v.horarios, [d]: { ...v.horarios[d], [k]: nv } } })}
+                              />
+                              <span className={cx('text-14', on ? 'text-ok-ink' : 'text-meta')}>{on ? 'Aberto' : 'Fechado'}</span>
+                            </span>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="m-0 text-13 text-meta">O cardápio digital usa estes horários para aceitar pedidos. Feriados e datas especiais ainda não têm tela.</p>
+          </div>
+        </>
+      );
+    }
+
+    case 'entrega': {
+      const v = r.entrega;
+      const set = (p: Partial<typeof v>) => editar('entrega', { ...v, ...p });
+      const [base, kmBase, porKm] = [numero(v.base), numero(v.kmBase), numero(v.porKm)];
+      const exemplo = base !== null && kmBase !== null && porKm !== null ? base + Math.max(0, Math.ceil(5 - kmBase)) * porKm : null;
+      return (
+        <>
+          <div className="grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr))]">
+            <MoneyField label="Valor-base" value={v.base} onChange={(e) => set({ base: e.target.value })} />
+            <TextField label="Vale até (km)" value={v.kmBase} inputMode="decimal" onChange={(e) => set({ kmBase: e.target.value })} />
+            <MoneyField label="Por km excedente" value={v.porKm} onChange={(e) => set({ porKm: e.target.value })} />
+            <TextField label="Entrega até (km)" value={v.maxKm} inputMode="decimal" onChange={(e) => set({ maxKm: e.target.value })} hint="Acima disso, só a equipe libera, com motivo." />
+          </div>
+          {exemplo !== null && (
+            <p className="m-0 text-14 text-body">
+              Exemplo: uma entrega a 5 km fica em <strong className="font-semibold text-ink">{brl(exemplo)}</strong>. O km excedente é arredondado para cima.
+            </p>
+          )}
+          <TextField label="Endereço do restaurante (de onde a rota parte)" value={v.origem} placeholder="Rua, número, bairro, cidade" onChange={(e) => set({ origem: e.target.value })} />
+          <Banner tone={salvo.integracoes.rota ? 'success' : 'info'} title={salvo.integracoes.rota ? 'Cálculo pela rota ligado' : 'Cálculo pela rota desligado'}>
+            {salvo.integracoes.rota
+              ? 'A taxa sai do cálculo pelo Google. Se o cálculo falhar, a equipe informa a taxa e o motivo fica registrado.'
+              : 'Falta a chave do Google Maps no servidor. Enquanto isso, a equipe informa a taxa em cada pedido.'}
+          </Banner>
+          <p className="m-0 text-13 text-meta">O entregador recebe a taxa calculada de cada entrega, mesmo com frete grátis para o cliente, e é pago à parte, no acerto.</p>
+        </>
+      );
+    }
+
+    case 'servico': {
+      const v = r.servico;
+      return (
+        <>
+          <TextField
+            label="Percentual da taxa de serviço (%)"
+            value={v.percentual}
+            inputMode="decimal"
+            wrapperClassName="max-w-[240px]"
+            onChange={(e) => editar('servico', { ...v, percentual: e.target.value })}
+          />
+          <div className="flex flex-col gap-1">
+            <span className="text-14 font-semibold">Cobrar nos canais</span>
+            <div className="flex flex-wrap gap-x-6">
+              {CANAIS.map((c) => (
+                <Checkbox
+                  key={c.id}
+                  checked={v.canais.includes(c.id)}
+                  onChange={(on) => editar('servico', { ...v, canais: on ? [...v.canais, c.id] : v.canais.filter((x) => x !== c.id) })}
+                >
+                  {c.label}
+                </Checkbox>
+              ))}
+            </div>
+          </div>
+          <p className="m-0 text-13 text-meta">Vale para os pedidos novos. Na mesa, a taxa entra na conta e pode ser retirada no Receber pagamento, com motivo.</p>
+        </>
+      );
+    }
+
+    case 'cardapio': {
+      const url = `${window.location.origin}/cardapio`;
+      return (
+        <>
+          <Opcao titulo="Confirmar pedidos do cardápio antes de preparar" texto='O pedido entra como "Aguardando confirmação" para a equipe conferir.'>
+            <Switch checked={r.cardapio.confirmarPedidos} onChange={(v) => editar('cardapio', { confirmarPedidos: v })} label="Confirmar pedidos do cardápio antes de preparar" />
+          </Opcao>
+          <div className="flex flex-col gap-2">
+            <TextField label="Endereço do cardápio" value={url} readOnly hint="O definitivo depende do domínio no servidor." />
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                icon="copiar"
+                onClick={async () => {
+                  const ok = await copyText(url);
+                  toast.show({ message: ok ? 'Link do cardápio copiado.' : 'O navegador não permitiu copiar.', actionLabel: 'Ok' });
+                }}
+              >
+                Copiar link
+              </Button>
+              <Button size="sm" onClick={() => pending('Baixar QR para imprimir')}>
+                Baixar QR para imprimir
+              </Button>
+            </div>
+          </div>
+          <Banner tone={salvo.integracoes.whatsapp ? 'success' : 'info'} title={salvo.integracoes.whatsapp ? 'Avisos pelo WhatsApp ligados' : 'Avisos pelo WhatsApp desligados'}>
+            {salvo.integracoes.whatsapp
+              ? 'Quem aceitar no cardápio recebe: confirmado, alterado, pronto para retirar, saiu para entrega, recusado ou cancelado.'
+              : 'Falta a conta do WhatsApp oficial no servidor. Os avisos ficam registrados como não enviados.'}
+          </Banner>
+        </>
+      );
+    }
+
+    case 'salao': {
+      const v = r.salao;
+      return (
+        <>
+          <TextField
+            label="Mesas no mapa do salão"
+            value={v.mesas}
+            inputMode="numeric"
+            wrapperClassName="max-w-[240px]"
+            hint="Mesa com conta aberta não pode sair do mapa."
+            onChange={(e) => editar('salao', { ...v, mesas: e.target.value })}
+          />
+          <ListaEditavel rotulo="Motivos de recusa" itens={v.motivosRecusa} exemplo="Sem entregador no momento" onChange={(l) => editar('salao', { ...v, motivosRecusa: l })} />
+        </>
+      );
+    }
+
+    case 'caixa': {
+      const v = r.caixa;
+      return (
+        <>
+          <MoneyField
+            label="Aviso para despesa paga pelo caixa"
+            value={v.limiteDespesa}
+            wrapperClassName="max-w-[280px]"
+            hint="Acima disso o sistema só avisa e registra; não bloqueia."
+            onChange={(e) => editar('caixa', { ...v, limiteDespesa: e.target.value })}
+          />
+          <ListaEditavel rotulo="Categorias de despesa" itens={v.categorias} exemplo="Gás de cozinha" onChange={(l) => editar('caixa', { ...v, categorias: l })} />
+          <p className="m-0 text-13 text-meta">O fundo de troco não é fixo: quem abre o turno conta o dinheiro da gaveta.</p>
+        </>
+      );
+    }
+
+    case 'impressao':
+      return (
+        <>
+          <div className="flex flex-wrap items-center gap-3">
+            <Icon name="imprimir" size={22} />
+            <span className="flex min-w-[180px] flex-1 flex-col">
+              <strong className="font-semibold">Celark do caixa, bobina de 80 mm</strong>
+              <span className="text-13 text-support">Comandas da cozinha (pedido, acréscimo, cancelamento e mudança de mesa) saem sozinhas. O cupom do cliente, só quando alguém pede.</span>
+            </span>
+            <Link to="/impressao" className="tap text-14 font-semibold no-underline">
+              Abrir a tela da impressora
+            </Link>
+          </div>
+          <p className="m-0 text-13 text-meta">A impressão é feita pelo navegador do computador ligado à Celark, que deve ficar com a tela da impressora aberta.</p>
+        </>
+      );
+
+    case 'acesso':
+      return pode ? <AcessoRede /> : <p className="m-0 text-14 text-body">Os aparelhos do restaurante e a regra da rede ficam com os proprietários.</p>;
+  }
 }

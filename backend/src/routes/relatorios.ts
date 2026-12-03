@@ -11,7 +11,11 @@ export function rotasRelatorios(app: FastifyInstance, db: Db): void {
   const auth = { preHandler: exigirSessao(db) };
   const ator = (request: Parameters<typeof sessaoDe>[0]) => sessaoDe(request).ator;
 
-  app.get('/painel', auth, async (request) => painel(db, ator(request), z.object({ periodo: z.enum(['hoje', 'ontem', 'semana', 'mes']).default('hoje') }).parse(request.query).periodo));
+  app.get('/painel', auth, async (request) => {
+    const q = z.object({ periodo: z.enum(['hoje', 'ontem', 'semana', 'mes', 'outro']).default('hoje'), de: z.string().optional(), ate: z.string().optional() }).parse(request.query);
+    // "Outras datas": de e ate (AAAA-MM-DD), conferidos na janela.
+    return painel(db, ator(request), q.periodo, new Date(), q.periodo === 'outro' ? { de: q.de ?? '', ate: q.ate ?? '' } : undefined);
+  });
   app.get('/relatorios/vendas', auth, async (request) =>
     relatorioVendas(db, ator(request), periodo.extend({ agrupar: z.enum(['dia', 'semana']).default('dia') }).parse(request.query)),
   );

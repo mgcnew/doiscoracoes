@@ -24,7 +24,8 @@ export interface Shift {
 }
 
 export interface SalesPeriod {
-  key: PeriodKey;
+  /** 'outro': "Outras datas", escolhidas pela pessoa. */
+  key: PeriodKey | 'outro';
   label: string;
   subtitle: string;
   short: string;

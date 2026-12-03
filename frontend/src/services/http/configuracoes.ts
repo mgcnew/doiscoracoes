@@ -1,7 +1,7 @@
 import type { ConfiguracoesService } from '../contracts/configuracoes';
-import { DIAS, type Configuracoes, type Dia } from '@/domain/configuracoes';
+import { CONFIGURACOES } from '@/mocks/configuracoes';
+import { DIAS, type Canal, type Configuracoes, type Dia, type TurnoId } from '@/domain/configuracoes';
 import { api } from './client';
-import { mockConfiguracoes } from '../mock/configuracoes';
 
 /** Como o backend guarda (`backend/src/cardapio/horarios.ts`): 0 = domingo ... 6 = sábado. */
 interface HorariosApi {
@@ -17,6 +17,12 @@ interface IntegracoesApi {
   restaurante: { nome: string; cnpj: string; endereco: string; telefone: string };
 }
 
+interface ParametrosApi {
+  servico: { percentualCentesimos: number; canais: Canal[] };
+  caixa: { limiteDespesaCentavos: number; categorias: string[] };
+  salao: { mesas: number; motivosRecusa: string[] };
+}
+
 const INDICE: Record<Dia, string> = {
   Domingo: '0',
   Segunda: '1',
@@ -26,59 +32,60 @@ const INDICE: Record<Dia, string> = {
   Sexta: '5',
   Sábado: '6',
 };
-const texto = (h: string) => h.replace(':00', 'h').replace(':', 'h');
+const TURNOS: TurnoId[] = ['almoco', 'noite'];
+const centavos = (reais: number) => Math.round(reais * 100);
+/** As datas especiais (feriados) ainda não têm tela: voltam ao servidor como vieram. */
 let especiais: HorariosApi['especiais'] = [];
 
-/**
- * Com a API, os horários e a confirmação dos pedidos do cardápio são do servidor; o resto da tela
- * continua simulado até cada parte ter backend. Também a regra da taxa de entrega e os dados do
- * restaurante para o cupom (11b).
- */
+/** Com a API, cada seção das Configurações lê e grava no servidor (CFG-001). */
 export const httpConfiguracoes: ConfiguracoesService = {
   async get() {
-    const [base, r, integ] = await Promise.all([
-      mockConfiguracoes.get(),
+    const [r, integ, p] = await Promise.all([
       api<{ horarios: HorariosApi; confirmacaoAutomatica: boolean }>('GET', '/configuracoes/horarios'),
       api<IntegracoesApi>('GET', '/configuracoes/integracoes'),
+      api<ParametrosApi>('GET', '/configuracoes/parametros'),
     ]);
     especiais = r.horarios.especiais;
-    const turno = (id: 'almoco' | 'noite') => r.horarios.turnos.find((t) => t.id === id);
+    const base = CONFIGURACOES;
     return {
-      ...base,
-      turnos: (['almoco', 'noite'] as const).map((id, k) => {
-        const t = turno(id);
-        const b = base.turnos[k];
-        return {
-          titulo: b?.titulo ?? id,
-          destaque: b?.destaque ?? '',
-          id,
-          inicio: t?.inicio ?? '',
-          fim: t?.fim ?? '',
-          horario: t ? `${texto(t.inicio)} às ${texto(t.fim)}` : 'Não configurado',
-        };
+      turnos: TURNOS.map((id) => {
+        const t = r.horarios.turnos.find((x) => x.id === id);
+        const b = base.turnos.find((x) => x.id === id);
+        return { id, titulo: b?.titulo ?? id, destaque: b?.destaque ?? '', inicio: t?.inicio ?? '', fim: t?.fim ?? '' };
       }),
       horarios: Object.fromEntries(
-        DIAS.map((d) => [
-          d,
-          {
-            almoco: !!r.horarios.dias[INDICE[d]]?.includes('almoco'),
-            noite: !!r.horarios.dias[INDICE[d]]?.includes('noite'),
-          },
-        ]),
+        DIAS.map((d) => [d, { almoco: !!r.horarios.dias[INDICE[d]]?.includes('almoco'), noite: !!r.horarios.dias[INDICE[d]]?.includes('noite') }]),
       ) as Configuracoes['horarios'],
       cardapio: { confirmarPedidos: !r.confirmacaoAutomatica },
-      restaurante: { ...integ.restaurante, nome: integ.restaurante.nome || base.restaurante.nome },
+      restaurante: integ.restaurante,
       entrega: { base: integ.entrega.baseCentavos / 100, kmBase: integ.entrega.kmBase, porKm: integ.entrega.porKmCentavos / 100, maxKm: integ.entrega.maxKm, origem: integ.entrega.origem },
       integracoes: { rota: integ.rotaLigada, whatsapp: integ.whatsappLigado },
+      servico: { percentual: p.servico.percentualCentesimos / 100, canais: p.servico.canais },
+      caixa: { limiteDespesa: p.caixa.limiteDespesaCentavos / 100, categorias: p.caixa.categorias },
+      salao: p.salao,
     };
   },
-  async salvar(c) {
-    const turnos = c.turnos.flatMap((t) => (t.id && t.inicio && t.fim ? [{ id: t.id, nome: t.id === 'almoco' ? 'Almoço' : 'Noite', inicio: t.inicio, fim: t.fim }] : []));
-    const dias = Object.fromEntries(DIAS.map((d) => [INDICE[d], (['almoco', 'noite'] as const).filter((k) => c.horarios[d][k] && turnos.some((t) => t.id === k))]));
-    await api('PUT', '/configuracoes/horarios', { turnos, dias, especiais });
-    await api('PUT', '/configuracoes/cardapio', {
-      confirmacaoAutomatica: !c.cardapio.confirmarPedidos,
-    });
-    await mockConfiguracoes.salvar(c);
+  async salvarRestaurante(r) {
+    await api('PUT', '/configuracoes/restaurante', r);
+  },
+  async salvarHorarios({ turnos, horarios }) {
+    const validos = turnos.filter((t) => t.inicio && t.fim).map((t) => ({ id: t.id, nome: t.id === 'almoco' ? 'Almoço' : 'Noite', inicio: t.inicio, fim: t.fim }));
+    const dias = Object.fromEntries(DIAS.map((d) => [INDICE[d], TURNOS.filter((k) => horarios[d][k] && validos.some((t) => t.id === k))]));
+    await api('PUT', '/configuracoes/horarios', { turnos: validos, dias, especiais });
+  },
+  async salvarEntrega(e) {
+    await api('PUT', '/configuracoes/entrega', { baseCentavos: centavos(e.base), kmBase: e.kmBase, porKmCentavos: centavos(e.porKm), maxKm: e.maxKm, origem: e.origem });
+  },
+  async salvarServico(s) {
+    await api('PUT', '/configuracoes/servico', { percentualCentesimos: Math.round(s.percentual * 100), canais: s.canais });
+  },
+  async salvarCardapio(c) {
+    await api('PUT', '/configuracoes/cardapio', { confirmacaoAutomatica: !c.confirmarPedidos });
+  },
+  async salvarSalao(s) {
+    await api('PUT', '/configuracoes/salao', s);
+  },
+  async salvarCaixa(c) {
+    await api('PUT', '/configuracoes/caixa', { limiteDespesaCentavos: centavos(c.limiteDespesa), categorias: c.categorias });
   },
 };

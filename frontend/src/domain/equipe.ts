@@ -19,7 +19,8 @@ export type PermissaoId =
   | 'pr_preco'
   | 'fin_ver'
   | 'coz_preparo'
-  | 'acesso_externo';
+  | 'acesso_externo'
+  | 'cfg_dia_a_dia';
 
 export type TelaInicial = 'mesas' | 'pedidos';
 
@@ -92,9 +93,13 @@ export const GRUPOS_PERMISSOES: Array<{ nome: string; perms: Array<{ id: Permiss
     perms: [{ id: 'coz_preparo', label: 'Ver pedidos na cozinha e atualizar o preparo', help: 'Para quem trabalha na cozinha (perfil de atendente)' }],
   },
   {
-    nome: 'Acesso',
+    nome: 'Acesso e configurações',
     // EST-10: vale quando a regra da rede está ligada nas Configurações.
-    perms: [{ id: 'acesso_externo', label: 'Entrar fora do restaurante', help: 'Sem esta permissão, só entra pelo Wi-Fi do restaurante' }],
+    perms: [
+      { id: 'acesso_externo', label: 'Entrar fora do restaurante', help: 'Sem esta permissão, só entra pelo Wi-Fi do restaurante' },
+      // D-06, CFG-001: o resto das Configurações continua só com os proprietários.
+      { id: 'cfg_dia_a_dia', label: 'Alterar configurações do dia a dia', help: 'Horários, cardápio digital, mesas e motivos de recusa' },
+    ],
   },
 ];
 

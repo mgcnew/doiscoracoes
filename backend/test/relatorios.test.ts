@@ -7,7 +7,7 @@ import { createDb } from '../src/db/index.ts';
 import { criarContaPagar } from '../src/financeiro/financeiro.ts';
 import { fecharComanda, receberPagamento } from '../src/pagamentos/pagamentos.ts';
 import { cancelarItem, cancelarPedido, criarPedido, mudarEtapa } from '../src/pedidos/pedidos.ts';
-import { painel, relatorioCaixa, relatorioServico, relatorioVendas } from '../src/relatorios/relatorios.ts';
+import { janela, painel, relatorioCaixa, relatorioServico, relatorioVendas } from '../src/relatorios/relatorios.ts';
 import { abrirCaixa, fecharCaixa } from '../src/caixa/caixa.ts';
 import { limparBanco, testDatabaseUrl } from './db.ts';
 
@@ -116,5 +116,37 @@ describe('relatórios de caixa e serviço (REL-005)', () => {
     const s = await relatorioServico(db, dono, { de: '2026-12-02', ate: '2026-12-02' });
     expect(s.servico).toMatchObject({ recebidoNoPeriodo: 300, repassadoNoPeriodo: 0, disponivelHoje: 300 });
     await expect(relatorioCaixa(db, gerente, { de: '2026-12-02', ate: '2026-12-02' })).rejects.toMatchObject({ code: 'sem_permissao' });
+  });
+});
+
+describe('outras datas no Início', () => {
+  // Quinta, 03/12/2026, 15h em São Paulo.
+  const agora = new Date('2026-12-03T18:00:00Z');
+
+  it('compara com o período anterior do mesmo tamanho', () => {
+    const j = janela('outro', agora, { de: '2026-11-10', ate: '2026-11-16' });
+    expect(j).toMatchObject({ de: '2026-11-10', ate: '2026-11-17' });
+    expect(j.anterior.inicio.toISOString()).toBe('2026-11-03T03:00:00.000Z');
+    expect(j.anterior.fim.toISOString()).toBe('2026-11-10T03:00:00.000Z');
+  });
+
+  it('terminando hoje, vale até agora; o anterior, até o mesmo ponto', () => {
+    const j = janela('outro', agora, { de: '2026-12-02', ate: '2026-12-03' });
+    expect(j.fim).toEqual(agora);
+    expect(j.anterior.fim.getTime() - j.anterior.inicio.getTime()).toBe(j.fim.getTime() - j.inicio.getTime());
+  });
+
+  it('recusa data futura, invertida ou mais de um ano', () => {
+    expect(() => janela('outro', agora, { de: '2026-12-01', ate: '2026-12-04' })).toThrow(/hoje/);
+    expect(() => janela('outro', agora, { de: '2026-11-10', ate: '2026-11-01' })).toThrow();
+    expect(() => janela('outro', agora, { de: '2025-01-01', ate: '2026-12-01' })).toThrow(/um ano/);
+  });
+
+  it('o painel devolve barras por dia até 14 dias e por semana depois', async () => {
+    const r = await painel(db, dono, 'outro', agora, { de: '2026-11-10', ate: '2026-11-16' });
+    expect(r.financeiro?.periodo.barras).toHaveLength(7);
+    expect(r.financeiro?.periodo.anterior.rotulo).toBe('período anterior');
+    const mes = await painel(db, dono, 'outro', agora, { de: '2026-11-04', ate: '2026-12-03' });
+    expect(mes.financeiro?.periodo.barras).toHaveLength(5);
   });
 });

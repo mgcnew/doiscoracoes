@@ -1,7 +1,13 @@
 import type { Configuracoes } from '@/domain/configuracoes';
 
-/** Configurações do restaurante. Só proprietários alteram (decisão 6). */
+/** Configurações do restaurante. Cada seção salva sozinha; quem pode, o backend confere (D-06, CFG-001). */
 export interface ConfiguracoesService {
   get(): Promise<Configuracoes>;
-  salvar(c: Configuracoes): Promise<void>;
+  salvarRestaurante(r: Configuracoes['restaurante']): Promise<void>;
+  salvarHorarios(h: Pick<Configuracoes, 'turnos' | 'horarios'>): Promise<void>;
+  salvarEntrega(e: Configuracoes['entrega']): Promise<void>;
+  salvarServico(s: Configuracoes['servico']): Promise<void>;
+  salvarCardapio(c: Configuracoes['cardapio']): Promise<void>;
+  salvarSalao(s: Configuracoes['salao']): Promise<void>;
+  salvarCaixa(c: Configuracoes['caixa']): Promise<void>;
 }

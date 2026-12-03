@@ -56,8 +56,9 @@ describe('horários (C-05, C-Q16.1)', () => {
     expect(situacaoDoHorario(H, new Date('2026-12-25T23:00:00Z'))).toMatchObject({ aberto: false, motivo: 'Natal' });
   });
 
-  it('só os proprietários mudam; turno inexistente é recusado', async () => {
+  it('sem a permissão do dia a dia não muda (CFG-001); turno inexistente é recusado', async () => {
     await expect(definirHorarios(db, camila, H)).rejects.toMatchObject({ code: 'sem_permissao' });
+    await expect(definirHorarios(db, { ...camila, permissoes: new Set([...camila.permissoes, 'cfg_dia_a_dia']) }, H)).resolves.toBeTruthy();
     await expect(definirHorarios(db, dono, { ...H, dias: { '1': ['madrugada'] } })).rejects.toMatchObject({ code: 'turno_invalido' });
     expect((await horarios(db)).especiais[0]!.motivo).toBe('Natal');
   });

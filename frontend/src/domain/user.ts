@@ -40,8 +40,15 @@ export function tem(u: Pick<StaffUser, 'profile' | 'permissoes'>, p: PermissaoId
   return permissoesDe(u).includes(p);
 }
 
+/** Módulos que uma permissão abre mesmo para perfis que não os veem (CFG-001: Configurações do dia a dia). */
+export const LIBERADO_POR_PERMISSAO: Partial<Record<ModuleId, PermissaoId>> = {
+  configuracoes: 'cfg_dia_a_dia',
+};
+
 /** O módulo aparece para a pessoa: o perfil permite e, se o módulo pedir, ela tem a permissão. */
 export function podeVer(u: Pick<StaffUser, 'profile' | 'permissoes'>, module: ModuleId): boolean {
+  const libera = LIBERADO_POR_PERMISSAO[module];
+  if (libera && tem(u, libera)) return true;
   const exige = PERMISSAO_DO_MODULO[module];
   return canSee(module, u.profile) && (!exige || exige.some((p) => tem(u, p)));
 }

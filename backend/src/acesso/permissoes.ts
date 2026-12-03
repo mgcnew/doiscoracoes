@@ -26,6 +26,7 @@ export const PERMISSOES = [
   'fin_ver', // Ver financeiro e relatórios (C-09)
   'coz_preparo', // Ver pedidos na cozinha e atualizar o preparo (D-05)
   'acesso_externo', // Entrar fora do restaurante (EST-10)
+  'cfg_dia_a_dia', // Alterar configurações do dia a dia: horários, cardápio digital, salão (D-06, CFG-001)
 ] as const;
 export type Permissao = (typeof PERMISSOES)[number];
 

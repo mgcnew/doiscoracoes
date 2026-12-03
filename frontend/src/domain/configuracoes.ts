@@ -3,25 +3,183 @@
 export const DIAS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'] as const;
 export type Dia = (typeof DIAS)[number];
 
-export interface Impressora {
-  nome: string;
-  uso: string;
-  ok: boolean;
-  situacao: string;
-}
+export type Canal = 'salao' | 'balcao' | 'retirada' | 'delivery';
+export const CANAIS: Array<{ id: Canal; label: string }> = [
+  { id: 'salao', label: 'Salão' },
+  { id: 'balcao', label: 'Balcão' },
+  { id: 'retirada', label: 'Retirada' },
+  { id: 'delivery', label: 'Delivery' },
+];
+
+export type TurnoId = 'almoco' | 'noite';
 
 export interface Configuracoes {
   restaurante: { nome: string; cnpj: string; telefone: string; endereco: string };
-  /** Turnos de venda: almoço (restaurante) e noite (pizzaria). */
-  turnos: Array<{ titulo: string; horario: string; destaque: string; id?: 'almoco' | 'noite'; inicio?: string; fim?: string }>;
+  /** Turnos de venda: almoço (restaurante) e noite (pizzaria), "HH:MM". */
+  turnos: Array<{ id: TurnoId; titulo: string; destaque: string; inicio: string; fim: string }>;
   /** Aberto ou fechado em cada turno de cada dia. */
-  horarios: Record<Dia, { almoco: boolean; noite: boolean }>;
+  horarios: Record<Dia, Record<TurnoId, boolean>>;
   /** EST-02: valor-base até `kmBase`, mais `porKm` por km excedente (arredondado para cima). Reais. */
   entrega: { base: number; kmBase: number; porKm: number; maxKm: number; origem: string };
   /** Situação das integrações (as chaves ficam no servidor). */
   integracoes: { rota: boolean; whatsapp: boolean };
-  caixa: { fundoFixo: number; limiteDespesa: number; categorias: string[] };
-  /** Situação ilustrativa: a integração com impressoras ainda não existe. */
-  impressoras: Impressora[];
+  /** FIN-003, FIN-068: percentual (ex.: 10) e canais em que a taxa de serviço vale. */
+  servico: { percentual: number; canais: Canal[] };
+  /** FIN-010: o limite só avisa. O fundo de troco é contado a cada abertura (FIN-009), não é configuração. */
+  caixa: { limiteDespesa: number; categorias: string[] };
+  salao: { mesas: number; motivosRecusa: string[] };
   cardapio: { confirmarPedidos: boolean };
+}
+
+/**
+ * Seções da tela e quem altera cada uma (D-06, CFG-001): as sensíveis só os proprietários;
+ * as do dia a dia também quem tem "Alterar configurações do dia a dia".
+ */
+export type SecaoId = 'restaurante' | 'horarios' | 'entrega' | 'servico' | 'cardapio' | 'salao' | 'caixa' | 'impressao' | 'acesso';
+export type QuemAltera = 'proprietarios' | 'dia_a_dia' | 'ninguem';
+
+export interface Secao {
+  id: SecaoId;
+  titulo: string;
+  resumo: string;
+  quem: QuemAltera;
+}
+
+export const GRUPOS_SECOES: Array<{ nome: string; secoes: Secao[] }> = [
+  {
+    nome: 'Restaurante',
+    secoes: [
+      { id: 'restaurante', titulo: 'Dados do restaurante', resumo: 'Nome, CNPJ, telefone e endereço que saem no cardápio e no cupom.', quem: 'proprietarios' },
+      { id: 'horarios', titulo: 'Horários', resumo: 'Quando o almoço e a noite abrem, e em que dias da semana.', quem: 'dia_a_dia' },
+    ],
+  },
+  {
+    nome: 'Vendas',
+    secoes: [
+      { id: 'entrega', titulo: 'Taxa de entrega', resumo: 'Valor-base, valor por km e até onde o restaurante entrega.', quem: 'proprietarios' },
+      { id: 'servico', titulo: 'Taxa de serviço', resumo: 'Percentual e em quais canais ela é cobrada.', quem: 'proprietarios' },
+      { id: 'cardapio', titulo: 'Cardápio digital', resumo: 'Link do cardápio e se os pedidos esperam confirmação.', quem: 'dia_a_dia' },
+      { id: 'salao', titulo: 'Mesas e recusas', resumo: 'Quantas mesas aparecem no mapa e os motivos para recusar um pedido.', quem: 'dia_a_dia' },
+    ],
+  },
+  {
+    nome: 'Dinheiro',
+    secoes: [{ id: 'caixa', titulo: 'Caixa do turno', resumo: 'Limite de aviso para despesas e as categorias delas.', quem: 'proprietarios' }],
+  },
+  {
+    nome: 'Equipamentos e acesso',
+    secoes: [
+      { id: 'impressao', titulo: 'Impressão', resumo: 'Como as comandas e o cupom saem na Celark do caixa.', quem: 'ninguem' },
+      { id: 'acesso', titulo: 'Acesso pela rede', resumo: 'Quem pode entrar fora do Wi-Fi do restaurante.', quem: 'proprietarios' },
+    ],
+  },
+];
+
+export const SECOES: Secao[] = GRUPOS_SECOES.flatMap((g) => g.secoes);
+
+export function secaoPorId(id: SecaoId): Secao {
+  const s = SECOES.find((x) => x.id === id);
+  if (!s) throw new Error(`Seção desconhecida: ${id}`);
+  return s;
+}
+
+export const QUEM_ALTERA: Record<QuemAltera, string> = {
+  proprietarios: 'Só os proprietários alteram',
+  dia_a_dia: 'Proprietários e quem tem "Alterar configurações do dia a dia"',
+  ninguem: 'Só consulta',
+};
+
+export function podeAlterar(secao: Secao, quem: { proprietario: boolean; diaADia: boolean }): boolean {
+  if (secao.quem === 'ninguem') return false;
+  return quem.proprietario || (secao.quem === 'dia_a_dia' && quem.diaADia);
+}
+
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const horaValida = (h: string) => HORA.test(h);
+
+/** Lista de texto: sem vazios e sem repetir (categorias, motivos de recusa). */
+export const limparLista = (l: string[]) => [...new Set(l.map((x) => x.trim()).filter(Boolean))];
+
+/**
+ * O que está sendo editado na tela, com os números como texto (como a pessoa digita).
+ * Uma seção tem alterações quando o rascunho dela difere do que veio salvo.
+ */
+export interface Rascunho {
+  restaurante: Configuracoes['restaurante'];
+  horarios: Pick<Configuracoes, 'turnos' | 'horarios'>;
+  entrega: { base: string; kmBase: string; porKm: string; maxKm: string; origem: string };
+  servico: { percentual: string; canais: Canal[] };
+  cardapio: Configuracoes['cardapio'];
+  salao: { mesas: string; motivosRecusa: string[] };
+  caixa: { limiteDespesa: string; categorias: string[] };
+}
+export type SecaoEditavel = keyof Rascunho;
+
+const decimal = (n: number) => String(n).replace('.', ',');
+const reais = (n: number) => n.toFixed(2).replace('.', ',');
+
+export function rascunhoDe(c: Configuracoes): Rascunho {
+  return {
+    restaurante: { ...c.restaurante },
+    horarios: { turnos: c.turnos.map((t) => ({ ...t })), horarios: structuredClone(c.horarios) },
+    entrega: { base: reais(c.entrega.base), kmBase: decimal(c.entrega.kmBase), porKm: reais(c.entrega.porKm), maxKm: decimal(c.entrega.maxKm), origem: c.entrega.origem },
+    servico: { percentual: decimal(c.servico.percentual), canais: [...c.servico.canais] },
+    cardapio: { ...c.cardapio },
+    salao: { mesas: String(c.salao.mesas), motivosRecusa: [...c.salao.motivosRecusa] },
+    caixa: { limiteDespesa: reais(c.caixa.limiteDespesa), categorias: [...c.caixa.categorias] },
+  };
+}
+
+export const alterada = (s: SecaoEditavel, r: Rascunho, salvo: Configuracoes) => JSON.stringify(r[s]) !== JSON.stringify(rascunhoDe(salvo)[s]);
+
+/** "8", "8,50", "R$ 1.234,50" → número; vazio ou inválido → null. */
+export function numero(t: string): number | null {
+  const limpo = t.replace(/R\$\s?/, '').trim().replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
+  if (!limpo) return null;
+  const v = Number(limpo);
+  return Number.isFinite(v) ? v : null;
+}
+
+type Convertida = { [K in SecaoEditavel]: K extends 'entrega' ? Configuracoes['entrega'] : K extends 'servico' ? Configuracoes['servico'] : K extends 'salao' ? Configuracoes['salao'] : K extends 'caixa' ? Configuracoes['caixa'] : Rascunho[K] };
+
+/** Confere o rascunho da seção e devolve o valor para salvar, ou o que está errado, dito para quem preenche. */
+export function converter<S extends SecaoEditavel>(s: S, r: Rascunho): { ok: true; valor: Convertida[S] } | { ok: false; erro: string } {
+  const ok = (valor: unknown) => ({ ok: true as const, valor: valor as Convertida[S] });
+  const erro = (e: string) => ({ ok: false as const, erro: e });
+  switch (s) {
+    case 'restaurante':
+      return r.restaurante.nome.trim() ? ok({ ...r.restaurante, nome: r.restaurante.nome.trim() }) : erro('Informe o nome do restaurante.');
+    case 'horarios': {
+      const t = r.horarios.turnos.find((x) => (x.inicio || x.fim) && !(horaValida(x.inicio) && horaValida(x.fim)));
+      return t ? erro(`Use horários como 18:00 no turno ${t.id === 'almoco' ? 'do almoço' : 'da noite'}.`) : ok(r.horarios);
+    }
+    case 'entrega': {
+      const e = r.entrega;
+      const [base, kmBase, porKm, maxKm] = [numero(e.base), numero(e.kmBase), numero(e.porKm), numero(e.maxKm)];
+      if (base === null || porKm === null || base < 0 || porKm < 0) return erro('Use valores em reais, como 8,00.');
+      if (kmBase === null || maxKm === null || kmBase < 0 || maxKm <= 0) return erro('Use distâncias em km, como 3 ou 2,5.');
+      if (maxKm < kmBase) return erro('A distância máxima precisa ser maior que a da taxa base.');
+      return ok({ base, kmBase, porKm, maxKm, origem: e.origem.trim() });
+    }
+    case 'servico': {
+      const p = numero(r.servico.percentual);
+      if (p === null || p < 0 || p > 30) return erro('Use um percentual entre 0 e 30, como 10.');
+      return ok({ percentual: p, canais: r.servico.canais });
+    }
+    case 'cardapio':
+      return ok(r.cardapio);
+    case 'salao': {
+      const m = numero(r.salao.mesas);
+      if (m === null || !Number.isInteger(m) || m < 1 || m > 200) return erro('Informe de 1 a 200 mesas.');
+      const motivos = limparLista(r.salao.motivosRecusa);
+      return motivos.length ? ok({ mesas: m, motivosRecusa: motivos }) : erro('Deixe pelo menos um motivo de recusa.');
+    }
+    case 'caixa': {
+      const l = numero(r.caixa.limiteDespesa);
+      if (l === null || l < 0) return erro('Use um valor em reais, como 150,00.');
+      const cats = limparLista(r.caixa.categorias);
+      return cats.length ? ok({ limiteDespesa: l, categorias: cats }) : erro('Deixe pelo menos uma categoria de despesa.');
+    }
+  }
+  return erro('Seção desconhecida.');
 }

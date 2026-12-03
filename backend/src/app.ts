@@ -13,6 +13,7 @@ import { rotasCompras } from './routes/compras.ts';
 import { rotasCardapio } from './routes/cardapio.ts';
 import { rotasIntegracoes } from './routes/integracoes.ts';
 import { rotasRelatorios } from './routes/relatorios.ts';
+import { rotasConfiguracoes } from './routes/configuracoes.ts';
 import { enviarAvisosPendentes } from './integracoes/eventos.ts';
 import { ouvirPedidos } from './pedidos/avisos.ts';
 import { rotasCatalogo } from './routes/catalogo.ts';
@@ -79,6 +80,7 @@ export function buildApp({ db, acesso, logger = false, confiarProxy = false }: A
   rotasCardapio(app, db);
   rotasIntegracoes(app, db);
   rotasRelatorios(app, db);
+  rotasConfiguracoes(app, db);
 
   // D-13: toda mudança de pedido pode ter gerado aviso ao cliente; o envio é depois do commit.
   const pararAvisos = ouvirPedidos(() => void enviarAvisosPendentes(db).catch((e: unknown) => app.log.error(e, 'falha ao enviar avisos')));

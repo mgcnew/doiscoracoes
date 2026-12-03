@@ -42,27 +42,21 @@ function Conteudo({ s, recarregar }: { s: SituacaoRede; recarregar: () => void }
 
   if (!s.disponivel) {
     return (
-      <>
-        <h2 className="m-0 text-20 font-semibold">Acesso pela rede do restaurante</h2>
-        <Banner tone="info" title="Só com o servidor">
-          Na demonstração não há servidor para conferir de onde a pessoa entra. A regra funciona com a API.
-        </Banner>
-      </>
+      <Banner tone="info" title="Só com o servidor">
+        Na demonstração não há servidor para conferir de onde a pessoa entra. A regra funciona com a API.
+      </Banner>
     );
   }
 
   return (
     <>
-      <div className="flex flex-col gap-1">
-        <h2 className="m-0 text-20 font-semibold">Acesso pela rede do restaurante</h2>
-        <p className="m-0 text-14 text-support">
-          Com a regra ligada, só entra conectado ao Wi-Fi do restaurante quem não tem a permissão "Entrar fora do restaurante" (em Usuários e permissões).
-          No 4G, de casa ou de outro lugar, essas pessoas não entram.
-        </p>
-      </div>
+      <p className="m-0 max-w-[62ch] text-14 text-body">
+        Com a regra ligada, só entra conectado ao Wi-Fi do restaurante quem não tem a permissão "Entrar fora do restaurante" (em Usuários e permissões). No 4G, de
+        casa ou de outro lugar, essas pessoas não entram.
+      </p>
 
-      <div className="flex items-center justify-between gap-3 rounded-14 border border-line-2 px-4 py-3.5">
-        <span className="flex flex-col">
+      <div className="flex items-center justify-between gap-4 border-y border-line-3 py-3.5">
+        <span className="flex flex-col gap-0.5">
           <strong className="font-semibold">Exigir a rede do restaurante</strong>
           <span className="text-13 text-support">
             {s.aparelhos.length === 0
