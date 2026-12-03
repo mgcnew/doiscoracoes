@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Db } from './db/index.ts';
 import type { ParametrosAcesso } from './acesso/sessao.ts';
 import { rotasAcesso } from './routes/acesso.ts';
+import { verAparelho } from './acesso/rede.ts';
 import { rotasCaixa } from './routes/caixa.ts';
 import { rotasPagamentos } from './routes/pagamentos.ts';
 import { rotasEntregas } from './routes/entregas.ts';
@@ -23,12 +24,15 @@ export interface AppDeps {
   db: Db;
   acesso: ParametrosAcesso;
   logger?: FastifyServerOptions['logger'];
+  /** Atrás de proxy (VPS): o IP real vem de X-Forwarded-For (EST-10). */
+  confiarProxy?: boolean;
 }
 
 /** Monta a API sem abrir porta; os testes usam `app.inject`. */
-export function buildApp({ db, acesso, logger = false }: AppDeps) {
+export function buildApp({ db, acesso, logger = false, confiarProxy = false }: AppDeps) {
   const app = Fastify({
     logger,
+    trustProxy: confiarProxy,
     genReqId: () => randomUUID(),
     requestIdHeader: false,
     // Os avisos ao vivo deixam conexões abertas; ao encerrar, fecha todas em vez de esperar.
@@ -36,6 +40,12 @@ export function buildApp({ db, acesso, logger = false }: AppDeps) {
   });
 
   app.decorateRequest('sessao', null);
+
+  // EST-10: o aparelho do restaurante se identifica em cada chamada e mantém o endereço da rede em dia.
+  app.addHook('onRequest', async (request) => {
+    const codigo = request.headers['x-aparelho'];
+    if (typeof codigo === 'string' && codigo) await verAparelho(db, codigo, request.ip);
+  });
 
   app.addHook('onSend', async (request, reply) => {
     reply.header('x-request-id', request.id);

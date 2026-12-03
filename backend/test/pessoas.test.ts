@@ -49,7 +49,8 @@ describe('cadastro da equipe (EST-06, D-06)', () => {
     const caixa = await cadastrar(valdeci, { nome: 'Rafael Lima', cargo: 'Operador de caixa', perfil: 'caixa' });
     expect(caixa.permissoes).toEqual(['ped_criar', 'ped_cancel', 'cx_proprio', 'cx_despesa', 'en_dev', 'en_acerto', 'pr_disp']);
     const entregador = await cadastrar(valdeci, { nome: 'Marcos Vieira', cargo: 'Entregador', perfil: 'entregador' });
-    expect(entregador.permissoes).toEqual([]);
+    // EST-10: o entregador trabalha na rua.
+    expect(entregador.permissoes).toEqual(['acesso_externo']);
   });
 
   it('gerente com acesso limitado (C-09) não vê financeiro até receber a permissão', async () => {

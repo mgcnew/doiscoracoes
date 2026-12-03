@@ -55,21 +55,22 @@ let pendente: string | null = null;
 export const httpAuth: AuthService = {
   demo: false,
   async listStaff() {
-    const { pessoas } = await api<{ pessoas: PessoaApi[] }>('GET', '/acesso/pessoas', undefined, null);
-    return pessoas.map(toStaffUser);
+    const r = await api<{ pessoas: PessoaApi[]; foraDaRede?: boolean }>('GET', '/acesso/pessoas', undefined, null);
+    return { staff: r.pessoas.map(toStaffUser), foraDaRede: !!r.foraDaRede };
   },
-  async verifyPin(userId, pin): Promise<PinResult> {
+  async verifyPin(quem, pin): Promise<PinResult> {
     try {
       const r = await api<{ token: string; pessoa: PessoaApi; trocaPinObrigatoria: boolean }>(
         'POST',
         '/acesso/entrar',
-        { pessoaId: userId, pin },
+        'id' in quem ? { pessoaId: quem.id, pin } : { nome: quem.nome, pin },
         null,
       );
       pendente = r.token;
       return { ok: true, user: toStaffUser(r.pessoa), mustChangePin: r.trocaPinObrigatoria };
     } catch (e) {
       if (e instanceof ApiError && e.codigo === 'bloqueado') return { ok: false, reason: 'bloqueado', message: e.message };
+      if (e instanceof ApiError && e.codigo === 'fora_do_restaurante') return { ok: false, reason: 'fora_do_restaurante', message: e.message };
       if (e instanceof ApiError && e.codigo === 'codigo_errado') return { ok: false, reason: 'codigo_errado', message: 'Código errado. Tente de novo.' };
       return { ok: false, reason: 'indisponivel', message: semConexao(e) };
     }

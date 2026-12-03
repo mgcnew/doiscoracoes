@@ -5,7 +5,7 @@ import { migrateToLatest } from './db/migrate.ts';
 
 const config = loadConfig();
 const db = createDb(config.DATABASE_URL);
-const app = buildApp({ db, acesso: parametrosAcesso(config), logger: { level: config.LOG_LEVEL } });
+const app = buildApp({ db, acesso: parametrosAcesso(config), logger: { level: config.LOG_LEVEL }, confiarProxy: config.CONFIAR_PROXY });
 
 // Uma única instância por ambiente (EST-04): migrar na partida evita um passo manual no deploy.
 const applied = await migrateToLatest(db);

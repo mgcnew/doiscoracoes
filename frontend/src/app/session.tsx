@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { StaffUser } from '@/domain/user';
 import { services } from '@/services';
+import { SESSAO_ENCERRADA } from '@/services/http/client';
 
 /**
  * Pessoa que está usando o aparelho, para adaptar menu e tela inicial ao perfil.
@@ -10,6 +11,8 @@ interface SessionApi {
   user: StaffUser | null;
   signIn: (user: StaffUser) => void;
   signOut: () => void;
+  /** Por que a sessão caiu sozinha (ex.: fora da rede do restaurante); a tela de entrada mostra. */
+  aviso: string | null;
 }
 
 const SessionContext = createContext<SessionApi | null>(null);
@@ -17,6 +20,7 @@ const SessionContext = createContext<SessionApi | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<StaffUser | null>(null);
   const [restored, setRestored] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -42,7 +46,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [restored, user]);
 
+  // A API recusou a sessão em uso (EST-10, ou sessão encerrada): volta para a entrada com o motivo.
+  useEffect(() => {
+    const onEncerrada = (e: Event) => {
+      setAviso((e as CustomEvent<string>).detail);
+      setUser(null);
+      void services.auth.endSession();
+    };
+    window.addEventListener(SESSAO_ENCERRADA, onEncerrada);
+    return () => window.removeEventListener(SESSAO_ENCERRADA, onEncerrada);
+  }, []);
+
   const signIn = useCallback((u: StaffUser) => {
+    setAviso(null);
     setUser(u);
     void services.auth.startSession(u);
   }, []);
@@ -52,7 +68,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void services.auth.endSession();
   }, []);
 
-  const api = useMemo(() => ({ user, signIn, signOut }), [user, signIn, signOut]);
+  const api = useMemo(() => ({ user, signIn, signOut, aviso }), [user, signIn, signOut, aviso]);
   // Até saber se há sessão, não desenha as rotas: evita mandar para /entrar quem já entrou.
   if (!restored) return null;
   return <SessionContext.Provider value={api}>{children}</SessionContext.Provider>;

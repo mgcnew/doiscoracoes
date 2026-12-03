@@ -636,6 +636,18 @@ export interface FaturamentoAjusteTable {
   ocorrido_em: ColumnType<Date, Date | undefined, never>;
 }
 
+export interface AparelhoRestauranteTable {
+  id: Generated<string>;
+  nome: string;
+  codigo_hash: string;
+  criado_por: string;
+  criado_em: ColumnType<Date, Date | undefined, never>;
+  ultimo_ipv4: string | null;
+  ultimo_ipv6: string | null;
+  visto_em: Date | null;
+  revogado_em: ColumnType<Date | null, Date | null | undefined, Date | null>;
+}
+
 export interface Database {
   auditoria: AuditoriaTable;
   pessoa: PessoaTable;
@@ -686,6 +698,7 @@ export interface Database {
   notificacao: NotificacaoTable;
   impressao: ImpressaoTable;
   faturamento_ajuste: FaturamentoAjusteTable;
+  aparelho_restaurante: AparelhoRestauranteTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;

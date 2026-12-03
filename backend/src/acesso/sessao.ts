@@ -46,6 +46,20 @@ export async function pessoasParaEntrar(db: Kysely<Database>) {
     .execute();
 }
 
+const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * Entrada pelo nome digitado, fora da rede do restaurante (EST-10): vale o nome ou o apelido,
+ * sem diferença de acento e maiúscula. Nome que serve para mais de uma pessoa não entra.
+ */
+export async function pessoaPeloNome(db: Kysely<Database>, nome: string): Promise<string | null> {
+  const alvo = semAcento(nome);
+  if (!alvo) return null;
+  const pessoas = await pessoasParaEntrar(db);
+  const achadas = pessoas.filter((p) => semAcento(p.nome) === alvo || (p.apelido && semAcento(p.apelido) === alvo));
+  return achadas.length === 1 ? (achadas[0]?.id ?? null) : null;
+}
+
 /**
  * Confere o PIN e abre uma sessão. Depois de `tentativas` erros seguidos a pessoa fica
  * bloqueada por `bloqueioMinutos`; um proprietário pode liberar antes redefinindo o PIN.

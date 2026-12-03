@@ -9,8 +9,9 @@ import { DIAS, type Configuracoes } from '@/domain/configuracoes';
 import { brlInput, parseBRL } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { cx } from '@/lib/cx';
+import { AcessoRede } from './AcessoRede';
 
-type Tab = 'rest' | 'hor' | 'ent' | 'caixa' | 'imp' | 'card';
+type Tab = 'rest' | 'hor' | 'ent' | 'caixa' | 'imp' | 'card' | 'acesso';
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'rest', label: 'Restaurante' },
   { id: 'hor', label: 'Horários' },
@@ -18,6 +19,7 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'caixa', label: 'Caixa' },
   { id: 'imp', label: 'Impressão' },
   { id: 'card', label: 'Cardápio digital' },
+  { id: 'acesso', label: 'Acesso' },
 ];
 
 /**
@@ -381,12 +383,16 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
               </Banner>
             </>
           )}
-          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line-2 pt-2">
-            {error && <span className="text-13 font-medium text-bad-ink">{error}</span>}
-            <Button variant="primary" className="h-12 px-5" onClick={() => void save()}>
-              Salvar alterações
-            </Button>
-          </div>
+          {tab === 'acesso' && <AcessoRede />}
+          {/* O acesso pela rede salva cada ação na hora; as outras abas, pelo botão. */}
+          {tab !== 'acesso' && (
+            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line-2 pt-2">
+              {error && <span className="text-13 font-medium text-bad-ink">{error}</span>}
+              <Button variant="primary" className="h-12 px-5" onClick={() => void save()}>
+                Salvar alterações
+              </Button>
+            </div>
+          )}
         </Card>
       </div>
     </Page>

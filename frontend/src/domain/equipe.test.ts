@@ -14,7 +14,8 @@ describe('equipe', () => {
 
   it('padrão por perfil, e acesso total com tudo', () => {
     expect(permissoesIniciais('atendente')).toEqual(['ped_criar', 'pr_disp']);
-    expect(permissoesIniciais('entregador')).toEqual([]);
+    // EST-10: o entregador trabalha na rua.
+    expect(permissoesIniciais('entregador')).toEqual(['acesso_externo']);
     expect(permissoesIniciais('proprietario')).toContain('fin_ver');
   });
 

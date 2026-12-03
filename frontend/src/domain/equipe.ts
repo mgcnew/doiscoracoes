@@ -18,7 +18,8 @@ export type PermissaoId =
   | 'pr_disp'
   | 'pr_preco'
   | 'fin_ver'
-  | 'coz_preparo';
+  | 'coz_preparo'
+  | 'acesso_externo';
 
 export type TelaInicial = 'mesas' | 'pedidos';
 
@@ -90,16 +91,21 @@ export const GRUPOS_PERMISSOES: Array<{ nome: string; perms: Array<{ id: Permiss
     nome: 'Cozinha',
     perms: [{ id: 'coz_preparo', label: 'Ver pedidos na cozinha e atualizar o preparo', help: 'Para quem trabalha na cozinha (perfil de atendente)' }],
   },
+  {
+    nome: 'Acesso',
+    // EST-10: vale quando a regra da rede está ligada nas Configurações.
+    perms: [{ id: 'acesso_externo', label: 'Entrar fora do restaurante', help: 'Sem esta permissão, só entra pelo Wi-Fi do restaurante' }],
+  },
 ];
 
 export const TODAS_PERMISSOES: PermissaoId[] = GRUPOS_PERMISSOES.flatMap((g) => g.perms.map((p) => p.id));
 
 /** Mesmo padrão do backend (`PADRAO_DO_PERFIL`): é o ponto de partida ao cadastrar ou trocar o perfil. */
 export const PADRAO_DO_PERFIL: Record<Exclude<ProfileId, 'proprietario'>, PermissaoId[]> = {
-  gerente: ['ped_criar', 'ped_cancel', 'ped_desc', 'cx_proprio', 'cx_despesa', 'cx_outros', 'en_dev', 'en_acerto', 'cl_restr', 'pr_disp', 'pr_preco'],
+  gerente: ['ped_criar', 'ped_cancel', 'ped_desc', 'cx_proprio', 'cx_despesa', 'cx_outros', 'en_dev', 'en_acerto', 'cl_restr', 'pr_disp', 'pr_preco', 'acesso_externo'],
   caixa: ['ped_criar', 'ped_cancel', 'cx_proprio', 'cx_despesa', 'en_dev', 'en_acerto', 'pr_disp'],
   atendente: ['ped_criar', 'pr_disp'],
-  entregador: [],
+  entregador: ['acesso_externo'],
 };
 
 /** Permissões que o perfil sempre tem. */

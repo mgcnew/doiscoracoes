@@ -11,10 +11,10 @@ const KEY = 'dc.demo.userId';
 export const mockAuth: AuthService = {
   demo: true,
   async listStaff() {
-    return STAFF;
+    return { staff: STAFF, foraDaRede: false };
   },
-  async verifyPin(userId, pin) {
-    const user = STAFF.find((s) => s.id === userId);
+  async verifyPin(quem, pin) {
+    const user = STAFF.find((s) => ('id' in quem ? s.id === quem.id : s.name.toLowerCase() === quem.nome.trim().toLowerCase()));
     if (!user || pin.length !== 4 || pin === '0000') return { ok: false, reason: 'codigo_errado', message: 'Código errado. Tente de novo.' };
     return { ok: true, user, mustChangePin: false };
   },

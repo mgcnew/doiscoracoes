@@ -25,6 +25,7 @@ export const PERMISSOES = [
   'pr_preco', // Alterar preços
   'fin_ver', // Ver financeiro e relatórios (C-09)
   'coz_preparo', // Ver pedidos na cozinha e atualizar o preparo (D-05)
+  'acesso_externo', // Entrar fora do restaurante (EST-10)
 ] as const;
 export type Permissao = (typeof PERMISSOES)[number];
 
@@ -37,10 +38,11 @@ export type AcaoExclusiva = (typeof EXCLUSIVAS_ACESSO_TOTAL)[number];
 
 /** Ponto de partida de cada perfil-base ao cadastrar a pessoa (tela de Permissões do design). */
 export const PADRAO_DO_PERFIL: Record<Exclude<Perfil, 'proprietario'>, readonly Permissao[]> = {
-  gerente: ['ped_criar', 'ped_cancel', 'ped_desc', 'cx_proprio', 'cx_despesa', 'cx_outros', 'en_dev', 'en_acerto', 'cl_restr', 'pr_disp', 'pr_preco'],
+  gerente: ['ped_criar', 'ped_cancel', 'ped_desc', 'cx_proprio', 'cx_despesa', 'cx_outros', 'en_dev', 'en_acerto', 'cl_restr', 'pr_disp', 'pr_preco', 'acesso_externo'],
   caixa: ['ped_criar', 'ped_cancel', 'cx_proprio', 'cx_despesa', 'en_dev', 'en_acerto', 'pr_disp'],
   atendente: ['ped_criar', 'pr_disp'],
-  entregador: [],
+  // EST-10: o entregador trabalha na rua.
+  entregador: ['acesso_externo'],
 };
 
 /** Permissões que o perfil sempre tem, sem poder desligar ("Sempre ligado para operadores de caixa"). */

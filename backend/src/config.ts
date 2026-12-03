@@ -9,6 +9,8 @@ const schema = z.object({
   SESSAO_HORAS: z.coerce.number().positive().default(12),
   PIN_TENTATIVAS: z.coerce.number().int().min(1).default(5),
   PIN_BLOQUEIO_MINUTOS: z.coerce.number().positive().default(15),
+  // EST-10: atrás do proxy HTTPS da VPS, o endereço de quem chama vem do cabeçalho do proxy.
+  CONFIAR_PROXY: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
 });
 
 export type Config = z.infer<typeof schema>;

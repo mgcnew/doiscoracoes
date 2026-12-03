@@ -35,11 +35,39 @@ export const tokenStore = {
   },
 };
 
+/**
+ * EST-10: código do aparelho do restaurante (o computador do caixa). Fica no localStorage,
+ * vale para todas as abas e sobrevive a fechar o navegador; vai em cada chamada.
+ */
+const APARELHO_KEY = 'dc.aparelho';
+export const aparelhoStore = {
+  get(): string | null {
+    try {
+      return window.localStorage.getItem(APARELHO_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set(codigo: string | null) {
+    try {
+      if (codigo) window.localStorage.setItem(APARELHO_KEY, codigo);
+      else window.localStorage.removeItem(APARELHO_KEY);
+    } catch {
+      /* sem armazenamento, o aparelho não fica marcado */
+    }
+  },
+};
+
+/** Avisado quando a API recusa a sessão em uso (encerrada, ou fora da rede do restaurante). */
+export const SESSAO_ENCERRADA = 'dc:sessao-encerrada';
+
 /** Faz a chamada e devolve o JSON. Erros da API viram ApiError; falha de rede, status 0. */
 export async function api<T>(method: string, path: string, body?: unknown, token = tokenStore.get()): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (token) headers.authorization = `Bearer ${token}`;
+  const aparelho = aparelhoStore.get();
+  if (aparelho) headers['x-aparelho'] = aparelho;
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -50,7 +78,12 @@ export async function api<T>(method: string, path: string, body?: unknown, token
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const erro = (data as { erro?: { codigo?: string; mensagem?: string } } | null)?.erro;
-    throw new ApiError(res.status, erro?.codigo ?? 'erro', erro?.mensagem ?? 'Não foi possível concluir. Tente de novo.');
+    const e = new ApiError(res.status, erro?.codigo ?? 'erro', erro?.mensagem ?? 'Não foi possível concluir. Tente de novo.');
+    // Só a sessão da aba: a entrada (sem token) trata o próprio erro.
+    if (token && token === tokenStore.get() && (e.codigo === 'sem_sessao' || e.codigo === 'fora_do_restaurante')) {
+      window.dispatchEvent(new CustomEvent(SESSAO_ENCERRADA, { detail: e.message }));
+    }
+    throw e;
   }
   return data as T;
 }

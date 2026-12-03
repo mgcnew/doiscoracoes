@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
 import { Link, Navigate } from 'react-router';
-import { Avatar, EmptyState, ErrorState, Icon, LoadingRows, buttonClasses } from '@/components/ui';
+import { Avatar, Banner, Button, EmptyState, ErrorState, Icon, LoadingRows, TextField, buttonClasses } from '@/components/ui';
 import { Logo } from '@/components/layout/Logo';
 import { useSession } from '@/app/session';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
 import { homePathOf, type StaffUser } from '@/domain/user';
+import { iniciaisDe } from '@/domain/equipe';
 import { cx } from '@/lib/cx';
 
 /** pin → (novo → confirma, se o PIN for provisório) → in */
@@ -16,9 +17,10 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '<'] as cons
  * "Acesso ao sistema": toque no nome, código de 4 números.
  * Com a API, o código é conferido no backend; no primeiro acesso ou depois de uma
  * redefinição, a pessoa escolhe um código novo antes de continuar (D-11).
+ * Fora da rede do restaurante (EST-10) a lista não aparece: quem tem a permissão digita o nome.
  */
 export function LoginPage() {
-  const { user: signed, signIn } = useSession();
+  const { user: signed, signIn, aviso } = useSession();
   const load = useCallback(() => services.auth.listStaff(), []);
   const staff = useResource(load);
   const [step, setStep] = useState<Step>('pick');
@@ -30,6 +32,9 @@ export function LoginPage() {
   const [atual, setAtual] = useState('');
   const [novo, setNovo] = useState('');
   const [busy, setBusy] = useState(false);
+  // Fora da rede: o nome digitado no lugar do toque na lista.
+  const [nomeDigitado, setNomeDigitado] = useState('');
+  const [porNome, setPorNome] = useState(false);
 
   if (signed && step !== 'in') return <Navigate to={homePathOf(signed)} replace />;
 
@@ -38,7 +43,7 @@ export function LoginPage() {
     setBusy(true);
     try {
       if (step === 'pin') {
-        const r = await services.auth.verifyPin(who.id, code);
+        const r = await services.auth.verifyPin(porNome ? { nome: who.name } : { id: who.id }, code);
         if (!r.ok) return setErr(r.message);
         setEntered(r.user);
         if (r.mustChangePin) {
@@ -83,6 +88,18 @@ export function LoginPage() {
     setErr(null);
     setAtual('');
     setNovo('');
+    setPorNome(false);
+  };
+
+  const entrarPeloNome = () => {
+    const nome = nomeDigitado.trim();
+    if (!nome) return setErr('Digite seu nome.');
+    // Só para mostrar na tela do código; quem confere o nome é o servidor.
+    setWho({ id: '', initials: iniciaisDe(nome), name: nome, roleLabel: '', profile: 'atendente', avatar: 'neutral', homeLabel: '', homePath: '/' });
+    setPorNome(true);
+    setStep('pin');
+    setPin('');
+    setErr(null);
   };
 
   const pinTitle = step === 'novo' ? 'Escolha seu código' : step === 'confirma' ? 'Confirme o código' : `Olá, ${who?.name ?? ''}`;
@@ -103,16 +120,43 @@ export function LoginPage() {
               <h1 className="m-0 font-display text-26 font-semibold">Quem está entrando?</h1>
               <p className="m-0 text-body">Toque no seu nome.</p>
             </div>
+            {aviso && (
+              <Banner tone="warning" title="Sua sessão foi encerrada">
+                {aviso}
+              </Banner>
+            )}
             {staff.status === 'loading' && <LoadingRows label="Carregando equipe" />}
             {staff.status === 'error' && <ErrorState title="Não foi possível carregar a equipe" onRetry={staff.reload} />}
-            {staff.status === 'ready' && staff.data.length === 0 && (
+            {staff.status === 'ready' && staff.data.foraDaRede && (
+              <form
+                className="flex flex-col gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  entrarPeloNome();
+                }}
+              >
+                <Banner tone="info" title="Você está fora do restaurante">
+                  Só entra daqui quem tem a permissão de entrar fora do restaurante. Digite seu nome como está no cadastro.
+                </Banner>
+                <TextField label="Seu nome" value={nomeDigitado} onChange={(e) => setNomeDigitado(e.target.value)} autoComplete="username" autoFocus />
+                {err && (
+                  <span role="alert" className="text-14 font-semibold text-bad-ink">
+                    {err}
+                  </span>
+                )}
+                <Button type="submit" variant="primary" size="lg">
+                  Continuar
+                </Button>
+              </form>
+            )}
+            {staff.status === 'ready' && !staff.data.foraDaRede && staff.data.staff.length === 0 && (
               <EmptyState icon="funcionarios" title="Ninguém cadastrado ainda">
                 Na instalação, crie a conta do proprietário pelo comando <code>instalar</code> (veja o README).
               </EmptyState>
             )}
-            {staff.status === 'ready' && staff.data.length > 0 && (
+            {staff.status === 'ready' && staff.data.staff.length > 0 && (
               <div className="grid grid-cols-2 gap-2.5">
-                {staff.data.map((p) => (
+                {staff.data.staff.map((p) => (
                   <button
                     key={p.id}
                     type="button"
@@ -147,7 +191,7 @@ export function LoginPage() {
               className="flex min-h-11 items-center gap-1 self-start border-0 bg-transparent p-0 font-semibold text-ink"
             >
               <Icon name="chevronEsquerda" size={20} />
-              Não sou {who.name}
+              {porNome ? 'Voltar' : `Não sou ${who.name}`}
             </button>
             <Avatar initials={who.initials} tone={who.avatar} size={72} />
             <h1 className="m-0 font-display text-24 font-semibold">{pinTitle}</h1>
