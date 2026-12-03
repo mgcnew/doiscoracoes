@@ -39,6 +39,10 @@ services:
       GOOGLE_MAPS_CHAVE: ${GOOGLE_MAPS_CHAVE:-}
       WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
       WHATSAPP_NUMERO_ID: ${WHATSAPP_NUMERO_ID:-}
+      # FUN-003: documentos dos funcionários, num volume próprio (entra no backup diário, EST-07).
+      ARQUIVOS_DIR: /var/lib/doiscoracoes/arquivos
+    volumes:
+      - arquivos:/var/lib/doiscoracoes/arquivos
     # Aberta na rede local para testar nos aparelhos do restaurante pelo Wi-Fi (EST-04).
     ports:
       - "${API_PORT:-3333}:3333"
@@ -50,3 +54,4 @@ services:
 
 volumes:
   db-data:
+  arquivos:

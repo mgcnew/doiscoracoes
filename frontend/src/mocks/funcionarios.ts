@@ -1,14 +1,23 @@
-import type { Employee, StaffMove } from '@/domain/funcionarios';
+import type { FichaCompleta, FuncionarioResumo } from '@/domain/funcionarios';
+import { FICHA_VAZIA } from '@/domain/funcionarios';
 
-const M = (data: string, kind: StaffMove['kind'], desc: string, valor: number): StaffMove => ({ data, mes: 'nov', kind, desc, valor });
+export const FUNCOES = ['Atendente', 'Garçom', 'Cozinheira', 'Ajudante de cozinha', 'Pizzaiolo', 'Operador de caixa', 'Entregador', 'Gerente'];
 
-export const EMPLOYEES: Employee[] = [
-  { id: 'paulo', nome: 'Paulo Henrique', ini: 'PH', funcao: 'Garçom', desde: 'março de 2021', movs: [M('05/11', 'vale', 'Vale em dinheiro, retirado do caixa da noite', 50), M('14/11', 'consumo', 'Pizza M calabresa para levar', 49.9), M('21/11', 'consumo', '2 refrigerantes lata', 12.0), M('25/11', 'desconto', 'Desconto autorizado no pagamento quinzenal', -25.9)] },
-  { id: 'cida', nome: 'Aparecida Souza', ini: 'AS', funcao: 'Cozinheira', desde: 'agosto de 2012', movs: [M('10/11', 'vale', 'Vale em dinheiro', 150)] },
-  { id: 'rafael', nome: 'Rafael Lima', ini: 'RL', funcao: 'Operador de caixa', desde: 'janeiro de 2024', movs: [M('18/11', 'consumo', 'Pizza G mussarela para levar', 59.9), M('25/11', 'desconto', 'Desconto autorizado', -35.9)] },
-  { id: 'camila', nome: 'Camila Ferreira', ini: 'CF', funcao: 'Atendente', desde: 'junho de 2025', movs: [M('22/11', 'consumo', 'Sobremesa e suco para levar', 12.0)] },
-  { id: 'juliana', nome: 'Juliana Martins', ini: 'JM', funcao: 'Operadora de caixa', desde: 'maio de 2023', movs: [] },
-  { id: 'marcos', nome: 'Marcos Vieira', ini: 'MV', funcao: 'Entregador', desde: 'fevereiro de 2025', movs: [] },
+/** Equipe da demonstração. Dados pessoais fictícios; a Aparecida não usa o sistema (FUN-001). */
+export const FUNCIONARIOS: FuncionarioResumo[] = [
+  { id: 'paulo', nome: 'Paulo Henrique', apelido: null, funcao: 'Garçom', celular: '(35) 99201-3348', ativo: true, acesso: true, perfil: 'atendente', admissao: '01/03/2021', desligamento: '', pagamento: { valor: 1800, periodicidade: 'mensal', dias: [5] }, documentos: 0, adiantamento: 50 },
+  { id: 'cida', nome: 'Aparecida Souza', apelido: 'Cida', funcao: 'Cozinheira', celular: '(35) 99877-1204', ativo: true, acesso: false, perfil: null, admissao: '10/08/2012', desligamento: '', pagamento: { valor: 1100, periodicidade: 'quinzenal', dias: [5, 20] }, documentos: 0, adiantamento: 150 },
+  { id: 'rafael', nome: 'Rafael Lima', apelido: null, funcao: 'Operador de caixa', celular: null, ativo: true, acesso: true, perfil: 'caixa', admissao: '15/01/2024', desligamento: '', pagamento: null, documentos: 0, adiantamento: 0 },
+  { id: 'marcos', nome: 'Marcos Vieira', apelido: null, funcao: 'Entregador', celular: '(35) 99110-8876', ativo: true, acesso: true, perfil: 'entregador', admissao: '03/02/2025', desligamento: '', pagamento: { valor: 300, periodicidade: 'semanal', dias: [5] }, documentos: 0, adiantamento: 0 },
 ];
 
-export const FUNCOES = ['Atendente', 'Garçom', 'Cozinheira', 'Pizzaiolo', 'Operador de caixa', 'Entregador', 'Gerente'];
+export function fichaDemo(f: FuncionarioResumo): FichaCompleta {
+  return {
+    pessoa: { id: f.id, nome: f.nome, apelido: f.apelido, funcao: f.funcao, celular: f.celular, ativo: f.ativo, acesso: f.acesso, perfil: f.perfil },
+    ficha: { ...FICHA_VAZIA, admissao: f.admissao, pagamento: f.pagamento ?? null },
+    desligamento: f.desligamento ? { data: f.desligamento, motivo: '' } : null,
+    contasDeSalario: [],
+    adiantamentos: f.adiantamento ? [{ id: `${f.id}-a`, tipo: 'adiantamento', valor: f.adiantamento, motivo: 'Adiantamento em dinheiro', em: '05/11', autor: 'Valdeci' }] : [],
+    saldoAdiantamento: f.adiantamento ?? 0,
+  };
+}

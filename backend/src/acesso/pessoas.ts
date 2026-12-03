@@ -29,6 +29,8 @@ export interface PessoaComPermissoes {
   telaInicial: TelaInicial | null;
   celular: string | null;
   ativo: boolean;
+  /** FUN-001: false para funcionário que não usa o sistema (sem PIN). */
+  acesso: boolean;
   acessoTotal: boolean;
   permissoes: Permissao[];
 }
@@ -36,6 +38,12 @@ export interface PessoaComPermissoes {
 export interface PessoaCriada {
   pessoa: PessoaComPermissoes;
   pinInicial: string;
+}
+
+/** Cadastro de funcionário: sem acesso, não há PIN. */
+export interface PessoaCadastrada {
+  pessoa: PessoaComPermissoes;
+  pinInicial: string | null;
 }
 
 const texto = z.string().trim().min(1);
@@ -82,7 +90,8 @@ export async function buscarPessoa(db: Kysely<Database>, id: string): Promise<Pe
 }
 
 export async function listarPessoas(db: Kysely<Database>): Promise<PessoaComPermissoes[]> {
-  const pessoas = await db.selectFrom('pessoa').selectAll().orderBy('ativo', 'desc').orderBy('nome').execute();
+  // Usuários e permissões: só quem usa o sistema; os demais funcionários ficam na tela de Funcionários.
+  const pessoas = await db.selectFrom('pessoa').selectAll().where('acesso', '=', true).orderBy('ativo', 'desc').orderBy('nome').execute();
   const perms = await db.selectFrom('pessoa_permissao').selectAll().execute();
   return pessoas.map((p) =>
     apresentar(
@@ -207,7 +216,61 @@ export async function reativarPessoa(db: Db, ator: Ator, id: string): Promise<Pe
   });
 }
 
-function exigirGestaoDaEquipe(ator: Ator): void {
+/**
+ * FUN-001: funcionário que não usa o sistema. Fica sem PIN, fora da tela de entrada e de Usuários e
+ * permissões; o perfil guardado é só técnico (atendente, sem permissão nenhuma).
+ */
+export async function cadastrarSemAcesso(trx: Transaction<Database>, dados: { nome: string; apelido: string | null; cargo: string; celular: string | null }): Promise<string> {
+  const { id } = await trx
+    .insertInto('pessoa')
+    .values({ nome: dados.nome, apelido: dados.apelido, cargo: dados.cargo, perfil: 'atendente', tela_inicial: 'pedidos', celular: dados.celular, acesso: false })
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  return id;
+}
+
+/** Dá acesso ao sistema a quem não tinha: perfil, permissões do perfil e PIN provisório (D-11). */
+export async function darAcesso(db: Db, ator: Ator, id: string, entrada: { perfil: Perfil; telaInicial?: TelaInicial }): Promise<PessoaCriada> {
+  exigirGestaoDaEquipe(ator);
+  const d = z.object({ perfil: z.enum(PERFIS), telaInicial: z.enum(TELAS_INICIAIS).optional() }).parse(entrada);
+  return db.transaction().execute(async (trx) => {
+    const antes = await buscarPessoa(trx, id);
+    if (antes.acesso) throw new ErroDeRegra('ja_tem_acesso', `${antes.nome} já usa o sistema`, 409);
+    if (!antes.ativo) throw new ErroDeRegra('desligado', `${antes.nome} está desligado`, 409);
+    await trx
+      .updateTable('pessoa')
+      .set({ acesso: true, perfil: d.perfil, tela_inicial: d.perfil === 'atendente' ? (d.telaInicial ?? 'mesas') : null, atualizado_em: new Date() })
+      .where('id', '=', id)
+      .execute();
+    await gravarPermissoes(trx, id, d.perfil);
+    const pinInicial = await definirPinInicial(trx, id);
+    const pessoa = await buscarPessoa(trx, id);
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pessoa.dar_acesso', entidade: 'pessoa', entidade_id: id, antes, depois: pessoa });
+    return { pessoa, pinInicial };
+  });
+}
+
+/** Tira o acesso: a pessoa continua funcionária, sem PIN e sem sessões. */
+export async function tirarAcesso(db: Db, ator: Ator, id: string): Promise<PessoaComPermissoes> {
+  exigirGestaoDaEquipe(ator);
+  return db.transaction().execute(async (trx) => {
+    const antes = await buscarPessoa(trx, id);
+    if (!antes.acesso) return antes;
+    if (antes.acessoTotal) await impedirRemoverUltimaContaComAcessoTotal(trx, id);
+    await trx
+      .updateTable('pessoa')
+      .set({ acesso: false, perfil: 'atendente', tela_inicial: 'pedidos', pin_hash: null, pin_provisorio: false, atualizado_em: new Date() })
+      .where('id', '=', id)
+      .execute();
+    await trx.deleteFrom('pessoa_permissao').where('pessoa_id', '=', id).execute();
+    await encerrarSessoes(trx, id);
+    const depois = await buscarPessoa(trx, id);
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pessoa.tirar_acesso', entidade: 'pessoa', entidade_id: id, antes, depois });
+    return depois;
+  });
+}
+
+export function exigirGestaoDaEquipe(ator: Ator): void {
   if (!pode(ator, 'gerir_equipe')) throw semPermissao('Só os proprietários cadastram a equipe e alteram permissões');
 }
 
@@ -274,6 +337,7 @@ function apresentar(p: Pessoa, permissoes: Permissao[]): PessoaComPermissoes {
     telaInicial: p.tela_inicial,
     celular: p.celular,
     ativo: p.ativo,
+    acesso: p.acesso,
     acessoTotal,
     permissoes: acessoTotal ? [...PERMISSOES] : PERMISSOES.filter((x) => permissoes.includes(x)),
   };

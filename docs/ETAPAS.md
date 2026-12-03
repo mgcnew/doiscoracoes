@@ -49,6 +49,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 03/12/2026 | 13 (adiantado) | Acesso só pela rede do restaurante (EST-10): permissão "Entrar fora do restaurante" (gerente e entregadores já com ela), aparelhos do restaurante que mantêm o endereço da rede em dia, regra ligada em Configurações → Acesso, conferência a cada chamada, lista de nomes escondida e entrada pelo nome digitado fora da rede, sessão encerrada com aviso |
 | 03/12/2026 | — | Configurações refeitas: navegação por tema, cada seção salva sozinha com "Desfazer", aviso de alteração não salva, quem altera cada seção e só consulta para quem não pode; permissão "Alterar configurações do dia a dia" (CFG-001); taxa de serviço, caixa, mesas e motivos de recusa com tela; dados do restaurante e taxa de entrega agora gravados no servidor |
 | 03/12/2026 | — | Selo das contas financeiras: sigla e cor do banco (16 bancos, sem logos), ícone para maquininha e dinheiro, iniciais para outro banco; escolha no cadastro, "Trocar banco" nos cartões e selo nas listas de conta (Pago com, Saiu de, transferência, maquininha). Listas, calendários e sugestões com o tema do sistema |
+| 03/12/2026 | — | Funcionários ligados à API (FUN-001 a FUN-003): cadastro com acesso ao sistema opcional, dar e tirar acesso, ficha com dados pessoais, salário mensal, quinzenal ou semanal gerando contas a pagar (até o fim do mês seguinte, refeitas quando o salário muda, canceladas no desligamento), documentos em PDF ou foto com auditoria de cada abertura, adiantamentos e acertos; dados pessoais e documentos só para os proprietários |
 
 ## Pendências deixadas pelas etapas
 
@@ -99,3 +100,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | CFG | QR code do cardápio para imprimir, nas Configurações | Etapa 13, com o domínio definitivo |
 | CFG | Feriados e datas especiais pela tela (o backend já guarda; a tela de horários avisa que falta) | Quando a equipe pedir |
 | CFG | Bandeiras de vale, conta de destino de cada meio, alertas de validade e de atraso na cozinha (seção 6) ainda sem tela nas Configurações | Antes da virada (seção 8, item 11) |
+| FUN | ~~Funcionários (FUN-001 a FUN-003)~~ — feito em 03/12/2026 | — |
+| FUN | Consumo de funcionário (C-Q14: venda pelo preço do cardápio, débito do funcionário, baixa de estoque) ainda não tem backend; a tela de Funcionários mostra só adiantamentos e acertos | Quando a equipe pedir, ou antes da virada |
+| FUN | Backup diário da pasta de documentos (volume `arquivos`) junto com o banco, no Google Drive (EST-07); "anexar comprovante" de despesa (9a) pode usar o mesmo armazenamento | Etapa 13 |
+| FUN | Editar nome, função e celular pela tela de Funcionários (hoje pela tela de Usuários e permissões, só para quem tem acesso) e reativar desligado | Quando a equipe pedir |

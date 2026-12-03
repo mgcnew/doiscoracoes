@@ -1,27 +1,25 @@
-import type { Employee, StaffMove } from '@/domain/funcionarios';
+import type { Documento, Ficha, FichaCompleta, FuncionarioResumo, NovoFuncionario } from '@/domain/funcionarios';
 import type { ProfileId } from '@/domain/access';
 
-export interface FuncionariosState {
-  funcionarios: Employee[];
-  funcoes: string[];
-}
-
-export interface NovoFuncionario {
-  nome: string;
-  apelido?: string;
-  funcao: string;
-  desde: string;
-  celular?: string;
-  perfil: ProfileId;
-}
-
 /**
- * Funcionários: vales, consumos e acertos. Futuro: API com registro de quem
- * lançou; o cadastro cria o código de acesso no backend (decisão 10).
+ * Funcionários (FUN-001 a FUN-003). A ficha, o salário e os documentos só respondem para os
+ * proprietários (o backend confere). Adiantamentos e acertos usam `services.financeiro` (FIN-011).
  */
 export interface FuncionariosService {
-  snapshot(): FuncionariosState;
-  subscribe(listener: () => void): () => void;
-  registrar(id: string, mov: StaffMove): Promise<void>;
-  cadastrar(f: NovoFuncionario): Promise<Employee>;
+  /** true na demonstração: nada é guardado no servidor. */
+  readonly demo: boolean;
+  funcoes: string[];
+  listar(): Promise<FuncionarioResumo[]>;
+  ficha(id: string): Promise<FichaCompleta>;
+  salvarFicha(id: string, f: Ficha): Promise<FichaCompleta>;
+  /** O PIN provisório só vem aqui, quando a pessoa vai usar o sistema (D-11). */
+  cadastrar(n: NovoFuncionario): Promise<{ id: string; pin: string | null }>;
+  desligar(id: string, data: string, motivo: string): Promise<void>;
+  darAcesso(id: string, perfil: ProfileId, telaInicial?: 'mesas' | 'pedidos'): Promise<string>;
+  tirarAcesso(id: string): Promise<void>;
+  documentos(id: string): Promise<Documento[]>;
+  anexar(id: string, nome: string, arquivo: File): Promise<void>;
+  /** O arquivo, para abrir numa aba; a abertura fica na auditoria. */
+  abrir(id: string, documentoId: string): Promise<Blob>;
+  arquivar(id: string, documentoId: string): Promise<void>;
 }

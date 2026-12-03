@@ -11,6 +11,8 @@ const schema = z.object({
   PIN_BLOQUEIO_MINUTOS: z.coerce.number().positive().default(15),
   // EST-10: atrás do proxy HTTPS da VPS, o endereço de quem chama vem do cabeçalho do proxy.
   CONFIAR_PROXY: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  // FUN-003: pasta dos documentos anexados; entra no backup diário (EST-07).
+  ARQUIVOS_DIR: z.string().default('arquivos'),
 });
 
 export type Config = z.infer<typeof schema>;

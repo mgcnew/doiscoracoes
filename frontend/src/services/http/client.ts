@@ -87,3 +87,21 @@ export async function api<T>(method: string, path: string, body?: unknown, token
   }
   return data as T;
 }
+
+/** Baixa um arquivo (documento anexado) com a sessão da aba. Erros viram ApiError, como em `api`. */
+export async function apiArquivo(path: string): Promise<Blob> {
+  const headers: Record<string, string> = {};
+  const token = tokenStore.get();
+  if (token) headers.authorization = `Bearer ${token}`;
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, { headers });
+  } catch {
+    throw new ApiError(0, 'sem_conexao', 'Sem conexão com o servidor. Confira a internet e tente de novo.');
+  }
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as { erro?: { codigo?: string; mensagem?: string } } | null;
+    throw new ApiError(res.status, data?.erro?.codigo ?? 'erro', data?.erro?.mensagem ?? 'Não foi possível abrir o arquivo.');
+  }
+  return res.blob();
+}

@@ -42,6 +42,7 @@ export async function pessoasParaEntrar(db: Kysely<Database>) {
     .selectFrom('pessoa')
     .select(['id', 'nome', 'apelido', 'cargo', 'perfil'])
     .where('ativo', '=', true)
+    .where('acesso', '=', true)
     .orderBy('nome')
     .execute();
 }

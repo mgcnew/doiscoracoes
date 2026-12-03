@@ -14,6 +14,8 @@ import { rotasCardapio } from './routes/cardapio.ts';
 import { rotasIntegracoes } from './routes/integracoes.ts';
 import { rotasRelatorios } from './routes/relatorios.ts';
 import { rotasConfiguracoes } from './routes/configuracoes.ts';
+import { rotasFuncionarios } from './routes/funcionarios.ts';
+import { gerarContasDeSalario } from './funcionarios/salarios.ts';
 import { enviarAvisosPendentes } from './integracoes/eventos.ts';
 import { ouvirPedidos } from './pedidos/avisos.ts';
 import { rotasCatalogo } from './routes/catalogo.ts';
@@ -27,10 +29,14 @@ export interface AppDeps {
   logger?: FastifyServerOptions['logger'];
   /** Atrás de proxy (VPS): o IP real vem de X-Forwarded-For (EST-10). */
   confiarProxy?: boolean;
+  /** Pasta dos documentos anexados (FUN-003). */
+  arquivosDir?: string;
+  /** Tarefas periódicas (contas de salário). Ligadas no servidor; os testes chamam direto. */
+  tarefas?: boolean;
 }
 
 /** Monta a API sem abrir porta; os testes usam `app.inject`. */
-export function buildApp({ db, acesso, logger = false, confiarProxy = false }: AppDeps) {
+export function buildApp({ db, acesso, logger = false, confiarProxy = false, arquivosDir = 'arquivos', tarefas = false }: AppDeps) {
   const app = Fastify({
     logger,
     trustProxy: confiarProxy,
@@ -81,9 +87,19 @@ export function buildApp({ db, acesso, logger = false, confiarProxy = false }: A
   rotasIntegracoes(app, db);
   rotasRelatorios(app, db);
   rotasConfiguracoes(app, db);
+  rotasFuncionarios(app, db, arquivosDir);
 
   // D-13: toda mudança de pedido pode ter gerado aviso ao cliente; o envio é depois do commit.
   const pararAvisos = ouvirPedidos(() => void enviarAvisosPendentes(db).catch((e: unknown) => app.log.error(e, 'falha ao enviar avisos')));
   app.addHook('onClose', async () => pararAvisos());
+
+  // FUN-002: contas de salário até o fim do mês seguinte, ao ligar e a cada 6 horas (idempotente).
+  if (tarefas) {
+    const salarios = () => void gerarContasDeSalario(db).catch((e: unknown) => app.log.error(e, 'falha ao gerar contas de salário'));
+    app.addHook('onReady', async () => salarios());
+    const timer = setInterval(salarios, 6 * 60 * 60 * 1000);
+    timer.unref();
+    app.addHook('onClose', async () => clearInterval(timer));
+  }
   return app;
 }

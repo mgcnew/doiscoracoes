@@ -14,6 +14,7 @@ import { httpClientes } from './http/clientes';
 import { httpConfiguracoes } from './http/configuracoes';
 import { httpImpressao } from './http/impressao';
 import { httpRede } from './http/rede';
+import { httpFuncionarios } from './http/funcionarios';
 import { httpPainel } from './http/painel';
 import { httpRelatorios } from './http/relatorios';
 import { httpCompras } from './http/compras';
@@ -55,7 +56,7 @@ export const services = {
   produtos: import.meta.env.VITE_API_URL ? httpProdutos : mockProdutos,
   promocoes: import.meta.env.VITE_API_URL ? httpPromocoes : mockPromocoes,
   clientes: import.meta.env.VITE_API_URL ? httpClientes : mockClientes,
-  funcionarios: mockFuncionarios,
+  funcionarios: import.meta.env.VITE_API_URL ? httpFuncionarios : mockFuncionarios,
   fornecedores: import.meta.env.VITE_API_URL ? httpFornecedores : mockFornecedores,
   equipe: import.meta.env.VITE_API_URL ? httpEquipe : mockEquipe,
   relatorios: import.meta.env.VITE_API_URL ? httpRelatorios : mockRelatorios,

@@ -37,6 +37,8 @@ export interface PessoaTable {
   pin_provisorio: Generated<boolean>;
   tentativas_falhas: Generated<number>;
   bloqueado_ate: Date | null;
+  /** FUN-001: false para quem é funcionário mas não usa o sistema (sem PIN). */
+  acesso: Generated<boolean>;
 }
 
 export interface SessaoTable {
@@ -392,6 +394,8 @@ export interface ContaPagarTable {
   motivo_cancelamento: string | null;
   fornecedor_id: string | null;
   compra_id: string | null;
+  /** FUN-002: conta de salário deste funcionário. */
+  funcionario_id: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface ContaPagarPagamentoTable {
@@ -650,6 +654,40 @@ export interface AparelhoRestauranteTable {
   revogado_em: ColumnType<Date | null, Date | null | undefined, Date | null>;
 }
 
+export type Periodicidade = 'mensal' | 'quinzenal' | 'semanal';
+
+export interface FuncionarioFichaTable {
+  pessoa_id: string;
+  cpf: string | null;
+  rg: string | null;
+  nascimento: string | null;
+  endereco: string | null;
+  contato_emergencia: string | null;
+  dados_pagamento: string | null;
+  observacoes: string | null;
+  admissao: string | null;
+  desligamento: string | null;
+  motivo_desligamento: string | null;
+  salario_centavos: number | null;
+  periodicidade: Periodicidade | null;
+  dias: ColumnType<number[] | null, string | null, string | null>;
+  atualizada_por: string | null;
+  atualizada_em: ColumnType<Date, Date | undefined, Date>;
+}
+
+export interface FuncionarioDocumentoTable {
+  id: Generated<string>;
+  pessoa_id: string;
+  nome: string;
+  tipo_mime: string;
+  tamanho: number;
+  arquivo: string;
+  enviado_por: string;
+  enviado_em: ColumnType<Date, Date | undefined, never>;
+  arquivado_em: Date | null;
+  arquivado_por: string | null;
+}
+
 export interface Database {
   auditoria: AuditoriaTable;
   pessoa: PessoaTable;
@@ -701,6 +739,8 @@ export interface Database {
   impressao: ImpressaoTable;
   faturamento_ajuste: FaturamentoAjusteTable;
   aparelho_restaurante: AparelhoRestauranteTable;
+  funcionario_ficha: FuncionarioFichaTable;
+  funcionario_documento: FuncionarioDocumentoTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;

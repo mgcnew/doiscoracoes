@@ -104,6 +104,7 @@ describe('configuração', () => {
       PIN_TENTATIVAS: 5,
       PIN_BLOQUEIO_MINUTOS: 15,
       CONFIAR_PROXY: false,
+      ARQUIVOS_DIR: 'arquivos',
     });
     expect(() => loadConfig({})).toThrow(/DATABASE_URL/);
     expect(() => loadConfig({ DATABASE_URL: 'mysql://u:p@h/d' })).toThrow(/Configuração inválida/);
