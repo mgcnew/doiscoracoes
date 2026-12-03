@@ -1,22 +1,65 @@
-import { useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { Avatar, Icon, IconButton, Modal } from '@/components/ui';
-import { BOTTOM_TABS } from '@/domain/access';
-import { moduloDoCaminho, podeVer } from '@/domain/user';
-import { useUser, useSession } from '@/app/session';
-import { services } from '@/services';
-import { cx } from '@/lib/cx';
-import { Logo } from './Logo';
-import { navFor } from './nav';
-import { AlertsDialog } from './AlertsDialog';
+import { useState, type ReactNode } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { Avatar, Icon, IconButton, Modal, Tooltip } from "@/components/ui";
+import { BOTTOM_TABS } from "@/domain/access";
+import { moduloDoCaminho, podeVer } from "@/domain/user";
+import { useUser, useSession } from "@/app/session";
+import { services } from "@/services";
+import { cx } from "@/lib/cx";
+import { Logo } from "./Logo";
+import { navFor } from "./nav";
+import { AlertsDialog } from "./AlertsDialog";
+import { useMenuRecolhido } from "./useMenuRecolhido";
+import { useScrollFades } from "@/hooks/useScrollFades";
+
+/**
+ * Parte do menu que rola quando a tela é baixa: sem barra visível, com um esmaecido
+ * na borda que ainda tem itens escondidos.
+ */
+function ListaRolavel({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  const { ref, acima, abaixo } = useScrollFades<HTMLDivElement>();
+  return (
+    <div className="relative min-h-0 flex-1">
+      <div
+        ref={ref}
+        className={cx(
+          "no-scrollbar h-full overflow-y-auto overscroll-contain",
+          className,
+        )}
+      >
+        {children}
+      </div>
+      <span
+        aria-hidden
+        className={cx(
+          "pointer-events-none absolute inset-x-0 top-0 h-6 bg-linear-to-b from-surface to-transparent transition-opacity",
+          acima ? "opacity-100" : "opacity-0",
+        )}
+      />
+      <span
+        aria-hidden
+        className={cx(
+          "pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-surface to-transparent transition-opacity",
+          abaixo ? "opacity-100" : "opacity-0",
+        )}
+      />
+    </div>
+  );
+}
 
 function isActive(pathname: string, path: string) {
-  return pathname === path || pathname.startsWith(path + '/');
+  return pathname === path || pathname.startsWith(path + "/");
 }
 
 /**
  * Layout interno responsivo.
- * - ≥ 1280 px: menu lateral completo (256 px), como no artboard desktop.
+ * - ≥ 1280 px: menu lateral completo (256 px), como no artboard desktop; pode ser recolhido ao trilho.
  * - 768–1279 px: trilho de ícones (76 px), como no artboard tablet.
  * - < 768 px: barra inferior de até 5 itens por perfil + "Mais".
  */
@@ -30,146 +73,221 @@ export function AppShell() {
     const mod = moduloDoCaminho(t.path);
     return !mod || podeVer(user, mod);
   });
-  const showMore = user.profile !== 'entregador';
+  const showMore = user.profile !== "entregador";
   const [moreOpen, setMoreOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const { recolhido, alternar: alternarMenu } = useMenuRecolhido();
 
   // Um item ativo por vez: o de caminho mais longo que casa com a URL.
-  const allPaths = [...groups.flatMap((g) => g.items.map((i) => i.path)), '/configuracoes'];
-  const activePath = allPaths.filter((p) => isActive(pathname, p)).sort((a, b) => b.length - a.length)[0];
-  const activeTab = tabs.map((t) => t.path).filter((p) => isActive(pathname, p)).sort((a, b) => b.length - a.length)[0];
+  const allPaths = [
+    ...groups.flatMap((g) => g.items.map((i) => i.path)),
+    "/configuracoes",
+  ];
+  const activePath = allPaths
+    .filter((p) => isActive(pathname, p))
+    .sort((a, b) => b.length - a.length)[0];
+  const activeTab = tabs
+    .map((t) => t.path)
+    .filter((p) => isActive(pathname, p))
+    .sort((a, b) => b.length - a.length)[0];
   const isRootTab = tabs.some((t) => t.path === pathname);
 
   const switchPerson = () => {
     setProfileOpen(false);
     setMoreOpen(false);
     signOut();
-    navigate('/entrar');
+    navigate("/entrar");
   };
 
   return (
     <div className="flex min-h-dvh bg-bg">
-      {/* Menu lateral completo */}
+      {/* Menu lateral completo (telas grandes, se não estiver recolhido) */}
       <nav
         aria-label="Menu principal"
-        className="sticky top-0 hidden h-dvh w-64 flex-none flex-col gap-[18px] overflow-y-auto border-r border-line bg-surface px-3.5 pt-5 pb-6 xl:flex"
-      >
-        <Link to="/" aria-label="Início" className="ml-1.5 block">
-          <Logo width={196} />
-        </Link>
-        <button
-          type="button"
-          onClick={() => setProfileOpen(true)}
-          className="flex items-center gap-2.5 rounded-12 border border-line bg-surface p-2.5 text-left text-ink hover:bg-hover"
-        >
-          <Avatar initials={user.initials} tone={user.avatar} size={36} />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-14 font-semibold">{user.name}</span>
-            <span className="text-13 text-meta">{user.roleLabel}</span>
-          </span>
-          <Icon name="chevronBaixo" size={18} />
-        </button>
-        <div className="flex flex-1 flex-col gap-3.5">
-          {groups.map((g) => (
-            <div key={g.label || 'inicio'} className="flex flex-col gap-0.5">
-              {g.label && <span className="px-2.5 pb-1 text-12 font-semibold text-label">{g.label}</span>}
-              {g.items.map((it) => {
-                const on = it.path === activePath;
-                return (
-                  <NavLink
-                    key={it.id}
-                    to={it.path}
-                    aria-current={on ? 'page' : undefined}
-                    className={cx(
-                      'flex items-center gap-3 rounded-10 px-2.5 py-[9px] text-15 no-underline',
-                      on ? 'bg-wine-50 font-semibold text-wine hover:text-wine' : 'font-medium text-ink-2 hover:bg-hover hover:text-ink-2',
-                    )}
-                  >
-                    <Icon name={it.icon} size={20} />
-                    <span className="flex-1">{it.label}</span>
-                    {it.badge && (
-                      <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-[11px] bg-wine px-[7px] text-12 font-bold text-white">
-                        {it.badge}
-                      </span>
-                    )}
-                  </NavLink>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-        {podeVer(user, 'configuracoes') && (
-          <NavLink
-            to="/configuracoes"
-            aria-current={activePath === '/configuracoes' ? 'page' : undefined}
-            className={cx(
-              'flex items-center gap-3 rounded-10 px-2.5 py-[9px] text-15 no-underline',
-              activePath === '/configuracoes' ? 'bg-wine-50 font-semibold text-wine' : 'text-body hover:bg-hover hover:text-body',
-            )}
-          >
-            <Icon name="config" size={20} />
-            <span>Configurações</span>
-          </NavLink>
+        className={cx(
+          "sticky top-0 h-dvh w-64 flex-none flex-col border-r border-line bg-surface",
+          recolhido ? "hidden" : "hidden xl:flex",
         )}
+      >
+        <div className="flex flex-col gap-3.5 px-3.5 pt-5 pb-3">
+          <Link to="/" aria-label="Início" className="ml-1.5 block">
+            <Logo width={176} />
+          </Link>
+          <button
+            type="button"
+            onClick={() => setProfileOpen(true)}
+            className="flex items-center gap-2.5 rounded-12 border border-line bg-surface p-2 text-left text-ink hover:bg-hover"
+          >
+            <Avatar initials={user.initials} tone={user.avatar} size={34} />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-14 font-semibold">
+                {user.name}
+              </span>
+              <span className="truncate text-13 text-meta">
+                {user.roleLabel}
+              </span>
+            </span>
+            <Icon name="chevronBaixo" size={18} />
+          </button>
+        </div>
+        <ListaRolavel className="px-3.5">
+          <div className="flex flex-col gap-2.5 py-1">
+            {groups.map((g) => (
+              <div key={g.label || "inicio"} className="flex flex-col gap-px">
+                {g.label && (
+                  <span className="px-2.5 pt-1 pb-0.5 text-12 font-semibold text-label">
+                    {g.label}
+                  </span>
+                )}
+                {g.items.map((it) => {
+                  const on = it.path === activePath;
+                  return (
+                    <NavLink
+                      key={it.id}
+                      to={it.path}
+                      aria-current={on ? "page" : undefined}
+                      className={cx(
+                        "flex min-h-10 items-center gap-3 rounded-10 px-2.5 py-1.5 text-15 leading-tight no-underline",
+                        on
+                          ? "bg-wine-50 font-semibold text-wine hover:text-wine"
+                          : "font-medium text-ink-2 hover:bg-hover hover:text-ink-2",
+                      )}
+                    >
+                      <Icon name={it.icon} size={20} />
+                      <span className="flex-1">{it.label}</span>
+                      {it.badge && (
+                        <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-[11px] bg-wine px-[7px] text-12 font-bold text-white">
+                          {it.badge}
+                        </span>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </ListaRolavel>
+        <div className="flex flex-col gap-px border-t border-line-2 px-3.5 pt-2 pb-4">
+          {podeVer(user, "configuracoes") && (
+            <NavLink
+              to="/configuracoes"
+              aria-current={
+                activePath === "/configuracoes" ? "page" : undefined
+              }
+              className={cx(
+                "flex min-h-10 items-center gap-3 rounded-10 px-2.5 py-1.5 text-15 no-underline",
+                activePath === "/configuracoes"
+                  ? "bg-wine-50 font-semibold text-wine hover:text-wine"
+                  : "font-medium text-ink-2 hover:bg-hover hover:text-ink-2",
+              )}
+            >
+              <Icon name="config" size={20} />
+              <span>Configurações</span>
+            </NavLink>
+          )}
+          <button
+            type="button"
+            onClick={alternarMenu}
+            className="flex min-h-10 items-center gap-3 rounded-10 border-0 bg-transparent px-2.5 py-1.5 text-left text-15 font-medium text-meta hover:bg-hover hover:text-ink-2"
+          >
+            <Icon name="chevronEsquerda" size={20} />
+            <span>Recolher menu</span>
+          </button>
+        </div>
       </nav>
 
-      {/* Trilho de ícones (tablet) */}
+      {/* Trilho de ícones: tablet, ou telas grandes com o menu recolhido */}
       <nav
         aria-label="Menu principal"
-        className="sticky top-0 hidden h-dvh w-[76px] flex-none flex-col items-center gap-3.5 overflow-y-auto border-r border-line bg-surface py-4 md:flex xl:hidden"
-      >
-        <button
-          type="button"
-          aria-label={`Perfil de ${user.name}, ${user.roleLabel.toLowerCase()}`}
-          onClick={() => setProfileOpen(true)}
-          className="rounded-full border-0 bg-transparent p-0"
-        >
-          <Avatar initials={user.initials} tone={user.avatar} size={44} />
-        </button>
-        {groups.map((g) => (
-          <div key={g.label || 'inicio'} className="flex flex-col items-center gap-1 border-t border-bar-bg pt-2">
-            {g.items.map((it) => {
-              const on = it.path === activePath;
-              return (
-                <NavLink
-                  key={it.id}
-                  to={it.path}
-                  aria-label={it.label}
-                  title={it.label}
-                  aria-current={on ? 'page' : undefined}
-                  className={cx(
-                    'relative flex h-12 w-[52px] items-center justify-center rounded-12 no-underline',
-                    on ? 'bg-wine-50 text-wine hover:text-wine' : 'text-body hover:bg-hover hover:text-body',
-                  )}
-                >
-                  <Icon name={it.icon} size={22} />
-                  {it.badge && (
-                    <span
-                      aria-hidden
-                      className="absolute top-1 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-[9px] bg-wine px-1 text-11 font-bold text-white"
-                    >
-                      {it.badge}
-                    </span>
-                  )}
-                </NavLink>
-              );
-            })}
-          </div>
-        ))}
-        {podeVer(user, 'configuracoes') && (
-          <NavLink
-            to="/configuracoes"
-            aria-label="Configurações"
-            title="Configurações"
-            className={cx(
-              'mt-auto flex h-12 w-[52px] items-center justify-center rounded-12 no-underline',
-              activePath === '/configuracoes' ? 'bg-wine-50 text-wine' : 'text-body hover:bg-hover hover:text-body',
-            )}
-          >
-            <Icon name="config" size={22} />
-          </NavLink>
+        className={cx(
+          "sticky top-0 h-dvh w-[76px] flex-none flex-col items-center border-r border-line bg-surface",
+          recolhido ? "hidden md:flex" : "hidden md:flex xl:hidden",
         )}
+      >
+        <div className="flex flex-col items-center pt-4 pb-2.5">
+          <Tooltip texto={`${user.name}, ${user.roleLabel.toLowerCase()}`}>
+            <button
+              type="button"
+              aria-label={`Perfil de ${user.name}, ${user.roleLabel.toLowerCase()}`}
+              onClick={() => setProfileOpen(true)}
+              className="rounded-full border-0 bg-transparent p-0"
+            >
+              <Avatar initials={user.initials} tone={user.avatar} size={42} />
+            </button>
+          </Tooltip>
+        </div>
+        <ListaRolavel className="w-full">
+          <div className="flex flex-col items-center gap-1.5 pb-1">
+            {groups.map((g) => (
+              <div
+                key={g.label || "inicio"}
+                className="flex flex-col items-center gap-0.5 border-t border-bar-bg pt-1.5"
+              >
+                {g.items.map((it) => {
+                  const on = it.path === activePath;
+                  return (
+                    <Tooltip key={it.id} texto={it.label}>
+                      <NavLink
+                        to={it.path}
+                        aria-label={it.label}
+                        aria-current={on ? "page" : undefined}
+                        className={cx(
+                          "relative flex h-11 w-[52px] items-center justify-center rounded-12 no-underline",
+                          on
+                            ? "bg-wine-50 text-wine hover:text-wine"
+                            : "text-body hover:bg-hover hover:text-body",
+                        )}
+                      >
+                        <Icon name={it.icon} size={22} />
+                        {it.badge && (
+                          <span
+                            aria-hidden
+                            className="absolute top-1 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-[9px] bg-wine px-1 text-11 font-bold text-white"
+                          >
+                            {it.badge}
+                          </span>
+                        )}
+                      </NavLink>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </ListaRolavel>
+        <div className="flex flex-col items-center gap-0.5 border-t border-line-2 pt-2 pb-4">
+          {podeVer(user, "configuracoes") && (
+            <Tooltip texto="Configurações">
+              <NavLink
+                to="/configuracoes"
+                aria-label="Configurações"
+                aria-current={
+                  activePath === "/configuracoes" ? "page" : undefined
+                }
+                className={cx(
+                  "flex h-11 w-[52px] items-center justify-center rounded-12 no-underline",
+                  activePath === "/configuracoes"
+                    ? "bg-wine-50 text-wine hover:text-wine"
+                    : "text-body hover:bg-hover hover:text-body",
+                )}
+              >
+                <Icon name="config" size={22} />
+              </NavLink>
+            </Tooltip>
+          )}
+          {/* Expandir só faz sentido onde o menu completo cabe. */}
+          <Tooltip texto="Expandir o menu" className="hidden xl:flex">
+            <button
+              type="button"
+              onClick={alternarMenu}
+              aria-label="Expandir o menu"
+              className="flex h-11 w-[52px] items-center justify-center rounded-12 border-0 bg-transparent text-meta hover:bg-hover hover:text-ink-2"
+            >
+              <Icon name="chevronDireita" size={22} />
+            </button>
+          </Tooltip>
+        </div>
       </nav>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -180,7 +298,12 @@ export function AppShell() {
               <Logo width={136} />
             </Link>
             <div className="flex items-center gap-2">
-              <IconButton icon="sino" label="Avisos (4)" dot onClick={() => setAlertsOpen(true)} />
+              <IconButton
+                icon="sino"
+                label="Avisos (4)"
+                dot
+                onClick={() => setAlertsOpen(true)}
+              />
               <button
                 type="button"
                 aria-label={`Perfil de ${user.name}`}
@@ -199,7 +322,9 @@ export function AppShell() {
         <nav
           aria-label="Navegação principal"
           className="sticky bottom-0 z-30 mt-auto grid border-t border-line bg-surface px-1.5 pt-1.5 pb-[max(22px,env(safe-area-inset-bottom))] md:hidden"
-          style={{ gridTemplateColumns: `repeat(${tabs.length + (showMore ? 1 : 0)}, minmax(0, 1fr))` }}
+          style={{
+            gridTemplateColumns: `repeat(${tabs.length + (showMore ? 1 : 0)}, minmax(0, 1fr))`,
+          }}
         >
           {tabs.map((t) => {
             const on = t.path === activeTab;
@@ -207,13 +332,20 @@ export function AppShell() {
               <NavLink
                 key={t.path}
                 to={t.path}
-                aria-current={on ? 'page' : undefined}
+                aria-current={on ? "page" : undefined}
                 className={cx(
-                  'flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-center text-12 leading-tight no-underline',
-                  on ? 'font-bold text-wine hover:text-wine' : 'font-medium text-support hover:text-support',
+                  "flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-center text-12 leading-tight no-underline",
+                  on
+                    ? "font-bold text-wine hover:text-wine"
+                    : "font-medium text-support hover:text-support",
                 )}
               >
-                <span className={cx('flex h-[30px] w-[52px] items-center justify-center rounded-[15px]', on && 'bg-wine-50')}>
+                <span
+                  className={cx(
+                    "flex h-[30px] w-[52px] items-center justify-center rounded-[15px]",
+                    on && "bg-wine-50",
+                  )}
+                >
                   <Icon name={t.icon} size={22} />
                 </span>
                 <span>{t.label}</span>
@@ -237,19 +369,30 @@ export function AppShell() {
       </div>
 
       {/* Menu completo no celular */}
-      <Modal open={moreOpen} onClose={() => setMoreOpen(false)} title="Menu" variant="sheet">
+      <Modal
+        open={moreOpen}
+        onClose={() => setMoreOpen(false)}
+        title="Menu"
+        variant="sheet"
+      >
         <div className="flex flex-col gap-3">
           {groups.map((g) => (
-            <div key={g.label || 'inicio'} className="flex flex-col gap-0.5">
-              {g.label && <span className="px-2.5 pb-1 text-12 font-semibold text-label">{g.label}</span>}
+            <div key={g.label || "inicio"} className="flex flex-col gap-0.5">
+              {g.label && (
+                <span className="px-2.5 pb-1 text-12 font-semibold text-label">
+                  {g.label}
+                </span>
+              )}
               {g.items.map((it) => (
                 <Link
                   key={it.id}
                   to={it.path}
                   onClick={() => setMoreOpen(false)}
                   className={cx(
-                    'flex min-h-11 items-center gap-3 rounded-10 px-2.5 text-15 no-underline',
-                    it.path === activePath ? 'bg-wine-50 font-semibold text-wine' : 'font-medium text-ink-2',
+                    "flex min-h-11 items-center gap-3 rounded-10 px-2.5 text-15 no-underline",
+                    it.path === activePath
+                      ? "bg-wine-50 font-semibold text-wine"
+                      : "font-medium text-ink-2",
                   )}
                 >
                   <Icon name={it.icon} size={20} />
@@ -263,8 +406,12 @@ export function AppShell() {
               ))}
             </div>
           ))}
-          {podeVer(user, 'configuracoes') && (
-            <Link to="/configuracoes" onClick={() => setMoreOpen(false)} className="flex min-h-11 items-center gap-3 rounded-10 px-2.5 text-15 text-body no-underline">
+          {podeVer(user, "configuracoes") && (
+            <Link
+              to="/configuracoes"
+              onClick={() => setMoreOpen(false)}
+              className="flex min-h-11 items-center gap-3 rounded-10 px-2.5 text-15 text-body no-underline"
+            >
               <Icon name="config" size={20} />
               Configurações
             </Link>
@@ -281,11 +428,17 @@ export function AppShell() {
       </Modal>
 
       {/* Perfil */}
-      <Modal open={profileOpen} onClose={() => setProfileOpen(false)} title={user.name} subtitle={user.roleLabel} width={380}>
+      <Modal
+        open={profileOpen}
+        onClose={() => setProfileOpen(false)}
+        title={user.name}
+        subtitle={user.roleLabel}
+        width={380}
+      >
         <p className="m-0 text-14 text-body">
           {services.auth.demo
-            ? 'Protótipo com dados de demonstração. O acesso é simulado: o perfil escolhido só muda o menu e a tela inicial.'
-            : 'Seu acesso é conferido pelo servidor. As telas ainda mostram dados de demonstração.'}
+            ? "Protótipo com dados de demonstração. O acesso é simulado: o perfil escolhido só muda o menu e a tela inicial."
+            : "Seu acesso é conferido pelo servidor. As telas ainda mostram dados de demonstração."}
         </p>
         <button
           type="button"

@@ -13,3 +13,4 @@ export { ToastProvider, useToast } from './Toast';
 export { EmptyState, LoadingRows, ErrorState } from './States';
 export { Avatar } from './Avatar';
 export type { AvatarTone } from './Avatar';
+export { Tooltip } from './Tooltip';
