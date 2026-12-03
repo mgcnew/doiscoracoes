@@ -42,6 +42,11 @@ interface SituacaoApi {
 
 const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', ...o });
 const hora = (iso: string) => fmt({ hour: '2-digit', minute: '2-digit' }).format(new Date(iso)).replace(':', 'h');
+/** "14h47" se for hoje; "02/12, 14h47" se o turno começou noutro dia (caixa esquecido aberto). */
+const horaOuDia = (iso: string) => {
+  const d = (x: Date) => fmt({ day: '2-digit', month: '2-digit' }).format(x);
+  return d(new Date(iso)) === d(new Date()) ? hora(iso) : `${d(new Date(iso))}, ${hora(iso)}`;
+};
 const dia = (iso: string) => {
   const d = new Date(iso);
   const semana = fmt({ weekday: 'short' }).format(d).replace('.', '');
@@ -116,7 +121,7 @@ async function recarregar(): Promise<void> {
       turno: {
         operador: t?.abertoPor.nome ?? '',
         turno: t ? TURNO[t.periodo] : '',
-        abertoAs: t ? hora(t.abertoEm) : '',
+        abertoAs: t ? horaOuDia(t.abertoEm) : '',
         fechaAs: t?.fechadoEm ? hora(t.fechadoEm) : '',
         anterior,
         contadoPadrao: '',

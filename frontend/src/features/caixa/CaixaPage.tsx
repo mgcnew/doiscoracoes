@@ -184,17 +184,23 @@ export function CaixaPage() {
             <strong className="font-bold">{brl(outrosTotal)}</strong>
           </Card>
 
-          <div className="flex flex-wrap items-start gap-5">
-            <Card as="section" radius={18} aria-labelledby="mov-t" className="flex min-w-0 flex-[2_1_560px] flex-col gap-1 px-4 py-3.5 md:px-[22px] md:py-5">
-              <h2 id="mov-t" className="m-0 mb-1.5 text-15 font-semibold md:mb-2 md:text-16">
-                <span className="md:hidden">Movimentos na gaveta</span>
-                <span className="hidden md:inline">Movimentos de dinheiro na gaveta</span>
-              </h2>
+          {/* Movimentos ocupam a largura; outros meios e fechamentos ficam empilhados ao lado. */}
+          <div className="grid items-start gap-3.5 md:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)]">
+            <Card as="section" radius={18} aria-labelledby="mov-t" className="flex min-w-0 flex-col px-4 pt-3.5 pb-1.5 md:px-[22px] md:pt-5 md:pb-2">
+              <div className="mb-1.5 flex items-baseline justify-between gap-3 md:mb-2">
+                <h2 id="mov-t" className="m-0 text-15 font-semibold md:text-16">
+                  <span className="md:hidden">Movimentos na gaveta</span>
+                  <span className="hidden md:inline">Movimentos de dinheiro na gaveta</span>
+                </h2>
+                <span className="text-13 text-meta">
+                  {moves.length} {moves.length === 1 ? 'movimento' : 'movimentos'}
+                </span>
+              </div>
               {[...moves].reverse().map((m, i) => {
                 const info = KIND_INFO[m.kind];
                 return (
                   <div key={i} className="flex items-center gap-2.5 border-t border-line-3 py-2.5 md:gap-3.5">
-                    <span className="hidden w-12 flex-none text-13 text-meta md:inline">{m.hora}</span>
+                    <span className="hidden w-12 flex-none text-13 text-meta tabular-nums md:inline">{m.hora}</span>
                     <span aria-hidden className={cx('flex size-9 flex-none items-center justify-center rounded-12', TONE_CLASSES[info.tone].pill)}>
                       <Icon name={KIND_ICON[m.kind] ?? 'dinheiro'} size={18} />
                     </span>
@@ -205,7 +211,10 @@ export function CaixaPage() {
                         {m.desc}
                       </span>
                     </span>
-                    <span className={cx('font-bold whitespace-nowrap', m.valor >= 0 ? 'text-ok-ink' : 'text-bad-ink', m.revertido && 'line-through opacity-60')} title={m.revertido ? 'Desfeito' : undefined}>
+                    <span
+                      className={cx('font-bold whitespace-nowrap tabular-nums', m.valor >= 0 ? 'text-ok-ink' : 'text-bad-ink', m.revertido && 'line-through opacity-60')}
+                      title={m.revertido ? 'Desfeito' : undefined}
+                    >
                       {m.valor >= 0 ? '+ ' : '− '}
                       {brl(Math.abs(m.valor))}
                     </span>
@@ -213,23 +222,28 @@ export function CaixaPage() {
                 );
               })}
             </Card>
-            <Card as="section" radius={18} aria-labelledby="out-t" className="hidden flex-[1_1_300px] flex-col gap-2.5 px-[22px] py-5 md:flex">
-              <h2 id="out-t" className="m-0 text-16 font-semibold">
-                Recebido no turno por outros meios
-              </h2>
-              {info.outrasFormas.map((o) => (
-                <div key={o.nome} className="flex justify-between gap-2 text-14">
-                  <span className="text-body">{o.nome}</span>
-                  <strong className="font-semibold">{brl(o.valor)}</strong>
+
+            <div className="hidden min-w-0 items-start gap-5 md:grid md:grid-cols-2 lg:flex lg:flex-col lg:items-stretch">
+              <Card as="section" radius={18} aria-labelledby="out-t" className="flex flex-col px-[22px] pt-5 pb-4">
+                <h2 id="out-t" className="m-0 mb-2 text-16 font-semibold">
+                  Recebido por outros meios
+                </h2>
+                {info.outrasFormas.map((o) => (
+                  <div key={o.nome} className={cx('flex justify-between gap-2 py-1 text-14', o.valor === 0 && 'text-meta')}>
+                    <span className={o.valor === 0 ? undefined : 'text-body'}>{o.nome}</span>
+                    <span className={cx('tabular-nums', o.valor > 0 && 'font-semibold text-ink')}>{brl(o.valor)}</span>
+                  </div>
+                ))}
+                <div className="mt-1.5 flex justify-between gap-2 border-t border-line-2 pt-2.5 text-14">
+                  <span className="font-semibold">Fora da gaveta</span>
+                  <strong className="font-bold tabular-nums">{brl(outrosTotal)}</strong>
                 </div>
-              ))}
-              <p className="m-0 mt-1 text-13 text-support">
-                Não passam pela gaveta. Pix e cartão são conferidos com o extrato e a maquininha; o que ficou com os entregadores é acertado com eles.
-              </p>
-            </Card>
-          </div>
-          <div id="historico" className="hidden md:block">
-            <History historico={info.historico} />
+                <p className="m-0 mt-2 text-13 text-support">Pix e cartão são conferidos no extrato e na maquininha; o que ficou com os entregadores é acertado com eles.</p>
+              </Card>
+              <div id="historico">
+                <History historico={info.historico} />
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -445,7 +459,7 @@ function Tile({ icon, tone, label, sub, onClick, strong }: { icon: IconName; ton
       type="button"
       onClick={onClick}
       className={cx(
-        'flex min-h-[88px] flex-col items-start gap-2 rounded-16 p-3.5 text-left md:min-h-[150px] md:p-4',
+        'flex min-h-[88px] flex-col items-start gap-2 rounded-16 p-3.5 text-left md:min-h-[132px] md:p-4',
         strong ? 'border-0 bg-wine text-white hover:bg-wine-700' : 'border-[1.5px] border-line bg-surface text-ink hover:bg-subtle',
       )}
     >
@@ -464,8 +478,9 @@ function Tile({ icon, tone, label, sub, onClick, strong }: { icon: IconName; ton
 function History({ historico, extra }: { historico: Fechamento[]; extra?: Fechamento }) {
   const rows = extra ? [extra, ...historico] : historico;
   return (
-    <Card as="section" radius={18} className="flex flex-col gap-1.5 p-[22px]">
-      <h2 className="m-0 mb-1.5 text-16 font-semibold">{extra ? 'Histórico de fechamentos' : 'Últimos fechamentos'}</h2>
+    <Card as="section" radius={18} className="flex flex-col px-[22px] pt-5 pb-2">
+      <h2 className="m-0 mb-2 text-16 font-semibold">{extra ? 'Histórico de fechamentos' : 'Últimos fechamentos'}</h2>
+      {rows.length === 0 && <p className="m-0 border-t border-line-3 py-3 text-14 text-meta">Nenhum turno fechado ainda.</p>}
       {rows.map((h) => (
         <div key={h.quando + h.quem} className="flex items-center justify-between gap-2.5 border-t border-line-3 py-2.5">
           <span className="flex flex-col">
