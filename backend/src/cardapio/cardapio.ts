@@ -8,6 +8,8 @@ import type { Database, EtapaPedido } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
 import { calcularLinhas, clientePeloTelefone, parametro, servicoDoCanal, soDigitos } from '../pedidos/pedidos.ts';
+import { registrarAviso, registrarComanda } from '../integracoes/eventos.ts';
+import { calcularTaxaEntrega, regraDeEntrega, rotaDoAmbiente, type CalculaRota } from '../integracoes/rota.ts';
 import { horariosSchema, situacaoDoHorario, type Horarios } from './horarios.ts';
 
 const HORARIOS_PADRAO: Horarios = { turnos: [{ id: 'noite', nome: 'Noite', inicio: '18:00', fim: '23:30' }], dias: {}, especiais: [] };
@@ -58,6 +60,8 @@ export async function cardapioPublico(db: Kysely<Database>, canal: 'retirada' | 
     catalogo,
     horario: situacaoDoHorario(await horarios(db), instante),
     taxaEntrega: await parametro(db, 'taxa_entrega_cardapio_centavos', 0),
+    /** Com o cálculo pela rota ligado, a taxa aparece depois do endereço. */
+    taxaPelaRota: !!rotaDoAmbiente() && !!(await regraDeEntrega(db)).origem,
     telefone: await parametro(db, 'telefone_restaurante', ''),
   };
 }
@@ -76,6 +80,8 @@ export const pedidoPublicoSchema = z
     /** FIN-035: intenção, não pagamento. */
     pagamento: z.enum(['pix', 'dinheiro', 'cartao']),
     trocoPara: z.number().int().positive().nullish(),
+    /** D-13: o cliente aceitou receber avisos deste pedido pelo WhatsApp. */
+    whatsapp: z.boolean().default(false),
     itens: z
       .array(z.object({ quantidade: z.number().int().min(1).max(20), sabores: z.array(z.uuid()).min(1).max(2), tamanhoId: z.uuid().nullish(), complementos: z.array(z.uuid()).max(10).default([]), observacao: z.string().trim().max(200).nullish() }))
       .min(1)
@@ -91,14 +97,28 @@ const PAGAMENTO = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão' } as con
  * direto em preparo com a confirmação automática ligada. A taxa de entrega é a de exemplo até o
  * cálculo pela rota (etapa 11b), marcada para a equipe conferir.
  */
-export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedidoPublicoSchema>, instante = new Date()) {
+export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedidoPublicoSchema>, instante = new Date(), rota: CalculaRota | null = rotaDoAmbiente()) {
   const d = pedidoPublicoSchema.parse(entrada);
   const existente = await db.selectFrom('pedido').select(['id', 'numero']).where('chave_publica', '=', d.chave).executeTakeFirst();
   if (existente) return acompanhar(db, d.chave);
   if (!situacaoDoHorario(await horarios(db), instante).aberto) throw new ErroDeRegra('fechado', 'O restaurante está fechado agora. Dá para ver o cardápio, mas não fazer pedido.', 409);
   const linhas = (await calcularLinhas(db, null, d.modo, d.itens.map((i) => ({ ...i, observacao: i.observacao ?? null, desconto: null })), instante)).map((l, ordem) => ({ ...l, ordem }));
   const automatica = await parametro(db, 'cardapio_confirmacao_automatica', false);
-  const taxa = d.modo === 'delivery' ? await parametro(db, 'taxa_entrega_cardapio_centavos', 0) : 0;
+  // EST-02: pela rota quando o cálculo está ligado; senão, a taxa fixa do cardápio, para a equipe conferir.
+  let taxa = 0;
+  let distancia: number | null = null;
+  let taxaMotivo: string | null = null;
+  if (d.modo === 'delivery') {
+    const r = await calcularTaxaEntrega(db, d.endereco ?? '', rota);
+    if (r.tipo === 'fora_da_area') throw new ErroDeRegra('fora_da_area', 'Este endereço fica fora da nossa área de entrega. Dá para retirar no balcão.');
+    if (r.tipo === 'rota') {
+      taxa = r.taxa;
+      distancia = r.metros;
+    } else {
+      taxa = await parametro(db, 'taxa_entrega_cardapio_centavos', 0);
+      taxaMotivo = `Taxa fixa do cardápio (${r.motivo})`;
+    }
+  }
   const telefone = soDigitos(d.telefone);
   const intencao = `${PAGAMENTO[d.pagamento]} na ${d.modo === 'delivery' ? 'entrega' : 'retirada'}${d.pagamento === 'dinheiro' && d.trocoPara ? `, troco para ${(d.trocoPara / 100).toFixed(2).replace('.', ',')}` : ''}`;
   const etapa: EtapaPedido = automatica ? 'preparo' : 'aguardando';
@@ -123,7 +143,10 @@ export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedi
         endereco: d.modo === 'delivery' ? (d.endereco ?? null) : null,
         taxa_entrega_centavos: taxa,
         taxa_calculada_centavos: taxa,
-        taxa_entrega_manual: d.modo === 'delivery',
+        taxa_entrega_manual: d.modo === 'delivery' && distancia === null,
+        taxa_entrega_motivo: taxaMotivo,
+        distancia_metros: distancia,
+        whatsapp_consentimento: d.whatsapp,
         observacao: d.observacao ?? null,
         etapa,
         preparo_em: automatica ? instante : null,
@@ -140,9 +163,15 @@ export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedi
       .values([
         { pedido_id: id, autor_id: null, evento: automatica ? 'Recebido pelo cardápio digital e enviado para preparo' : 'Recebido pelo cardápio digital' },
         { pedido_id: id, autor_id: null, evento: `Pagamento escolhido: ${intencao} (não confirmado)` },
-        ...(d.modo === 'delivery' ? [{ pedido_id: id, autor_id: null, evento: 'Taxa de entrega padrão do cardápio: conferir o endereço' }] : []),
+        ...(d.modo === 'delivery'
+          ? [{ pedido_id: id, autor_id: null, evento: distancia === null ? 'Taxa de entrega fixa do cardápio: conferir o endereço' : `Taxa pela rota: ${(distancia / 1000).toFixed(1).replace('.', ',')} km` }]
+          : []),
       ])
       .execute();
+    if (automatica) {
+      await registrarComanda(trx, id, 'novo', {}, instante);
+      await registrarAviso(trx, id, 'confirmado');
+    }
     await registrarAuditoria(trx, { autor_id: null, acao: 'pedido.cardapio', entidade: 'pedido', entidade_id: id, depois: { numero, ...d, telefone } });
   });
   avisarPedidos();

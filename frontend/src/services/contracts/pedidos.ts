@@ -18,7 +18,7 @@ export interface NewOrderInput {
   tipo: OrderType;
   mesa?: number;
   chamarPor?: string;
-  cliente?: { nome: string; tel: string; endereco: string; taxa: number };
+  cliente?: { nome: string; tel: string; endereco: string; taxa: number; motivoTaxa?: string };
   itens: Array<Required<Pick<OrderItem, 'q' | 'nome' | 'preco'>> & { obs?: string; ref?: string; item?: ItemMontado }>;
   imprimirComanda: boolean;
   /** Pedidos do cardápio digital entram aguardando confirmação. */
@@ -52,4 +52,6 @@ export interface PedidosService {
   /** Entregadores ativos, para escolher quem leva o delivery (C-07). */
   entregadores(): Promise<Array<{ id: string; nome: string }>>;
   contextoNovoPedido(): Promise<ContextoNovoPedido>;
+  /** EST-02: prévia da taxa pela rota; sem cálculo, diz por quê (FIN-040). Taxa em reais. */
+  taxaEntrega(endereco: string): Promise<{ tipo: 'rota'; taxa: number; km: number } | { tipo: 'fora_da_area'; km: number } | { tipo: 'manual'; motivo: string }>;
 }

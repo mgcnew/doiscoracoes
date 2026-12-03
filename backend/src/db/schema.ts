@@ -193,6 +193,9 @@ export interface PedidoTable {
   cliente_id: ColumnType<string | null, string | null | undefined, string | null>;
   pagamento_intencao: ColumnType<string | null, string | null | undefined, string | null>;
   chave_publica: ColumnType<string | null, string | null | undefined, string | null>;
+  distancia_metros: ColumnType<number | null, number | null | undefined, number | null>;
+  taxa_entrega_motivo: ColumnType<string | null, string | null | undefined, string | null>;
+  whatsapp_consentimento: Generated<boolean>;
   servico_centesimos: Generated<number>;
   servico_removido_em: Date | null;
   servico_removido_por: string | null;
@@ -597,6 +600,32 @@ export interface ClienteEnderecoTable {
   ativo: Generated<boolean>;
 }
 
+export type EventoAviso = 'confirmado' | 'pronto' | 'saiu' | 'recusado' | 'cancelado' | 'alterado';
+export type TipoComanda = 'novo' | 'acrescimo' | 'cancelamento' | 'mudanca_mesa';
+
+export interface ImpressaoTable {
+  id: Generated<string>;
+  pedido_id: string;
+  tipo: TipoComanda;
+  conteudo: ColumnType<unknown, string, string>;
+  criada_em: ColumnType<Date, never, never>;
+  impressa_em: Date | null;
+  impressa_por: string | null;
+}
+
+export interface NotificacaoTable {
+  id: Generated<string>;
+  pedido_id: string;
+  evento: EventoAviso;
+  telefone: string;
+  situacao: 'pendente' | 'enviada' | 'falhou' | 'desligada';
+  tentativas: Generated<number>;
+  erro: string | null;
+  mensagem_id: string | null;
+  criada_em: ColumnType<Date, never, never>;
+  atualizada_em: ColumnType<Date, Date | undefined, Date>;
+}
+
 export interface Database {
   auditoria: AuditoriaTable;
   pessoa: PessoaTable;
@@ -644,6 +673,8 @@ export interface Database {
   pendencia_fornecedor: PendenciaFornecedorTable;
   cliente: ClienteTable;
   cliente_endereco: ClienteEnderecoTable;
+  notificacao: NotificacaoTable;
+  impressao: ImpressaoTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;

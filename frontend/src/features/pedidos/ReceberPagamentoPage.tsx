@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Button, Card, Checkbox, EmptyState, Icon, LoadingRows, Modal, MoneyField, PayPicker, Segmented, SelectField, TextField, buttonClasses, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
-import { usePending } from '@/hooks/usePending';
 import { useUser } from '@/app/session';
 import { services } from '@/services';
 import type { Conta, DestinoPagamento, NovoPagamento, PagamentoConta } from '@/services/contracts/contas';
 import { PAY_LABEL, type PayMethod } from '@/domain/pagamento';
 import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { cupomHtml } from '@/domain/impressao';
+import { imprimirHtml } from '@/lib/imprimir';
 
 const METHODS: Array<{ value: PayMethod; label: string; icon: 'dinheiro' | 'pix' | 'cartao' }> = [
   { value: 'dinheiro', label: 'Dinheiro', icon: 'dinheiro' },
@@ -49,7 +50,6 @@ export function ReceberPagamentoPage() {
   const { id } = useParams();
   const numero = Number(id);
   const toast = useToast();
-  const pending = usePending();
 
   const [conta, setConta] = useState<Conta | null>(null);
   const [erroCarga, setErroCarga] = useState<string | null>(null);
@@ -190,7 +190,7 @@ export function ReceberPagamentoPage() {
             {resumo.map((p) => `${PAY_LABEL[p.meio]} ${brlCentavos(p.valor)}`).join(', ')}. {destinoResumo(resumo)} A {conta.titulo.toLowerCase()} está livre.
           </p>
           <div className="flex flex-wrap gap-2.5">
-            <Button className="h-12 px-[18px]" icon="imprimir" onClick={() => pending('Imprimir cupom')}>
+            <Button className="h-12 px-[18px]" icon="imprimir" onClick={() => void imprimirCupom(conta)}>
               Imprimir cupom
             </Button>
             <Link to="/mesas" className={buttonClasses('primary', 'md', false, 'h-12 px-[18px]')}>
@@ -401,9 +401,14 @@ export function ReceberPagamentoPage() {
             ) : quitada ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-14 bg-ok-bg px-4 py-3 text-ok-ink">
                 <strong className="font-semibold">Pedido pago. {destinoResumo(resumo)}</strong>
-                <Link to="/pedidos" className={buttonClasses('primary', 'md', false, 'h-11 px-4')}>
-                  Voltar aos pedidos
-                </Link>
+                <span className="flex gap-2">
+                  <Button className="h-11 px-4" icon="imprimir" onClick={() => void imprimirCupom(conta)}>
+                    Imprimir cupom
+                  </Button>
+                  <Link to="/pedidos" className={buttonClasses('primary', 'md', false, 'h-11 px-4')}>
+                    Voltar aos pedidos
+                  </Link>
+                </span>
               </div>
             ) : null}
           </Card>
@@ -585,5 +590,29 @@ function FiadoModal({ open, valor, onClose, onConfirm }: { open: boolean; valor:
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Cupom não fiscal do cliente (C-Q09), só quando alguém pede (INT-003). */
+async function imprimirCupom(conta: Conta) {
+  const restaurante = await services.impressao.restaurante();
+  const d = conta.devido;
+  const pagos = conta.pagamentos.filter((p) => !p.reversao && !p.revertido);
+  await imprimirHtml(
+    cupomHtml({
+      restaurante,
+      titulo: conta.titulo,
+      quando: new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).format(new Date()),
+      itens: conta.itens.map((i) => ({ descricao: `${i.quantidade}x ${i.descricao}`, total: i.total })),
+      totais: [
+        { rotulo: 'Produtos', valor: d.produtos },
+        ...(d.entrega ? [{ rotulo: 'Entrega', valor: d.entrega }] : []),
+        ...(d.servico ? [{ rotulo: `Serviço (${conta.servico.percentual}%)`, valor: d.servico }] : []),
+        ...(d.gorjeta ? [{ rotulo: 'Gorjeta', valor: d.gorjeta }] : []),
+        { rotulo: 'Total', valor: conta.total },
+      ],
+      pagamentos: pagos.map((p) => ({ rotulo: `${PAY_LABEL[p.meio]}${p.troco ? ` (troco ${brlCentavos(p.troco)})` : ''}`, valor: p.valor })),
+    }),
+    `Cupom ${conta.titulo}`,
   );
 }

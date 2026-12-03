@@ -8,6 +8,8 @@ import { useUser } from '@/app/session';
 import { tem } from '@/domain/user';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
+import { comandaHtml } from '@/domain/impressao';
+import { imprimirHtml } from '@/lib/imprimir';
 import { LIVE_STAGES, TYPE_TAG, isLive, matchesSearch, matchesType, nextStep, type Order, type TypeFilter } from '@/domain/pedidos';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
@@ -288,11 +290,18 @@ function OrderCard({ order: o, onAdvance, onRefuse, onCancel }: { order: Order; 
           </Button>
         </div>
       )}
-      {onCancel && (
-        <Button variant="ghost" size="sm" className="self-start px-0 text-bad-ink hover:bg-transparent" onClick={onCancel}>
-          Cancelar pedido
-        </Button>
-      )}
+      <span className="flex flex-wrap gap-x-4">
+        {(o.stage === 'preparo' || o.stage === 'pronto') && (
+          <Button variant="ghost" size="sm" className="self-start px-0 hover:bg-transparent" icon="imprimir" onClick={() => void reimprimir(o)}>
+            Reimprimir comanda
+          </Button>
+        )}
+        {onCancel && (
+          <Button variant="ghost" size="sm" className="self-start px-0 text-bad-ink hover:bg-transparent" onClick={onCancel}>
+            Cancelar pedido
+          </Button>
+        )}
+      </span>
       {o.tipo === 'mesa' && (o.stage === 'preparo' || o.stage === 'pronto') && (
         <ButtonLink to={`/pedidos/${o.id}/pagamento`} variant="ghost" size="sm" className="tap self-start px-0 hover:bg-transparent">
           Receber pagamento
@@ -300,4 +309,10 @@ function OrderCard({ order: o, onAdvance, onRefuse, onCancel }: { order: Order; 
       )}
     </article>
   );
+}
+
+/** INT-003: se a comanda não saiu (papel acabou, impressora desligada), imprime de novo pelo quadro. */
+function reimprimir(o: Order) {
+  const itens = o.itens.filter((i) => i.q - (i.cancelados ?? 0) > 0).map((i) => ({ quantidade: i.q - (i.cancelados ?? 0), descricao: i.nome, observacao: i.obs ?? null }));
+  return imprimirHtml(comandaHtml('novo', { numero: o.id, onde: o.onde, cliente: o.cliente ?? null, hora: o.hora, itens, observacao: null, aviso: 'Reimpressão' }), `Pedido #${o.id}`);
 }

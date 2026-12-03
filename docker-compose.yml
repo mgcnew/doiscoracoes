@@ -35,6 +35,10 @@ services:
       PORT: 3333
       LOG_LEVEL: ${LOG_LEVEL:-info}
       TZ: America/Sao_Paulo
+      # Integrações (etapa 11b): vazias, ficam desligadas. Ver backend/.env.example.
+      GOOGLE_MAPS_CHAVE: ${GOOGLE_MAPS_CHAVE:-}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_NUMERO_ID: ${WHATSAPP_NUMERO_ID:-}
     # Aberta na rede local para testar nos aparelhos do restaurante pelo Wi-Fi (EST-04).
     ports:
       - "${API_PORT:-3333}:3333"

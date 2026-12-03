@@ -8,6 +8,8 @@ import type { Db } from '../db/index.ts';
 import type { Canal, Database, EtapaPedido, PedidoItemTable } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { periodoParaDespacho } from '../entregas/pendencias.ts';
+import { registrarAviso, registrarComanda } from '../integracoes/eventos.ts';
+import { calcularTaxaEntrega, rotaDoAmbiente, type CalculaRota } from '../integracoes/rota.ts';
 import { taxaDeServico } from '../pagamentos/alocacao.ts';
 import { avisarPedidos } from './avisos.ts';
 
@@ -40,6 +42,8 @@ export const novoPedidoSchema = z
     clienteTelefone: opcional,
     endereco: opcional,
     taxaEntregaCentavos: z.number().int().min(0).nullish(),
+    /** FIN-040: motivo da taxa à mão (cálculo falhou, ou endereço fora da área liberado pela equipe). */
+    taxaEntregaMotivo: opcional,
     /** C-Q04: desconto ou frete grátis na taxa cobrada; a remuneração continua pela taxa calculada. */
     descontoEntrega: z.object({ valor: z.number().int().positive(), motivo: texto }).nullish(),
     observacao: opcional,
@@ -82,6 +86,8 @@ export interface PedidoDetalhe {
   taxaCalculada: number;
   descontoEntregaMotivo: string | null;
   taxaEntregaManual: boolean;
+  /** EST-02: distância da rota, quando a taxa veio do cálculo. */
+  distanciaMetros: number | null;
   subtotal: number;
   /** Taxa de serviço do pedido avulso (FIN-068); na mesa, a taxa é da comanda. */
   servico: number;
@@ -161,6 +167,7 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       taxaCalculada: p.taxa_calculada_centavos,
       descontoEntregaMotivo: p.desconto_entrega_motivo,
       taxaEntregaManual: p.taxa_entrega_manual,
+      distanciaMetros: p.distancia_metros,
       subtotal,
       servico,
       total: subtotal + p.taxa_entrega_centavos + servico,
@@ -244,14 +251,40 @@ export async function mesas(db: Kysely<Database>) {
  * calculado pelo catálogo **antes** de tirar o número: envio inválido não consome número
  * (C-Q10, critério 25). Pedido da equipe entra direto em preparo.
  */
-export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, instante = new Date()): Promise<PedidoDetalhe> {
+export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, instante = new Date(), rota: CalculaRota | null = rotaDoAmbiente()): Promise<PedidoDetalhe> {
   if (!pode(ator, 'ped_criar')) throw semPermissao();
   const d = novoPedidoSchema.parse(entrada);
   if (d.mesa != null) {
     const quantidade = await parametro(db, 'mesas_quantidade', 12);
     if (d.mesa > quantidade) throw new ErroDeRegra('mesa_invalida', `O salão tem ${quantidade} mesas`);
   }
-  const taxaCalculada = d.canal === 'delivery' ? (d.taxaEntregaCentavos ?? 0) : 0;
+  // EST-02, FIN-040 (INT-001): pela rota quando dá; à mão só quando o cálculo falha, ou para
+  // liberar um endereço fora da área, sempre com o motivo.
+  let taxaCalculada = 0;
+  let taxaManual = false;
+  let taxaMotivo: string | null = null;
+  let distancia: number | null = null;
+  if (d.canal === 'delivery') {
+    const r = await calcularTaxaEntrega(db, d.endereco ?? '', rota);
+    if (r.tipo === 'rota') {
+      taxaCalculada = r.taxa;
+      distancia = r.metros;
+    } else if (r.tipo === 'fora_da_area') {
+      const km = (r.metros / 1000).toFixed(1).replace('.', ',');
+      if (d.taxaEntregaCentavos == null || !d.taxaEntregaMotivo) {
+        throw new ErroDeRegra('fora_da_area', `O endereço fica a ${km} km, fora da área de entrega. Para entregar assim mesmo, informe a taxa e o motivo.`);
+      }
+      taxaCalculada = d.taxaEntregaCentavos;
+      taxaManual = true;
+      distancia = r.metros;
+      taxaMotivo = `Fora da área (${km} km): ${d.taxaEntregaMotivo}`;
+    } else {
+      if (d.taxaEntregaCentavos == null) throw new ErroDeRegra('taxa_obrigatoria', `${r.motivo}: informe a taxa de entrega`);
+      taxaCalculada = d.taxaEntregaCentavos;
+      taxaManual = true;
+      taxaMotivo = d.taxaEntregaMotivo ? `${r.motivo}: ${d.taxaEntregaMotivo}` : r.motivo;
+    }
+  }
   if (d.descontoEntrega) {
     if (d.canal !== 'delivery') throw new ErroDeRegra('dados_invalidos', 'Só delivery tem taxa de entrega');
     if (d.descontoEntrega.valor > taxaCalculada) throw new ErroDeRegra('desconto_invalido', 'O desconto passa da taxa de entrega');
@@ -288,7 +321,9 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
         taxa_calculada_centavos: taxaCalculada,
         desconto_entrega_motivo: d.descontoEntrega?.motivo ?? null,
         desconto_entrega_por: d.descontoEntrega ? ator.id : null,
-        taxa_entrega_manual: d.canal === 'delivery',
+        taxa_entrega_manual: taxaManual,
+        taxa_entrega_motivo: taxaMotivo,
+        distancia_metros: distancia,
         observacao: d.observacao,
         etapa: 'preparo',
         criado_por: ator.id,
@@ -302,11 +337,15 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
     await trx.insertInto('pedido_item').values(itens.map((i) => ({ ...i, pedido_id: id }))).execute();
     await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: 'Recebido e enviado para preparo' }).execute();
     if (d.canal === 'delivery') {
-      await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: 'Taxa de entrega informada pela equipe' }).execute();
+      await trx
+        .insertInto('pedido_evento')
+        .values({ pedido_id: id, autor_id: ator.id, evento: taxaManual ? `Taxa de entrega informada pela equipe${taxaMotivo ? `: ${taxaMotivo}` : ''}` : `Taxa pela rota: ${((distancia ?? 0) / 1000).toFixed(1).replace('.', ',')} km` })
+        .execute();
       if (d.descontoEntrega) {
         await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: `Desconto na entrega: ${d.descontoEntrega.motivo}` }).execute();
       }
     }
+    await registrarComanda(trx, id, 'novo', {}, instante);
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.criar', entidade: 'pedido', entidade_id: id, depois: { numero, ...d } });
     return id;
   });
@@ -389,6 +428,13 @@ export async function mudarEtapa(
       .where('id', '=', pedidoId)
       .execute();
     await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento }).execute();
+    // INT-002, INT-003: o pedido do cardápio confirmado vai para a cozinha; avisos ao cliente.
+    if (p.etapa === 'aguardando' && para === 'preparo') {
+      await registrarComanda(trx, pedidoId, 'novo', {}, instante);
+      await registrarAviso(trx, pedidoId, 'confirmado');
+    }
+    if (para === 'pronto' && p.etapa === 'preparo' && p.canal === 'retirada') await registrarAviso(trx, pedidoId, 'pronto');
+    if (para === 'entrega') await registrarAviso(trx, pedidoId, 'saiu');
     await registrarAuditoria(trx, {
       autor_id: ator.id,
       acao: 'pedido.etapa',
@@ -412,6 +458,7 @@ export async function recusarPedido(db: Db, ator: Ator, pedidoId: string, motivo
     if (p.etapa !== 'aguardando') throw new ErroDeRegra('etapa_invalida', `Só pedido aguardando confirmação pode ser recusado; o #${p.numero} já foi aceito`, 409);
     await trx.updateTable('pedido').set({ etapa: 'recusado', motivo_recusa: m, encerrado_em: new Date() }).where('id', '=', pedidoId).execute();
     await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Recusado: ${m}` }).execute();
+    await registrarAviso(trx, pedidoId, 'recusado');
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.recusar', entidade: 'pedido', entidade_id: pedidoId, motivo: m, antes: { etapa: p.etapa }, depois: { etapa: 'recusado' } });
   });
   avisarPedidos();
@@ -460,6 +507,11 @@ export async function cancelarItem(db: Db, ator: Ator, pedidoId: string, itemId:
       await trx.updateTable('pedido').set({ etapa: 'cancelado', motivo_cancelamento: m, encerrado_em: new Date() }).where('id', '=', pedidoId).execute();
       await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento: 'Pedido cancelado: sem itens' }).execute();
     }
+    // INT-003: a cozinha já recebeu a comanda; o cancelamento sai impresso para ela parar.
+    if (p.etapa === 'preparo' || p.etapa === 'pronto') {
+      await registrarComanda(trx, pedidoId, 'cancelamento', { itens: [{ quantidade: qtd, descricao: item.descricao, observacao: null }], aviso: `Cancelado: ${m}` });
+    }
+    await registrarAviso(trx, pedidoId, Number(ativos.n) === 0 ? 'cancelado' : 'alterado');
     await registrarAuditoria(trx, {
       autor_id: ator.id,
       acao: 'pedido.cancelar_item',
@@ -484,6 +536,11 @@ export async function cancelarPedido(db: Db, ator: Ator, pedidoId: string, motiv
     await trx.updateTable('pedido_item').set({ quantidade_cancelada: sql`quantidade` }).where('pedido_id', '=', pedidoId).execute();
     await trx.updateTable('pedido').set({ etapa: 'cancelado', motivo_cancelamento: m, encerrado_em: new Date() }).where('id', '=', pedidoId).execute();
     await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Cancelado: ${m}` }).execute();
+    if (p.etapa === 'preparo' || p.etapa === 'pronto') {
+      const itens = await trx.selectFrom('pedido_item').select(['quantidade', 'descricao']).where('pedido_id', '=', pedidoId).orderBy('ordem').execute();
+      await registrarComanda(trx, pedidoId, 'cancelamento', { itens: itens.map((i) => ({ quantidade: i.quantidade, descricao: i.descricao, observacao: null })), aviso: `Pedido inteiro cancelado: ${m}` });
+    }
+    await registrarAviso(trx, pedidoId, 'cancelado');
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.cancelar', entidade: 'pedido', entidade_id: pedidoId, motivo: m, antes: { etapa: p.etapa }, depois: { etapa: 'cancelado' } });
   });
   avisarPedidos();
@@ -515,6 +572,10 @@ export async function acrescentarItens(db: Db, ator: Ator, pedidoId: string, ite
       .insertInto('pedido_evento')
       .values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Acrescentado: ${resumo}${destacar ? (p.etapa === 'entrega' ? ' (com o entregador na rua)' : ' (depois de pronto)') : ''}` })
       .execute();
+    if (p.etapa !== 'aguardando') {
+      await registrarComanda(trx, pedidoId, 'acrescimo', { itens: linhas.map((l) => ({ quantidade: l.quantidade, descricao: l.descricao, observacao: l.observacao ?? null })), aviso: 'Acréscimo ao pedido' }, instante);
+    }
+    await registrarAviso(trx, pedidoId, 'alterado');
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.acrescentar', entidade: 'pedido', entidade_id: pedidoId, antes: { etapa: p.etapa }, depois: { itens: validados } });
   });
   avisarPedidos();
@@ -591,6 +652,9 @@ export async function transferirMesa(db: Db, ator: Ator, deMesa: number, paraMes
         .insertInto('pedido_evento')
         .values(pedidos.map((p) => ({ pedido_id: p.id, autor_id: ator.id, evento: `Transferido da mesa ${deMesa} para a mesa ${paraMesa}: ${m}` })))
         .execute();
+      // INT-003: só os que a cozinha ainda está fazendo precisam do aviso.
+      const naCozinha = await trx.selectFrom('pedido').select('id').where('comanda_id', '=', destino).where('etapa', 'in', ['preparo', 'pronto']).where('id', 'in', pedidos.map((p) => p.id)).execute();
+      for (const p of naCozinha) await registrarComanda(trx, p.id, 'mudanca_mesa', { aviso: `Mudou da mesa ${deMesa} para a mesa ${paraMesa}` });
     }
     await trx.updateTable('comanda').set({ fechada_em: new Date() }).where('id', '=', origem.id).execute();
     await registrarAuditoria(trx, {
@@ -659,6 +723,9 @@ export async function transferirItem(db: Db, ator: Ator, pedidoId: string, itemI
       { pedido_id: pedidoId, autor_id: ator.id, evento: `Transferido ${texto_} para a mesa ${paraMesa} (#${numero})` },
       { pedido_id: id, autor_id: ator.id, evento: `Recebido da mesa ${p.mesa} (#${p.numero}): ${texto_}` },
     ]).execute();
+    if (p.etapa === 'preparo' || p.etapa === 'pronto') {
+      await registrarComanda(trx, id, 'mudanca_mesa', { itens: [{ quantidade: qtd, descricao: item.descricao, observacao: item.observacao }], aviso: `Da mesa ${p.mesa} (#${p.numero}) para a mesa ${paraMesa}` });
+    }
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.transferir_item', entidade: 'pedido', entidade_id: pedidoId, depois: { item: itemId, quantidade: qtd, paraMesa, novoPedido: id } });
     return id;
   });

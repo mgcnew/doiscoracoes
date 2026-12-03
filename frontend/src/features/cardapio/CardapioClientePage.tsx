@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { Button, ErrorState, Icon, LoadingRows, Radio, Segmented, TextField } from '@/components/ui';
+import { Button, Checkbox, ErrorState, Icon, LoadingRows, Radio, Segmented, TextField } from '@/components/ui';
 import { Logo } from '@/components/layout/Logo';
 import { services } from '@/services';
 import { useResource } from '@/hooks/useResource';
@@ -59,6 +59,8 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const [mode, setMode] = useState<'entrega' | 'retirada'>('entrega');
   const [addr, setAddr] = useState(cliente.enderecos[0]?.id ?? '');
   const [enderecoTexto, setEnderecoTexto] = useState('');
+  const [taxaDoEndereco, setTaxaDoEndereco] = useState<{ taxa: number } | { foraDaArea: true } | null>(null);
+  const [whatsapp, setWhatsapp] = useState(false);
   const [chave, setChave] = useState(novaChave);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -84,7 +86,8 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const sub = cart.reduce((t, c) => t + (byId(c.id)?.preco ?? 0) * c.q, 0);
   const count = cart.reduce((t, c) => t + c.q, 0);
   const endereco = cliente.enderecos.find((a) => a.id === addr);
-  const fee = mode === 'entrega' ? (endereco?.taxa ?? cardapio.taxaEntrega ?? 0) : 0;
+  const fee = mode === 'entrega' ? (endereco?.taxa ?? (taxaDoEndereco && 'taxa' in taxaDoEndereco ? taxaDoEndereco.taxa : (cardapio.taxaEntrega ?? 0))) : 0;
+  const foraDaArea = mode === 'entrega' && !endereco && !!taxaDoEndereco && 'foraDaArea' in taxaDoEndereco;
   const enderecoFinal = endereco ? `${endereco.l1}, ${endereco.l2}` : enderecoTexto.trim();
   const total = sub + fee;
   const payWhen = mode === 'entrega' ? 'entrega' : 'retirada';
@@ -116,6 +119,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
             preco: p?.preco ?? 0,
           };
         }),
+        whatsapp,
       });
       setOrder(o);
       setErro('');
@@ -368,7 +372,15 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                       value={enderecoTexto}
                       placeholder="Rua, número, bairro e complemento"
                       autoComplete="street-address"
-                      onChange={(e) => setEnderecoTexto(e.target.value)}
+                      onChange={(e) => (setEnderecoTexto(e.target.value), setTaxaDoEndereco(null))}
+                      onBlur={(e) => {
+                        if (e.target.value.trim().length >= 5)
+                          void services.cardapio
+                            .taxaEntrega(e.target.value.trim())
+                            .then(setTaxaDoEndereco)
+                            .catch(() => setTaxaDoEndereco(null));
+                      }}
+                      error={foraDaArea ? 'Este endereço fica fora da nossa área de entrega. Dá para retirar no balcão.' : undefined}
                     />
                   ) : (
                     <button
@@ -380,8 +392,8 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                       Usar outro endereço
                     </button>
                   )}
-                  {cliente.enderecos.length === 0 && cardapio.taxaEntrega !== null && (
-                    <span className="text-13 text-support">Taxa de entrega de {brl(cardapio.taxaEntrega)}. O restaurante confere o endereço ao confirmar.</span>
+                  {cliente.enderecos.length === 0 && !foraDaArea && (
+                    <span className="text-13 text-support">Taxa de entrega de {brl(fee)}. O restaurante confere o endereço ao confirmar.</span>
                   )}
                 </div>
               )}
@@ -417,6 +429,9 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                   </label>
                 )}
               </div>
+              <Checkbox checked={whatsapp} onChange={setWhatsapp}>
+                Quero receber avisos deste pedido pelo WhatsApp
+              </Checkbox>
               <section className="flex flex-col gap-1.5 text-15">
                 <div className="flex justify-between">
                   <span className="text-body">Produtos</span>
@@ -444,7 +459,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 variant="primary"
                 size="lg"
                 block
-                disabled={cart.length === 0 || !aberto || enviando}
+                disabled={cart.length === 0 || !aberto || enviando || foraDaArea}
                 className="h-14 rounded-16 shadow-pop"
                 onClick={() => void place()}
               >

@@ -26,6 +26,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.9 | 02/12/2026 | Maquininha, conciliação, repasse de serviço e gorjeta, adiantamentos e retirada pelo caixa (etapa 9b), registrados como FNC-002, a confirmar |
 | 1.10 | 02/12/2026 | Compras, fornecedores e estoque no backend (etapa 10): permissões e detalhes registrados como COM-001, a confirmar |
 | 1.11 | 02/12/2026 | Cardápio do cliente, clientes e horários no backend (etapa 11a): detalhes registrados como CAR-001, a confirmar; horários de exemplo no sistema (seção 6) |
+| 1.12 | 03/12/2026 | Integrações (etapa 11b), com decisões do proprietário de 03/12/2026: taxa manual só quando o cálculo falha e liberação fora da área pela equipe (INT-001), avisos pelo WhatsApp (INT-002), comandas impressas na Celark do caixa e cupom sob pedido (INT-003). Item 7 da seção 8 resolvido quanto à cozinha. A partir desta versão, regra que falta é decidida com o proprietário antes de implementar |
 
 ### Limites de integridade desta versão
 
@@ -136,6 +137,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 - **[PD]** pacote de decisões aprovadas;
 - **[R01]** resposta ou aceite do proprietário na reconciliação de 01/12/2026;
 - **[R02]** resposta do proprietário no chat de 02/12/2026;
+- **[R03]** resposta do proprietário no chat de 03/12/2026 (integrações);
 - **[IMPL]** detalhe decidido na implementação, onde as regras não dizem; fica marcado até o proprietário confirmar;
 - **[Base]** `docs/BASE_DOCUMENTO_MESTRE.md`.
 
@@ -326,6 +328,14 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 | FIN-037 | Usuário autorizado pode alterar pedido confirmado em qualquer etapa, inclusive despachado, **sem avaliação prévia obrigatória da etapa**; histórico e recálculo de preços, descontos e saldo, com cobrança complementar ou estorno, e auditoria. Alteração é diferente de cancelamento (C-Q03). | [PT] | aprovada |
 | FIN-038 | Alteração de pedido despachado sincroniza e destaca a mudança para o entregador; nova preparação, retirada ou endereço gera pendência operacional, sem bloquear; auditoria de antes e depois, responsável, data e hora, notificações e efeitos financeiros. | [PT] | aprovada |
 
+### 4.11a Integrações (etapa 11b)
+
+| ID | Regra | Fonte | Situação |
+|----|-------|-------|----------|
+| INT-001 | **Taxa de entrega à mão.** Com o cálculo pela rota funcionando, a taxa é sempre a calculada (FIN-040 mantida: a manual só vale quando o cálculo falha, com o motivo registrado). Endereço acima da distância máxima é recusado no cardápio do cliente; a **equipe pode liberar**, informando a taxa e o motivo. | [R03] | aprovada |
+| INT-002 | **Avisos pelo WhatsApp** (D-13), só para quem aceitou no cardápio: pedido confirmado, pedido alterado (a cada alteração), pronto para retirar, saiu para entrega, recusado ou cancelado (com o motivo). Cada aviso tem histórico: enviado, falhou (depois de 3 tentativas) ou não enviado por integração desligada. | [R03] | aprovada |
+| INT-003 | **Comandas na Celark do caixa.** A cozinha não tem impressora: a comanda sai na Celark do caixa e é levada à cozinha. Saem sozinhas: pedido novo (o do cardápio, depois de confirmado), itens acrescentados, itens cancelados e mudança de mesa, estes dois só quando a cozinha já tinha recebido o pedido. O cupom não fiscal do cliente sai só quando alguém pede. | [R03] | aprovada |
+
 ### 4.12 Decisões da Base (DEC-1 a DEC-16) e divergências D-01 a D-15
 
 Quando a coluna "Resolvida por" cita outro ID, a regra vigente é a daquele ID.
@@ -502,9 +512,9 @@ Nenhum item. O backend foi autorizado em 02/12/2026 (DEC-13).
 | 2 | **Domínio:** conferir no painel da Hostinger (hPanel → Domínios) o nome exato, a terminação e o vencimento. Em 01/12/2026, `pizzariadoiscoracoes.com.br` e `pizzariadoiscoracoes.com` **não existiam no DNS público** (o nome pode ser outro, ou o domínio pode ter vencido) | Proprietário | Antes da homologação; conferir logo, pelo risco de outra pessoa registrar | Pendente |
 | 3 | **Acesso à VPS da Hostinger:** plano, sistema operacional e se já há algo instalado | Proprietário | Antes da homologação | Pendente (sem acesso no momento) |
 | 4 | **Conta Google Cloud com faturamento**, para o cálculo de rota (EST-02). Sem ela, vale a taxa manual (FIN-040) | Proprietário, com passo a passo do desenvolvimento | Antes do módulo de entregas ir ao ar | Pendente |
-| 5 | **WhatsApp oficial:** número dedicado e conta Meta Business verificada (D-13). A aprovação pode levar semanas | Proprietário | Começar cedo; não bloqueia o resto | Pendente |
+| 5 | **WhatsApp oficial:** número dedicado e conta Meta Business verificada (D-13), e os seis modelos de mensagem aprovados (dc_confirmado, dc_alterado, dc_pronto, dc_saiu, dc_recusado, dc_cancelado). A aprovação pode levar semanas | Proprietário | Começar cedo; não bloqueia o resto | Pendente |
 | 6 | **Teste de impressão** na Celark do caixa (EST-09) | Proprietário, com o desenvolvimento | Antes da homologação | Pendente |
-| 7 | **Aparelhos:** tablets e celulares que serão usados e **como a cozinha recebe os pedidos**, já que não terá impressora no início (tela fixa ou aviso pelo atendente) | Proprietário | Antes da homologação | Pendente |
+| 7 | **Aparelhos:** tablets e celulares que serão usados, e qual computador do caixa fica ligado à Celark com a tela da impressora aberta. A forma de a cozinha receber os pedidos foi decidida (INT-003) | Proprietário | Antes da homologação | Pendente |
 | 9 | **Data da virada.** O uso em paralelo já foi decidido (EST-08) | Proprietário | Antes da virada | Pendente |
 | 10 | **CNPJ e endereço** para os comprovantes não fiscais | Proprietário | Antes da virada | Pendente |
 | 11 | **Parâmetros da seção 6** (taxa de entrega, percentual da taxa de serviço, contas, bandeiras, horários, categorias, alertas) | Proprietários, em Configurações | Na virada | Pendente; não bloqueia o desenvolvimento |

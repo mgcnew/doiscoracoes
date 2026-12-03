@@ -12,6 +12,9 @@ let nextId = 1053;
 const patchOrder = (id: number, fn: (o: Order) => Order) => store.set((list) => list.map((o) => (o.id === id ? fn(o) : o)));
 
 export const mockPedidos: PedidosService = {
+  async taxaEntrega() {
+    return { tipo: 'manual', motivo: 'Na demonstração a taxa vem do cadastro da cliente' };
+  },
   snapshot: () => store.get(),
   subscribe: (l) => store.subscribe(l),
   async update(id, patch) {

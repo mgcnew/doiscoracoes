@@ -48,6 +48,8 @@ export interface PedidoCardapio {
   /** Reais. */
   trocoPara: number | null;
   itens: Array<{ id: string; q: number; nome: string; preco: number }>;
+  /** D-13: aceitou receber avisos deste pedido pelo WhatsApp. */
+  whatsapp: boolean;
 }
 
 export interface Acompanhamento {

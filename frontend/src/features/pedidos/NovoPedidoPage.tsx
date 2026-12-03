@@ -53,6 +53,19 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   // Com a API, o cliente do delivery é digitado; o cadastro de clientes entra na etapa 11.
   const [cliente, setCliente] = useState(clienteDelivery);
   const [taxaTexto, setTaxaTexto] = useState(clienteDelivery.taxa ? brlInput(clienteDelivery.taxa) : '');
+  // EST-02, FIN-040 (INT-001): pela rota quando calcula; à mão só se falhar ou para liberar fora da área.
+  const [rota, setRota] = useState<Awaited<ReturnType<typeof services.pedidos.taxaEntrega>> | null>(null);
+  const [motivoTaxa, setMotivoTaxa] = useState('');
+  const consultarRota = (endereco: string) => {
+    if (endereco.trim().length < 5) return setRota(null);
+    services.pedidos
+      .taxaEntrega(endereco)
+      .then((r) => {
+        setRota(r);
+        if (r.tipo === 'rota') setTaxaTexto(brlInput(r.taxa));
+      })
+      .catch(() => setRota({ tipo: 'manual', motivo: 'Sem resposta do cálculo da rota' }));
+  };
   const [erro, setErro] = useState('');
   const byId = (id: string) => produtos.find((p) => p.id === id);
   const linha = (c: CartLine) => (c.montado ? { nome: c.montado.nome, preco: c.montado.preco } : byId(c.id));
@@ -91,7 +104,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         tipo: type,
         mesa: type === 'mesa' ? mesa : undefined,
         chamarPor: type === 'balcao' ? chamarPor : undefined,
-        cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), taxa: fee } : undefined,
+        cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), taxa: fee, motivoTaxa: motivoTaxa.trim() || undefined } : undefined,
         itens: cart.map((c) => {
           const p = linha(c);
           return { q: c.q, nome: p?.nome ?? c.id, preco: p?.preco ?? 0, obs: c.obs, ref: c.id, ...(c.montado && { item: c.montado.item }) };
@@ -172,8 +185,24 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           <div className="grid w-full gap-2 sm:grid-cols-[1fr_1fr_2fr_120px]">
             <TextField label="Cliente" value={cliente.nome} onChange={(e) => setCliente({ ...cliente, nome: e.target.value })} />
             <TextField label="Telefone" value={cliente.tel} inputMode="tel" onChange={(e) => setCliente({ ...cliente, tel: e.target.value })} />
-            <TextField label="Endereço" value={cliente.endereco} onChange={(e) => setCliente({ ...cliente, endereco: e.target.value })} />
-            <MoneyField label="Taxa de entrega" value={taxaTexto} onChange={(e) => setTaxaTexto(e.target.value)} />
+            <TextField label="Endereço" value={cliente.endereco} onChange={(e) => (setCliente({ ...cliente, endereco: e.target.value }), setRota(null))} onBlur={(e) => consultarRota(e.target.value)} />
+            <MoneyField
+              label="Taxa de entrega"
+              value={taxaTexto}
+              readOnly={rota?.tipo === 'rota'}
+              hint={rota?.tipo === 'rota' ? `${rota.km.toFixed(1).replace('.', ',')} km pela rota` : undefined}
+              onChange={(e) => setTaxaTexto(e.target.value)}
+            />
+            {rota && rota.tipo !== 'rota' && (
+              <div className="flex flex-col gap-1.5 sm:col-span-4">
+                <span role="note" className="text-13 font-medium text-warn-ink">
+                  {rota.tipo === 'fora_da_area'
+                    ? `O endereço fica a ${rota.km.toFixed(1).replace('.', ',')} km, fora da área. Para entregar assim mesmo, informe a taxa e o motivo.`
+                    : `${rota.motivo}. Informe a taxa; fica marcada como manual.`}
+                </span>
+                <TextField label={rota.tipo === 'fora_da_area' ? 'Motivo para entregar fora da área' : 'Motivo (opcional)'} value={motivoTaxa} onChange={(e) => setMotivoTaxa(e.target.value)} />
+              </div>
+            )}
           </div>
         )}
         {type === 'delivery' && services.auth.demo && (

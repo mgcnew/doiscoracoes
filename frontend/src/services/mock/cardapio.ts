@@ -27,6 +27,9 @@ export const mockCardapio: CardapioService = {
     enviados.set(p.chave, r);
     return { ...r, etapa: 'aguardando', situacao: 'Esperando o restaurante confirmar' };
   },
+  async taxaEntrega() {
+    return { taxa: 8 };
+  },
   async acompanhar(chave) {
     const r = enviados.get(chave);
     if (!r) throw new Error('Pedido não encontrado');

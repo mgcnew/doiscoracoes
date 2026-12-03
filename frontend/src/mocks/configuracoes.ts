@@ -8,12 +8,8 @@ export const CONFIGURACOES: Configuracoes = {
     { titulo: 'Noite, pizzaria', horario: '18h às 23h30', destaque: 'Pizzas em destaque' },
   ],
   horarios: Object.fromEntries(DIAS.map((d) => [d, { almoco: true, noite: d !== 'Segunda' }])) as Configuracoes['horarios'],
-  taxasEntrega: [
-    { faixa: 'Até 2 km', valor: 6 },
-    { faixa: 'De 2 a 4 km', valor: 8 },
-    { faixa: 'De 4 a 6 km', valor: 10 },
-    { faixa: 'De 6 a 8 km', valor: 12 },
-  ],
+  entrega: { base: 8, kmBase: 3, porKm: 1.5, maxKm: 8, origem: '' },
+  integracoes: { rota: false, whatsapp: false },
   caixa: { fundoFixo: 200, limiteDespesa: 150, categorias: ['Gelo', 'Gás de cozinha', 'Hortifrúti', 'Embalagens', 'Limpeza'] },
   impressoras: [
     { nome: 'Impressora da cozinha', uso: 'Comandas dos pedidos confirmados', ok: true, situacao: 'Conectada' },

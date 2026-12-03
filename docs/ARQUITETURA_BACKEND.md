@@ -230,6 +230,20 @@ Erros: `400 dados_invalidos`, `401 sem_sessao` ou `codigo_errado`, `403 sem_perm
 | `PUT /configuracoes/horarios`, `PUT /configuracoes/cardapio`, `PUT /clientes/:id/credito` | Acesso total |
 | `GET/POST /clientes`, `POST /clientes/:id/enderecos` | `ped_criar` ou `cx_proprio` |
 
+### 3.13 Integrações (`src/integracoes/`, etapa 11b)
+
+- **Chaves no ambiente**, nunca no banco nem na tela: `GOOGLE_MAPS_CHAVE`, `WHATSAPP_TOKEN`, `WHATSAPP_NUMERO_ID` (ver `.env.example`). Vazias, a integração fica desligada. Os testes apagam essas variáveis.
+- **Taxa pela rota** (`rota.ts`): `taxaPelaDistancia` (EST-02) e `calcularTaxaEntrega`, que devolve `rota`, `fora_da_area` ou `manual` com o motivo; o pedido da equipe e o do cardápio calculam no servidor (INT-001). O cálculo é injetável (`CalculaRota`) para teste.
+- **Eventos** (`eventos.ts`): dentro da transação da operação, `registrarComanda` põe a comanda na fila `impressao` (INT-003) e `registrarAviso` põe o aviso em `notificacao` (INT-002, só com `whatsapp_consentimento`). Depois do commit, o ouvinte dos avisos ao vivo chama `enviarAvisosPendentes` (WhatsApp Cloud API, modelos `dc_<evento>`, até 3 tentativas).
+- **Impressão:** a VPS não alcança a rede do restaurante, então a tela `/impressao` do frontend, aberta no computador ligado à Celark, busca a fila e imprime pelo navegador (80 mm). `marcarImpressa` garante uma impressão por comanda.
+
+| Rota | Quem |
+|------|------|
+| `GET /entregas/taxa` | Com sessão |
+| `GET /publico/taxa` | Sem login (só a taxa ou "fora da área") |
+| `GET /configuracoes/integracoes`, `GET /impressoes/pendentes`, `POST /impressoes/:id/impressa`, `GET /pedidos/:id/avisos` | Com sessão |
+| `PUT /configuracoes/entrega`, `PUT /configuracoes/restaurante` | Acesso total |
+
 Dados de exemplo (produtos e preços do design, bordas e promoção inventadas; só com o catálogo vazio):
 
 ```bash

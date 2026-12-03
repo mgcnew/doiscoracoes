@@ -2,7 +2,7 @@
 
 Plano aprovado pelo proprietário em 02/12/2026. As etapas seguem a ordem em que uma depende da outra. Uma etapa só fica **concluída** quando dá para testar o resultado na tela, não só no backend. A situação é atualizada a cada entrega; as regras continuam no `docs/DOCUMENTO_MESTRE.md`.
 
-**Onde estamos:** etapas 1 a 10 concluídas e a 11a (cardápio do cliente, clientes e horários) feita; falta a 11b (rota do Google, WhatsApp, impressão). Pelo esforço, perto de 65% do total: o que falta depende mais de integrações externas e da homologação.
+**Onde estamos:** etapas 1 a 11 concluídas; a próxima é a 12 (painel e relatórios). Pelo esforço, perto de 75% do total: as integrações estão prontas e ligam quando chegarem as chaves do Google e da Meta.
 
 | # | Etapa | Conteúdo | Situação |
 |---|-------|----------|----------|
@@ -16,7 +16,7 @@ Plano aprovado pelo proprietário em 02/12/2026. As etapas seguem a ordem em que
 | 8 | Entregas e acerto do entregador | Despacho, dinheiro e Pix com o entregador, remuneração, acerto parcial | ✅ Concluída (falta você conferir com a API e confirmar a ENT-001) |
 | 9 | Financeiro | Contas a pagar e a receber, fiado, contas financeiras, recebíveis da maquininha, adiantamentos | ✅ Concluída (falta você conferir com a API e confirmar a FNC-001 e a FNC-002) |
 | 10 | Compras, fornecedores e estoque | Compra com nota (XML), recebimento, contagem, alertas | ✅ Concluída (falta você conferir com a API e confirmar a COM-001) |
-| 11 | Cardápio do cliente e integrações | Cardápio público, taxa de entrega pelo Google, WhatsApp, impressão na Celark | 🔶 11a feita (cardápio, clientes, horários); falta a 11b (integrações) |
+| 11 | Cardápio do cliente e integrações | Cardápio público, taxa de entrega pelo Google, WhatsApp, impressão na Celark | ✅ Concluída (Google e WhatsApp ligam com as chaves dos itens 4 e 5 da seção 8; falta você confirmar a CAR-001) |
 | 12 | Painel e relatórios | Indicadores da FIN-058, relatórios gerenciais | ⬜ |
 | 13 | Homologação | VPS, domínio, HTTPS, backup no Google Drive, teste nos aparelhos do restaurante | ⬜ |
 | 14 | Virada | Cadastros, 3 a 7 dias em paralelo, produção | ⬜ |
@@ -43,7 +43,8 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 02/12/2026 | 9a | Financeiro ligado à API: contas financeiras com saldo calculado e saldo informado ao lado, contas a pagar com pagamento parcial, parcelas, recorrência, aviso de conta repetida e desfazer por reversão, pagamento pelo caixa, despesas do mês (inclusive as do caixa e a remuneração dos entregadores), fiado a partir do Receber pagamento com recebimento parcial, transferência entre contas (`c096f21`) |
 | 02/12/2026 | 9b | Maquininha: vendas no cartão, vale e Pix na maquininha viram valores a receber, conciliação do repasse com a taxa da operadora nas despesas, taxas e prazos opcionais; repasse de taxa de serviço e gorjeta limitado ao que está com o restaurante; adiantamentos com acerto; retirada pessoal e ajuste de saldo pela tela, retirada também pelo caixa (`c1f5b60`) |
 | 02/12/2026 | 10 | Compras ligadas à API: leitura do XML da NF-e no navegador, conferência com vínculo ao estoque e unidades por embalagem, contas a pagar pelas parcelas da nota, falta como pendência com o fornecedor, nota repetida recusada; fornecedores com cadastro, histórico e compra paga na hora; estoque com item novo, contagem, perda, mínimo e custo médio (`d9de868`) |
-| 02/12/2026 | 11a | Cardápio do cliente ligado à API, sem login: catálogo do canal, aberto ou fechado pelo horário, pedido aguardando confirmação, acompanhamento pelo aparelho; cadastro de clientes com histórico, endereços, restrição e limite do fiado; horários e confirmação automática nas Configurações; a forma de pagamento escolhida no cardápio aparece no quadro como intenção |
+| 02/12/2026 | 11a | Cardápio do cliente ligado à API, sem login: catálogo do canal, aberto ou fechado pelo horário, pedido aguardando confirmação, acompanhamento pelo aparelho; cadastro de clientes com histórico, endereços, restrição e limite do fiado; horários e confirmação automática nas Configurações; a forma de pagamento escolhida no cardápio aparece no quadro como intenção (`a9afa0a`) |
+| 03/12/2026 | 11b | Integrações: taxa de entrega pela rota do Google (base até 3 km e km excedente), manual só quando o cálculo falha e liberação fora da área com motivo; comandas automáticas na Celark do caixa pela tela da impressora e reimpressão pelo quadro; cupom não fiscal sob pedido; avisos pelo WhatsApp com aceite no cardápio e histórico; regra da taxa, dados do restaurante e situação das integrações nas Configurações. Decisões INT-001 a INT-003 |
 
 ## Pendências deixadas pelas etapas
 
@@ -84,3 +85,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 11a | Datas especiais (feriados) e horário por produto (refeições só no almoço) pela tela; o backend já tem as datas especiais | Quando a equipe pedir |
 | 11a | Editar cliente, definir limite e restrição de crédito pela tela, escolher o cliente cadastrado no fiado (o backend já faz) | Quando a equipe pedir |
 | 11a | Meio a meio, bordas e adicionais no cardápio do cliente (hoje um sabor por pizza) | Quando a equipe pedir |
+| 11b | Ligar o cálculo pela rota: chave do Google Maps no `.env` do servidor e o endereço do restaurante em Configurações (seção 8, item 4) | Quando a chave chegar |
+| 11b | Ligar o WhatsApp: token, id do número e os seis modelos aprovados na Meta (seção 8, item 5) | Quando a conta chegar |
+| 11b | Testar a impressão na Celark e configurar o Chrome do caixa para imprimir sem confirmação (seção 8, item 6) | Etapa 13 |
+| 11b | Ver na tela o histórico de avisos de cada pedido (o backend já guarda) | Quando a equipe pedir |

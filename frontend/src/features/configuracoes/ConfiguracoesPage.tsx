@@ -49,7 +49,13 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
   const pending = usePending();
   const [tab, setTab] = useState<Tab>('hor');
   const [cfg, setCfg] = useState(inicial);
-  const [fees, setFees] = useState(() => inicial.taxasEntrega.map((t) => brlInput(t.valor)));
+  const [ent, setEnt] = useState(() => ({
+    base: brlInput(inicial.entrega.base),
+    kmBase: String(inicial.entrega.kmBase).replace('.', ','),
+    porKm: brlInput(inicial.entrega.porKm),
+    maxKm: String(inicial.entrega.maxKm).replace('.', ','),
+    origem: inicial.entrega.origem,
+  }));
   const [fundo, setFundo] = useState(brlInput(inicial.caixa.fundoFixo));
   const [limite, setLimite] = useState(brlInput(inicial.caixa.limiteDespesa));
   const [error, setError] = useState('');
@@ -58,10 +64,17 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
   const setRest = (patch: Partial<Configuracoes['restaurante']>) => setCfg({ ...cfg, restaurante: { ...rest, ...patch } });
 
   const save = async () => {
-    const taxas = fees.map(parseBRL);
+    const num = (t: string) => {
+      const v = Number(t.replace(',', '.'));
+      return t.trim() && Number.isFinite(v) && v >= 0 ? v : null;
+    };
+    const entrega = { base: parseBRL(ent.base), kmBase: num(ent.kmBase), porKm: parseBRL(ent.porKm), maxKm: num(ent.maxKm) };
     const fundoN = parseBRL(fundo);
     const limiteN = parseBRL(limite);
-    if (taxas.some((t) => t === null || t < 0)) return setError('Confira as taxas de entrega: use valores como 8,00.');
+    if (entrega.base === null || entrega.porKm === null || entrega.kmBase === null || !entrega.maxKm || entrega.base < 0 || entrega.porKm < 0) {
+      return setError('Confira a taxa de entrega: use valores como 8,00 e distâncias como 3.');
+    }
+    if (entrega.maxKm < entrega.kmBase) return setError('A distância máxima precisa ser maior que a da taxa base.');
     if (fundoN === null || fundoN < 0 || limiteN === null || limiteN < 0) return setError('Confira o fundo fixo e o limite por despesa do caixa.');
     if (
       cfg.turnos.some((t) => t.id && !/^([01]\d|2[0-3]):[0-5]\d$/.test(t.inicio ?? '')) ||
@@ -73,10 +86,7 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
     try {
       await services.configuracoes.salvar({
         ...cfg,
-        taxasEntrega: cfg.taxasEntrega.map((t, i) => ({
-          ...t,
-          valor: taxas[i] ?? t.valor,
-        })),
+        entrega: { base: entrega.base, kmBase: entrega.kmBase, porKm: entrega.porKm, maxKm: entrega.maxKm, origem: ent.origem.trim() },
         caixa: { ...cfg.caixa, fundoFixo: fundoN, limiteDespesa: limiteN },
       });
     } catch (e) {
@@ -248,47 +258,25 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
             <>
               <div className="flex flex-col gap-1">
                 <h2 className="m-0 text-20 font-semibold">Taxa de entrega</h2>
-                <p className="m-0 text-14 text-body">Calculada pela distância da rota, do restaurante até o endereço do cliente.</p>
+                <p className="m-0 text-14 text-body">
+                  Pela distância de carro, do restaurante até o cliente: um valor-base até uma distância e um valor por km excedente, arredondado para cima (EST-02).
+                </p>
               </div>
-              <table className="w-full border-collapse text-15">
-                <thead>
-                  <tr>
-                    <th scope="col" className="border-b border-line-2 px-2 py-2 text-left text-13 font-semibold text-meta">
-                      Distância pela rota
-                    </th>
-                    <th scope="col" className="border-b border-line-2 px-2 py-2 text-right text-13 font-semibold text-meta">
-                      Taxa
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {cfg.taxasEntrega.map(({ faixa }, i) => (
-                    <tr key={faixa}>
-                      <td className="border-b border-line-3 px-2 py-2.5">{faixa}</td>
-                      <td className="border-b border-line-3 px-2 py-1.5 text-right">
-                        <span className="inline-flex h-11 w-[140px] items-center gap-1.5 rounded-12 border-[1.5px] border-field px-3 focus-within:border-ink">
-                          <span className="text-support">R$</span>
-                          <input
-                            aria-label={`Taxa ${faixa}`}
-                            inputMode="decimal"
-                            value={fees[i] ?? ''}
-                            onChange={(e) => setFees(fees.map((f, j) => (j === i ? e.target.value : f)))}
-                            className="w-full min-w-0 border-0 bg-transparent text-right text-16 outline-none"
-                          />
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                  <tr>
-                    <td className="px-2 py-2.5">Acima de 8 km</td>
-                    <td className="px-2 py-2.5 text-right font-semibold text-bad-ink">Não entregamos</td>
-                  </tr>
-                </tbody>
-              </table>
-              <Banner tone="info" title="Taxa do motoboy">
-                A taxa cobrada do cliente fica acumulada para o motoboy que fez a entrega e é paga no acerto do fim do dia.
+              <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))' }}>
+                <MoneyField label="Valor-base" value={ent.base} onChange={(e) => setEnt({ ...ent, base: e.target.value })} />
+                <TextField label="Vale até (km)" value={ent.kmBase} inputMode="decimal" onChange={(e) => setEnt({ ...ent, kmBase: e.target.value })} />
+                <MoneyField label="Por km excedente" value={ent.porKm} onChange={(e) => setEnt({ ...ent, porKm: e.target.value })} />
+                <TextField label="Entrega até (km)" value={ent.maxKm} inputMode="decimal" onChange={(e) => setEnt({ ...ent, maxKm: e.target.value })} hint="Acima disso, só a equipe libera, com motivo." />
+              </div>
+              <TextField label="Endereço do restaurante (de onde a rota parte)" value={ent.origem} placeholder="Rua, número, bairro, cidade" onChange={(e) => setEnt({ ...ent, origem: e.target.value })} />
+              <Banner tone={cfg.integracoes.rota ? 'success' : 'info'} title={cfg.integracoes.rota ? 'Cálculo pela rota ligado' : 'Cálculo pela rota desligado'}>
+                {cfg.integracoes.rota
+                  ? 'A taxa sai do cálculo pelo Google. Se o cálculo falhar, a equipe informa a taxa e o motivo fica registrado.'
+                  : 'Falta a chave do Google Maps no servidor. Enquanto isso, a equipe informa a taxa em cada pedido e o cardápio do cliente usa a taxa fixa.'}
               </Banner>
-              <p className="m-0 text-13 text-meta">O cálculo da distância pela rota depende de um serviço de mapas no backend (pendente).</p>
+              <Banner tone="info" title="Remuneração do entregador">
+                O entregador recebe a taxa calculada de cada entrega, mesmo com frete grátis para o cliente, e é pago à parte, no acerto.
+              </Banner>
             </>
           )}
           {tab === 'caixa' && (
@@ -330,20 +318,17 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
           {tab === 'imp' && (
             <>
               <h2 className="m-0 text-20 font-semibold">Impressão</h2>
-              {cfg.impressoras.map((p) => (
-                <div key={p.nome} className="flex flex-wrap items-center gap-3 rounded-14 border border-line-2 px-4 py-3.5">
-                  <Icon name="imprimir" size={22} />
-                  <span className="flex min-w-[180px] flex-1 flex-col">
-                    <strong className="font-semibold">{p.nome}</strong>
-                    <span className="text-13 text-support">{p.uso}</span>
-                  </span>
-                  <span className={cx('rounded-full px-2.5 py-[3px] text-12 font-bold', p.ok ? 'bg-ok-bg text-ok-ink' : 'bg-warn-bg text-warn-ink')}>{p.situacao}</span>
-                  <Button size="sm" onClick={() => pending('Imprimir teste')}>
-                    Imprimir teste
-                  </Button>
-                </div>
-              ))}
-              <p className="m-0 text-13 text-meta">A situação das impressoras é ilustrativa: a integração com impressoras térmicas ainda não existe.</p>
+              <div className="flex flex-wrap items-center gap-3 rounded-14 border border-line-2 px-4 py-3.5">
+                <Icon name="imprimir" size={22} />
+                <span className="flex min-w-[180px] flex-1 flex-col">
+                  <strong className="font-semibold">Celark do caixa, bobina de 80 mm</strong>
+                  <span className="text-13 text-support">Comandas da cozinha (pedido, acréscimo, cancelamento e mudança de mesa) saem sozinhas. O cupom do cliente, só quando alguém pede.</span>
+                </span>
+                <Link to="/impressao" className="tap text-14 font-semibold no-underline">
+                  Abrir a tela da impressora
+                </Link>
+              </div>
+              <p className="m-0 text-13 text-meta">A impressão é feita pelo navegador do computador ligado à Celark, que deve ficar com a tela da impressora aberta.</p>
             </>
           )}
           {tab === 'card' && (
@@ -389,6 +374,11 @@ function ConfiguracoesForm({ inicial }: { inicial: Configuracoes }) {
                   label="Confirmar pedidos do cardápio antes de preparar"
                 />
               </div>
+              <Banner tone={cfg.integracoes.whatsapp ? 'success' : 'info'} title={cfg.integracoes.whatsapp ? 'Avisos pelo WhatsApp ligados' : 'Avisos pelo WhatsApp desligados'}>
+                {cfg.integracoes.whatsapp
+                  ? 'Quem aceitar no cardápio recebe: confirmado, alterado, pronto para retirar, saiu para entrega, recusado ou cancelado.'
+                  : 'Falta a conta do WhatsApp oficial no servidor (item 5 da seção 8). Os avisos ficam registrados como não enviados.'}
+              </Banner>
             </>
           )}
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line-2 pt-2">

@@ -121,16 +121,16 @@ describe('comanda da mesa (D-10)', () => {
 
 describe('etapas (D-08)', () => {
   it('cozinha marca pronto e desfaz; não conclui nem despacha (D-05)', async () => {
-    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'Rua A', itens: [coca()] }, noite);
+    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'Rua A', taxaEntregaCentavos: 800, itens: [coca()] }, noite);
     await mudarEtapa(db, cozinha, p.id, 'pronto');
     await mudarEtapa(db, cozinha, p.id, 'preparo');
     const pronto = await mudarEtapa(db, cozinha, p.id, 'pronto');
-    expect(pronto.eventos.map((e) => e.evento)).toEqual(['Recebido e enviado para preparo', 'Taxa de entrega informada pela equipe', 'Pronto', 'Voltou para preparo', 'Pronto']);
+    expect(pronto.eventos.map((e) => e.evento)).toEqual(['Recebido e enviado para preparo', 'Taxa de entrega informada pela equipe: Cálculo pela rota desligado (sem chave do Google)', 'Pronto', 'Voltou para preparo', 'Pronto']);
     await expect(mudarEtapa(db, cozinha, p.id, 'entrega', { entregadorId: marcos.id })).rejects.toMatchObject({ code: 'sem_permissao' });
   });
 
   it('delivery sai com o entregador escolhido (C-07); ele mesmo conclui a entrega', async () => {
-    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'Rua A', itens: [coca()] }, noite);
+    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'Rua A', taxaEntregaCentavos: 800, itens: [coca()] }, noite);
     await mudarEtapa(db, camila, p.id, 'pronto');
     await expect(mudarEtapa(db, camila, p.id, 'entrega')).rejects.toMatchObject({ code: 'entregador_obrigatorio' });
     await expect(mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: camila.id })).rejects.toMatchObject({ code: 'entregador_invalido' });
@@ -184,7 +184,7 @@ describe('cancelar, acrescentar e transferir (6b)', () => {
   });
 
   it('acrescentar em pedido despachado fica destacado (FIN-037, FIN-038); na mesa vai para a comanda', async () => {
-    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'Rua A', itens: [coca()] }, noite);
+    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'Rua A', taxaEntregaCentavos: 0, itens: [coca()] }, noite);
     await mudarEtapa(db, camila, p.id, 'pronto');
     await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id });
     const r = await acrescentarItens(db, camila, p.id, [coca()], noite);

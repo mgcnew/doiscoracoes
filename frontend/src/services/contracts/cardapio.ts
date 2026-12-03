@@ -7,6 +7,8 @@ import type { Acompanhamento, Cardapio, PedidoCardapio } from '@/domain/cardapio
 export interface CardapioService {
   getCardapio(): Promise<Cardapio>;
   enviarPedido(p: PedidoCardapio): Promise<Acompanhamento>;
+  /** EST-02: taxa pelo endereço digitado (reais), ou fora da área. */
+  taxaEntrega(endereco: string): Promise<{ taxa: number } | { foraDaArea: true }>;
   /** Etapa do pedido pela chave que o aparelho do cliente gerou. */
   acompanhar(chave: string): Promise<Acompanhamento>;
 }

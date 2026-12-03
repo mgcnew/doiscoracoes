@@ -23,6 +23,7 @@ const CompraXmlPage = page(() => import('@/features/compras/CompraXmlPage'), 'Co
 const ContagemPage = page(() => import('@/features/estoque/EstoquePage'), 'ContagemPage');
 const EstoquePage = page(() => import('@/features/estoque/EstoquePage'), 'EstoquePage');
 const FuncionariosPage = page(() => import('@/features/funcionarios/FuncionariosPage'), 'FuncionariosPage');
+const ImpressaoPage = page(() => import('@/features/impressao/ImpressaoPage'), 'ImpressaoPage');
 const CardapioClientePage = page(() => import('@/features/cardapio/CardapioClientePage'), 'CardapioClientePage');
 const ProdutosPage = page(() => import('@/features/produtos/ProdutosPage'), 'ProdutosPage');
 const PromocoesPage = page(() => import('@/features/produtos/PromocoesPage'), 'PromocoesPage');
@@ -68,6 +69,7 @@ const internal: RouteObject[] = [
   { path: 'compras', element: m('compras', <FornecedoresPage />) },
   { path: 'compras/nota-fiscal', element: m('compras', <CompraXmlPage />) },
   { path: 'estoque', element: m('estoque', <EstoquePage />) },
+  { path: 'impressao', element: m('caixa', <ImpressaoPage />) },
   { path: 'estoque/:id', element: m('estoque', <ContagemPage />) },
   { path: 'funcionarios', element: m('funcionarios', <FuncionariosPage />) },
   { path: 'produtos', element: m('produtos', <ProdutosPage />) },

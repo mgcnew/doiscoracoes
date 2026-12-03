@@ -124,25 +124,25 @@ test.describe('gestão', () => {
     await expect(page.getByText('8 pedidos mostrados de 97 no dia')).toBeVisible();
   });
 
-  test('configurações: taxa inválida é recusada e o valor salvo continua ao voltar', async ({ page }) => {
+  test('configurações: taxa de entrega inválida é recusada e o valor salvo continua ao voltar', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/configuracoes');
     const segunda = page.getByRole('switch', { name: 'Noite de Segunda' });
     await expect(segunda).toHaveAttribute('aria-checked', 'false');
     await segunda.click();
 
     await page.getByRole('tab', { name: 'Entrega' }).click();
-    const taxa = page.getByLabel('Taxa De 2 a 4 km');
+    const taxa = page.getByLabel('Por km excedente');
     await taxa.fill('abc');
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
-    await expect(page.getByText('Confira as taxas de entrega: use valores como 8,00.')).toBeVisible();
-    await taxa.fill('9,50');
+    await expect(page.getByText('Confira a taxa de entrega: use valores como 8,00 e distâncias como 3.')).toBeVisible();
+    await taxa.fill('2,50');
     await page.getByRole('button', { name: 'Salvar alterações' }).click();
-    await expect(page.getByText('Confira as taxas de entrega')).toHaveCount(0);
+    await expect(page.getByText('Confira a taxa de entrega')).toHaveCount(0);
 
     await page.getByRole('link', { name: 'Relatórios' }).filter({ visible: true }).first().click();
     await page.getByRole('link', { name: 'Configurações' }).filter({ visible: true }).first().click();
     await page.getByRole('tab', { name: 'Entrega' }).click();
-    await expect(page.getByLabel('Taxa De 2 a 4 km')).toHaveValue('9,50');
+    await expect(page.getByLabel('Por km excedente')).toHaveValue('2,50');
     await page.getByRole('tab', { name: 'Horários' }).click();
     await expect(page.getByRole('switch', { name: 'Noite de Segunda' })).toHaveAttribute('aria-checked', 'true');
   });

@@ -158,6 +158,15 @@ function itemApi(ref: string | undefined, q: number, obs?: string, montado?: Ite
 }
 
 export const httpPedidos: PedidosService = {
+  async taxaEntrega(endereco) {
+    const r = await api<{ tipo: 'rota'; metros: number; taxa: number } | { tipo: 'fora_da_area'; metros: number } | { tipo: 'manual'; motivo: string }>(
+      'GET',
+      `/entregas/taxa?endereco=${encodeURIComponent(endereco)}`,
+    );
+    if (r.tipo === 'rota') return { tipo: 'rota', taxa: r.taxa / 100, km: r.metros / 1000 };
+    if (r.tipo === 'fora_da_area') return { tipo: 'fora_da_area', km: r.metros / 1000 };
+    return r;
+  },
   snapshot: () => store.get(),
   subscribe(listener) {
     const off = store.subscribe(listener);
@@ -195,6 +204,7 @@ export const httpPedidos: PedidosService = {
       clienteTelefone: input.cliente?.tel || null,
       endereco: input.cliente?.endereco || null,
       taxaEntregaCentavos: input.tipo === 'delivery' ? Math.round((input.cliente?.taxa ?? 0) * 100) : null,
+      taxaEntregaMotivo: input.tipo === 'delivery' ? input.cliente?.motivoTaxa || null : null,
       itens: input.itens.map((i) => itemApi(i.ref, i.q, i.obs, i.item)),
     });
     await recarregar();

@@ -10,6 +10,9 @@ import { rotasEntregas } from './routes/entregas.ts';
 import { rotasFinanceiro } from './routes/financeiro.ts';
 import { rotasCompras } from './routes/compras.ts';
 import { rotasCardapio } from './routes/cardapio.ts';
+import { rotasIntegracoes } from './routes/integracoes.ts';
+import { enviarAvisosPendentes } from './integracoes/eventos.ts';
+import { ouvirPedidos } from './pedidos/avisos.ts';
 import { rotasCatalogo } from './routes/catalogo.ts';
 import { rotasPedidos } from './routes/pedidos.ts';
 import { rotasPessoas } from './routes/pessoas.ts';
@@ -63,5 +66,10 @@ export function buildApp({ db, acesso, logger = false }: AppDeps) {
   rotasFinanceiro(app, db);
   rotasCompras(app, db);
   rotasCardapio(app, db);
+  rotasIntegracoes(app, db);
+
+  // D-13: toda mudança de pedido pode ter gerado aviso ao cliente; o envio é depois do commit.
+  const pararAvisos = ouvirPedidos(() => void enviarAvisosPendentes(db).catch((e: unknown) => app.log.error(e, 'falha ao enviar avisos')));
+  app.addHook('onClose', async () => pararAvisos());
   return app;
 }

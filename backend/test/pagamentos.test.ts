@@ -154,7 +154,7 @@ describe('taxa de serviço por canal (FIN-068, critério 29)', () => {
   it('só o salão ligado: a mesa recebe serviço e o delivery não', async () => {
     const mesa = await buscarConta(db, await mesaDeCem());
     expect(mesa.devido.servico).toBe(1000);
-    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'Luciana', endereco: 'Rua A, 10', itens: [{ quantidade: 1, sabores: [prato] }] });
+    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'Luciana', endereco: 'Rua A, 10', taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [prato] }] });
     expect((await contaDoPedido(db, p.numero)).devido.servico).toBe(0);
     expect(p.servico).toBe(0);
   });

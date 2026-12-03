@@ -12,6 +12,7 @@ import { httpFinanceiro } from './http/financeiro';
 import { httpCardapio } from './http/cardapio';
 import { httpClientes } from './http/clientes';
 import { httpConfiguracoes } from './http/configuracoes';
+import { httpImpressao } from './http/impressao';
 import { httpCompras } from './http/compras';
 import { httpEstoque } from './http/estoque';
 import { httpFornecedores } from './http/fornecedores';
@@ -36,6 +37,7 @@ import { mockConfiguracoes } from './mock/configuracoes';
 import { mockCatalogo } from './mock/catalogo';
 import { mockCardapio } from './mock/cardapio';
 import { mockCompras } from './mock/compras';
+import { mockImpressao } from './mock/impressao';
 
 export const services = {
   auth: import.meta.env.VITE_API_URL ? httpAuth : mockAuth,
@@ -57,6 +59,7 @@ export const services = {
   catalogo: import.meta.env.VITE_API_URL ? httpCatalogo : mockCatalogo,
   cardapio: import.meta.env.VITE_API_URL ? httpCardapio : mockCardapio,
   compras: import.meta.env.VITE_API_URL ? httpCompras : mockCompras,
+  impressao: import.meta.env.VITE_API_URL ? httpImpressao : mockImpressao,
 };
 
 export type Services = typeof services;
