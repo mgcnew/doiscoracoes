@@ -1,6 +1,6 @@
 /**
  * Ponto único de escolha das implementações de serviço.
- * Com VITE_API_URL definido (`npm run dev:api`), o acesso, a equipe, o catálogo, os pedidos, o caixa, os pagamentos, as entregas, o financeiro, as compras, o estoque, os clientes e o cardápio do cliente usam a API; o resto ainda é
+ * Com VITE_API_URL definido (`npm run dev:api`), o acesso, a equipe, o catálogo, os pedidos, o caixa, os pagamentos, as entregas, o financeiro, as compras, o estoque, os clientes, o cardápio do cliente, o painel e os relatórios usam a API; o resto ainda é
  * simulado em memória (dados do Claude Design) e muda para HTTP módulo a módulo.
  */
 import { httpAuth } from './http/auth';
@@ -13,6 +13,8 @@ import { httpCardapio } from './http/cardapio';
 import { httpClientes } from './http/clientes';
 import { httpConfiguracoes } from './http/configuracoes';
 import { httpImpressao } from './http/impressao';
+import { httpPainel } from './http/painel';
+import { httpRelatorios } from './http/relatorios';
 import { httpCompras } from './http/compras';
 import { httpEstoque } from './http/estoque';
 import { httpFornecedores } from './http/fornecedores';
@@ -41,7 +43,7 @@ import { mockImpressao } from './mock/impressao';
 
 export const services = {
   auth: import.meta.env.VITE_API_URL ? httpAuth : mockAuth,
-  painel: mockPainel,
+  painel: import.meta.env.VITE_API_URL ? httpPainel : mockPainel,
   pedidos: import.meta.env.VITE_API_URL ? httpPedidos : mockPedidos,
   caixa: import.meta.env.VITE_API_URL ? httpCaixa : mockCaixa,
   contas: import.meta.env.VITE_API_URL ? httpContas : mockContas,
@@ -54,7 +56,7 @@ export const services = {
   funcionarios: mockFuncionarios,
   fornecedores: import.meta.env.VITE_API_URL ? httpFornecedores : mockFornecedores,
   equipe: import.meta.env.VITE_API_URL ? httpEquipe : mockEquipe,
-  relatorios: mockRelatorios,
+  relatorios: import.meta.env.VITE_API_URL ? httpRelatorios : mockRelatorios,
   configuracoes: import.meta.env.VITE_API_URL ? httpConfiguracoes : mockConfiguracoes,
   catalogo: import.meta.env.VITE_API_URL ? httpCatalogo : mockCatalogo,
   cardapio: import.meta.env.VITE_API_URL ? httpCardapio : mockCardapio,

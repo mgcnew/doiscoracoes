@@ -41,6 +41,7 @@ import { totalContas } from './painel';
 import { PAINEL } from '@/mocks/painel';
 describe('contas a pagar do painel', () => {
   it('soma só as contas a vencer, como no design (R$ 9.878,55)', () => {
-    expect(totalContas(PAINEL.bills.groups)).toBeCloseTo(9878.55, 2);
+    // FIN-017, REL-006: as vencidas entram no total.
+    expect(totalContas(PAINEL.bills.groups)).toBeCloseTo(9878.55 + 640, 2);
   });
 });

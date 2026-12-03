@@ -27,6 +27,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.10 | 02/12/2026 | Compras, fornecedores e estoque no backend (etapa 10): permissões e detalhes registrados como COM-001, a confirmar |
 | 1.11 | 02/12/2026 | Cardápio do cliente, clientes e horários no backend (etapa 11a): detalhes registrados como CAR-001, a confirmar; horários de exemplo no sistema (seção 6) |
 | 1.12 | 03/12/2026 | Integrações (etapa 11b), com decisões do proprietário de 03/12/2026: taxa manual só quando o cálculo falha e liberação fora da área pela equipe (INT-001), avisos pelo WhatsApp (INT-002), comandas impressas na Celark do caixa e cupom sob pedido (INT-003). Item 7 da seção 8 resolvido quanto à cozinha. A partir desta versão, regra que falta é decidida com o proprietário antes de implementar |
+| 1.13 | 03/12/2026 | Painel e relatórios (etapa 12), com decisões do proprietário de 03/12/2026: momento do faturamento e cancelamento depois da conclusão (REL-001), almoço e noite pelo horário do pedido (REL-002), despesas pelo vencimento (REL-003), o que cada pessoa vê no Início (REL-004), relatórios da V1 (REL-005) e saldo da projeção (REL-006) |
 
 ### Limites de integridade desta versão
 
@@ -336,6 +337,17 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 | INT-002 | **Avisos pelo WhatsApp** (D-13), só para quem aceitou no cardápio: pedido confirmado, pedido alterado (a cada alteração), pronto para retirar, saiu para entrega, recusado ou cancelado (com o motivo). Cada aviso tem histórico: enviado, falhou (depois de 3 tentativas) ou não enviado por integração desligada. | [R03] | aprovada |
 | INT-003 | **Comandas na Celark do caixa.** A cozinha não tem impressora: a comanda sai na Celark do caixa e é levada à cozinha. Saem sozinhas: pedido novo (o do cardápio, depois de confirmado), itens acrescentados, itens cancelados e mudança de mesa, estes dois só quando a cozinha já tinha recebido o pedido. O cupom não fiscal do cliente sai só quando alguém pede. | [R03] | aprovada |
 
+### 4.11b Painel e relatórios (etapa 12)
+
+| ID | Regra | Fonte | Situação |
+|----|-------|-------|----------|
+| REL-001 | **Quando a venda entra no faturamento** (FIN-058): mesa, quando a conta da mesa fecha; balcão e retirada, quando o cliente retira; delivery, quando é entregue. Cancelamento depois disso reduz o faturamento **no dia do cancelamento**, sem mudar o dia original (confirma a leitura da seção 5.7). | [R03] | aprovada |
+| REL-002 | **Almoço e noite** pelos turnos configurados, conforme o **horário em que o pedido foi feito**; o dia continua sendo o da conclusão. O que cai fora dos turnos aparece como "fora do horário". | [R03] | aprovada |
+| REL-003 | **Despesas do resultado gerencial** pelo mês de **vencimento** das contas (pagas ou não), mais as despesas do caixa, a remuneração dos entregadores e a taxa da operadora, pela data em que ocorreram. Resultado gerencial não é lucro contábil. | [R03] | aprovada |
+| REL-004 | **Quem vê o quê no Início:** sem "Ver financeiro e relatórios", só o operacional (caixa, pedidos em andamento, entregas, avisos); faturamento, despesas, contas e saldos só com a permissão. A regra vale também na API. | [R03] | aprovada |
+| REL-005 | **Relatórios da V1:** vendas do período (por dia ou semana, almoço e noite, canal, recebimentos por meio, produtos mais vendidos, comparação com o período anterior, planilha), caixa por turno, entregadores e serviço e gorjeta. | [R03] | aprovada |
+| REL-006 | **Projeção do painel:** soma dos saldos calculados de todas as contas, com o último saldo informado do extrato ao lado (FIN-014). As contas vencidas entram no total a pagar (FIN-017). | [R03] | aprovada |
+
 ### 4.12 Decisões da Base (DEC-1 a DEC-16) e divergências D-01 a D-15
 
 Quando a coluna "Resolvida por" cita outro ID, a regra vigente é a daquele ID.
@@ -555,7 +567,7 @@ O frontend atual foi feito a partir do design, antes destas decisões. Os compor
 | ~~"Marcar como paga" sobrescreve o valor da conta~~ (corrigido em 02/12/2026: pagamento parcial registrado à parte e desfeito por reversão) | `frontend/src/services/mock/financeiro.ts:21-23`; `frontend/src/features/financeiro/FinanceiroPage.tsx:330` | FIN-017 |
 | Cartão listado como conta a receber | `frontend/src/mocks/financeiro.ts:23-24` | FIN-015 |
 | ~~"Informar saldo" sobrescreve o saldo calculado~~ (corrigido em 02/12/2026: o informado fica ao lado do calculado) | `frontend/src/services/mock/financeiro.ts:50-52` | FIN-014 |
-| Total de contas a pagar do painel exclui as vencidas | `frontend/src/domain/painel.ts:142-143` | FIN-017 |
+| ~~Total de contas a pagar do painel exclui as vencidas~~ (corrigido em 03/12/2026: REL-006) | `frontend/src/domain/painel.ts:142-143` | FIN-017 |
 | Cardápio abre com os dados de uma cliente real do design | `frontend/src/domain/cardapio.ts:27` | FIN-034 |
 | Cadastro de cliente exige telefone | `frontend/src/features/cadastros/ClienteForm.tsx:21` | FIN-032 |
 | Interruptores de disponibilidade separados em Estoque e Produtos | `frontend/src/services/mock/estoque.ts:20`; `frontend/src/services/mock/produtos.ts` | C-12, C-Q11 |

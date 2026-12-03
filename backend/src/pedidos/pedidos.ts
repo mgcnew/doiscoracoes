@@ -327,6 +327,7 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
         observacao: d.observacao,
         etapa: 'preparo',
         criado_por: ator.id,
+        criado_em: instante,
         preparo_em: instante,
         // Na mesa, a taxa de serviço é da comanda.
         servico_centesimos: d.canal === 'salao' ? 0 : await servicoDoCanal(trx, d.canal),
@@ -422,9 +423,11 @@ export async function mudarEtapa(
     }
 
     const coluna = COLUNA[para];
+    // REL-001: a venda avulsa entra no faturamento quando é concluída; reabrir tira a data.
+    const conclusao = p.comanda_id ? {} : para === 'concluido' ? { concluido_em: instante } : p.etapa === 'concluido' ? { concluido_em: null } : {};
     await trx
       .updateTable('pedido')
-      .set({ etapa: para, entregador_id: entregador, periodo_entregador_id: periodo, ...(coluna && { [coluna]: instante }) })
+      .set({ etapa: para, entregador_id: entregador, periodo_entregador_id: periodo, ...conclusao, ...(coluna && { [coluna]: instante }) })
       .where('id', '=', pedidoId)
       .execute();
     await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento }).execute();
@@ -469,6 +472,19 @@ export async function recusarPedido(db: Db, ator: Ator, pedidoId: string, motivo
 
 const ABERTAS: EtapaPedido[] = ['aguardando', 'preparo', 'pronto', 'entrega', 'concluido'];
 
+/** REL-001: a venda já tinha entrado no faturamento (pedido concluído ou conta da mesa fechada)? */
+async function jaFaturado(trx: Kysely<Database>, p: { concluido_em: Date | null; comanda_id: string | null }): Promise<boolean> {
+  if (p.concluido_em) return true;
+  if (!p.comanda_id) return false;
+  const c = await trx.selectFrom('comanda').select('fechada_em').where('id', '=', p.comanda_id).executeTakeFirst();
+  return !!c?.fechada_em;
+}
+
+/** Cancelamento depois da conclusão reduz o faturamento no dia do cancelamento, sem reescrever o dia original. */
+async function ajustarFaturamento(trx: Kysely<Database>, pedidoId: string, valor: number, motivo: string, autorId: string): Promise<void> {
+  if (valor > 0) await trx.insertInto('faturamento_ajuste').values({ pedido_id: pedidoId, valor_centavos: -valor, motivo, autor_id: autorId }).execute();
+}
+
 async function travarPedido(trx: Kysely<Database>, pedidoId: string) {
   const p = await trx.selectFrom('pedido').selectAll().where('id', '=', pedidoId).forUpdate().executeTakeFirst();
   if (!p) throw naoEncontrado('Pedido');
@@ -492,6 +508,7 @@ export async function cancelarItem(db: Db, ator: Ator, pedidoId: string, itemId:
     const restante = item.quantidade - item.quantidade_cancelada;
     if (qtd > restante) throw new ErroDeRegra('quantidade_invalida', `Só ${restante} ${restante === 1 ? 'unidade ativa' : 'unidades ativas'} de ${item.descricao}`);
     await trx.updateTable('pedido_item').set({ quantidade_cancelada: item.quantidade_cancelada + qtd }).where('id', '=', itemId).execute();
+    if (await jaFaturado(trx, p)) await ajustarFaturamento(trx, pedidoId, qtd * (item.unitario_centavos - item.desconto_centavos), `Cancelado ${qtd}x ${item.descricao}: ${m}`, ator.id);
     // Em etapas avançadas o cancelamento tem efeito na cozinha: fica destacado (C-Q03).
     const avancado = p.etapa !== 'aguardando' && p.etapa !== 'preparo';
     await trx
@@ -504,6 +521,8 @@ export async function cancelarItem(db: Db, ator: Ator, pedidoId: string, itemId:
       .where('pedido_id', '=', pedidoId)
       .executeTakeFirstOrThrow();
     if (Number(ativos.n) === 0) {
+      // Sem item, a taxa de entrega também sai do faturamento.
+      if (p.taxa_entrega_centavos && (await jaFaturado(trx, p))) await ajustarFaturamento(trx, pedidoId, p.taxa_entrega_centavos, `Pedido cancelado: ${m}`, ator.id);
       await trx.updateTable('pedido').set({ etapa: 'cancelado', motivo_cancelamento: m, encerrado_em: new Date() }).where('id', '=', pedidoId).execute();
       await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento: 'Pedido cancelado: sem itens' }).execute();
     }
@@ -533,6 +552,11 @@ export async function cancelarPedido(db: Db, ator: Ator, pedidoId: string, motiv
   await db.transaction().execute(async (trx) => {
     const p = await travarPedido(trx, pedidoId);
     if (!ABERTAS.includes(p.etapa)) throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} já está encerrado`, 409);
+    if (await jaFaturado(trx, p)) {
+      const itensAtivos = await trx.selectFrom('pedido_item').select(['quantidade', 'quantidade_cancelada', 'unitario_centavos', 'desconto_centavos']).where('pedido_id', '=', pedidoId).execute();
+      const valor = itensAtivos.reduce((t, i) => t + (i.quantidade - i.quantidade_cancelada) * (i.unitario_centavos - i.desconto_centavos), 0) + p.taxa_entrega_centavos;
+      await ajustarFaturamento(trx, pedidoId, valor, `Pedido cancelado: ${m}`, ator.id);
+    }
     await trx.updateTable('pedido_item').set({ quantidade_cancelada: sql`quantidade` }).where('pedido_id', '=', pedidoId).execute();
     await trx.updateTable('pedido').set({ etapa: 'cancelado', motivo_cancelamento: m, encerrado_em: new Date() }).where('id', '=', pedidoId).execute();
     await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Cancelado: ${m}` }).execute();

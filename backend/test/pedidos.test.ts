@@ -155,7 +155,7 @@ describe('etapas (D-08)', () => {
     await expect(recusarPedido(db, camila, p.id, 'fora da área')).rejects.toMatchObject({ code: 'sem_permissao' });
     const r = await recusarPedido(db, dono, p.id, 'Endereço fora da área de entrega');
     expect(r).toMatchObject({ etapa: 'recusado', numero: p.numero, motivoRecusa: 'Endereço fora da área de entrega' });
-    expect((await historicoDoDia(db)).map((x) => x.numero)).toContain(p.numero);
+    expect((await historicoDoDia(db, noite)).map((x) => x.numero)).toContain(p.numero);
   });
 });
 
@@ -179,7 +179,7 @@ describe('cancelar, acrescentar e transferir (6b)', () => {
     await expect(cancelarPedido(db, dono, p.id, '  ')).rejects.toThrow();
     await cancelarPedido(db, dono, p.id, 'cliente foi embora');
     expect((await pedidosEmAndamento(db)).map((x) => x.numero)).not.toContain(p.numero);
-    expect((await historicoDoDia(db)).find((x) => x.numero === p.numero)).toMatchObject({ etapa: 'cancelado', motivoCancelamento: 'cliente foi embora' });
+    expect((await historicoDoDia(db, noite)).find((x) => x.numero === p.numero)).toMatchObject({ etapa: 'cancelado', motivoCancelamento: 'cliente foi embora' });
     await expect(cancelarPedido(db, dono, p.id, 'de novo')).rejects.toMatchObject({ code: 'etapa_invalida' });
   });
 

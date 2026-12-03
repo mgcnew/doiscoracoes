@@ -15,10 +15,23 @@ export interface ReportPeriod {
   rows: Array<[string, number, number, number]>;
   receb: Array<[string, number]>;
   top: Array<[string, number, number]>;
+  /** Com a API: recebido de fato no período (FIN-058), em vez de faturamento − em aberto. */
+  recebido?: number;
+  /** REL-005: caixa por turno, entregadores e serviço e gorjeta do mesmo período. */
+  extras?: RelatoriosExtras;
+}
+
+export interface RelatoriosExtras {
+  caixa: Array<{ quando: string; operador: string; vendas: number; sangrias: number; despesas: number; esperado: number | null; contado: number | null; diferenca: number | null; justificativa: string | null; reconhecido: boolean }>;
+  entregadores: Array<{ nome: string; entregas: number; remuneracao: number; pago: number; deve: number }>;
+  servico: Record<'servico' | 'gorjeta', { recebido: number; repassado: number; disponivel: number; porPessoa: Array<{ nome: string; valor: number }> }>;
 }
 
 /** Variação percentual com 1 casa (ex.: 5,9). */
 export const variacao = (atual: number, anterior: number) => (anterior > 0 ? Math.round((atual / anterior - 1) * 1000) / 10 : 0);
+
+/** "+5,9%" ou "−3,2%". */
+export const variacaoTexto = (v: number) => `${v >= 0 ? '+' : '−'}${String(Math.abs(v)).replace('.', ',')}%`;
 
 export const totalAlmoco = (p: ReportPeriod) => p.rows.reduce((t, r) => t + r[2], 0);
 

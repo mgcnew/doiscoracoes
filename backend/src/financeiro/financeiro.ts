@@ -500,8 +500,14 @@ export async function cancelarContaPagar(db: Db, ator: Ator, contaPagarId: strin
 export async function resumoDespesas(db: Kysely<Database>, ator: Ator, mes: string) {
   exigirVer(ator);
   const [a, m] = mes.split('-').map(Number) as [number, number];
-  const inicio = `${mes}-01`;
-  const fim = mesSeguinte(a, m, 1, 1);
+  return despesasEntre(db, `${mes}-01`, mesSeguinte(a, m, 1, 1));
+}
+
+/**
+ * REL-003: despesas entre duas datas (AAAA-MM-DD, fim exclusivo): contas pelo vencimento, pagas ou
+ * não; despesas lançadas direto no caixa, remuneração dos entregadores e taxa da operadora pela data.
+ */
+export async function despesasEntre(db: Kysely<Database>, inicio: string, fim: string) {
   const cats = await parametro<Array<{ nome: string; tipo: 'fixa' | 'variavel' }>>(db, 'categorias_financeiro', []);
   const contas = (await carregarContasPagar(db, null, '9999-12-31')).filter((c) => c.vencimento >= inicio && c.vencimento < fim);
   const porCategoria = new Map<string, number>();

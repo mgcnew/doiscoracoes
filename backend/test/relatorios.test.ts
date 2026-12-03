@@ -1,0 +1,120 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/acesso/pessoas.ts';
+import type { Ator } from '../src/acesso/permissoes.ts';
+import { definirHorarios } from '../src/cardapio/cardapio.ts';
+import { criarCategoria, criarProduto } from '../src/catalogo/catalogo.ts';
+import { createDb } from '../src/db/index.ts';
+import { criarContaPagar } from '../src/financeiro/financeiro.ts';
+import { fecharComanda, receberPagamento } from '../src/pagamentos/pagamentos.ts';
+import { cancelarItem, cancelarPedido, criarPedido, mudarEtapa } from '../src/pedidos/pedidos.ts';
+import { painel, relatorioCaixa, relatorioServico, relatorioVendas } from '../src/relatorios/relatorios.ts';
+import { abrirCaixa, fecharCaixa } from '../src/caixa/caixa.ts';
+import { limparBanco, testDatabaseUrl } from './db.ts';
+
+const db = createDb(testDatabaseUrl());
+afterAll(() => db.destroy());
+
+let dono: Ator;
+let camila: Ator;
+let gerente: Ator;
+let rafael: Ator;
+let prato: string;
+let n = 0;
+const chave = () => `rel-${++n}-${Date.now()}`;
+// Quarta, 02/12/2026, em São Paulo.
+const as = (hhmm: string, dia = '2026-12-02') => new Date(`${dia}T${hhmm}:00-03:00`);
+
+beforeEach(async () => {
+  await limparBanco(db);
+  dono = await carregarAtor(db, (await criarPrimeiroProprietario(db, { nome: 'Valdeci' })).pessoa.id);
+  camila = await carregarAtor(db, (await criarPessoa(db, dono, { nome: 'Camila', cargo: 'Atendente', perfil: 'atendente' })).pessoa.id);
+  gerente = await carregarAtor(db, (await criarPessoa(db, dono, { nome: 'Joana', cargo: 'Gerente', perfil: 'gerente', permissoes: ['ped_criar', 'cx_proprio'] })).pessoa.id);
+  rafael = await carregarAtor(db, (await criarPessoa(db, dono, { nome: 'Rafael', cargo: 'Caixa', perfil: 'caixa' })).pessoa.id);
+  const cat = await criarCategoria(db, dono, { nome: 'Pratos' });
+  prato = (await criarProduto(db, dono, { categoriaId: cat.id, nome: 'Prato do dia', tipo: 'item', precos: [{ tamanhoId: null, centavos: 3000 }] })).id;
+  await definirHorarios(db, dono, {
+    turnos: [
+      { id: 'almoco', nome: 'Almoço', inicio: '11:00', fim: '15:00' },
+      { id: 'noite', nome: 'Noite', inicio: '18:00', fim: '23:30' },
+    ],
+    dias: { '3': ['almoco', 'noite'] },
+    especiais: [],
+  });
+});
+
+/** Balcão concluído na hora dada. */
+async function balcao(criado: string, concluido: string, dia = '2026-12-02', quantidade = 1) {
+  const p = await criarPedido(db, camila, { canal: 'balcao', itens: [{ quantidade, sabores: [prato] }] }, as(criado, dia), null);
+  await mudarEtapa(db, camila, p.id, 'pronto', {}, as(concluido, dia));
+  return mudarEtapa(db, camila, p.id, 'concluido', {}, as(concluido, dia));
+}
+
+describe('faturamento (FIN-058, REL-001, REL-002)', () => {
+  it('avulso conta na conclusão; mesa só quando a conta fecha; almoço e noite pela hora do pedido', async () => {
+    await balcao('12:00', '12:30');
+    // Mesa pedida às 13h e fechada às 15h20: dia 02, turno do almoço.
+    const m = await criarPedido(db, camila, { canal: 'salao', mesa: 4, itens: [{ quantidade: 2, sabores: [prato] }] }, as('13:00'), null);
+    await mudarEtapa(db, camila, m.id, 'pronto', {}, as('13:30'));
+    const sem = await relatorioVendas(db, dono, { de: '2026-12-02', ate: '2026-12-02', agrupar: 'dia' });
+    expect(sem).toMatchObject({ faturamento: 3000, pedidos: 1 });
+    await receberPagamento(db, camila, { tipo: 'comanda', id: m.comandaId! }, { chave: chave(), meio: 'pix', valor: 6600 }, as('15:15'));
+    await fecharComanda(db, camila, m.comandaId!, as('15:20'));
+    await balcao('19:00', '19:40');
+    const r = await relatorioVendas(db, dono, { de: '2026-12-02', ate: '2026-12-02', agrupar: 'dia' });
+    expect(r).toMatchObject({ faturamento: 3000 + 6000 + 3000, pedidos: 3, turnos: { almoco: { valor: 9000, pedidos: 2 }, noite: { valor: 3000 }, fora: { valor: 0 } }, canais: { mesa: 6000, balcao: 6000 } });
+    // Serviço não é faturamento (FIN-058): a mesa pagou 66,00 mas conta 60,00.
+    expect(r.recebimentos).toEqual([{ meio: 'Pix', valor: 6600 }]);
+    expect(r.maisVendidos[0]).toMatchObject({ descricao: 'Prato do dia', quantidade: 4, total: 12000 });
+  });
+
+  it('cancelar depois da conclusão não muda o dia original e reduz no dia do cancelamento', async () => {
+    const p = await balcao('20:00', '20:30', '2026-12-02', 2);
+    // Dia seguinte: cancela 1 unidade e depois o pedido inteiro.
+    await cancelarItem(db, dono, p.id, p.itens[0]!.id, 1, 'reclamação');
+    await cancelarPedido(db, dono, p.id, 'devolvido');
+    const dia2 = await relatorioVendas(db, dono, { de: '2026-12-02', ate: '2026-12-02', agrupar: 'dia' });
+    expect(dia2.faturamento).toBe(6000);
+    const hoje = new Date().toISOString().slice(0, 10);
+    const depois = await relatorioVendas(db, dono, { de: hoje, ate: hoje, agrupar: 'dia' });
+    expect(depois.faturamento).toBe(-6000);
+  });
+
+  it('pedido do turno fora dos horários aparece como fora do horário; período anterior do mesmo tamanho', async () => {
+    await balcao('16:10', '16:20');
+    await balcao('12:00', '12:10', '2026-12-01');
+    const r = await relatorioVendas(db, dono, { de: '2026-12-02', ate: '2026-12-02', agrupar: 'dia' });
+    expect(r).toMatchObject({ turnos: { fora: { valor: 3000, pedidos: 1 } }, anterior: 3000 });
+  });
+});
+
+describe('painel (REL-004, REL-006)', () => {
+  it('sem "Ver financeiro" só vem o operacional; com a permissão vêm vendas, contas e saldo', async () => {
+    await criarPedido(db, camila, { canal: 'balcao', itens: [{ quantidade: 1, sabores: [prato] }] }, new Date(), null);
+    const op = await painel(db, gerente, 'hoje');
+    expect(op.financeiro).toBeNull();
+    expect(op.agora.pedidos.total).toBe(1);
+    expect(op.emAndamento[0]!.valor).toBeNull();
+    await criarContaPagar(db, dono, { fornecedor: 'Gás Fácil', categoria: 'Gás e energia', valor: 64000, vencimento: '2026-11-20' }, new Date('2026-12-02T15:00:00Z'));
+    const fin = await painel(db, dono, 'hoje');
+    expect(fin.financeiro).not.toBeNull();
+    // FIN-017: a vencida entra no total a pagar.
+    expect(fin.financeiro!.contas.total).toBeGreaterThanOrEqual(64000);
+    expect(fin.financeiro!.contas.vencidas[0]).toMatchObject({ fornecedor: 'Gás Fácil' });
+    expect(fin.alertas.some((a) => a.tipo === 'contas')).toBe(true);
+    expect(fin.financeiro!.periodo.barras).toHaveLength(14);
+  });
+});
+
+describe('relatórios de caixa e serviço (REL-005)', () => {
+  it('caixa por turno mostra esperado, contado e diferença; serviço mostra o recebido e o disponível', async () => {
+    await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 10000 }, as('18:00'));
+    const m = await criarPedido(db, camila, { canal: 'salao', mesa: 2, itens: [{ quantidade: 1, sabores: [prato] }] }, as('19:00'), null);
+    await receberPagamento(db, rafael, { tipo: 'comanda', id: m.comandaId! }, { chave: chave(), meio: 'dinheiro', valor: 3300 }, as('20:00'));
+    await fecharCaixa(db, rafael, { encontrado: 13000, motivo: 'nao' }, as('23:40'));
+    const c = await relatorioCaixa(db, dono, { de: '2026-12-02', ate: '2026-12-02' });
+    expect(c.turnos[0]).toMatchObject({ operador: 'Rafael', vendasDinheiro: 3300, esperado: 13300, contado: 13000, diferenca: -300, reconhecido: false });
+    const s = await relatorioServico(db, dono, { de: '2026-12-02', ate: '2026-12-02' });
+    expect(s.servico).toMatchObject({ recebidoNoPeriodo: 300, repassadoNoPeriodo: 0, disponivelHoje: 300 });
+    await expect(relatorioCaixa(db, gerente, { de: '2026-12-02', ate: '2026-12-02' })).rejects.toMatchObject({ code: 'sem_permissao' });
+  });
+});

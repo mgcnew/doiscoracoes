@@ -95,6 +95,8 @@ export interface Projection {
   saldoInformado: number;
   saldoInformadoPor: string;
   saldoInformadoEm: string;
+  /** REL-006, com a API: soma dos saldos calculados de todas as contas (FIN-014). */
+  saldoCalculado?: number;
 }
 
 export interface NowStatus {
@@ -116,7 +118,12 @@ export interface PainelData {
   alerts: Alert[];
   bills: { ate: string; ateCurto: string; groups: BillGroup[] };
   projecao: Projection;
+  /** REL-004: falso quando a pessoa não tem "Ver financeiro e relatórios". */
+  financeiroVisivel?: boolean;
 }
+
+/** Parte do total em % inteiro; 0 quando ainda não há faturamento. */
+export const participacao = (valor: number, total: number) => (total > 0 ? Math.round((valor / total) * 100) : 0);
 
 export const ticketMedio = (p: Pick<SalesPeriod, 'faturamento' | 'pedidos'>) => (p.pedidos > 0 ? p.faturamento / p.pedidos : 0);
 
@@ -132,15 +139,11 @@ export function recebimentosComPercentual(receb: SalesPeriod['recebimentos']) {
   };
 }
 
-/** Quanto falta para cobrir as contas com o saldo informado (estimativa). */
-export const faltaCobrir = (p: Projection) => Math.max(0, p.contasAPagar - p.saldoInformado);
+/** Quanto falta para cobrir as contas com o saldo (o calculado, quando há; senão o informado). */
+export const faltaCobrir = (p: Projection) => Math.max(0, p.contasAPagar - (p.saldoCalculado ?? p.saldoInformado));
 
-/**
- * Total "a pagar até" a data do bloco. Segue o design: soma só as contas a
- * vencer; a vencida aparece no grupo, mas fora do total (ver AUDITORIA, D-01).
- */
-export const totalContas = (groups: BillGroup[]) =>
-  groups.filter((g) => !g.late).reduce((s, g) => s + g.rows.reduce((t, r) => t + r.valor, 0), 0);
+/** Total "a pagar até" a data do bloco, com as vencidas (FIN-017, REL-006). */
+export const totalContas = (groups: BillGroup[]) => groups.reduce((s, g) => s + g.rows.reduce((t, r) => t + r.valor, 0), 0);
 export const totalGrupo = (g: BillGroup) => g.rows.reduce((t, r) => t + r.valor, 0);
 
 /** Altura da barra proporcional ao maior valor do período (mínimo 4 px). */

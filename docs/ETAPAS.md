@@ -2,7 +2,7 @@
 
 Plano aprovado pelo proprietário em 02/12/2026. As etapas seguem a ordem em que uma depende da outra. Uma etapa só fica **concluída** quando dá para testar o resultado na tela, não só no backend. A situação é atualizada a cada entrega; as regras continuam no `docs/DOCUMENTO_MESTRE.md`.
 
-**Onde estamos:** etapas 1 a 11 concluídas; a próxima é a 12 (painel e relatórios). Pelo esforço, perto de 75% do total: as integrações estão prontas e ligam quando chegarem as chaves do Google e da Meta.
+**Onde estamos:** etapas 1 a 12 concluídas; a próxima é a 13 (homologação). Pelo esforço, perto de 85% do total: o sistema está completo para testar no restaurante; o Google e o WhatsApp ligam quando chegarem as chaves.
 
 | # | Etapa | Conteúdo | Situação |
 |---|-------|----------|----------|
@@ -17,7 +17,7 @@ Plano aprovado pelo proprietário em 02/12/2026. As etapas seguem a ordem em que
 | 9 | Financeiro | Contas a pagar e a receber, fiado, contas financeiras, recebíveis da maquininha, adiantamentos | ✅ Concluída (falta você conferir com a API e confirmar a FNC-001 e a FNC-002) |
 | 10 | Compras, fornecedores e estoque | Compra com nota (XML), recebimento, contagem, alertas | ✅ Concluída (falta você conferir com a API e confirmar a COM-001) |
 | 11 | Cardápio do cliente e integrações | Cardápio público, taxa de entrega pelo Google, WhatsApp, impressão na Celark | ✅ Concluída (Google e WhatsApp ligam com as chaves dos itens 4 e 5 da seção 8; falta você confirmar a CAR-001) |
-| 12 | Painel e relatórios | Indicadores da FIN-058, relatórios gerenciais | ⬜ |
+| 12 | Painel e relatórios | Indicadores da FIN-058, relatórios gerenciais | ✅ Concluída (falta você conferir com a API, com vendas de verdade) |
 | 13 | Homologação | VPS, domínio, HTTPS, backup no Google Drive, teste nos aparelhos do restaurante | ⬜ |
 | 14 | Virada | Cadastros, 3 a 7 dias em paralelo, produção | ⬜ |
 
@@ -45,6 +45,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 02/12/2026 | 10 | Compras ligadas à API: leitura do XML da NF-e no navegador, conferência com vínculo ao estoque e unidades por embalagem, contas a pagar pelas parcelas da nota, falta como pendência com o fornecedor, nota repetida recusada; fornecedores com cadastro, histórico e compra paga na hora; estoque com item novo, contagem, perda, mínimo e custo médio (`d9de868`) |
 | 02/12/2026 | 11a | Cardápio do cliente ligado à API, sem login: catálogo do canal, aberto ou fechado pelo horário, pedido aguardando confirmação, acompanhamento pelo aparelho; cadastro de clientes com histórico, endereços, restrição e limite do fiado; horários e confirmação automática nas Configurações; a forma de pagamento escolhida no cardápio aparece no quadro como intenção (`a9afa0a`) |
 | 03/12/2026 | 11b | Integrações: taxa de entrega pela rota do Google (base até 3 km e km excedente), manual só quando o cálculo falha e liberação fora da área com motivo; comandas automáticas na Celark do caixa pela tela da impressora e reimpressão pelo quadro; cupom não fiscal sob pedido; avisos pelo WhatsApp com aceite no cardápio e histórico; regra da taxa, dados do restaurante e situação das integrações nas Configurações. Decisões INT-001 a INT-003 |
+| 03/12/2026 | 12 | Início e Relatórios ligados à API: faturamento pela conclusão do pedido ou fechamento da mesa, com cancelamento posterior descontado no dia em que acontece; almoço e noite pelo horário do pedido; comparação com o período anterior até o mesmo ponto; recebido por meio; despesas pelo vencimento; contas a pagar com as vencidas no total; saldo calculado com o informado ao lado; avisos (contas vencidas, caixa com diferença, maquininha atrasada, entregadores devendo, estoque baixo); sem a permissão do financeiro, o Início mostra só o operacional, também na API; relatórios de vendas (por dia ou semana, mais vendidos, planilha), caixa por turno, entregadores e serviço e gorjeta. Decisões REL-001 a REL-006 |
 
 ## Pendências deixadas pelas etapas
 
@@ -89,3 +90,5 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 11b | Ligar o WhatsApp: token, id do número e os seis modelos aprovados na Meta (seção 8, item 5) | Quando a conta chegar |
 | 11b | Testar a impressão na Celark e configurar o Chrome do caixa para imprimir sem confirmação (seção 8, item 6) | Etapa 13 |
 | 11b | Ver na tela o histórico de avisos de cada pedido (o backend já guarda) | Quando a equipe pedir |
+| 12 | Contador de pedidos no menu: o número do protótipo saiu com a API; falta um contador real (pedidos aguardando ou em andamento) | Quando a equipe pedir |
+| 12 | Período livre ("Outras datas") no Início e nos Relatórios; hoje só os períodos prontos. O backend já aceita qualquer intervalo | Quando a equipe pedir |

@@ -11,7 +11,8 @@ export interface NavItem {
 }
 
 /** Contadores do menu (simulados; virão do backend). */
-export const NAV_BADGES: Partial<Record<ModuleId, string>> = { pedidos: '10' };
+/** Contador do protótipo; com a API não há número fixo. */
+export const NAV_BADGES: Partial<Record<ModuleId, string>> = import.meta.env.VITE_API_URL ? {} : { pedidos: '10' };
 
 export function navFor(user: StaffUser): Array<{ label: string; items: NavItem[] }> {
   const { profile } = user;

@@ -149,6 +149,7 @@ export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedi
         whatsapp_consentimento: d.whatsapp,
         observacao: d.observacao ?? null,
         etapa,
+        criado_em: instante,
         preparo_em: automatica ? instante : null,
         servico_centesimos: await servicoDoCanal(trx, d.modo),
         cliente_id: clienteId,

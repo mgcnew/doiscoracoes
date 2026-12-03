@@ -1,4 +1,4 @@
-import type { ReportKey, ReportPeriod } from '@/domain/relatorios';
+import type { RelatoriosExtras, ReportKey, ReportPeriod } from '@/domain/relatorios';
 
 export const REPORTS: Record<ReportKey, ReportPeriod> = {
   semana: {
@@ -16,3 +16,20 @@ export const REPORTS: Record<ReportKey, ReportPeriod> = {
     top: [['Pizza G calabresa', 402, 26089.8], ['Pizza G frango com catupiry', 288, 20131.2], ['Marmitex grande', 760, 18924.0], ['Prato do dia', 590, 15871.0], ['Pizza G portuguesa', 201, 14652.9], ['Coca-Cola 2 L', 690, 9660.0]],
   },
 };
+
+/** Demonstração dos relatórios de caixa, entregadores e serviço (dados inventados, coerentes com o design). */
+const EXTRAS: RelatoriosExtras = {
+  caixa: [
+    { quando: '28/11 18h02', operador: 'Rafael', vendas: 1386.5, sangrias: 800, despesas: 64, esperado: 722.5, contado: null, diferenca: null, justificativa: null, reconhecido: false },
+    { quando: '28/11 10h40', operador: 'Juliana', vendas: 1104, sangrias: 600, despesas: 48, esperado: 656, contado: 650, diferenca: -6, justificativa: null, reconhecido: false },
+  ],
+  entregadores: [
+    { nome: 'Diego', entregas: 31, remuneracao: 248, pago: 192, deve: 0 },
+    { nome: 'Marcos', entregas: 38, remuneracao: 304, pago: 248, deve: 214 },
+  ],
+  servico: {
+    servico: { recebido: 1486.5, repassado: 1200, disponivel: 286.5, porPessoa: [{ nome: 'Paulo', valor: 1200 }] },
+    gorjeta: { recebido: 132, repassado: 100, disponivel: 32, porPessoa: [{ nome: 'Paulo', valor: 100 }] },
+  },
+};
+for (const k of Object.keys(REPORTS) as Array<keyof typeof REPORTS>) REPORTS[k].extras = EXTRAS;

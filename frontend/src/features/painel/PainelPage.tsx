@@ -29,6 +29,7 @@ import { services } from '@/services';
 import {
   faltaCobrir,
   melhorBarra,
+  participacao,
   recebimentosComPercentual,
   resultadoGerencial,
   ticketMedio,
@@ -141,6 +142,8 @@ function useBills(data: PainelData) {
 
 function DesktopPainel({ data, p, period, setPeriod, onSaldo }: PeriodProps & { onSaldo: () => void }) {
   const pending = usePending();
+  // REL-004: sem "Ver financeiro e relatórios", só o operacional.
+  const fin = data.financeiroVisivel !== false;
   const receb = recebimentosComPercentual(p.recebimentos);
   const { total: totalBills } = useBills(data);
   const a = data.agora;
@@ -156,6 +159,7 @@ function DesktopPainel({ data, p, period, setPeriod, onSaldo }: PeriodProps & { 
       </section>
 
       {/* Vendas */}
+      {fin && (
       <section aria-labelledby="h-vendas" className="flex flex-col gap-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-col gap-0.5">
@@ -204,7 +208,7 @@ function DesktopPainel({ data, p, period, setPeriod, onSaldo }: PeriodProps & { 
                     </span>
                     <span className="flex items-center gap-1.5 text-13 text-meta">
                       {t.live && <span aria-hidden className="size-2 rounded-full bg-gold" />}
-                      {t.status ?? `${Math.round((t.valor / p.faturamento) * 100)}% do faturamento`}
+                      {t.status ?? `${participacao(t.valor, p.faturamento)}% do faturamento`}
                     </span>
                   </div>
                   <div className="flex flex-col items-end gap-0.5">
@@ -267,6 +271,7 @@ function DesktopPainel({ data, p, period, setPeriod, onSaldo }: PeriodProps & { 
           </Card>
         </div>
       </section>
+      )}
 
       {/* Agora */}
       <section aria-labelledby="h-agora" className="flex flex-col gap-4">
@@ -373,6 +378,7 @@ function DesktopPainel({ data, p, period, setPeriod, onSaldo }: PeriodProps & { 
       </section>
 
       {/* Financeiro */}
+      {fin && (
       <MoneyBand aria-labelledby="h-fin" className="flex flex-col gap-4 p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-col gap-0.5">
@@ -440,6 +446,7 @@ function DesktopPainel({ data, p, period, setPeriod, onSaldo }: PeriodProps & { 
           </div>
         </div>
       </MoneyBand>
+      )}
     </>
   );
 }
@@ -498,11 +505,20 @@ function ProjectionCard({ data, onSaldo, compact }: { data: PainelData; onSaldo?
           <span className="text-body">Contas a pagar</span>
           <strong className="font-semibold">{brl(pr.contasAPagar)}</strong>
         </div>
+        {pr.saldoCalculado !== undefined && (
+          <div className="flex justify-between gap-2">
+            <span className="flex flex-col text-body">
+              Saldo calculado
+              <span className="text-12 text-meta">todas as contas, pelo que o sistema registrou</span>
+            </span>
+            <strong className="font-semibold">{brl(pr.saldoCalculado)}</strong>
+          </div>
+        )}
         <div className="flex justify-between gap-2">
           <span className="flex flex-col text-body">
-            {compact ? 'Saldo informado' : 'Saldo informado, conta principal'}
+            {pr.saldoCalculado !== undefined ? 'Saldo informado, do extrato' : compact ? 'Saldo informado' : 'Saldo informado, conta principal'}
             <span className="text-12 text-meta">
-              {compact ? `conta principal, em ${pr.saldoInformadoEm}` : `informado por ${pr.saldoInformadoPor} em ${pr.saldoInformadoEm}`}
+              {pr.saldoInformadoEm === 'nunca' ? 'ainda não informado' : compact ? `conta principal, em ${pr.saldoInformadoEm}` : `informado por ${pr.saldoInformadoPor} em ${pr.saldoInformadoEm}`}
             </span>
           </span>
           <strong className="font-semibold">{brl(pr.saldoInformado)}</strong>
@@ -513,7 +529,11 @@ function ProjectionCard({ data, onSaldo, compact }: { data: PainelData; onSaldo?
         </div>
       </div>
       <p className="m-0 text-13 text-body">
-        {compact ? 'Estimativa com base no saldo informado. Não é o saldo do banco.' : 'Estimativa gerencial com base no saldo informado. Não é o saldo do banco.'}
+        {pr.saldoCalculado !== undefined
+          ? 'Estimativa com base no saldo calculado. Compare com o extrato antes de decidir.'
+          : compact
+            ? 'Estimativa com base no saldo informado. Não é o saldo do banco.'
+            : 'Estimativa gerencial com base no saldo informado. Não é o saldo do banco.'}
       </p>
       {onSaldo && (
         <button
@@ -560,6 +580,7 @@ function ResultCard({ p, compact }: { p: SalesPeriod; compact?: boolean }) {
 
 function MobilePainel({ data, p, period, setPeriod }: PeriodProps) {
   const pending = usePending();
+  const fin = data.financeiroVisivel !== false;
   const receb = recebimentosComPercentual(p.recebimentos);
   const best = melhorBarra(p.bars);
   const bestLabel = { hora: 'Melhor hora: ', dia: 'Melhor dia: ', semana: 'Melhor semana: ' }[p.unit];
@@ -585,6 +606,8 @@ function MobilePainel({ data, p, period, setPeriod }: PeriodProps) {
         </div>
       </section>
 
+      {fin && (
+        <>
       <Chips
         label="Período"
         size="md"
@@ -636,7 +659,7 @@ function MobilePainel({ data, p, period, setPeriod }: PeriodProps) {
                 </span>
                 <span className="flex items-center gap-1.5 text-13 text-meta">
                   {t.live && <span aria-hidden className="size-2 rounded-full bg-gold" />}
-                  {t.status ?? `${Math.round((t.valor / p.faturamento) * 100)}% do faturamento`}
+                  {t.status ?? `${participacao(t.valor, p.faturamento)}% do faturamento`}
                 </span>
               </div>
               <div className="flex flex-col items-end">
@@ -678,6 +701,8 @@ function MobilePainel({ data, p, period, setPeriod }: PeriodProps) {
           </div>
         )}
       </Card>
+        </>
+      )}
 
       <Card as="section" radius={18} aria-labelledby="m-at" className="flex flex-col px-[18px] pt-[18px] pb-1.5">
         <h2 id="m-at" className="m-0 mb-1.5 text-15 font-semibold">
@@ -753,6 +778,7 @@ function MobilePainel({ data, p, period, setPeriod }: PeriodProps) {
         </ButtonLink>
       </Card>
 
+      {fin && (
       <MoneyBand aria-labelledby="m-fin" className="-mx-1 mt-1 flex flex-col gap-3 px-3 pt-4 pb-3">
         <div className="flex flex-col gap-0.5 px-1.5">
           <h2 id="m-fin" className="m-0 font-display text-20 font-semibold">
@@ -798,6 +824,7 @@ function MobilePainel({ data, p, period, setPeriod }: PeriodProps) {
         <ProjectionCard data={data} compact />
         <ResultCard p={p} compact />
       </MoneyBand>
+      )}
     </div>
   );
 }

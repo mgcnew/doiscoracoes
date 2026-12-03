@@ -181,7 +181,7 @@ export interface PedidoTable {
   motivo_cancelamento: string | null;
   alterado_em: Date | null;
   criado_por: string | null;
-  criado_em: ColumnType<Date, never, never>;
+  criado_em: ColumnType<Date, Date | undefined, never>;
   preparo_em: Date | null;
   pronto_em: Date | null;
   saiu_em: Date | null;
@@ -196,6 +196,7 @@ export interface PedidoTable {
   distancia_metros: ColumnType<number | null, number | null | undefined, number | null>;
   taxa_entrega_motivo: ColumnType<string | null, string | null | undefined, string | null>;
   whatsapp_consentimento: Generated<boolean>;
+  concluido_em: ColumnType<Date | null, Date | null | undefined, Date | null>;
   servico_centesimos: Generated<number>;
   servico_removido_em: Date | null;
   servico_removido_por: string | null;
@@ -626,6 +627,15 @@ export interface NotificacaoTable {
   atualizada_em: ColumnType<Date, Date | undefined, Date>;
 }
 
+export interface FaturamentoAjusteTable {
+  id: Generated<string>;
+  pedido_id: string;
+  valor_centavos: number;
+  motivo: string;
+  autor_id: string;
+  ocorrido_em: ColumnType<Date, Date | undefined, never>;
+}
+
 export interface Database {
   auditoria: AuditoriaTable;
   pessoa: PessoaTable;
@@ -675,6 +685,7 @@ export interface Database {
   cliente_endereco: ClienteEnderecoTable;
   notificacao: NotificacaoTable;
   impressao: ImpressaoTable;
+  faturamento_ajuste: FaturamentoAjusteTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;
