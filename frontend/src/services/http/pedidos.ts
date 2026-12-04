@@ -17,6 +17,7 @@ interface PedidoApi {
   mesa: number | null;
   clienteNome: string | null;
   clienteTelefone: string | null;
+  endereco?: string | null;
   taxaEntrega: number;
   total: number;
   /** Já pago no pedido avulso, ou na comanda inteira quando é de mesa. */
@@ -53,6 +54,9 @@ function situacaoDoPagamento(p: PedidoApi): string {
   if (p.pagamentoIntencao) return `A receber: ${p.pagamentoIntencao.charAt(0).toLowerCase()}${p.pagamentoIntencao.slice(1)}`;
   return p.taxaEntrega ? `A receber, taxa ${brlCentavos(p.taxaEntrega)}` : 'A receber';
 }
+
+/** Taxa à mão (rota sem cálculo ou fora da área, FIN-040): em centavos, com o motivo. */
+const taxaApi = (t?: { taxa: number; motivo: string }) => (t ? { taxaEntregaCentavos: Math.round(t.taxa * 100), taxaEntregaMotivo: t.motivo } : {});
 
 /** Traduz para o formato que o Quadro, a Cozinha e as Mesas já usam. */
 export function paraOrder(p: PedidoApi): Order {
@@ -95,6 +99,9 @@ export function paraOrder(p: PedidoApi): Order {
     total: p.total / 100,
     ...(p.entregador && { entregador: p.entregador.nome, entregadorId: p.entregador.id }),
     timeline: p.eventos.map((e) => ({ hora: hora(e.em), evento: e.autor ? `${e.evento} (${e.autor})` : e.evento })),
+    canal: p.canal,
+    ...(p.endereco && { endereco: p.endereco }),
+    ...(p.pagamentoIntencao && { pagamentoCombinado: p.pagamentoIntencao }),
   };
 }
 
@@ -250,6 +257,8 @@ export const httpPedidos: PedidosService = {
   },
   async history() {
     const { pedidos } = await api<{ pedidos: PedidoApi[] }>('GET', '/pedidos/historico');
+    // Para reabrir um concluído pelo histórico (PED-002 d), o número precisa achar o pedido.
+    for (const p of pedidos) uuidDoNumero.set(p.numero, p.id);
     const lista: HistoryEntry[] = pedidos
       .slice()
       .reverse()
@@ -287,6 +296,37 @@ export const httpPedidos: PedidosService = {
   },
   async transferirMesa(de, para, motivo) {
     await api('POST', `/mesas/${de}/transferir`, { paraMesa: para, motivo });
+    await recarregar();
+  },
+  async transferirItem(id, itemId, quantidade, paraMesa) {
+    await api('POST', `/pedidos/${uuid(id)}/itens/${itemId}/transferir`, { quantidade, paraMesa });
+    await recarregar();
+  },
+  async acrescentar(id, itens) {
+    await api('POST', `/pedidos/${uuid(id)}/itens`, { itens: itens.map((i) => itemApi(i.ref, i.q, i.obs, i.item, i.pesoGramas)) });
+    await recarregar();
+  },
+  async alterarObservacao(id, itemId, observacao) {
+    await api('PUT', `/pedidos/${uuid(id)}/itens/${itemId}/observacao`, { observacao: observacao.trim() || null });
+    await recarregar();
+  },
+  async alterarEndereco(id, endereco, taxaManual) {
+    await api('PUT', `/pedidos/${uuid(id)}/endereco`, { endereco, ...taxaApi(taxaManual) });
+    await recarregar();
+  },
+  async trocarTipo(id, para, cliente) {
+    await api('PUT', `/pedidos/${uuid(id)}/canal`, {
+      canal: para,
+      ...(cliente && { clienteNome: cliente.nome, clienteTelefone: cliente.tel || null, endereco: cliente.endereco, ...taxaApi(cliente.taxaManual) }),
+    });
+    await recarregar();
+  },
+  async alterarCliente(id, dados) {
+    await api('PUT', `/pedidos/${uuid(id)}/cliente`, {
+      ...(dados.nome !== undefined && { clienteNome: dados.nome.trim() || null }),
+      ...(dados.tel !== undefined && { clienteTelefone: dados.tel.trim() || null }),
+      ...(dados.pagamentoCombinado !== undefined && { pagamentoCombinado: dados.pagamentoCombinado.trim() || null }),
+    });
     await recarregar();
   },
   async entregadores() {

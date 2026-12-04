@@ -693,6 +693,160 @@ export async function alterarEndereco(db: Db, ator: Ator, pedidoId: string, entr
   return buscarPedido(db, pedidoId);
 }
 
+const NOME_DO_CANAL: Record<Canal, string> = { salao: 'mesa', balcao: 'balcão', retirada: 'retirada', delivery: 'delivery' };
+const reais = (c: number) => (c / 100).toFixed(2).replace('.', ',');
+
+export const trocaDeCanalSchema = z
+  .object({
+    canal: z.enum(['balcao', 'retirada', 'delivery']),
+    clienteNome: opcional,
+    clienteTelefone: opcional,
+    endereco: opcional,
+    /** Só quando a rota não calcula ou o endereço fica fora da área (FIN-040). */
+    taxaEntregaCentavos: z.number().int().min(0).nullish(),
+    taxaEntregaMotivo: opcional,
+  })
+  .refine((d) => d.canal !== 'delivery' || (d.clienteNome && d.endereco), { message: 'Delivery precisa do nome do cliente e do endereço', path: ['endereco'] });
+
+/**
+ * PED-002 (a): balcão, retirada e delivery trocam entre si até o pedido sair para entrega. Os itens
+ * mantêm o preço; a taxa de serviço passa a ser a do canal novo; virar delivery calcula a taxa pela
+ * rota, deixar de ser tira endereço, taxa e entregador. Se o cliente já pagou, a diferença fica a
+ * cobrar ou a devolver na conta. Com o pedido na cozinha, ela recebe a mudança impressa.
+ */
+export async function trocarCanal(db: Db, ator: Ator, pedidoId: string, entrada: z.input<typeof trocaDeCanalSchema>, instante = new Date(), rota: CalculaRota | null = rotaDoAmbiente()): Promise<PedidoDetalhe> {
+  if (!pode(ator, 'ped_criar')) throw semPermissao();
+  const d = trocaDeCanalSchema.parse(entrada);
+  const atual = await db.selectFrom('pedido').select(['canal', 'numero', 'consumo_funcionario_id']).where('id', '=', pedidoId).executeTakeFirst();
+  if (!atual) throw naoEncontrado('Pedido');
+  if (atual.canal === 'salao') throw new ErroDeRegra('use_a_comanda', 'Pedido de mesa fica na comanda: use a transferência de mesa ou de item');
+  if (atual.consumo_funcionario_id) throw new ErroDeRegra('dados_invalidos', 'Consumo de funcionário é sempre de balcão');
+  if (atual.canal === d.canal) throw new ErroDeRegra('dados_invalidos', `O pedido já é de ${NOME_DO_CANAL[d.canal]}`);
+  const nova = d.canal === 'delivery' && d.endereco ? await taxaDoEndereco(db, d.endereco, d.taxaEntregaCentavos, d.taxaEntregaMotivo, rota) : null;
+  const servico = await servicoDoCanal(db, d.canal);
+  await db.transaction().execute(async (trx) => {
+    const p = await travarPedido(trx, pedidoId);
+    if (p.etapa === 'entrega') throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} está na rua: marque antes que voltou sem entregar`, 409);
+    if (!['aguardando', 'preparo', 'pronto'].includes(p.etapa)) throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} já está encerrado`, 409);
+    const nome = d.clienteNome ?? p.cliente_nome;
+    const telefone = d.clienteTelefone ?? p.cliente_telefone;
+    const clienteId = nova ? await clienteDoDelivery(trx, ator, telefone, nome, d.endereco) : p.cliente_id;
+    const naCozinha = p.etapa === 'preparo' || p.etapa === 'pronto';
+    await trx
+      .updateTable('pedido')
+      .set({
+        canal: d.canal,
+        cliente_nome: nome,
+        cliente_telefone: telefone,
+        cliente_id: clienteId,
+        endereco: nova ? d.endereco : null,
+        taxa_calculada_centavos: nova?.taxaCalculada ?? 0,
+        taxa_entrega_centavos: nova?.taxaCalculada ?? 0,
+        taxa_entrega_manual: nova?.taxaManual ?? false,
+        taxa_entrega_motivo: nova?.taxaMotivo ?? null,
+        distancia_metros: nova?.distancia ?? null,
+        desconto_entrega_motivo: null,
+        desconto_entrega_por: null,
+        entregador_id: null,
+        servico_centesimos: servico,
+        ...(naCozinha && { alterado_em: instante }),
+      })
+      .where('id', '=', pedidoId)
+      .execute();
+    const detalhe = nova
+      ? `, entrega em ${d.endereco ?? ''} com taxa de ${reais(nova.taxaCalculada)}`
+      : p.canal === 'delivery' && p.taxa_entrega_centavos
+        ? `, sem a taxa de entrega de ${reais(p.taxa_entrega_centavos)}`
+        : '';
+    const evento = `Tipo trocado de ${NOME_DO_CANAL[p.canal]} para ${NOME_DO_CANAL[d.canal]}${detalhe}`;
+    await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento }).execute();
+    if (naCozinha) await registrarComanda(trx, pedidoId, 'alteracao', { aviso: `Agora é ${NOME_DO_CANAL[d.canal]} (era ${NOME_DO_CANAL[p.canal]})` }, instante);
+    await registrarAviso(trx, pedidoId, 'alterado');
+    await registrarAuditoria(trx, {
+      autor_id: ator.id,
+      acao: 'pedido.trocar_canal',
+      entidade: 'pedido',
+      entidade_id: pedidoId,
+      antes: { canal: p.canal, endereco: p.endereco, taxaEntrega: p.taxa_entrega_centavos, servico: p.servico_centesimos },
+      depois: { canal: d.canal, endereco: nova ? d.endereco : null, taxaEntrega: nova?.taxaCalculada ?? 0, servico },
+    });
+  });
+  avisarPedidos();
+  return buscarPedido(db, pedidoId);
+}
+
+export const clienteDoPedidoSchema = z.object({
+  clienteNome: opcional,
+  clienteTelefone: opcional,
+  /** Forma combinada de pagamento (ex.: "Dinheiro na entrega, troco para 100,00"); vazio tira. */
+  pagamentoCombinado: z.string().trim().max(120).nullish(),
+});
+
+/** PED-002 (c): nome, telefone e a forma combinada de pagamento, com registro na linha do tempo. */
+export async function alterarClienteDoPedido(db: Db, ator: Ator, pedidoId: string, entrada: z.input<typeof clienteDoPedidoSchema>): Promise<PedidoDetalhe> {
+  if (!pode(ator, 'ped_criar')) throw semPermissao();
+  const d = clienteDoPedidoSchema.parse(entrada);
+  await db.transaction().execute(async (trx) => {
+    const p = await travarPedido(trx, pedidoId);
+    if (!['aguardando', 'preparo', 'pronto', 'entrega'].includes(p.etapa)) throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} já está encerrado`, 409);
+    if (p.canal === 'delivery' && d.clienteNome === null) throw new ErroDeRegra('dados_invalidos', 'Delivery precisa do nome do cliente');
+    const depois = {
+      cliente_nome: d.clienteNome === undefined ? p.cliente_nome : d.clienteNome,
+      cliente_telefone: d.clienteTelefone === undefined ? p.cliente_telefone : d.clienteTelefone,
+      pagamento_intencao: d.pagamentoCombinado === undefined ? p.pagamento_intencao : d.pagamentoCombinado || null,
+    };
+    const mudou: string[] = [];
+    if (depois.cliente_nome !== p.cliente_nome) mudou.push(`nome para ${depois.cliente_nome ?? 'sem nome'}`);
+    if (depois.cliente_telefone !== p.cliente_telefone) mudou.push(`telefone para ${depois.cliente_telefone ?? 'sem telefone'}`);
+    if (depois.pagamento_intencao !== p.pagamento_intencao) mudou.push(`pagamento combinado para ${depois.pagamento_intencao ?? 'nenhum'}`);
+    if (!mudou.length) return;
+    const clienteId = p.canal === 'delivery' && depois.cliente_telefone !== p.cliente_telefone ? await clienteDoDelivery(trx, ator, depois.cliente_telefone, depois.cliente_nome, p.endereco) : p.cliente_id;
+    await trx.updateTable('pedido').set({ ...depois, cliente_id: clienteId }).where('id', '=', pedidoId).execute();
+    await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Alterado: ${mudou.join('; ')}` }).execute();
+    await registrarAuditoria(trx, {
+      autor_id: ator.id,
+      acao: 'pedido.alterar_cliente',
+      entidade: 'pedido',
+      entidade_id: pedidoId,
+      antes: { nome: p.cliente_nome, telefone: p.cliente_telefone, pagamento: p.pagamento_intencao },
+      depois: { nome: depois.cliente_nome, telefone: depois.cliente_telefone, pagamento: depois.pagamento_intencao },
+    });
+  });
+  avisarPedidos();
+  return buscarPedido(db, pedidoId);
+}
+
+/**
+ * PED-002 (b): trocar a observação de um item já lançado. Com o pedido na cozinha, ela recebe a
+ * alteração impressa; prato pesado não vai para a cozinha.
+ */
+export async function alterarObservacao(db: Db, ator: Ator, pedidoId: string, itemId: string, observacao: string | null, instante = new Date()): Promise<PedidoDetalhe> {
+  if (!pode(ator, 'ped_criar')) throw semPermissao();
+  const obs = z.string().trim().max(200).nullish().parse(observacao) || null;
+  await db.transaction().execute(async (trx) => {
+    const p = await travarPedido(trx, pedidoId);
+    if (!['aguardando', 'preparo', 'pronto', 'entrega'].includes(p.etapa)) throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} já está encerrado`, 409);
+    const item = await trx.selectFrom('pedido_item').selectAll().where('id', '=', itemId).where('pedido_id', '=', pedidoId).executeTakeFirst();
+    if (!item) throw naoEncontrado('Item');
+    if (item.observacao === obs) return;
+    const ativos = item.quantidade - item.quantidade_cancelada;
+    if (!ativos) throw new ErroDeRegra('quantidade_invalida', `${item.descricao} já foi cancelado`);
+    await trx.updateTable('pedido_item').set({ observacao: obs }).where('id', '=', itemId).execute();
+    const destacar = p.etapa !== 'aguardando';
+    if (destacar) await trx.updateTable('pedido').set({ alterado_em: instante }).where('id', '=', pedidoId).execute();
+    await trx
+      .insertInto('pedido_evento')
+      .values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Observação de ${item.descricao}: ${obs ?? 'retirada'}${item.observacao ? ` (era "${item.observacao}")` : ''}` })
+      .execute();
+    if ((p.etapa === 'preparo' || p.etapa === 'pronto') && !item.peso_gramas) {
+      await registrarComanda(trx, pedidoId, 'alteracao', { itens: [{ quantidade: ativos, descricao: item.descricao, observacao: obs }], aviso: obs ? 'Observação nova' : 'Observação retirada' }, instante);
+    }
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.alterar_observacao', entidade: 'pedido', entidade_id: pedidoId, antes: { item: itemId, observacao: item.observacao }, depois: { item: itemId, observacao: obs } });
+  });
+  avisarPedidos();
+  return buscarPedido(db, pedidoId);
+}
+
 export async function calcularLinhas(db: Db, ator: Ator | null, canal: Canal, itens: z.output<typeof novoPedidoSchema>['itens'], instante: Date) {
   const linhas: Array<Omit<Insertable<PedidoItemTable>, 'pedido_id' | 'ordem'>> = [];
   for (const i of itens) {

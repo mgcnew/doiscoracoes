@@ -5,6 +5,8 @@ import { criarCategoria, criarComplemento, criarProduto, criarPromocao, criarTam
 import { createDb } from '../src/db/index.ts';
 import {
   acrescentarItens,
+  alterarClienteDoPedido,
+  alterarObservacao,
   cancelarItem,
   cancelarPedido,
   criarPedido,
@@ -15,6 +17,7 @@ import {
   recusarPedido,
   transferirItem,
   transferirMesa,
+  trocarCanal,
 } from '../src/pedidos/pedidos.ts';
 import { buildApp } from '../src/app.ts';
 import { hashPin } from '../src/acesso/pin.ts';
@@ -211,6 +214,59 @@ describe('cancelar, acrescentar e transferir (6b)', () => {
     expect(novo).toMatchObject({ mesa: 2, total: 1400 });
     const m = await mesas(db);
     expect([m[0]!.total, m[1]!.total]).toEqual([1400, 1400]);
+  });
+});
+
+describe('mudanças depois de lançado (PED-002)', () => {
+  const comandas = async (pedidoId: string) =>
+    (await db.selectFrom('impressao').select(['tipo', 'conteudo']).where('pedido_id', '=', pedidoId).orderBy('criada_em').execute()).map((i) => ({
+      tipo: i.tipo,
+      aviso: (i.conteudo as { aviso: string | null }).aviso,
+    }));
+
+  it('balcão vira delivery com a taxa, e delivery vira retirada sem ela; itens mantêm o preço', async () => {
+    const p = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Rodrigo', itens: [coca(2)] }, noite);
+    await expect(trocarCanal(db, camila, p.id, { canal: 'delivery', clienteNome: 'Rodrigo' }, noite, null)).rejects.toThrow(/endereço/);
+    await expect(trocarCanal(db, camila, p.id, { canal: 'delivery', clienteNome: 'Rodrigo', endereco: 'Rua A, 10' }, noite, null)).rejects.toMatchObject({ code: 'taxa_obrigatoria' });
+    const d = await trocarCanal(db, camila, p.id, { canal: 'delivery', clienteNome: 'Rodrigo', clienteTelefone: '43999990000', endereco: 'Rua A, 10', taxaEntregaCentavos: 800 }, noite, null);
+    expect(d).toMatchObject({ canal: 'delivery', endereco: 'Rua A, 10', taxaEntrega: 800, subtotal: 2800, total: 3600, clienteTelefone: '43999990000' });
+    expect(d.eventos.at(-1)?.evento).toBe('Tipo trocado de balcão para delivery, entrega em Rua A, 10 com taxa de 8,00');
+    const r = await trocarCanal(db, camila, p.id, { canal: 'retirada' }, noite, null);
+    expect(r).toMatchObject({ canal: 'retirada', endereco: null, taxaEntrega: 0, total: 2800, entregador: null });
+    expect(r.eventos.at(-1)?.evento).toBe('Tipo trocado de delivery para retirada, sem a taxa de entrega de 8,00');
+    // Lançado pela equipe, o pedido já está na cozinha: cada troca sai impressa.
+    expect((await comandas(p.id)).map((x) => x.aviso)).toEqual([null, 'Agora é delivery (era balcão)', 'Agora é retirada (era delivery)']);
+  });
+
+  it('na cozinha, a mudança sai impressa e fica destacada; na rua ou na mesa não troca', async () => {
+    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'Rua A', taxaEntregaCentavos: 800, itens: [coca()] }, noite);
+    await mudarEtapa(db, camila, p.id, 'pronto');
+    await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id });
+    await expect(trocarCanal(db, camila, p.id, { canal: 'retirada' }, noite, null)).rejects.toThrow(/voltou sem entregar/);
+    await mudarEtapa(db, camila, p.id, 'pronto');
+    const r = await trocarCanal(db, camila, p.id, { canal: 'retirada' }, noite, null);
+    expect(r.alteradoEm).not.toBeNull();
+    expect((await comandas(p.id)).at(-1)).toEqual({ tipo: 'alteracao', aviso: 'Agora é retirada (era delivery)' });
+    const mesa = await criarPedido(db, camila, { canal: 'salao', mesa: 3, itens: [coca()] }, noite);
+    await expect(trocarCanal(db, camila, mesa.id, { canal: 'balcao' }, noite, null)).rejects.toMatchObject({ code: 'use_a_comanda' });
+    await expect(trocarCanal(db, marcos, p.id, { canal: 'balcao' }, noite, null)).rejects.toMatchObject({ code: 'sem_permissao' });
+  });
+
+  it('cliente e pagamento combinado mudam com registro na linha do tempo', async () => {
+    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'Luciana', endereco: 'Rua A', taxaEntregaCentavos: 800, itens: [coca()] }, noite);
+    const r = await alterarClienteDoPedido(db, camila, p.id, { clienteNome: 'Luciana Moraes', pagamentoCombinado: 'Pix na entrega' });
+    expect(r).toMatchObject({ clienteNome: 'Luciana Moraes', pagamentoIntencao: 'Pix na entrega' });
+    expect(r.eventos.at(-1)?.evento).toBe('Alterado: nome para Luciana Moraes; pagamento combinado para Pix na entrega');
+    await expect(alterarClienteDoPedido(db, camila, p.id, { clienteNome: null })).rejects.toThrow(/nome do cliente/);
+  });
+
+  it('observação de item já enviado vai para a cozinha como alteração', async () => {
+    const p = await criarPedido(db, camila, { canal: 'balcao', itens: [{ quantidade: 1, sabores: [c.calabresa], tamanhoId: c.g }] }, noite);
+    const item = p.itens[0]?.id ?? '';
+    const r = await alterarObservacao(db, camila, p.id, item, 'Sem cebola', noite);
+    expect(r.itens[0]?.observacao).toBe('Sem cebola');
+    expect(r.eventos.at(-1)?.evento).toBe('Observação de Calabresa, Grande: Sem cebola');
+    expect((await comandas(p.id)).at(-1)).toEqual({ tipo: 'alteracao', aviso: 'Observação nova' });
   });
 });
 

@@ -52,7 +52,14 @@ export interface Order {
   /** FIN-038: alterado depois de pronto ou despachado. */
   alterado?: boolean;
   timeline: TimelineEvent[];
+  /** Canal do pedido: retirada aparece no quadro como balcão, mas é para levar (PED-002). */
+  canal?: CanalPedido;
+  endereco?: string;
+  /** Forma combinada de pagamento (ex.: "Dinheiro na entrega, troco para 100,00"). */
+  pagamentoCombinado?: string;
 }
+
+export type CanalPedido = 'salao' | 'balcao' | 'retirada' | 'delivery';
 
 /** Pedido já encerrado no dia (tela "Histórico de pedidos"). */
 export interface HistoryEntry {

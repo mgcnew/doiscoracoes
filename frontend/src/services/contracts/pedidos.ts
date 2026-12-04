@@ -1,4 +1,4 @@
-import type { ClienteDelivery, HistoryEntry, Mesa, Order, OrderItem, OrderType } from '@/domain/pedidos';
+import type { CanalPedido, ClienteDelivery, HistoryEntry, Mesa, Order, OrderItem, OrderType } from '@/domain/pedidos';
 import type { ItemMontado } from '@/domain/produtos';
 
 export interface HistoricoDia {
@@ -53,6 +53,18 @@ export interface PedidosService {
   cancelarItem(id: number, itemId: string, quantidade: number, motivo: string): Promise<void>;
   /** D-10: os clientes mudaram de mesa; a comanda vai junto. */
   transferirMesa(de: number, para: number, motivo: string): Promise<void>;
+  /** D-10, PED-002 (e): leva unidades de um item para outra mesa. */
+  transferirItem(id: number, itemId: string, quantidade: number, paraMesa: number): Promise<void>;
+  /** PED-002 (b): itens novos num pedido de balcão, retirada ou delivery (na mesa, use addItems). */
+  acrescentar(id: number, itens: NewOrderInput['itens']): Promise<void>;
+  /** PED-002 (b): troca a observação de um item; a cozinha recebe a alteração impressa. */
+  alterarObservacao(id: number, itemId: string, observacao: string): Promise<void>;
+  /** FIN-039: endereço novo do delivery; a taxa é refeita pela rota (em reais quando à mão). */
+  alterarEndereco(id: number, endereco: string, taxaManual?: { taxa: number; motivo: string }): Promise<void>;
+  /** PED-002 (a): balcão, retirada e delivery trocam entre si até sair para entrega. */
+  trocarTipo(id: number, para: Exclude<CanalPedido, 'salao'>, cliente?: { nome: string; tel: string; endereco: string; taxaManual?: { taxa: number; motivo: string } }): Promise<void>;
+  /** PED-002 (c): nome, telefone e pagamento combinado. */
+  alterarCliente(id: number, dados: { nome?: string; tel?: string; pagamentoCombinado?: string }): Promise<void>;
   /** Entregadores ativos, para escolher quem leva o delivery (C-07). */
   entregadores(): Promise<Array<{ id: string; nome: string }>>;
   /** C-Q14: quem pode ter consumo lançado (para quem dá desconto em pedido). */

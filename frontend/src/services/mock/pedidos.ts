@@ -6,10 +6,18 @@ import { DELIVERY_CLIENTE, MESAS_OCUPADAS } from '@/mocks/catalogo';
 import { RIDERS } from '@/mocks/entregas';
 import { createStore } from './store';
 
-const store = createStore<Order[]>(structuredClone(LIVE_ORDERS));
+// Na demonstração os itens ganham um id próprio, para cancelar, trocar a observação e transferir.
+let seqItem = 0;
+const store = createStore<Order[]>(structuredClone(LIVE_ORDERS).map((o) => ({ ...o, itens: o.itens.map((i) => ({ ...i, itemId: `demo-${++seqItem}` })) })));
 let nextId = 1053;
+// Taxa de entrega de cada delivery da demonstração (o quadro só guarda o total).
+const taxas = new Map<number, number>();
+const taxaDe = (o: Order) => (o.tipo === 'delivery' ? (taxas.get(o.id) ?? DELIVERY_CLIENTE.taxa) : 0);
 
 const patchOrder = (id: number, fn: (o: Order) => Order) => store.set((list) => list.map((o) => (o.id === id ? fn(o) : o)));
+const comEvento = (o: Order, evento: string): Order => ({ ...o, alterado: o.stage !== 'aguardando' || o.alterado, timeline: [...o.timeline, { hora: '20h40', evento }] });
+const somar = (itens: Order['itens']) => itens.reduce((t, i) => t + (i.preco ?? 0) * i.q, 0);
+const ONDE = { balcao: 'Balcão', retirada: 'Retirada', delivery: 'Delivery' } as const;
 
 export const mockPedidos: PedidosService = {
   async taxaEntrega() {
@@ -73,8 +81,75 @@ export const mockPedidos: PedidosService = {
   async cancelar(id, motivo) {
     patchOrder(id, (o) => ({ ...o, stage: 'cancelado', timeline: [...o.timeline, { hora: '20h40', evento: `Cancelado: ${motivo}` }] }));
   },
-  async cancelarItem() {
-    throw new Error('Na demonstração, os itens não são cancelados um a um.');
+  async cancelarItem(id, itemId, quantidade, motivo) {
+    patchOrder(id, (o) => {
+      const item = o.itens.find((i) => i.itemId === itemId);
+      if (!item) return o;
+      const itens = o.itens.map((i) => (i.itemId === itemId ? { ...i, q: i.q - quantidade } : i)).filter((i) => i.q > 0);
+      const total = Math.round((o.total - (item.preco ?? 0) * quantidade) * 100) / 100;
+      return comEvento({ ...o, itens, total, ...(!itens.length && { stage: 'cancelado' }) }, `Cancelado ${quantidade}x ${item.nome}: ${motivo}`);
+    });
+  },
+  async transferirItem(id, itemId, quantidade, paraMesa) {
+    const origem = store.get().find((o) => o.id === id);
+    const destino = store.get().find((o) => o.mesa === paraMesa && o.stage !== 'concluido');
+    const item = origem?.itens.find((i) => i.itemId === itemId);
+    if (!origem || !item) return;
+    if (!destino) throw new Error(`Na demonstração, só dá para levar a uma mesa com pedido aberto.`);
+    await this.cancelarItem(id, itemId, quantidade, `para a mesa ${paraMesa}`);
+    patchOrder(destino.id, (o) => comEvento({ ...o, itens: [...o.itens, { ...item, q: quantidade, itemId: `demo-${++seqItem}` }], total: Math.round((o.total + (item.preco ?? 0) * quantidade) * 100) / 100 }, `Veio da mesa ${origem.mesa ?? ''}: ${quantidade}x ${item.nome}`));
+  },
+  async acrescentar(id, itens) {
+    patchOrder(id, (o) => {
+      const novos = itens.map((i) => ({ q: i.q, nome: i.nome, obs: i.obs || undefined, preco: i.preco, status: 'cozinha' as const, itemId: `demo-${++seqItem}` }));
+      return comEvento({ ...o, itens: [...o.itens, ...novos], total: Math.round((o.total + somar(novos)) * 100) / 100 }, `Acrescentado: ${novos.map((i) => `${i.q}x ${i.nome}`).join(', ')}`);
+    });
+  },
+  async alterarObservacao(id, itemId, observacao) {
+    patchOrder(id, (o) => {
+      const item = o.itens.find((i) => i.itemId === itemId);
+      const obs = observacao.trim();
+      return comEvento({ ...o, itens: o.itens.map((i) => (i.itemId === itemId ? { ...i, obs: obs || undefined } : i)) }, `Observação de ${item?.nome ?? 'item'}: ${obs || 'retirada'}`);
+    });
+  },
+  async alterarEndereco(id, endereco) {
+    patchOrder(id, (o) => comEvento({ ...o, endereco }, `Endereço alterado para ${endereco} (taxa igual)`));
+  },
+  async trocarTipo(id, para, cliente) {
+    patchOrder(id, (o) => {
+      const taxaNova = para === 'delivery' ? (cliente?.taxaManual?.taxa ?? DELIVERY_CLIENTE.taxa) : 0;
+      const total = Math.round((o.total - taxaDe(o) + taxaNova) * 100) / 100;
+      if (para === 'delivery') taxas.set(o.id, taxaNova);
+      const nome = cliente?.nome || o.cliente;
+      return comEvento(
+        {
+          ...o,
+          tipo: para === 'delivery' ? 'delivery' : 'balcao',
+          canal: para,
+          onde: ONDE[para],
+          quem: nome ?? ONDE[para],
+          cliente: nome,
+          tel: cliente?.tel || o.tel,
+          endereco: para === 'delivery' ? cliente?.endereco : undefined,
+          entregador: undefined,
+          total,
+        },
+        `Tipo trocado para ${ONDE[para].toLowerCase()}${para === 'delivery' ? `, entrega em ${cliente?.endereco ?? ''} com taxa de ${brl(taxaNova)}` : ''}`,
+      );
+    });
+  },
+  async alterarCliente(id, dados) {
+    patchOrder(id, (o) =>
+      comEvento(
+        {
+          ...o,
+          ...(dados.nome !== undefined && { cliente: dados.nome, quem: dados.nome || o.onde }),
+          ...(dados.tel !== undefined && { tel: dados.tel }),
+          ...(dados.pagamentoCombinado !== undefined && { pagamentoCombinado: dados.pagamentoCombinado, pag: dados.pagamentoCombinado ? `A receber: ${dados.pagamentoCombinado}` : o.pag }),
+        },
+        'Dados do cliente alterados',
+      ),
+    );
   },
   async transferirMesa(de, para) {
     store.set((list) => list.map((o) => (o.mesa === de ? { ...o, mesa: para, onde: `Mesa ${para}` } : o)));

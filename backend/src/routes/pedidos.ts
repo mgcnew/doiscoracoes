@@ -4,7 +4,9 @@ import type { Db } from '../db/index.ts';
 import { ouvirPedidos } from '../pedidos/avisos.ts';
 import {
   acrescentarItens,
+  alterarClienteDoPedido,
   alterarEndereco,
+  alterarObservacao,
   buscarPedido,
   cancelarItem,
   cancelarPedido,
@@ -17,6 +19,7 @@ import {
   recusarPedido,
   transferirItem,
   transferirMesa,
+  trocarCanal,
 } from '../pedidos/pedidos.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 import { pode } from '../acesso/permissoes.ts';
@@ -61,6 +64,14 @@ export function rotasPedidos(app: FastifyInstance, db: Db): void {
     return cancelarItem(db, sessaoDe(request).ator, idSchema.parse(request.params).id, itemId, quantidade, motivo);
   });
 
+  // PED-002: tipo do pedido, cliente e pagamento combinado, observação de um item.
+  app.put('/pedidos/:id/canal', auth, async (request) => trocarCanal(db, sessaoDe(request).ator, idSchema.parse(request.params).id, request.body as never));
+  app.put('/pedidos/:id/cliente', auth, async (request) => alterarClienteDoPedido(db, sessaoDe(request).ator, idSchema.parse(request.params).id, request.body as never));
+  app.put('/pedidos/:id/itens/:itemId/observacao', auth, async (request) => {
+    const { itemId } = z.object({ itemId: z.uuid() }).parse(request.params);
+    const { observacao } = z.object({ observacao: z.string().nullable() }).parse(request.body);
+    return alterarObservacao(db, sessaoDe(request).ator, idSchema.parse(request.params).id, itemId, observacao);
+  });
   app.put('/pedidos/:id/endereco', auth, async (request) => alterarEndereco(db, sessaoDe(request).ator, idSchema.parse(request.params).id, request.body as never));
   app.post('/pedidos/:id/itens', auth, async (request) => {
     const { itens } = z.object({ itens: z.array(z.unknown()) }).parse(request.body);

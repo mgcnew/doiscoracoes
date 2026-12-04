@@ -116,6 +116,7 @@ export function MesaPage() {
   const podeCancelar = !services.auth.demo && tem(user, 'ped_cancel');
   const [cancelando, setCancelando] = useState<{ pedido: number; itemId: string; nome: string; max: number } | null>(null);
   const [mudando, setMudando] = useState(false);
+  const [levando, setLevando] = useState<{ pedido: number; itemId: string; nome: string; max: number } | null>(null);
   const [view, setView] = useState<'mesa' | 'add'>('mesa');
   const [extra, setExtra] = useState<Draft[]>([]);
   const [cat, setCat] = useState<CatalogCat | null>(null);
@@ -251,6 +252,16 @@ export function MesaPage() {
                   onClick={() => l.item && l.pedido != null && setCancelando({ pedido: l.pedido, itemId: l.item.itemId ?? '', nome: l.item.nome, max: l.item.q })}
                 />
               )}
+              {podeCancelar && l.item?.itemId && l.pedido != null && (
+                <IconButton
+                  icon="mesas"
+                  size={40}
+                  iconSize={16}
+                  className="rounded-10 text-body"
+                  label={`Levar ${l.item.nome} para outra mesa`}
+                  onClick={() => l.item && l.pedido != null && setLevando({ pedido: l.pedido, itemId: l.item.itemId ?? '', nome: l.item.nome, max: l.item.q })}
+                />
+              )}
             </div>
           ))}
           {extra.map((e, i) => (
@@ -295,6 +306,7 @@ export function MesaPage() {
         </div>
       )}
       <CancelarItem alvo={cancelando} onClose={() => setCancelando(null)} />
+      <LevarItem alvo={levando} de={Number(n)} onClose={() => setLevando(null)} />
       <MudarDeMesa
         aberto={mudando}
         de={Number(n)}
@@ -351,6 +363,59 @@ function CancelarItem({ alvo, onClose }: { alvo: { pedido: number; itemId: strin
       <div className="flex flex-col gap-3">
         {alvo && alvo.max > 1 && <Stepper label="Quantas" value={qtd} min={1} max={alvo.max} onChange={setQtd} />}
         <TextField label="Motivo" value={motivo} placeholder="Ex.: pediu errado" onChange={(e) => setMotivo(e.target.value)} />
+      </div>
+    </Modal>
+  );
+}
+
+/** D-10, PED-002 (e): leva unidades de um item para outra mesa (abre a comanda dela, se preciso). */
+function LevarItem({ alvo, de, onClose }: { alvo: { pedido: number; itemId: string; nome: string; max: number } | null; de: number; onClose: () => void }) {
+  const toast = useToast();
+  const [qtd, setQtd] = useState(1);
+  const [para, setPara] = useState('');
+  const fechar = () => {
+    setQtd(1);
+    setPara('');
+    onClose();
+  };
+  return (
+    <Modal
+      open={!!alvo}
+      onClose={fechar}
+      title={`Levar ${alvo?.nome ?? ''} para outra mesa`}
+      width={420}
+      variant="dialog"
+      footer={
+        <>
+          <Button onClick={fechar}>Voltar</Button>
+          <Button
+            variant="primary"
+            disabled={!para}
+            onClick={async () => {
+              if (!alvo) return;
+              try {
+                await services.pedidos.transferirItem(alvo.pedido, alvo.itemId, qtd, Number(para));
+                toast.show({ message: `${qtd}x ${alvo.nome} foi para a mesa ${para}.` });
+                fechar();
+              } catch (e) {
+                toast.show({ message: e instanceof Error ? e.message : 'Não foi possível levar o item.' });
+              }
+            }}
+          >
+            Levar
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="m-0 text-14 text-body">Sai da conta desta mesa e entra na outra pelo mesmo preço. A cozinha é avisada se ainda estiver preparando.</p>
+        {alvo && alvo.max > 1 && <Stepper label="Quantas" value={qtd} min={1} max={alvo.max} onChange={setQtd} />}
+        <SelectField
+          label="Para a mesa"
+          value={para}
+          onChange={(e) => setPara(e.target.value)}
+          options={[{ value: '', label: 'Escolha a mesa' }, ...Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => m !== de).map((m) => ({ value: String(m), label: `Mesa ${m}` }))]}
+        />
       </div>
     </Modal>
   );

@@ -638,7 +638,7 @@ export interface ClienteEnderecoTable {
 }
 
 export type EventoAviso = 'confirmado' | 'pronto' | 'saiu' | 'recusado' | 'cancelado' | 'alterado';
-export type TipoComanda = 'novo' | 'acrescimo' | 'cancelamento' | 'mudanca_mesa';
+export type TipoComanda = 'novo' | 'acrescimo' | 'cancelamento' | 'mudanca_mesa' | 'alteracao';
 
 export interface ImpressaoTable {
   id: Generated<string>;

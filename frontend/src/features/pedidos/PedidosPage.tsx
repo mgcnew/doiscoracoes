@@ -15,6 +15,7 @@ import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
+import { AlterarPedido } from './AlterarPedido';
 
 const FILTERS: Array<{ value: TypeFilter; label: string }> = [
   { value: 'todos', label: 'Todos' },
@@ -37,6 +38,10 @@ function PedidosPageConteudo() {
   const agora = useAgora();
   const user = useUser();
   const [cancelando, setCancelando] = useState<Order | null>(null);
+  // PED-002: o painel lê o pedido da lista ao vivo, para mostrar cada mudança assim que salva.
+  const [alterandoId, setAlterandoId] = useState<number | null>(null);
+  const alterando = orders.find((o) => o.id === alterandoId && isLive(o)) ?? null;
+  const podeAlterar = tem(user, 'ped_criar');
   const [motivoCancelar, setMotivoCancelar] = useState('');
   const [params] = useSearchParams();
   const [filter, setFilter] = useState<TypeFilter>('todos');
@@ -171,6 +176,7 @@ function PedidosPageConteudo() {
                   onRefuse={() => setRefusing(o)}
                   // FIN-001: cancelar exige permissão e motivo; na demonstração fica escondido.
                   onCancel={!services.auth.demo && tem(user, 'ped_cancel') && o.stage !== 'aguardando' ? () => setCancelando(o) : undefined}
+                  onAlterar={podeAlterar && o.tipo !== 'mesa' ? () => setAlterandoId(o.id) : undefined}
                 />
               ))}
             </section>
@@ -242,6 +248,8 @@ function PedidosPageConteudo() {
         <TextField label="Motivo" value={motivoCancelar} placeholder="Ex.: cliente desistiu" onChange={(e) => setMotivoCancelar(e.target.value)} />
       </Modal>
 
+      {alterando && <AlterarPedido key={alterando.id} order={alterando} podeCancelar={tem(user, 'ped_cancel')} onClose={() => setAlterandoId(null)} />}
+
       <Modal open={!!despachando} onClose={() => setDespachando(null)} title={`Quem leva o pedido #${despachando?.id ?? ''}?`} width={420} variant="dialog">
         {entregadores.length === 0 ? (
           <p className="m-0 text-15 text-body">Nenhum entregador ativo. Cadastre em Usuários e permissões, com o perfil Entregador.</p>
@@ -259,7 +267,7 @@ function PedidosPageConteudo() {
   );
 }
 
-function OrderCard({ order: o, onAdvance, onRefuse, onCancel }: { order: Order; onAdvance: () => void; onRefuse: () => void; onCancel?: () => void }) {
+function OrderCard({ order: o, onAdvance, onRefuse, onCancel, onAlterar }: { order: Order; onAdvance: () => void; onRefuse: () => void; onCancel?: () => void; onAlterar?: () => void }) {
   const step = nextStep(o);
   return (
     <article className="flex flex-col gap-2.5 rounded-14 border border-line bg-surface p-3.5">
@@ -306,6 +314,16 @@ function OrderCard({ order: o, onAdvance, onRefuse, onCancel }: { order: Order; 
         </div>
       )}
       <span className="flex flex-wrap gap-x-4">
+        {onAlterar && (
+          <Button variant="ghost" size="sm" className="self-start px-0 hover:bg-transparent" icon="config" onClick={onAlterar}>
+            Alterar
+          </Button>
+        )}
+        {o.tipo === 'mesa' && o.mesa != null && (
+          <ButtonLink to={`/mesas/${o.mesa}`} variant="ghost" size="sm" className="self-start px-0 hover:bg-transparent">
+            Abrir a mesa
+          </ButtonLink>
+        )}
         {(o.stage === 'preparo' || o.stage === 'pronto') && (
           <Button variant="ghost" size="sm" className="self-start px-0 hover:bg-transparent" icon="imprimir" onClick={() => void reimprimir(o)}>
             Reimprimir comanda

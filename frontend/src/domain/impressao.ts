@@ -11,9 +11,9 @@ export interface Comanda {
   aviso: string | null;
 }
 
-export type TipoComanda = 'novo' | 'acrescimo' | 'cancelamento' | 'mudanca_mesa';
+export type TipoComanda = 'novo' | 'acrescimo' | 'cancelamento' | 'mudanca_mesa' | 'alteracao';
 
-const TITULO: Record<TipoComanda, string> = { novo: 'PEDIDO', acrescimo: 'ACRÉSCIMO', cancelamento: 'CANCELAMENTO', mudanca_mesa: 'MUDOU DE MESA' };
+const TITULO: Record<TipoComanda, string> = { novo: 'PEDIDO', acrescimo: 'ACRÉSCIMO', cancelamento: 'CANCELAMENTO', mudanca_mesa: 'MUDOU DE MESA', alteracao: 'ALTERAÇÃO' };
 
 export function comandaHtml(tipo: TipoComanda, c: Comanda): string {
   const itens = c.itens

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Avatar, Button, ButtonLink, Card, Checkbox, Chips, ErrorState, Icon, Kbd, LoadingRows, Modal, MoneyField, SearchField, Segmented, TextField, SelectField } from '@/components/ui';
+import { Avatar, Button, ButtonLink, Card, Checkbox, Chips, ErrorState, Icon, Kbd, LoadingRows, useToast, Modal, MoneyField, SearchField, Segmented, TextField, SelectField } from '@/components/ui';
 import { useUser } from '@/app/session';
 import { tem } from '@/domain/user';
 import type { Customer } from '@/domain/clientes';
@@ -105,7 +105,11 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const [montando, setMontando] = useState<{ produtoId: string; tamanhoId: string } | null>(null);
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [type, setType] = useState<OrderType>('mesa');
+  // PED-002 (b): "/pedidos/novo?acrescentar=1052" usa a mesma tela para pôr itens num pedido já lançado.
+  const acrescentarA = Number(params.get('acrescentar')) || null;
+  const alvo = acrescentarA ? services.pedidos.snapshot().find((o) => o.id === acrescentarA) : undefined;
+  const toast = useToast();
+  const [type, setType] = useState<OrderType>(acrescentarA ? (alvo?.tipo === 'delivery' ? 'delivery' : 'balcao') : 'mesa');
   const querFuncionarios = podeDesconto && type === 'balcao' && !funcionarios;
   useEffect(() => {
     if (querFuncionarios) services.pedidos.funcionariosParaConsumo().then(setFuncionarios, () => setFuncionarios([]));
@@ -114,7 +118,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const [chamarPor, setChamarPor] = useState(services.auth.demo ? 'Rodrigo' : '');
   const [cat, setCat] = useState<CatalogCat>('G');
   const [q, setQ] = useState('');
-  const [cart, setCart] = useState<CartLine[]>(INITIAL_CART);
+  const [cart, setCart] = useState<CartLine[]>(acrescentarA ? [] : INITIAL_CART);
   const [editing, setEditing] = useState('');
   const [print, setPrint] = useState(true);
   const [sent, setSent] = useState<Order | null>(null);
@@ -160,14 +164,34 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   }, []);
 
   const subtotal = cart.reduce((s, c) => s + (linha(c)?.preco ?? 0) * c.q, 0);
-  const fee = type === 'delivery' ? (services.auth.demo ? cliente.taxa : (parseBRL(taxaTexto) ?? 0)) : 0;
+  const fee = type === 'delivery' && !acrescentarA ? (services.auth.demo ? cliente.taxa : (parseBRL(taxaTexto) ?? 0)) : 0;
   const descontoFrete = type !== 'delivery' || descontoModo === 'nenhum' ? 0 : descontoModo === 'gratis' ? fee : Math.min(parseBRL(descontoTexto) ?? 0, fee);
   const count = cart.reduce((s, c) => s + c.q, 0);
   const empty = cart.length === 0;
-  const where = type === 'mesa' ? `Mesa ${mesa}` : type === 'balcao' ? `Balcão, ${chamarPor || 'sem nome'}` : `Delivery, ${cliente.nome}`;
+  const where = acrescentarA ? `Acréscimo ao pedido #${acrescentarA}` : type === 'mesa' ? `Mesa ${mesa}` : type === 'balcao' ? `Balcão, ${chamarPor || 'sem nome'}` : `Delivery, ${cliente.nome}`;
+
+  const itensDoCarrinho = () =>
+    cart.map((c) => {
+      const p = linha(c);
+      return { q: c.q, nome: p?.nome ?? c.id, preco: p?.preco ?? 0, obs: c.obs, ref: c.peso ? c.peso.ref : c.id, ...(c.montado && { item: c.montado.item }), ...(c.peso && { pesoGramas: c.peso.gramas }) };
+    });
 
   const send = async () => {
     if (empty) return;
+    if (acrescentarA) {
+      setErro('');
+      setSending(true);
+      try {
+        await services.pedidos.acrescentar(acrescentarA, itensDoCarrinho());
+        toast.show({ message: `${count} ${count === 1 ? 'item acrescentado' : 'itens acrescentados'} ao pedido #${acrescentarA}.` });
+        navigate('/pedidos');
+      } catch (e) {
+        setErro(e instanceof Error ? e.message : 'Não foi possível acrescentar. Tente de novo.');
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
     if (type === 'delivery' && (!cliente.nome.trim() || !cliente.endereco.trim())) return setErro('Informe o nome do cliente e o endereço.');
     if (descontoFrete > 0 && !descontoMotivo.trim()) return setErro('Informe o motivo do desconto na entrega.');
     setErro('');
@@ -179,10 +203,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         chamarPor: type === 'balcao' ? chamarPor : undefined,
         ...(type === 'balcao' && consumoDe && { consumoFuncionarioId: consumoDe }),
         cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), taxa: fee, motivoTaxa: motivoTaxa.trim() || undefined, ...(descontoFrete > 0 && { descontoEntrega: { valor: descontoFrete, motivo: descontoMotivo.trim() } }) } : undefined,
-        itens: cart.map((c) => {
-          const p = linha(c);
-          return { q: c.q, nome: p?.nome ?? c.id, preco: p?.preco ?? 0, obs: c.obs, ref: c.peso ? c.peso.ref : c.id, ...(c.montado && { item: c.montado.item }), ...(c.peso && { pesoGramas: c.peso.gramas }) };
-        }),
+        itens: itensDoCarrinho(),
         imprimirComanda: print,
       });
       setSent(order);
@@ -202,9 +223,9 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           <Link to="/pedidos" aria-label="Voltar para pedidos" className="flex size-11 items-center justify-center rounded-12 text-ink hover:bg-hover hover:text-ink">
             <Icon name="chevronEsquerda" size={22} />
           </Link>
-          <h1 className="m-0 font-display text-22 font-semibold">Novo pedido</h1>
+          <h1 className="m-0 font-display text-22 font-semibold">{acrescentarA ? `Acrescentar ao pedido #${acrescentarA}` : 'Novo pedido'}</h1>
         </div>
-        <Segmented
+        {!acrescentarA && <Segmented
           label="Tipo do pedido"
           value={type}
           onChange={setType}
@@ -214,9 +235,14 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
             { value: 'balcao', label: 'Balcão' },
             { value: 'delivery', label: 'Delivery' },
           ]}
-        />
+        />}
       </header>
 
+      {acrescentarA ? (
+        <div className="flex min-h-[56px] items-center border-b border-line bg-surface px-4 py-3 text-14 text-body md:px-5">
+          {alvo ? `${alvo.onde}${alvo.cliente ? `, ${alvo.cliente}` : ''}. ` : ''}Os itens entram no mesmo pedido, pelo preço de agora; na cozinha, saem como acréscimo.
+        </div>
+      ) : (
       <div className="flex min-h-[72px] items-center border-b border-line bg-surface px-4 py-3 md:px-5">
         {type === 'mesa' && (
           <div className="flex w-full min-w-0 items-center gap-3">
@@ -360,6 +386,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           </div>
         )}
       </div>
+      )}
 
       <div className="flex flex-1 flex-col md:flex-row">
         <section aria-label="Produtos" className="flex min-w-0 flex-1 flex-col gap-3 px-4 py-4 md:pr-4 md:pl-5">
@@ -528,16 +555,18 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
               <span className="font-semibold">Total</span>
               <span className="font-display text-26 font-semibold">{brl(subtotal + fee - descontoFrete)}</span>
             </div>
-            <Checkbox checked={print} onChange={setPrint} className="text-14">
-              Imprimir comanda na cozinha
-            </Checkbox>
+            {!acrescentarA && (
+              <Checkbox checked={print} onChange={setPrint} className="text-14">
+                Imprimir comanda na cozinha
+              </Checkbox>
+            )}
             {erro && (
               <span role="alert" className="text-13 font-medium text-bad-ink">
                 {erro}
               </span>
             )}
             <Button variant="primary" size="lg" disabled={empty} loading={sending} onClick={() => void send()}>
-              Enviar para preparo
+              {acrescentarA ? 'Acrescentar ao pedido' : 'Enviar para preparo'}
               <Kbd className="ml-1">Ctrl+Enter</Kbd>
             </Button>
           </div>

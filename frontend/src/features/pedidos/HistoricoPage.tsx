@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Link } from 'react-router';
-import { Card, Chips, ErrorState, FiltroResponsivo, Icon, LoadingRows, Modal, SearchField } from '@/components/ui';
+import { Link, useNavigate } from 'react-router';
+import { Card, Chips, ErrorState, FiltroResponsivo, Icon, LoadingRows, Modal, SearchField, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { useOrders } from '@/hooks/useOrders';
@@ -192,6 +192,18 @@ export function HistoricoPage() {
 
 /** Itens, total, linha do tempo e reimpressão: o mesmo no painel do desktop e na folha do celular. */
 function DetalheHistorico({ d, onReimprimir }: { d: HistoryEntry; onReimprimir: () => void }) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  // PED-002 (d): balcão ou retirada concluído por engano volta para Pronto. Mesa reabre pela comanda; delivery, não.
+  const reabrir = async () => {
+    try {
+      await services.pedidos.update(d.id, { stage: 'pronto' });
+      toast.show({ message: `Pedido #${d.id} reaberto: está em Pronto no quadro.` });
+      navigate(`/pedidos?pedido=${d.id}`);
+    } catch (e) {
+      toast.show({ message: e instanceof Error ? e.message : 'Não foi possível reabrir.' });
+    }
+  };
   return (
     <>
             <div className="flex flex-col border-t border-line-2">
@@ -218,6 +230,11 @@ function DetalheHistorico({ d, onReimprimir }: { d: HistoryEntry; onReimprimir: 
             <button type="button" onClick={onReimprimir} className="h-11 rounded-12 border border-field bg-surface font-semibold text-ink hover:bg-hover">
               Reimprimir comanda
             </button>
+            {d.situacao === 'concluido' && d.tipo === 'balcao' && (
+              <button type="button" onClick={() => void reabrir()} className="h-11 rounded-12 border border-field bg-surface font-semibold text-ink hover:bg-hover">
+                Reabrir pedido
+              </button>
+            )}
     </>
   );
 }
