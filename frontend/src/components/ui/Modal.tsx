@@ -66,11 +66,17 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
       }
     };
     document.addEventListener('keydown', onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    // Trava a rolagem da página por trás. A barra some, e um recuo da largura dela segura a
+    // página no lugar; o escurecido da janela cobre a tela inteira, até a borda.
+    const raiz = document.documentElement;
+    const { overflow, paddingRight } = raiz.style;
+    const barra = window.innerWidth - raiz.clientWidth;
+    raiz.style.overflow = 'hidden';
+    if (barra > 0) raiz.style.paddingRight = `${barra}px`;
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
+      raiz.style.overflow = overflow;
+      raiz.style.paddingRight = paddingRight;
       previous?.focus();
     };
   }, [open]);
