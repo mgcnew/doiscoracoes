@@ -35,6 +35,9 @@ export interface ClientesService {
   definirCredito(id: string, limite: number | null, restricao: boolean): Promise<void>;
   /** CLI-004: endereço novo do cliente (montado dos campos com CEP). */
   adicionarEndereco(id: string, e: { rotulo: string; endereco: string; preferido: boolean }): Promise<void>;
+  /** CLI-005: corrigir ou tirar um endereço salvo; muda o cadastro do cliente. */
+  alterarEndereco(id: string, enderecoId: string, e: { rotulo: string; endereco: string; preferido: boolean }): Promise<void>;
+  removerEndereco(id: string, enderecoId: string): Promise<void>;
   /** CLI-003: só os proprietários; motivo obrigatório ao bloquear, null desbloqueia. */
   bloquear(id: string, motivo: string | null): Promise<void>;
 }

@@ -9,8 +9,9 @@ import { brl, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { iniciaisDe } from '@/domain/equipe';
 import { enderecoDaFoto } from '@/lib/foto';
-import { EnderecoCampos } from '@/components/endereco/EnderecoCampos';
-import { ENDERECO_VAZIO, faltaNoEndereco, montarEndereco, type CamposEndereco } from '@/domain/endereco';
+import { JanelaEndereco } from '@/components/endereco/JanelaEndereco';
+import { guardarEnderecos, lerEnderecos, type EnderecoDoAparelho } from './enderecosDoAparelho';
+import { ENDERECO_VAZIO, faltaNoEndereco, montarEndereco } from '@/domain/endereco';
 
 type Screen = 'nome' | 'menu' | 'checkout' | 'ok';
 type Pay = 'pix' | 'dinheiro' | 'cartao';
@@ -65,8 +66,16 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const [cart, setCart] = useState<Array<{ id: string; q: number }>>(() => carrinhoInicial(produtos));
   const [mode, setMode] = useState<'entrega' | 'retirada'>('entrega');
   const [addr, setAddr] = useState(cliente.enderecos[0]?.id ?? '');
-  // CLI-004: endereço em campos, com o CEP preenchendo rua, bairro e cidade.
-  const [campos, setCampos] = useState<CamposEndereco>(ENDERECO_VAZIO);
+  // CLI-004, CLI-005: endereços com nome, em campos com o CEP, guardados neste celular.
+  const [meus, setMeus] = useState<EnderecoDoAparelho[]>(lerEnderecos);
+  const [meuId, setMeuId] = useState(() => lerEnderecos()[0]?.id ?? '');
+  const [janelaEndereco, setJanelaEndereco] = useState<null | 'novo' | EnderecoDoAparelho>(null);
+  const meu = meus.find((m) => m.id === meuId);
+  const campos = meu?.campos ?? ENDERECO_VAZIO;
+  const mudarMeus = (lista: EnderecoDoAparelho[]) => {
+    setMeus(lista);
+    guardarEnderecos(lista);
+  };
   const [taxaDoEndereco, setTaxaDoEndereco] = useState<{ taxa: number } | { foraDaArea: true } | { foraDaCidade: true } | null>(null);
   const [whatsapp, setWhatsapp] = useState(false);
   const [chave, setChave] = useState(novaChave);
@@ -121,7 +130,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
       setTelError('Informe o telefone com DDD para o restaurante confirmar.');
       return;
     }
-    if (mode === 'entrega' && !endereco && faltaNoEndereco(campos)) return setErro(faltaNoEndereco(campos) ?? '');
+    if (mode === 'entrega' && !endereco && !meu) return setErro('Escolha ou insira o endereço de entrega.');
     if (mode === 'entrega' && !enderecoFinal) return setErro('Informe o endereço de entrega.');
     setEnviando(true);
     try {
@@ -131,7 +140,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
         nome: shown,
         telefone: tel,
         endereco: enderecoFinal,
-        ...(!endereco && campos.cidade.trim() && { cidade: campos.cidade.trim() }),
+        ...(!endereco && meu && { cidade: campos.cidade.trim() || undefined, enderecoRotulo: meu.rotulo }),
         pagamento: pay,
         trocoPara: pay === 'dinheiro' ? parseBRL(troco.replace(/^R\$\s?/, '')) : null,
         itens: cart.map((c) => {
@@ -402,15 +411,21 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                   ))}
                   {cliente.enderecos.length === 0 ? (
                     <div className="flex flex-col gap-2">
-                      <span className="text-14 font-semibold">Endereço de entrega</span>
-                      <EnderecoCampos
-                        valor={campos}
-                        avisarCidade
-                        onChange={(c) => {
-                          setCampos(c);
-                          setTaxaDoEndereco(null);
-                        }}
-                      />
+                      {meus.map((m) => (
+                        <div key={m.id} className={cx('flex items-start gap-2 rounded-14 border px-3.5 py-3', m.id === meuId ? 'border-2 border-wine bg-[#FBF3F3]' : 'border-line bg-surface')}>
+                          <button type="button" aria-pressed={m.id === meuId} onClick={() => (setMeuId(m.id), setTaxaDoEndereco(null))} className="flex min-w-0 flex-1 flex-col items-start border-0 bg-transparent p-0 text-left text-ink">
+                            <span className="font-semibold">{m.rotulo}</span>
+                            <span className="text-13 text-support">{montarEndereco(m.campos)}</span>
+                          </button>
+                          <button type="button" onClick={() => setJanelaEndereco(m)} className="h-9 border-0 bg-transparent px-1 text-14 font-semibold text-wine">
+                            Editar
+                          </button>
+                        </div>
+                      ))}
+                      <Button icon="novo" className="self-start" onClick={() => setJanelaEndereco('novo')}>
+                        {meus.length ? 'Novo endereço' : 'Inserir endereço'}
+                      </Button>
+                      {meus.length > 0 && <span className="text-12 text-meta">Seus endereços ficam salvos só neste celular.</span>}
                       {foraDaArea && (
                         <span role="alert" className="text-14 font-semibold text-bad-ink">
                           {taxaDoEndereco && 'foraDaCidade' in taxaDoEndereco ? 'Não entregamos nessa cidade.' : 'Este endereço fica fora da nossa área de entrega.'} Dá para retirar no balcão.
@@ -573,6 +588,30 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
           </div>
         )}
       </div>
+      {janelaEndereco && (
+        <JanelaEndereco
+          titulo={janelaEndereco === 'novo' ? 'Endereço de entrega' : `Editar ${janelaEndereco.rotulo}`}
+          avisarCidade
+          inicial={janelaEndereco === 'novo' ? { rotulo: meus.length ? 'Trabalho' : 'Casa' } : { rotulo: janelaEndereco.rotulo, campos: janelaEndereco.campos }}
+          onClose={() => setJanelaEndereco(null)}
+          onSalvar={async (e) => {
+            const id = janelaEndereco === 'novo' ? `end-${Date.now()}` : janelaEndereco.id;
+            const item = { id, rotulo: e.rotulo, campos: e.campos };
+            mudarMeus(janelaEndereco === 'novo' ? [item, ...meus] : meus.map((m) => (m.id === id ? item : m)));
+            setMeuId(id);
+            setTaxaDoEndereco(null);
+          }}
+          onApagar={
+            janelaEndereco === 'novo'
+              ? undefined
+              : async () => {
+                  const resto = meus.filter((m) => m.id !== janelaEndereco.id);
+                  mudarMeus(resto);
+                  if (meuId === janelaEndereco.id) setMeuId(resto[0]?.id ?? '');
+                }
+          }
+        />
+      )}
       {vendo && (
         <Modal open onClose={() => setVendo(null)} variant="sheet" title={vendo.nome} subtitle={brl(vendo.preco)}>
           <img src={enderecoDaFoto(vendo.foto)} alt={vendo.nome} className="aspect-[4/3] w-full rounded-14 bg-chip object-cover" />

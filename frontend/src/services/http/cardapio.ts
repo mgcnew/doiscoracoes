@@ -69,6 +69,7 @@ export const httpCardapio: CardapioService = {
         telefone: p.telefone,
         endereco: p.modo === 'delivery' ? p.endereco : null,
         cidade: p.modo === 'delivery' ? p.cidade || null : null,
+        enderecoRotulo: p.modo === 'delivery' ? p.enderecoRotulo || null : null,
         pagamento: p.pagamento,
         trocoPara: p.trocoPara ? Math.round(p.trocoPara * 100) : null,
         whatsapp: p.whatsapp,

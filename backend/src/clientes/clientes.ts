@@ -233,6 +233,31 @@ export async function clienteDoTelefone(db: Kysely<Database>, ator: Ator, telefo
   return achados.find((c) => c.telefone === t) ?? null;
 }
 
+const enderecoDoClienteSchema = z.object({ rotulo: z.string().trim().min(1).max(40), endereco: z.string().trim().min(1).max(300), preferido: z.boolean().default(false) });
+
+/** CLI-005: corrigir um endereço salvo (nome, endereço, preferido); vale para os próximos pedidos. */
+export async function alterarEnderecoDoCliente(db: Db, ator: Ator, clienteId: string, enderecoId: string, entrada: unknown): Promise<void> {
+  exigirAtendimento(ator);
+  const d = enderecoDoClienteSchema.parse(entrada);
+  await db.transaction().execute(async (trx) => {
+    const antes = await trx.selectFrom('cliente_endereco').selectAll().where('id', '=', enderecoId).where('cliente_id', '=', clienteId).where('ativo', '=', true).executeTakeFirst();
+    if (!antes) throw naoEncontrado('Endereço');
+    if (d.preferido) await trx.updateTable('cliente_endereco').set({ preferido: false }).where('cliente_id', '=', clienteId).execute();
+    await trx.updateTable('cliente_endereco').set(d).where('id', '=', enderecoId).execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'cliente.alterar_endereco', entidade: 'cliente', entidade_id: clienteId, antes: { rotulo: antes.rotulo, endereco: antes.endereco }, depois: d });
+  });
+}
+
+/** CLI-005: tirar um endereço antigo do cadastro (fica guardado, inativo, para o histórico). */
+export async function removerEnderecoDoCliente(db: Db, ator: Ator, clienteId: string, enderecoId: string): Promise<void> {
+  exigirAtendimento(ator);
+  await db.transaction().execute(async (trx) => {
+    const r = await trx.updateTable('cliente_endereco').set({ ativo: false, preferido: false }).where('id', '=', enderecoId).where('cliente_id', '=', clienteId).where('ativo', '=', true).executeTakeFirst();
+    if (!Number(r.numUpdatedRows)) throw naoEncontrado('Endereço');
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'cliente.remover_endereco', entidade: 'cliente', entidade_id: clienteId, antes: { endereco: enderecoId } });
+  });
+}
+
 export async function adicionarEndereco(db: Db, ator: Ator, clienteId: string, entrada: { rotulo: string; endereco: string; preferido?: boolean }): Promise<void> {
   exigirAtendimento(ator);
   const d = z.object({ rotulo: z.string().trim().min(1), endereco: z.string().trim().min(1), preferido: z.boolean().default(false) }).parse(entrada);

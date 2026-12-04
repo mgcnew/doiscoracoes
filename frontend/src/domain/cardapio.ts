@@ -50,6 +50,8 @@ export interface PedidoCardapio {
   endereco: string;
   /** CLI-004: cidade do endereço em campos; outra cidade não é aceita. */
   cidade?: string;
+  /** CLI-005: nome que a pessoa deu ao endereço (Casa, Trabalho...). */
+  enderecoRotulo?: string;
   pagamento: 'pix' | 'dinheiro' | 'cartao';
   /** Reais. */
   trocoPara: number | null;

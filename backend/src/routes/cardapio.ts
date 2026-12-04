@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { acompanhar, cardapioPublico, criarPedidoDoCardapio, definirConfirmacaoAutomatica, definirHorarios, horarios } from '../cardapio/cardapio.ts';
 import { parametro } from '../pedidos/pedidos.ts';
 import { situacaoDoHorario } from '../cardapio/horarios.ts';
-import { adicionarEndereco, alterarCliente, cadastrarCliente, clienteDoTelefone, definirCredito, paginaDeClientes, bloquearCliente } from '../clientes/clientes.ts';
+import { adicionarEndereco, alterarCliente, alterarEnderecoDoCliente, removerEnderecoDoCliente, cadastrarCliente, clienteDoTelefone, definirCredito, paginaDeClientes, bloquearCliente } from '../clientes/clientes.ts';
 import type { Db } from '../db/index.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 
@@ -43,6 +43,17 @@ export function rotasCardapio(app: FastifyInstance, db: Db): void {
   app.get('/clientes/por-telefone', auth, async (request) => ({ cliente: await clienteDoTelefone(db, ator(request), z.object({ telefone: z.string() }).parse(request.query).telefone) }));
   app.patch('/clientes/:id', auth, async (request, reply) => {
     await alterarCliente(db, ator(request), idSchema.parse(request.params).id, request.body);
+    return reply.code(204).send();
+  });
+  const enderecoParams = z.object({ id: z.uuid(), enderecoId: z.uuid() });
+  app.put('/clientes/:id/enderecos/:enderecoId', auth, async (request, reply) => {
+    const p = enderecoParams.parse(request.params);
+    await alterarEnderecoDoCliente(db, ator(request), p.id, p.enderecoId, request.body);
+    return reply.code(204).send();
+  });
+  app.delete('/clientes/:id/enderecos/:enderecoId', auth, async (request, reply) => {
+    const p = enderecoParams.parse(request.params);
+    await removerEnderecoDoCliente(db, ator(request), p.id, p.enderecoId);
     return reply.code(204).send();
   });
   app.put('/clientes/:id/bloqueio', auth, async (request, reply) => {

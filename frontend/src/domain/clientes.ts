@@ -16,7 +16,7 @@ export interface Customer {
   hist: Array<{ data: string; n: string; itens: string; tipo: string; v: string }>;
   /** Com a API: o que a tela de editar e o fiado precisam (centavos). */
   observacoes?: string;
-  enderecos?: Array<{ endereco: string; rotulo: string; preferido: boolean }>;
+  enderecos?: Array<{ id?: string; endereco: string; rotulo: string; preferido: boolean }>;
   limiteCredito?: number | null;
   restricaoCredito?: boolean;
   fiadoEmAberto?: number;

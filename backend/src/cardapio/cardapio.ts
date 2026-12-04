@@ -96,6 +96,8 @@ export const pedidoPublicoSchema = z
     endereco: z.string().trim().max(300).nullish(),
     /** CLI-004: cidade do endereço em campos; outra cidade não é aceita. */
     cidade: z.string().trim().max(80).nullish(),
+    /** CLI-005: nome que a pessoa deu ao endereço (Casa, Trabalho...). */
+    enderecoRotulo: z.string().trim().min(1).max(40).nullish(),
     observacao: z.string().trim().max(300).nullish(),
     /** FIN-035: intenção, não pagamento. */
     pagamento: z.enum(['pix', 'dinheiro', 'cartao']),
@@ -159,7 +161,7 @@ export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedi
     if (!clienteId) {
       clienteId = (await trx.insertInto('cliente').values({ nome: d.nome, telefone }).returning('id').executeTakeFirstOrThrow()).id;
       if (d.modo === 'delivery' && d.endereco) {
-        await trx.insertInto('cliente_endereco').values({ cliente_id: clienteId, rotulo: 'Do cardápio', endereco: d.endereco, preferido: true }).execute();
+        await trx.insertInto('cliente_endereco').values({ cliente_id: clienteId, rotulo: d.enderecoRotulo ?? 'Do cardápio', endereco: d.endereco, preferido: true }).execute();
       }
     }
     const { id } = await trx

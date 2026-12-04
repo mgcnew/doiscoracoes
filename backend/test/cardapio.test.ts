@@ -4,7 +4,7 @@ import type { Ator } from '../src/acesso/permissoes.ts';
 import { acompanhar, cardapioPublico, criarPedidoDoCardapio, definirHorarios, horarios } from '../src/cardapio/cardapio.ts';
 import { situacaoDoHorario, type Horarios } from '../src/cardapio/horarios.ts';
 import { criarCategoria, criarProduto, criarTamanho, definirDisponivel } from '../src/catalogo/catalogo.ts';
-import { bloquearCliente, cadastrarCliente, definirCredito, listarClientes } from '../src/clientes/clientes.ts';
+import { adicionarEndereco, alterarEnderecoDoCliente, bloquearCliente, cadastrarCliente, definirCredito, listarClientes, removerEnderecoDoCliente } from '../src/clientes/clientes.ts';
 import { createDb } from '../src/db/index.ts';
 import { converterEmFiado } from '../src/pagamentos/pagamentos.ts';
 import { criarPedido, mudarEtapa } from '../src/pedidos/pedidos.ts';
@@ -161,6 +161,23 @@ describe('cidades atendidas no cardápio (CLI-004)', () => {
     await definirRegraDeEntrega(db, dono, { baseCentavos: 800, kmBase: 3, porKmCentavos: 150, maxKm: 8, origem: '', cidades: ['Itajubá'] });
     await expect(criarPedidoDoCardapio(db, pedido({ cidade: 'Piranguinho' }), quartaNoite)).rejects.toMatchObject({ code: 'fora_da_cidade' });
     await expect(criarPedidoDoCardapio(db, pedido({ cidade: 'ITAJUBA' }), quartaNoite)).resolves.toBeTruthy();
+  });
+});
+
+describe('endereços com nome (CLI-005)', () => {
+  it('a equipe edita e apaga o endereço salvo; o pedido de cliente novo guarda o nome escolhido', async () => {
+    const { id } = await cadastrarCliente(db, dono, { nome: 'Dona Rita', telefone: '35999992222' });
+    await adicionarEndereco(db, camila, id, { rotulo: 'Casa', endereco: 'Rua A, 1 - Centro', preferido: true });
+    await adicionarEndereco(db, camila, id, { rotulo: 'Trabalho', endereco: 'Rua B, 2 - Centro' });
+    const [antes] = await listarClientes(db, camila, 'Rita');
+    const trabalho = antes?.enderecos.find((e) => e.rotulo === 'Trabalho');
+    await alterarEnderecoDoCliente(db, camila, id, trabalho?.id ?? '', { rotulo: 'Loja', endereco: 'Rua B, 20 - Centro', preferido: true });
+    await removerEnderecoDoCliente(db, camila, id, antes?.enderecos.find((e) => e.rotulo === 'Casa')?.id ?? '');
+    const [depois] = await listarClientes(db, camila, 'Rita');
+    expect(depois?.enderecos).toEqual([{ id: trabalho?.id, rotulo: 'Loja', endereco: 'Rua B, 20 - Centro', preferido: true }]);
+
+    await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'Seu Zé', clienteTelefone: '35999993333', endereco: 'Rua C, 3 - Centro', enderecoRotulo: 'Trabalho', taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [coca] }] });
+    expect((await listarClientes(db, camila, 'Seu Zé'))[0]?.enderecos[0]).toMatchObject({ rotulo: 'Trabalho', endereco: 'Rua C, 3 - Centro' });
   });
 });
 

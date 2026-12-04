@@ -242,6 +242,7 @@ export const httpPedidos: PedidosService = {
       clienteTelefone: input.cliente?.tel || null,
       endereco: input.cliente?.endereco || null,
       enderecoCidade: input.tipo === 'delivery' ? input.cliente?.cidade || null : null,
+      enderecoRotulo: input.tipo === 'delivery' ? input.cliente?.rotulo || null : null,
       taxaEntregaCentavos: input.tipo === 'delivery' ? Math.round((input.cliente?.taxa ?? 0) * 100) : null,
       taxaEntregaMotivo: input.tipo === 'delivery' ? input.cliente?.motivoTaxa || null : null,
       descontoEntrega: input.tipo === 'delivery' && input.cliente?.descontoEntrega ? { valor: Math.round(input.cliente.descontoEntrega.valor * 100), motivo: input.cliente.descontoEntrega.motivo } : null,

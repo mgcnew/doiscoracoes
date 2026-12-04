@@ -53,3 +53,34 @@ export function avisoDaTaxa(r: Exclude<PreviaTaxa, { tipo: 'rota' }>): { texto: 
   if (r.tipo === 'fora_da_cidade') return { texto: `Não entregamos em ${r.cidade}. Para entregar assim mesmo, informe a taxa e o motivo.`, exigeMotivo: true };
   return { texto: `${r.motivo}. Informe a taxa; fica marcada como manual.`, exigeMotivo: false };
 }
+
+/**
+ * Lê de volta, para editar, um endereço montado por `montarEndereco`. Endereço antigo, digitado
+ * livre, vai inteiro para a rua, para a pessoa arrumar.
+ */
+export function lerEndereco(texto: string): CamposEndereco {
+  let t = texto.trim();
+  let referencia = '';
+  const ref = /\s*\(Ref\.:\s*([^)]*)\)\s*$/.exec(t);
+  if (ref) {
+    referencia = ref[1]?.trim() ?? '';
+    t = t.slice(0, ref.index).trim();
+  }
+  const partes = t.split(' - ');
+  const primeira = partes[0] ?? '';
+  const virgula = primeira.lastIndexOf(', ');
+  if (partes.length < 2 || virgula < 0) return { ...ENDERECO_VAZIO, rua: t, referencia };
+  const fim = (partes.at(-1) ?? '').split(', ');
+  const cep = fim.length > 1 && /^\d{5}-?\d{3}$/.test(fim.at(-1) ?? '') ? (fim.pop() ?? '') : '';
+  const [cidade = '', uf = ''] = fim.length > 1 ? (fim.pop() ?? '').split('/') : [];
+  return {
+    cep: cep ? cepFormatado(cep) : '',
+    rua: primeira.slice(0, virgula).trim(),
+    numero: primeira.slice(virgula + 2).trim(),
+    complemento: partes.slice(1, -1).join(' - ').trim(),
+    bairro: fim.join(', ').trim(),
+    cidade: cidade.trim(),
+    uf: uf.trim(),
+    referencia,
+  };
+}

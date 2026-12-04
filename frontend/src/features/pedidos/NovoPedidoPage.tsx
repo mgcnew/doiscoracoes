@@ -18,8 +18,8 @@ import { brl, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { combina, lerBusca } from '@/lib/busca';
 import { enderecoDaFoto } from '@/lib/foto';
-import { EnderecoCampos } from '@/components/endereco/EnderecoCampos';
-import { ENDERECO_VAZIO, avisoDaTaxa, faltaNoEndereco, montarEndereco, type CamposEndereco } from '@/domain/endereco';
+import { JanelaEndereco, type EnderecoComNome } from '@/components/endereco/JanelaEndereco';
+import { avisoDaTaxa, lerEndereco, montarEndereco } from '@/domain/endereco';
 import { temTeclado, useAtalho } from '@/lib/atalhos';
 
 interface CartLine {
@@ -68,8 +68,15 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const [achado, setAchado] = useState<Customer | null | undefined>(undefined);
   // CLI-003: cliente bloqueado só sai com a liberação de um proprietário, com motivo.
   const [liberacao, setLiberacao] = useState('');
+  // O telefone acha o cliente sozinho, assim que fica completo (sem precisar sair do campo).
+  const [buscandoTel, setBuscandoTel] = useState(false);
+  const telBuscado = useRef('');
   const buscarTelefone = (tel: string) => {
-    if (tel.replace(/\D/g, '').length < 10) return setAchado(undefined);
+    const digitos = tel.replace(/\D/g, '');
+    if (digitos.length < 10) return setAchado(undefined);
+    if (digitos === telBuscado.current) return;
+    telBuscado.current = digitos;
+    setBuscandoTel(true);
     services.clientes
       .porTelefone(tel)
       .then((c) => {
@@ -77,12 +84,10 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         if (!c) return;
         const pref = c.enderecos?.find((e) => e.preferido) ?? c.enderecos?.[0];
         setCliente((x) => ({ ...x, nome: x.nome.trim() ? x.nome : c.nome, endereco: x.endereco.trim() ? x.endereco : (pref?.endereco ?? '') }));
-        if (pref && !cliente.endereco.trim()) {
-          setUsandoSalvo(true);
-          consultarRota(pref.endereco);
-        }
+        if (pref && !cliente.endereco.trim()) consultarRota(pref.endereco, lerEndereco(pref.endereco).cidade || undefined);
       })
-      .catch(() => setAchado(undefined));
+      .catch(() => setAchado(undefined))
+      .finally(() => setBuscandoTel(false));
   };
   // C-Q04: frete grátis ou desconto na taxa, com motivo, para quem dá desconto em pedido.
   const podeDesconto = tem(user, 'ped_desc');
@@ -97,24 +102,9 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const [rota, setRota] = useState<Awaited<ReturnType<typeof services.pedidos.taxaEntrega>> | null>(null);
   const [motivoTaxa, setMotivoTaxa] = useState('');
   // CLI-004: o endereço novo em campos, com o CEP; o endereço salvo do cliente entra inteiro.
-  const [campos, setCampos] = useState<CamposEndereco>(ENDERECO_VAZIO);
-  const [usandoSalvo, setUsandoSalvo] = useState(false);
-  // Com o endereço novo completo, a taxa é refeita depois de uma pausa na digitação.
-  const enderecoNovo = !usandoSalvo && !faltaNoEndereco(campos) ? montarEndereco(campos) : '';
-  const cidadeNova = campos.cidade.trim();
-  useEffect(() => {
-    if (!enderecoNovo) return;
-    const t = setTimeout(() => {
-      services.pedidos
-        .taxaEntrega(enderecoNovo, cidadeNova || undefined)
-        .then((r) => {
-          setRota(r);
-          if (r.tipo === 'rota') setTaxaTexto(brlInput(r.taxa));
-        })
-        .catch(() => setRota({ tipo: 'manual', motivo: 'Sem resposta do cálculo da rota' }));
-    }, 500);
-    return () => clearTimeout(t);
-  }, [enderecoNovo, cidadeNova]);
+  // CLI-005: o endereço é um dos salvos do cliente (um toque) ou um novo, posto pela janela.
+  const [novoEndereco, setNovoEndereco] = useState<EnderecoComNome | null>(null);
+  const [janela, setJanela] = useState<null | { modo: 'novo' } | { modo: 'editarNovo' } | { modo: 'editar'; id: string; rotulo: string; texto: string; preferido: boolean }>(null);
   const consultarRota = (endereco: string, cidade?: string) => {
     if (endereco.trim().length < 5) return setRota(null);
     services.pedidos
@@ -124,6 +114,26 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         if (r.tipo === 'rota') setTaxaTexto(brlInput(r.taxa));
       })
       .catch(() => setRota({ tipo: 'manual', motivo: 'Sem resposta do cálculo da rota' }));
+  };
+  const digitosTel = cliente.tel.replace(/\D/g, '');
+  useEffect(() => {
+    if (digitosTel.length < 10) return;
+    const t = setTimeout(() => buscarTelefone(digitosTel), 400);
+    return () => clearTimeout(t);
+    // Só quando o número muda; a busca em si não depende de mais nada.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [digitosTel]);
+  const escolherEndereco = (texto: string, cidade?: string) => {
+    setCliente((x) => ({ ...x, endereco: texto }));
+    setRota(null);
+    consultarRota(texto, cidade ?? (lerEndereco(texto).cidade || undefined));
+  };
+  // Depois de salvar no cadastro, relê o cliente e deixa escolhido o endereço salvo.
+  const relerCliente = async (escolher?: string) => {
+    const c = await services.clientes.porTelefone(cliente.tel);
+    setAchado(c);
+    if (escolher) escolherEndereco(escolher);
+    else if (!c?.enderecos?.some((e) => e.endereco === cliente.endereco)) setCliente((x) => ({ ...x, endereco: '' }));
   };
   const [erro, setErro] = useState('');
   const byId = (id: string) => produtos.find((p) => p.id === id);
@@ -220,7 +230,6 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
       }
       return;
     }
-    if (type === 'delivery' && !services.auth.demo && !usandoSalvo && faltaNoEndereco(campos)) return setErro(faltaNoEndereco(campos) ?? '');
     if (type === 'delivery' && (!cliente.nome.trim() || !cliente.endereco.trim())) return setErro('Informe o nome do cliente e o endereço.');
     if (descontoFrete > 0 && !descontoMotivo.trim()) return setErro('Informe o motivo do desconto na entrega.');
     if (bloqueado && !liberacao.trim()) return setErro(user.profile === 'proprietario' ? 'Cliente bloqueado: informe o motivo para liberar este pedido.' : 'Cliente bloqueado: só um proprietário libera o pedido.');
@@ -232,7 +241,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         mesa: type === 'mesa' ? mesa : undefined,
         chamarPor: type === 'balcao' ? chamarPor : undefined,
         ...(type === 'balcao' && consumoDe && { consumoFuncionarioId: consumoDe }),
-        cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), ...(!usandoSalvo && campos.cidade.trim() && { cidade: campos.cidade.trim() }), taxa: fee, motivoTaxa: motivoTaxa.trim() || undefined, ...(descontoFrete > 0 && { descontoEntrega: { valor: descontoFrete, motivo: descontoMotivo.trim() } }) } : undefined,
+        cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), ...(novoEndereco && cliente.endereco === montarEndereco(novoEndereco.campos) && { cidade: novoEndereco.campos.cidade.trim() || undefined, rotulo: novoEndereco.rotulo }), taxa: fee, motivoTaxa: motivoTaxa.trim() || undefined, ...(descontoFrete > 0 && { descontoEntrega: { valor: descontoFrete, motivo: descontoMotivo.trim() } }) } : undefined,
         itens: itensDoCarrinho(),
         imprimirComanda: print,
         ...(bloqueado && liberacao.trim() && { liberarBloqueio: liberacao.trim() }),
@@ -332,38 +341,35 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           </div>
         )}
         {type === 'delivery' && !services.auth.demo && (
-          <div className="grid w-full gap-2 sm:grid-cols-[1fr_1fr_1fr_140px]">
-            <TextField label="Cliente" value={cliente.nome} onChange={(e) => setCliente({ ...cliente, nome: e.target.value })} />
-            <TextField label="Telefone" value={cliente.tel} inputMode="tel" onChange={(e) => (setCliente({ ...cliente, tel: e.target.value }), setAchado(undefined))} onBlur={(e) => buscarTelefone(e.target.value)} />
-            <div className="sm:col-span-4">
-              {usandoSalvo ? (
-                <div className="flex flex-wrap items-center gap-2 rounded-12 bg-bg px-3 py-2.5 text-14">
-                  <Icon name="local" size={18} className="text-meta" />
-                  <span className="min-w-0 flex-1">
-                    Entregar em <strong className="font-semibold">{cliente.endereco}</strong>
-                  </span>
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setUsandoSalvo(false);
-                      setCliente({ ...cliente, endereco: faltaNoEndereco(campos) ? '' : montarEndereco(campos) });
-                      setRota(null);
-                    }}
-                  >
-                    Outro endereço
-                  </Button>
-                </div>
-              ) : (
-                <EnderecoCampos
-                  valor={campos}
-                  onChange={(c) => {
-                    setCampos(c);
-                    setCliente((x) => ({ ...x, endereco: faltaNoEndereco(c) ? '' : montarEndereco(c) }));
-                    setRota(null);
-                  }}
-                />
-              )}
-            </div>
+          <div className="grid w-full gap-2 sm:grid-cols-[1fr_1fr_160px]">
+            <TextField
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon name="busca" size={15} />
+                  Telefone do cliente
+                </span>
+              }
+              value={cliente.tel}
+              inputMode="tel"
+              placeholder="(35) 99999-9999"
+              autoFocus
+              onChange={(e) => {
+                setCliente({ ...cliente, tel: e.target.value });
+                setAchado(undefined);
+                telBuscado.current = '';
+              }}
+              onBlur={(e) => buscarTelefone(e.target.value)}
+              hint={
+                buscandoTel
+                  ? 'Procurando o cliente…'
+                  : achado
+                    ? `Cliente encontrado: ${achado.nome}${achado.enderecos?.length ? `, ${achado.enderecos.length} ${achado.enderecos.length === 1 ? 'endereço salvo' : 'endereços salvos'}` : ''}`
+                    : achado === null
+                      ? 'Telefone novo: o cliente é cadastrado ao enviar.'
+                      : 'Digite o telefone: o sistema acha o cliente e os endereços salvos.'
+              }
+            />
+            <TextField label="Nome do cliente" value={cliente.nome} onChange={(e) => setCliente({ ...cliente, nome: e.target.value })} />
             <MoneyField
               label="Taxa de entrega"
               value={taxaTexto}
@@ -372,7 +378,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
               onChange={(e) => setTaxaTexto(e.target.value)}
             />
             {achado !== undefined && (
-              <div className="flex flex-col gap-1.5 sm:col-span-4">
+              <div className="flex flex-col gap-1.5 sm:col-span-3">
                 {achado ? (
                   <>
                     {achado.bloqueio && (
@@ -390,33 +396,58 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                         )}
                       </div>
                     )}
-                    <span className="text-13 text-support">
-                      Cliente cadastrado: <strong className="font-semibold text-ink">{achado.nome}</strong>
-                      {achado.restrShort && <span className="ml-2 rounded-full bg-warn-bg px-2 py-0.5 text-12 font-bold text-warn-ink">{achado.restrShort}</span>}
-                    </span>
-                    {!!achado.enderecos?.length && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {achado.enderecos.map((e) => (
-                          <button
-                            key={e.endereco}
-                            type="button"
-                            aria-pressed={cliente.endereco === e.endereco}
-                            onClick={() => (setCliente({ ...cliente, endereco: e.endereco }), setUsandoSalvo(true), consultarRota(e.endereco))}
-                            className={cx('max-w-full truncate rounded-full border px-3 py-1 text-13', cliente.endereco === e.endereco ? 'border-ink bg-ink text-surface' : 'border-line-2 bg-transparent text-ink hover:bg-hover')}
-                          >
-                            {e.rotulo}: {e.endereco}
-                          </button>
-                        ))}
-                      </div>
+                    {achado.restrShort && (
+                      <span className="self-start rounded-full bg-warn-bg px-2 py-0.5 text-12 font-bold text-warn-ink">{achado.restrShort}</span>
                     )}
                   </>
                 ) : (
-                  <span className="text-13 text-support">Telefone sem cadastro: o cliente será cadastrado ao enviar o pedido, com este endereço.</span>
+                  <></>
                 )}
               </div>
             )}
+            {/* CLI-005: os endereços aparecem compactos; os campos só abrem para pôr um novo ou editar. */}
+            <div className="flex flex-col gap-2 sm:col-span-3">
+              <span className="text-14 font-semibold">Endereço de entrega</span>
+              <div className="flex flex-wrap gap-2">
+                {(achado?.enderecos ?? []).map((e) => {
+                  const on = cliente.endereco === e.endereco;
+                  return (
+                    <div key={e.id ?? e.endereco} className={cx('flex max-w-full min-w-[220px] flex-1 items-start gap-2 rounded-12 border px-3 py-2', on ? 'border-2 border-wine bg-[#FBF3F3]' : 'border-line bg-surface')}>
+                      <button type="button" aria-pressed={on} onClick={() => (setNovoEndereco(null), escolherEndereco(e.endereco))} className="flex min-w-0 flex-1 flex-col items-start border-0 bg-transparent p-0 text-left text-ink">
+                        <span className="text-13 font-bold">
+                          {e.rotulo}
+                          {e.preferido ? ' · preferido' : ''}
+                        </span>
+                        <span className="text-14 leading-snug">{e.endereco}</span>
+                      </button>
+                      {e.id && (
+                        <button type="button" onClick={() => setJanela({ modo: 'editar', id: e.id ?? '', rotulo: e.rotulo, texto: e.endereco, preferido: e.preferido })} className="h-8 border-0 bg-transparent px-1 text-13 font-semibold text-wine">
+                          Editar
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+                {novoEndereco && !achado && (
+                  <div className={cx('flex max-w-full min-w-[220px] flex-1 items-start gap-2 rounded-12 border-2 border-wine bg-[#FBF3F3] px-3 py-2')}>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-13 font-bold">{novoEndereco.rotulo} · novo</span>
+                      <span className="text-14 leading-snug">{montarEndereco(novoEndereco.campos)}</span>
+                    </span>
+                    <button type="button" onClick={() => setJanela({ modo: 'editarNovo' })} className="h-8 border-0 bg-transparent px-1 text-13 font-semibold text-wine">
+                      Editar
+                    </button>
+                  </div>
+                )}
+              </div>
+              {!(novoEndereco && !achado) && (
+                <Button size="sm" icon="novo" className="self-start" onClick={() => setJanela({ modo: 'novo' })}>
+                  {achado?.enderecos?.length ? 'Novo endereço' : 'Inserir endereço'}
+                </Button>
+              )}
+            </div>
             {podeDesconto && fee > 0 && (
-              <div className="flex flex-wrap items-end gap-2 sm:col-span-4">
+              <div className="flex flex-wrap items-end gap-2 sm:col-span-3">
                 <Chips
                   label="Desconto na entrega"
                   value={descontoModo}
@@ -432,7 +463,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
               </div>
             )}
             {rota && rota.tipo !== 'rota' && (
-              <div className="flex flex-col gap-1.5 sm:col-span-4">
+              <div className="flex flex-col gap-1.5 sm:col-span-3">
                 <span role="note" className="text-13 font-medium text-warn-ink">
                   {avisoDaTaxa(rota).texto}
                 </span>
@@ -649,6 +680,42 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         </aside>
       </div>
 
+      {janela && (
+        <JanelaEndereco
+          titulo={janela.modo === 'editar' ? `Editar o endereço (${janela.rotulo})` : 'Endereço de entrega'}
+          comPreferido={!!achado}
+          inicial={
+            janela.modo === 'editar'
+              ? { rotulo: janela.rotulo, campos: lerEndereco(janela.texto), preferido: janela.preferido }
+              : janela.modo === 'editarNovo' && novoEndereco
+                ? novoEndereco
+                : { rotulo: achado?.enderecos?.length ? 'Trabalho' : 'Casa', preferido: !achado?.enderecos?.length }
+          }
+          onClose={() => setJanela(null)}
+          onSalvar={async (e) => {
+            const texto = montarEndereco(e.campos);
+            // Cliente cadastrado: o endereço vai para o cadastro (CLI-005). Cliente novo: vai junto com o pedido.
+            if (achado && janela.modo === 'editar') {
+              await services.clientes.alterarEndereco(achado.id, janela.id, { rotulo: e.rotulo, endereco: texto, preferido: e.preferido });
+              await relerCliente(texto);
+            } else if (achado) {
+              await services.clientes.adicionarEndereco(achado.id, { rotulo: e.rotulo, endereco: texto, preferido: e.preferido });
+              await relerCliente(texto);
+            } else {
+              setNovoEndereco(e);
+              escolherEndereco(texto, e.campos.cidade.trim() || undefined);
+            }
+          }}
+          onApagar={
+            achado && janela.modo === 'editar'
+              ? async () => {
+                  await services.clientes.removerEndereco(achado.id, janela.id);
+                  await relerCliente();
+                }
+              : undefined
+          }
+        />
+      )}
       {pesando && (
         <PesoModal
           nome={pesando.nome}

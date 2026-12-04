@@ -17,7 +17,7 @@ interface ClienteApi {
   restricaoCredito: boolean;
   bloqueio?: { em: string; motivo: string } | null;
   criadoEm: string;
-  enderecos: Array<{ rotulo: string; endereco: string; preferido: boolean }>;
+  enderecos: Array<{ id: string; rotulo: string; endereco: string; preferido: boolean }>;
   pedidos: number;
   fiadoEmAberto: number;
   historico: Array<{ numero: number; em: string; canal: string; total: number; itens: string }>;
@@ -112,6 +112,14 @@ export const httpClientes: ClientesService = {
   },
   async adicionarEndereco(id, e) {
     await api('POST', `/clientes/${id}/enderecos`, e);
+    await recarregar();
+  },
+  async alterarEndereco(id, enderecoId, e) {
+    await api('PUT', `/clientes/${id}/enderecos/${enderecoId}`, e);
+    await recarregar();
+  },
+  async removerEndereco(id, enderecoId) {
+    await api('DELETE', `/clientes/${id}/enderecos/${enderecoId}`);
     await recarregar();
   },
   async bloquear(id, motivo) {

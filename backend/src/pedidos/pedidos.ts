@@ -46,6 +46,8 @@ export const novoPedidoSchema = z
     endereco: opcional,
     /** CLI-004: cidade do endereço em campos, para conferir as cidades atendidas. */
     enderecoCidade: opcional,
+    /** CLI-005: nome do endereço novo (Casa, Trabalho...), guardado no cliente. */
+    enderecoRotulo: z.string().trim().min(1).max(40).nullish(),
     taxaEntregaCentavos: z.number().int().min(0).nullish(),
     /** FIN-040: motivo da taxa à mão (cálculo falhou, ou endereço fora da área liberado pela equipe). */
     taxaEntregaMotivo: opcional,
@@ -314,7 +316,7 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
     const comandaId = d.mesa != null ? await comandaAberta(trx, d.mesa, ator) : null;
     // FIN-032: o pedido fica no histórico do cliente cadastrado com o mesmo telefone. CLI-001: no
     // delivery, telefone novo cadastra o cliente junto, e endereço novo fica salvo no cliente.
-    const clienteId = d.canal === 'delivery' ? await clienteDoDelivery(trx, ator, d.clienteTelefone, d.clienteNome, d.endereco) : await clientePeloTelefone(trx, d.clienteTelefone);
+    const clienteId = d.canal === 'delivery' ? await clienteDoDelivery(trx, ator, d.clienteTelefone, d.clienteNome, d.endereco, d.enderecoRotulo) : await clientePeloTelefone(trx, d.clienteTelefone);
 
     const { id } = await trx
       .insertInto('pedido')
@@ -901,7 +903,7 @@ const kg = (gramas: number) => `${(gramas / 1000).toLocaleString('pt-BR', { mini
 export const soDigitos = (t: string | null | undefined) => (t ? t.replace(/\D/g, '') || null : null);
 
 /** Cliente ativo com este telefone (só dígitos), se houver. */
-async function clienteDoDelivery(trx: Kysely<Database>, ator: Ator, telefone: string | null | undefined, nome: string | null | undefined, endereco: string | null | undefined): Promise<string | null> {
+async function clienteDoDelivery(trx: Kysely<Database>, ator: Ator, telefone: string | null | undefined, nome: string | null | undefined, endereco: string | null | undefined, rotulo?: string | null): Promise<string | null> {
   const t = soDigitos(telefone);
   if (!t || t.length < 10 || !nome) return clientePeloTelefone(trx, telefone);
   let id = await clientePeloTelefone(trx, t);
@@ -919,7 +921,7 @@ async function clienteDoDelivery(trx: Kysely<Database>, ator: Ator, telefone: st
       .executeTakeFirst();
     if (!mesmo) {
       const tem = await trx.selectFrom('cliente_endereco').select('id').where('cliente_id', '=', id).where('ativo', '=', true).executeTakeFirst();
-      await trx.insertInto('cliente_endereco').values({ cliente_id: id, rotulo: tem ? 'Outro' : 'Casa', endereco: endereco.trim(), preferido: !tem }).execute();
+      await trx.insertInto('cliente_endereco').values({ cliente_id: id, rotulo: rotulo ?? (tem ? 'Outro' : 'Casa'), endereco: endereco.trim(), preferido: !tem }).execute();
     }
   }
   return id;

@@ -31,12 +31,18 @@ export const mockClientes: ClientesService = {
         c.id === id
           ? {
               ...c,
-              enderecos: [...(c.enderecos ?? []).map((x) => (e.preferido ? { ...x, preferido: false } : x)), e],
+              enderecos: [...(c.enderecos ?? []).map((x) => (e.preferido ? { ...x, preferido: false } : x)), { ...e, id: `end-${Date.now()}` }],
               contatos: [...c.contatos, { icon: 'local' as const, v: e.endereco, label: `${e.rotulo}${e.preferido ? ', preferido' : ''}` }],
             }
           : c,
       ),
     );
+  },
+  async alterarEndereco(id, enderecoId, e) {
+    store.set((l) => l.map((c) => (c.id === id ? { ...c, enderecos: (c.enderecos ?? []).map((x) => (x.id === enderecoId ? { ...x, ...e } : e.preferido ? { ...x, preferido: false } : x)) } : c)));
+  },
+  async removerEndereco(id, enderecoId) {
+    store.set((l) => l.map((c) => (c.id === id ? { ...c, enderecos: (c.enderecos ?? []).filter((x) => x.id !== enderecoId) } : c)));
   },
   async bloquear(id, motivo) {
     store.set((l) => l.map((c) => (c.id === id ? { ...c, bloqueio: motivo ? { desde: new Date().toLocaleDateString('pt-BR'), motivo } : null } : c)));
