@@ -160,23 +160,44 @@ function CaixaPageConteudo() {
                 Aberto {turno.abertoAs}
               </StatusPill>
             </span>
-            <a href="#historico" className="hidden text-14 font-semibold no-underline md:inline">
-              Histórico de fechamentos
-            </a>
           </header>
 
-          <div className="flex flex-wrap items-stretch gap-2.5 md:gap-5">
-            <Card as="section" radius={18} aria-labelledby="esp-t" className="flex w-full flex-[1_1_300px] flex-col gap-1 p-[18px] md:gap-1.5 md:p-[22px]">
+          {/* Desktop: o valor da gaveta e as ações numa faixa só, com ícones pequenos. */}
+          <Card as="section" radius={18} aria-labelledby="esp-d" className="hidden flex-wrap items-center justify-between gap-x-8 gap-y-4 p-[22px] md:flex">
+            <div className="flex min-w-0 flex-[1_1_280px] flex-col gap-1">
+              <h2 id="esp-d" className="m-0 text-14 font-semibold text-body">
+                Dinheiro que deve estar na gaveta
+              </h2>
+              <span className={cx('font-display text-[44px] leading-[1.05] font-semibold tabular-nums', esperado < 0 && 'text-bad-ink')}>{brl(esperado)}</span>
+              <span className="text-13 text-support">Inclui o fundo de abertura de {brl(fundo)}. Pix e cartões não entram na gaveta.</span>
+            </div>
+            <div className="flex flex-none flex-wrap items-center gap-2">
+              <Button icon="troco" onClick={() => setForm('troco')}>
+                Adicionar troco
+              </Button>
+              <Button icon="sangria" onClick={() => setForm('sangria')}>
+                Sangria
+              </Button>
+              <Button icon="despesa" onClick={() => setForm('despesa')}>
+                Pagar despesa
+              </Button>
+              <Button variant="primary" icon="cadeado" className="px-5" onClick={() => services.caixa.irParaConferencia()}>
+                Fechar caixa
+              </Button>
+            </div>
+            {esperado < 0 && <GavetaNegativa className="basis-full" />}
+          </Card>
+
+          <div className="flex flex-wrap items-stretch gap-2.5 md:hidden">
+            <Card as="section" radius={18} aria-labelledby="esp-t" className="flex w-full flex-[1_1_300px] flex-col gap-1 p-[18px]">
               <h2 id="esp-t" className="m-0 text-14 font-semibold text-body">
                 Dinheiro que deve estar na gaveta
               </h2>
-              <span className="font-display text-40 leading-[1.05] font-semibold md:text-[44px]">{brl(esperado)}</span>
-              <span className="text-13 text-support">
-                Inclui o fundo de abertura de {brl(fundo)}
-                <span className="hidden md:inline">. Pix e cartões não entram na gaveta.</span>
-              </span>
+              <span className={cx('font-display text-40 leading-[1.05] font-semibold tabular-nums', esperado < 0 && 'text-bad-ink')}>{brl(esperado)}</span>
+              <span className="text-13 text-support">Inclui o fundo de abertura de {brl(fundo)}</span>
+              {esperado < 0 && <GavetaNegativa className="mt-2" />}
             </Card>
-            <div className="grid w-full flex-[2_1_520px] grid-cols-2 gap-2.5 md:gap-3 lg:grid-cols-4">
+            <div className="grid w-full grid-cols-2 gap-2.5">
               <Tile icon="troco" tone="info" label="Adicionar troco" sub="Entra dinheiro na gaveta" onClick={() => setForm('troco')} />
               <Tile icon="sangria" tone="warning" label="Sangria" sub="Retirar dinheiro para o cofre" onClick={() => setForm('sangria')} />
               <Tile icon="despesa" tone="danger" label="Pagar despesa" sub="Pequena compra com dinheiro do caixa" onClick={() => setForm('despesa')} />
@@ -687,5 +708,15 @@ function MoveDialog({ kind, onClose, onDone }: { kind: CashFormKind | null; onCl
         </p>
       )}
     </Modal>
+  );
+}
+
+/** A gaveta não fica negativa de verdade: falta registrar alguma entrada ou uma saída foi a mais. */
+function GavetaNegativa({ className }: { className?: string }) {
+  return (
+    <p role="alert" className={cx('m-0 flex items-start gap-2 rounded-12 bg-bad-bg px-3.5 py-2.5 text-14 text-bad-ink', className)}>
+      <Icon name="alerta" size={18} className="mt-0.5 flex-none" />
+      <span>Saiu mais dinheiro do que entrou no registro. Confira os movimentos: falta lançar uma entrada, ou uma saída foi registrada a mais.</span>
+    </p>
   );
 }
