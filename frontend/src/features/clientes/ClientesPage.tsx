@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, ButtonLink, Card, Icon, SearchField } from '@/components/ui';
+import { Button, ButtonLink, Card, Icon, Modal, SearchField } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { services } from '@/services';
@@ -9,6 +9,8 @@ import { useCarregando, useLive } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { tem } from '@/domain/user';
 import { ClienteEditar } from './ClienteEditar';
+import type { Customer } from '@/domain/clientes';
+import { brlCentavos } from '@/lib/format';
 
 /** Clientes (artboard desktop 1440). A restrição completa só aparece para proprietários e gerentes. */
 /** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
@@ -27,6 +29,8 @@ function ClientesPageConteudo() {
   const [form, setForm] = useState(false);
   const [maisCarregando, setMaisCarregando] = useState(false);
   const [editar, setEditar] = useState(false);
+  // Desktop: a tabela abre a ficha do cliente na janela lateral.
+  const [ficha, setFicha] = useState<string | null>(null);
 
   // A busca vai ao servidor depois de uma pausa na digitação (os clientes vêm em páginas de 50).
   const buscado = useRef('');
@@ -44,6 +48,15 @@ function ClientesPageConteudo() {
   const digits = q.replace(/\D/g, '');
   const visible = list.filter((c) => !t || c.nome.toLowerCase().includes(t) || (digits.length > 2 && c.tel.replace(/\D/g, '').includes(digits)));
   const c = list.find((x) => x.id === cur) ?? list[0];
+  const aberto = ficha ? list.find((x) => x.id === ficha) : undefined;
+  const carregarMais = async () => {
+    setMaisCarregando(true);
+    try {
+      await services.clientes.carregarMais();
+    } finally {
+      setMaisCarregando(false);
+    }
+  };
 
   return (
     <Page className="xl:px-8 xl:pb-10">
@@ -56,8 +69,77 @@ function ClientesPageConteudo() {
           </Button>
         </div>
       </header>
-      <div className="flex flex-wrap items-start gap-5">
-        <Card as="section" radius={18} aria-label="Lista de clientes" className="w-full flex-[1_1_280px] p-2 md:max-w-[340px]">
+      <Card as="section" aria-label="Clientes" className="hidden min-w-0 overflow-hidden md:block">
+        {visible.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+            <p className="m-0 text-15 text-body">{t ? `Nenhum cliente com "${q.trim()}".` : 'Nenhum cliente cadastrado ainda. Eles também entram sozinhos pelos pedidos de delivery e do cardápio digital.'}</p>
+            <Button icon="novo" onClick={() => setForm(true)}>
+              Cadastrar cliente
+            </Button>
+          </div>
+        ) : (
+          <table className="w-full border-collapse text-14">
+            <thead>
+              <tr>
+                {['Cliente', 'Telefone', 'Endereço', 'Pedidos', 'Último pedido', 'Situação'].map((h, i) => (
+                  <th key={h} scope="col" className={cx('border-b border-line-2 px-4 py-3 text-13 font-semibold text-meta', i === 3 ? 'text-right' : 'text-left', (i === 2 || i === 4) && 'max-lg:hidden')}>
+                    {h}
+                  </th>
+                ))}
+                <th scope="col" className="relative w-12 border-b border-line-2">
+                  <span className="sr-only">Abrir</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((x) => {
+                const ultimo = x.hist[0];
+                const endereco = (x.enderecos?.find((e) => e.preferido) ?? x.enderecos?.[0])?.endereco ?? x.contatos.find((k) => k.icon === 'local')?.v;
+                return (
+                  <tr key={x.id} className="group transition-colors hover:bg-hover">
+                    <td className="border-b border-line-3 px-4 py-2.5">
+                      <button type="button" onClick={() => setFicha(x.id)} className="flex min-h-11 flex-col items-start justify-center border-0 bg-transparent p-0 text-left text-ink hover:text-wine focus-visible:text-wine">
+                        <span className="font-semibold">{x.nome}</span>
+                        <span className="text-13 text-meta">Desde {x.desde}</span>
+                      </button>
+                    </td>
+                    <td className="border-b border-line-3 px-4 py-2.5 whitespace-nowrap text-body tabular-nums">{x.tel || '—'}</td>
+                    <td className="max-w-[260px] truncate border-b border-line-3 px-4 py-2.5 text-body max-lg:hidden" title={endereco}>
+                      {endereco ?? '—'}
+                    </td>
+                    <td className="border-b border-line-3 px-4 py-2.5 text-right whitespace-nowrap text-body tabular-nums">{x.pedidos}</td>
+                    <td className="border-b border-line-3 px-4 py-2.5 whitespace-nowrap text-body tabular-nums max-lg:hidden">{ultimo ? `${ultimo.data}, ${ultimo.v}` : '—'}</td>
+                    <td className="border-b border-line-3 px-4 py-2.5">
+                      <SituacaoCliente c={x} />
+                    </td>
+                    <td className="border-b border-line-3 px-1 py-2.5 text-right">
+                      <button
+                        type="button"
+                        aria-label={`Abrir ${x.nome}`}
+                        onClick={() => setFicha(x.id)}
+                        className="inline-flex size-10 items-center justify-center rounded-10 border-0 bg-transparent text-meta transition-colors group-hover:text-ink hover:bg-surface hover:text-wine"
+                      >
+                        <Icon name="chevronDireita" size={18} />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+        {services.clientes.temMais() && (
+          <div className="border-t border-line-2 p-2">
+            <Button block variant="quiet" loading={maisCarregando} onClick={() => void carregarMais()}>
+              Carregar mais clientes
+            </Button>
+          </div>
+        )}
+      </Card>
+
+      {/* Celular: lista e ficha empilhadas, como antes. */}
+      <div className="flex flex-wrap items-start gap-5 md:hidden">
+        <Card as="section" radius={18} aria-label="Lista de clientes" className="w-full flex-[1_1_280px] p-2">
           {visible.length === 0 && <p className="m-0 p-4 text-center text-14 text-meta">Nenhum cliente encontrado.</p>}
           {visible.map((x) => (
             <button
@@ -85,14 +167,7 @@ function ClientesPageConteudo() {
               variant="quiet"
               className="mt-1"
               loading={maisCarregando}
-              onClick={async () => {
-                setMaisCarregando(true);
-                try {
-                  await services.clientes.carregarMais();
-                } finally {
-                  setMaisCarregando(false);
-                }
-              }}
+              onClick={() => void carregarMais()}
             >
               Carregar mais clientes
             </Button>
@@ -114,65 +189,39 @@ function ClientesPageConteudo() {
                 </ButtonLink>
               </div>
             </Card>
-            {(c.restr || c.restrShort) && (
-              <div role="note" className="flex gap-3 rounded-16 border border-warn-line bg-warn-surface p-4">
-                <Icon name="alerta" size={20} className="text-warn-ink" />
-                <div className="flex flex-col gap-0.5">
-                  <strong className="font-semibold">Restrição de atendimento</strong>
-                  {privileged && c.restr ? (
-                    <>
-                      <span className="text-14 text-body">{c.restr}</span>
-                      <span className="text-13 text-meta">Visível para proprietários e gerentes. O atendente vê só a orientação: "{c.restrShort}".</span>
-                    </>
-                  ) : (
-                    <span className="text-14 text-body">{c.restrShort}</span>
-                  )}
-                </div>
-              </div>
-            )}
-            <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))' }}>
-              <Card radius={18} className="flex flex-col gap-2.5 p-[18px]">
-                <h3 className="m-0 text-15 font-semibold">Telefones e endereços</h3>
-                {c.contatos.map((k) => (
-                  <div key={k.v} className="flex items-start gap-2.5">
-                    <Icon name={k.icon} size={18} className="mt-0.5 text-meta" />
-                    <span className="flex flex-col">
-                      <span className="font-medium">{k.v}</span>
-                      <span className="text-13 text-meta">{k.label}</span>
-                    </span>
-                  </div>
-                ))}
-              </Card>
-              <Card radius={18} className="flex flex-col gap-2.5 p-[18px]">
-                <h3 className="m-0 text-15 font-semibold">Preferências</h3>
-                <div className="flex flex-wrap gap-1.5">
-                  {c.prefs.length === 0 && <span className="text-14 text-meta">Nenhuma preferência registrada.</span>}
-                  {c.prefs.map((p) => (
-                    <span key={p} className="rounded-full bg-chip px-2.5 py-1 text-14">
-                      {p}
-                    </span>
-                  ))}
-                </div>
-                <span className="text-13 text-support">Aparecem para quem atende, ao abrir um pedido para este cliente.</span>
-              </Card>
-            </div>
-            <Card radius={18} className="flex flex-col px-4 py-[18px] md:px-5">
-              <h3 className="m-0 mb-2 text-15 font-semibold">Últimos pedidos</h3>
-              {c.hist.length === 0 && <p className="m-0 border-t border-line-3 py-3 text-14 text-meta">Ainda sem pedidos.</p>}
-              {c.hist.map((h) => (
-                <div key={h.n} className="flex flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-line-3 py-2.5">
-                  <span className="w-[84px] flex-none text-13 text-meta">{h.data}</span>
-                  <span className="min-w-[160px] flex-1 text-14">
-                    <strong className="font-semibold">{h.n}</strong> <span className="text-body">{h.itens}</span>
-                  </span>
-                  <span className="text-13 text-meta">{h.tipo}</span>
-                  <strong className="font-bold whitespace-nowrap">{h.v}</strong>
-                </div>
-              ))}
-            </Card>
+            <FichaCliente c={c} privileged={privileged} cartoes />
           </section>
         )}
       </div>
+      {aberto && (
+        <Modal
+          open
+          onClose={() => setFicha(null)}
+          variant="drawer"
+          width={520}
+          title={aberto.nome}
+          subtitle={`Cliente desde ${aberto.desde}${aberto.tel ? ` · ${aberto.tel}` : ''}`}
+          footer={
+            <>
+              <Button
+                onClick={() => {
+                  setCur(aberto.id);
+                  setFicha(null);
+                  setEditar(true);
+                }}
+              >
+                Editar
+              </Button>
+              <ButtonLink to="/pedidos/novo" variant="primary" className="px-5">
+                Novo pedido
+              </ButtonLink>
+            </>
+          }
+        >
+          {aberto.resumo && <p className="m-0 text-14 text-body">{aberto.resumo}</p>}
+          <FichaCliente c={aberto} privileged={privileged} />
+        </Modal>
+      )}
       {editar && c && <ClienteEditar key={c.id} cliente={c} podeRestricao={privileged} podeCredito={privileged} onClose={() => setEditar(false)} />}
       <ClienteForm
         open={form}
@@ -181,5 +230,93 @@ function ClientesPageConteudo() {
         onSave={(nc) => setCur(nc.id)}
       />
     </Page>
+  );
+}
+
+/** Restrição de atendimento, sem crédito e fiado em aberto, como selos na tabela. */
+function SituacaoCliente({ c }: { c: Customer }) {
+  const selos = [
+    (c.restr || c.restrShort) && { t: 'Restrição', cls: 'bg-warn-bg text-warn-ink' },
+    c.restricaoCredito && { t: 'Sem crédito', cls: 'bg-bad-bg text-bad-ink' },
+    !!c.fiadoEmAberto && { t: `Deve ${brlCentavos(c.fiadoEmAberto)}`, cls: 'bg-chip text-body' },
+  ].filter((x): x is { t: string; cls: string } => !!x);
+  if (!selos.length) return <span className="text-13 text-meta">Em dia</span>;
+  return (
+    <span className="flex flex-wrap gap-1.5">
+      {selos.map((x) => (
+        <span key={x.t} className={cx('rounded-full px-2 py-0.5 text-12 font-bold whitespace-nowrap', x.cls)}>
+          {x.t}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Restrição, contatos, preferências e últimos pedidos. No celular, em cartões abaixo da lista;
+ * no desktop, sem cartões, dentro da janela lateral.
+ */
+function FichaCliente({ c, privileged, cartoes }: { c: Customer; privileged: boolean; cartoes?: boolean }) {
+  const bloco = cartoes ? 'flex flex-col gap-2.5 rounded-18 border border-line bg-surface p-[18px]' : 'flex flex-col gap-2.5 border-t border-line-2 pt-4';
+  return (
+    <>
+      {(c.restr || c.restrShort) && (
+        <div role="note" className="flex gap-3 rounded-16 border border-warn-line bg-warn-surface p-4">
+          <Icon name="alerta" size={20} className="text-warn-ink" />
+          <div className="flex flex-col gap-0.5">
+            <strong className="font-semibold">Restrição de atendimento</strong>
+            {privileged && c.restr ? (
+              <>
+                <span className="text-14 text-body">{c.restr}</span>
+                <span className="text-13 text-meta">Visível para proprietários e gerentes. O atendente vê só a orientação: "{c.restrShort}".</span>
+              </>
+            ) : (
+              <span className="text-14 text-body">{c.restrShort}</span>
+            )}
+          </div>
+        </div>
+      )}
+      <div className={cartoes ? 'grid gap-4' : 'flex flex-col gap-4'} style={cartoes ? { gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))' } : undefined}>
+        <section className={bloco}>
+          <h3 className="m-0 text-15 font-semibold">Telefones e endereços</h3>
+          {c.contatos.length === 0 && <span className="text-14 text-meta">Nenhum contato registrado.</span>}
+          {c.contatos.map((k) => (
+            <div key={k.v} className="flex items-start gap-2.5">
+              <Icon name={k.icon} size={18} className="mt-0.5 text-meta" />
+              <span className="flex flex-col">
+                <span className="font-medium">{k.v}</span>
+                <span className="text-13 text-meta">{k.label}</span>
+              </span>
+            </div>
+          ))}
+        </section>
+        <section className={bloco}>
+          <h3 className="m-0 text-15 font-semibold">Preferências</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {c.prefs.length === 0 && <span className="text-14 text-meta">Nenhuma preferência registrada.</span>}
+            {c.prefs.map((p) => (
+              <span key={p} className="rounded-full bg-chip px-2.5 py-1 text-14">
+                {p}
+              </span>
+            ))}
+          </div>
+          <span className="text-13 text-support">Aparecem para quem atende, ao abrir um pedido para este cliente.</span>
+        </section>
+      </div>
+      <section className={cartoes ? 'flex flex-col rounded-18 border border-line bg-surface px-4 py-[18px] md:px-5' : 'flex flex-col border-t border-line-2 pt-4'}>
+        <h3 className="m-0 mb-2 text-15 font-semibold">Últimos pedidos</h3>
+        {c.hist.length === 0 && <p className="m-0 border-t border-line-3 py-3 text-14 text-meta">Ainda sem pedidos.</p>}
+        {c.hist.map((h) => (
+          <div key={h.n} className="flex flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-line-3 py-2.5">
+            <span className="w-[84px] flex-none text-13 text-meta tabular-nums">{h.data}</span>
+            <span className="min-w-[160px] flex-1 text-14">
+              <strong className="font-semibold">{h.n}</strong> <span className="text-body">{h.itens}</span>
+            </span>
+            <span className="text-13 text-meta">{h.tipo}</span>
+            <strong className="font-bold whitespace-nowrap tabular-nums">{h.v}</strong>
+          </div>
+        ))}
+      </section>
+    </>
   );
 }
