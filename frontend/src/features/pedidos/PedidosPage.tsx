@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
-import { Button, ButtonLink, Dot, FiltroResponsivo, Modal, SearchField, SelectField, TextField, Tooltip, useToast } from '@/components/ui';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Button, ButtonLink, Dot, FiltroResponsivo, Icon, Modal, SearchField, SelectField, TextField, Tooltip, useToast, type IconName } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useOrders } from '@/hooks/useOrders';
 import { diaEHora, useAgora } from '@/hooks/useAgora';
@@ -267,20 +267,41 @@ function PedidosPageConteudo() {
   );
 }
 
+/** Ação de "Mais opções" no cartão: um botão ou um link para outra tela. */
+interface Extra {
+  chave: string;
+  rotulo: string;
+  icone: IconName;
+  acao?: () => void;
+  para?: string;
+  perigo?: boolean;
+}
+
 function OrderCard({ order: o, onAdvance, onRefuse, onCancel, onAlterar }: { order: Order; onAdvance: () => void; onRefuse: () => void; onCancel?: () => void; onAlterar?: () => void }) {
   const step = nextStep(o);
+  // À mostra só a mudança de etapa; o resto fica em "Mais opções", para o quadro caber na tela.
+  const [aberto, setAberto] = useState(false);
+  const extras: Extra[] = [];
+  if (onAlterar) extras.push({ chave: 'alterar', rotulo: 'Alterar o pedido', icone: 'config', acao: onAlterar });
+  if (o.tipo === 'mesa' && o.mesa != null) extras.push({ chave: 'mesa', rotulo: 'Abrir a mesa', icone: 'mesas', para: `/mesas/${o.mesa}` });
+  if (o.tipo === 'mesa' && (o.stage === 'preparo' || o.stage === 'pronto')) extras.push({ chave: 'pagar', rotulo: 'Receber pagamento', icone: 'dinheiro', para: `/pedidos/${o.id}/pagamento` });
+  if (o.stage === 'preparo' || o.stage === 'pronto') extras.push({ chave: 'imprimir', rotulo: 'Reimprimir comanda', icone: 'imprimir', acao: () => void reimprimir(o) });
+  if (onCancel) extras.push({ chave: 'cancelar', rotulo: 'Cancelar pedido', icone: 'lixeira', acao: onCancel, perigo: true });
+  const listaId = `mais-${o.id}`;
+
   return (
     <article className="flex flex-col gap-2.5 rounded-14 border border-line bg-surface p-3.5">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="flex items-center gap-2">
-            <strong className="text-16 font-bold">#{o.id}</strong>
-            <span className={cx('rounded-full px-2 py-0.5 text-12 font-bold', TYPE_TAG[o.tipo])}>{o.onde}</span>
-            {o.alterado && <span className="rounded-full bg-warn-bg px-2 py-0.5 text-12 font-bold text-warn-ink">Alterado</span>}
-          </span>
-          <span className="text-13 text-support">{o.quem}</span>
+      {/* Número e horário numa linha; as etiquetas embaixo, livres para quebrar sem cobrir o horário. */}
+      <div className="flex flex-col gap-1">
+        <div className="flex items-baseline justify-between gap-2">
+          <strong className="text-16 font-bold">#{o.id}</strong>
+          <span className="text-13 whitespace-nowrap text-meta">{o.tempo}</span>
         </div>
-        <span className="text-13 whitespace-nowrap text-meta">{o.tempo}</span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          <span className={cx('rounded-full px-2 py-0.5 text-12 font-bold', TYPE_TAG[o.tipo])}>{o.onde}</span>
+          {o.alterado && <span className="rounded-full bg-warn-bg px-2 py-0.5 text-12 font-bold text-warn-ink">Alterado</span>}
+        </span>
+        <span className="text-13 text-support">{o.quem}</span>
       </div>
       <ul className="m-0 flex list-none flex-col gap-1 p-0 text-14">
         {o.itens.map((i, idx) => (
@@ -313,32 +334,50 @@ function OrderCard({ order: o, onAdvance, onRefuse, onCancel, onAlterar }: { ord
           </Tooltip>
         </div>
       )}
-      <span className="flex flex-wrap gap-x-4">
-        {onAlterar && (
-          <Button variant="ghost" size="sm" className="self-start px-0 hover:bg-transparent" icon="config" onClick={onAlterar}>
-            Alterar
-          </Button>
-        )}
-        {o.tipo === 'mesa' && o.mesa != null && (
-          <ButtonLink to={`/mesas/${o.mesa}`} variant="ghost" size="sm" className="self-start px-0 hover:bg-transparent">
-            Abrir a mesa
-          </ButtonLink>
-        )}
-        {(o.stage === 'preparo' || o.stage === 'pronto') && (
-          <Button variant="ghost" size="sm" className="self-start px-0 hover:bg-transparent" icon="imprimir" onClick={() => void reimprimir(o)}>
-            Reimprimir comanda
-          </Button>
-        )}
-        {onCancel && (
-          <Button variant="ghost" size="sm" className="self-start px-0 text-bad-ink hover:bg-transparent" onClick={onCancel}>
-            Cancelar pedido
-          </Button>
-        )}
-      </span>
-      {o.tipo === 'mesa' && (o.stage === 'preparo' || o.stage === 'pronto') && (
-        <ButtonLink to={`/pedidos/${o.id}/pagamento`} variant="ghost" size="sm" className="tap self-start px-0 hover:bg-transparent">
-          Receber pagamento
-        </ButtonLink>
+      {extras.length > 0 && (
+        <button
+          type="button"
+          aria-expanded={aberto}
+          aria-controls={listaId}
+          onClick={() => setAberto((v) => !v)}
+          className="-mb-1 flex h-9 items-center gap-1 self-start rounded-8 border-0 bg-transparent px-1 text-13 font-semibold text-support hover:text-ink"
+        >
+          {aberto ? 'Menos opções' : 'Mais opções'}
+          <Icon name="chevronBaixo" size={16} className={cx('transition-transform', aberto && 'rotate-180')} />
+        </button>
+      )}
+      {aberto && extras.length > 0 && (
+        <ul id={listaId} className="m-0 flex list-none flex-col border-t border-line-3 p-0 pt-1">
+          {extras.map((x) => {
+            const classes = cx('flex h-11 w-full items-center gap-2.5 rounded-10 border-0 bg-transparent px-2 text-left text-14 font-semibold no-underline hover:bg-hover', x.perigo ? 'text-bad-ink hover:text-bad-ink' : 'text-ink hover:text-ink');
+            const conteudo = (
+              <>
+                <Icon name={x.icone} size={18} />
+                {x.rotulo}
+              </>
+            );
+            return (
+              <li key={x.chave}>
+                {x.para ? (
+                  <Link to={x.para} className={classes}>
+                    {conteudo}
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    className={classes}
+                    onClick={() => {
+                      setAberto(false);
+                      x.acao?.();
+                    }}
+                  >
+                    {conteudo}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </article>
   );
