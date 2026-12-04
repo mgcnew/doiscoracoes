@@ -141,6 +141,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
               <h1 className="m-0 font-display text-26 font-semibold">{aberto ? 'Olá! Estamos abertos.' : 'Olá! Estamos fechados agora.'}</h1>
               <p className="m-0 text-body">{aberto ? `Pedidos até ${(ateHora ?? '').replace(':', 'h')}.` : 'Dá para ver o cardápio, mas não fazer pedido agora.'}</p>
             </div>
+            <AvisoDatas avisos={cardapio.avisos} />
             <TextField
               label="Como podemos te chamar?"
               value={nome}
@@ -167,6 +168,9 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 {aberto ? `Aberto até ${(ateHora ?? '').replace(':', 'h')}` : 'Fechado agora'}
               </span>
             </header>
+            <div className="px-4 pt-1.5 empty:hidden">
+              <AvisoDatas avisos={cardapio.avisos} />
+            </div>
             <div className="flex flex-col gap-0.5 px-4 pt-1.5">
               <h1 className="m-0 font-display text-24 font-semibold">Olá, {shown}</h1>
               <button type="button" onClick={() => setScreen('nome')} className="min-h-8 self-start border-0 bg-transparent p-0 text-14 font-semibold text-wine">
@@ -530,5 +534,16 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** C-Q16.1: aviso discreto das datas especiais da próxima semana (decisão de 03/12/2026). */
+function AvisoDatas({ avisos }: { avisos?: string[] }) {
+  if (!avisos?.length) return null;
+  return (
+    <p role="note" className="m-0 flex items-start gap-2 rounded-12 bg-warn-surface px-3 py-2.5 text-14 text-body">
+      <Icon name="calendario" size={18} className="mt-0.5 flex-none text-warn-ink" />
+      <span>{avisos.join(' · ')}</span>
+    </p>
   );
 }

@@ -1,4 +1,4 @@
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
 import { pode, type Ator } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
@@ -11,7 +11,7 @@ import { calcularLinhas, clientePeloTelefone, parametro, servicoDoCanal, soDigit
 import { registrarAviso, registrarComanda } from '../integracoes/eventos.ts';
 import { calcularTaxaEntrega, regraDeEntrega, rotaDoAmbiente, type CalculaRota } from '../integracoes/rota.ts';
 import { conferirSaldoDoCardapio, produtosSemSaldo, sincronizarPedido } from '../estoque/vendas.ts';
-import { horariosSchema, situacaoDoHorario, type Horarios } from './horarios.ts';
+import { horariosSchema, proximasDatas, situacaoDoHorario, type Horarios } from './horarios.ts';
 
 const HORARIOS_PADRAO: Horarios = { turnos: [{ id: 'noite', nome: 'Noite', inicio: '18:00', fim: '23:30' }], dias: {}, especiais: [] };
 
@@ -56,18 +56,31 @@ export async function definirConfirmacaoAutomatica(db: Db, ator: Ator, ligada: b
 
 /** Cardápio público (sem login, FIN-034): o catálogo do canal, se está aberto e o que o cliente precisa saber. */
 export async function cardapioPublico(db: Kysely<Database>, canal: 'retirada' | 'delivery', instante = new Date()) {
-  const [base, semSaldo] = await Promise.all([montarCatalogo(db, { canal, instante }), produtosSemSaldo(db)]);
+  const [base, semSaldo, h] = await Promise.all([montarCatalogo(db, { canal, instante }), produtosSemSaldo(db), horarios(db)]);
+  const horario = situacaoDoHorario(h, instante);
+  // Horário por produto (decisão de 03/12/2026): aberto, o produto de outro turno some do cardápio.
+  const turno = turnoDeVenda(horario.turno?.id);
   // C-Q11: produto controlado sem saldo aparece como indisponível para o cliente.
-  const catalogo = { ...base, categorias: base.categorias.map((c) => ({ ...c, produtos: c.produtos.map((p) => (semSaldo.has(p.id) ? { ...p, disponivel: false } : p)) })) };
+  const catalogo = {
+    ...base,
+    categorias: base.categorias
+      .map((c) => ({ ...c, produtos: c.produtos.filter((p) => !turno || p.turnos.includes(turno)).map((p) => (semSaldo.has(p.id) ? { ...p, disponivel: false } : p)) }))
+      .filter((c) => c.produtos.length > 0),
+  };
   return {
     catalogo,
-    horario: situacaoDoHorario(await horarios(db), instante),
+    horario,
+    /** C-Q16.1: datas especiais dos próximos 7 dias, para o aviso no topo do cardápio. */
+    proximasDatas: proximasDatas(h, instante),
     taxaEntrega: await parametro(db, 'taxa_entrega_cardapio_centavos', 0),
     /** Com o cálculo pela rota ligado, a taxa aparece depois do endereço. */
     taxaPelaRota: !!rotaDoAmbiente() && !!(await regraDeEntrega(db)).origem,
     telefone: await parametro(db, 'telefone_restaurante', ''),
   };
 }
+
+/** Os produtos marcam almoço e noite; um turno com outro nome não esconde nada. */
+const turnoDeVenda = (id: string | undefined) => (id === 'almoco' || id === 'noite' ? id : null);
 
 const texto = z.string().trim().min(1).max(200);
 
@@ -104,7 +117,13 @@ export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedi
   const d = pedidoPublicoSchema.parse(entrada);
   const existente = await db.selectFrom('pedido').select(['id', 'numero']).where('chave_publica', '=', d.chave).executeTakeFirst();
   if (existente) return acompanhar(db, d.chave);
-  if (!situacaoDoHorario(await horarios(db), instante).aberto) throw new ErroDeRegra('fechado', 'O restaurante está fechado agora. Dá para ver o cardápio, mas não fazer pedido.', 409);
+  const agora = situacaoDoHorario(await horarios(db), instante);
+  if (!agora.aberto) throw new ErroDeRegra('fechado', 'O restaurante está fechado agora. Dá para ver o cardápio, mas não fazer pedido.', 409);
+  // Horário por produto: o cardápio não mostra, e o backend recusa, o que é de outro turno.
+  const sabores = [...new Set(d.itens.flatMap((i) => i.sabores))];
+  const turnoAgora = turnoDeVenda(agora.turno?.id);
+  const foraDoTurno = turnoAgora ? await db.selectFrom('produto').select('nome').where('id', 'in', sabores).where(sql<boolean>`not (${turnoAgora} = any(turnos))`).execute() : [];
+  if (foraDoTurno.length) throw new ErroDeRegra('fora_do_turno', `${foraDoTurno.map((p) => p.nome).join(', ')}: só no outro horário. Tire do pedido para continuar.`, 409);
   const linhas = (await calcularLinhas(db, null, d.modo, d.itens.map((i) => ({ ...i, observacao: i.observacao ?? null, desconto: null })), instante)).map((l, ordem) => ({ ...l, ordem }));
   const automatica = await parametro(db, 'cardapio_confirmacao_automatica', false);
   // EST-02: pela rota quando o cálculo está ligado; senão, a taxa fixa do cardápio, para a equipe conferir.

@@ -7,6 +7,7 @@ export const CONFIGURACOES: Configuracoes = {
     { id: 'almoco', titulo: 'Almoço, restaurante', destaque: 'Refeições em destaque', inicio: '11:00', fim: '15:00' },
     { id: 'noite', titulo: 'Noite, pizzaria', destaque: 'Pizzas em destaque', inicio: '18:00', fim: '23:30' },
   ],
+  especiais: [{ data: '2026-12-25', turnos: [], motivo: 'Natal' }],
   horarios: Object.fromEntries(DIAS.map((d) => [d, { almoco: true, noite: d !== 'Segunda' }])) as Configuracoes['horarios'],
   entrega: { base: 8, kmBase: 3, porKm: 1.5, maxKm: 8, origem: '' },
   integracoes: { rota: false, whatsapp: false },

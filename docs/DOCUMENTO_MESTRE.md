@@ -37,6 +37,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.20 | 03/12/2026 | Atendimento (CLI-001, CLI-002), com decisões do proprietário de 03/12/2026: cliente do delivery achado pelo telefone e cadastrado sozinho, frete grátis e desconto na entrega, editar cliente, crédito e fiado só para cliente cadastrado. Altera FNC-001 (b) e CAR-001 (e) |
 | 1.21 | 03/12/2026 | Entregadores (ENT-002), com decisões do proprietário de 03/12/2026: fundo de troco pela gaveta do caixa e devolvido no acerto (FIN-049), mudança de endereço recalculando a taxa pela rota (FIN-039), comprovante de acerto na tela e impresso (FIN-046) |
 | 1.22 | 03/12/2026 | Estoque ligado à venda (EST-001), com decisões do proprietário de 03/12/2026: baixa automática de N unidades ao ir para preparo, proteção do cardápio público ligada, validade com aviso 3 dias antes sem bloqueio, consumo de funcionário como pedido de balcão (C-Q14 implementada). Parâmetros da seção 6 preenchidos |
+| 1.23 | 03/12/2026 | Horário por produto e datas especiais (HOR-001), com decisões do proprietário de 03/12/2026 |
 
 ### Limites de integridade desta versão
 
@@ -184,6 +185,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 
 | ID | Regra | Origem | Estado |
 |----|-------|--------|--------|
+| HOR-001 | **Horário por produto e datas especiais** (decisões do proprietário em 03/12/2026). (a) O produto marcado só para um turno (ex.: refeição só no almoço) **some do cardápio digital** fora dele, e o pedido do cliente com ele é recusado antes de tirar número. A equipe vê o produto marcado ("Só no almoço") no Novo pedido e nas Mesas e **pode vender** assim mesmo. Fora do expediente nada é escondido (o cardápio já não aceita pedido). (b) **Feriados e datas especiais pela tela** (Configurações → Horários): em cada data, fechado o dia todo ou só alguns turnos, com os horários normais deles; quem altera é quem muda os horários. (c) O cardápio digital **avisa os clientes** das datas especiais dos próximos 7 dias, numa faixa discreta no topo. | [R03] (resposta do proprietário em 03/12/2026) | aprovada; implementada em 03/12/2026 |
 | C-05 | Pedidos do cardápio digital exigem confirmação manual por padrão, com opção configurável de confirmação automática; fora do horário o cliente consulta o cardápio, mas não conclui novos pedidos. | [PT] | aprovada |
 | C-07 | Entregador escolhido manualmente por autorizado, no Quadro de Pedidos ou em Entregas; estado único do pedido e da entrega. | [PT] | aprovada |
 | D-08 | Pedido único com estados centralizados e sincronização em tempo real entre Quadro e Cozinha. | [PT] | aprovada |

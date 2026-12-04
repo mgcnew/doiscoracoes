@@ -4,7 +4,7 @@ import type { Configuracoes } from '@/domain/configuracoes';
 export interface ConfiguracoesService {
   get(): Promise<Configuracoes>;
   salvarRestaurante(r: Configuracoes['restaurante']): Promise<void>;
-  salvarHorarios(h: Pick<Configuracoes, 'turnos' | 'horarios'>): Promise<void>;
+  salvarHorarios(h: Pick<Configuracoes, 'turnos' | 'horarios' | 'especiais'>): Promise<void>;
   salvarEntrega(e: Configuracoes['entrega']): Promise<void>;
   salvarServico(s: Configuracoes['servico']): Promise<void>;
   salvarCardapio(c: Configuracoes['cardapio']): Promise<void>;

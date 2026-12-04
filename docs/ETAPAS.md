@@ -56,12 +56,13 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 03/12/2026 | — | Atendimento (CLI-001, CLI-002): o telefone acha o cliente no Novo pedido e telefone novo vira cadastro; frete grátis e desconto na entrega; editar cliente, limite e restrição de crédito pela tela; fiado só para cliente cadastrado, com motivo na exceção (`9e250ed`) |
 | 03/12/2026 | — | Entregadores (ENT-002): fundo de troco pela gaveta, devolvido no acerto; mudar o endereço recalcula a taxa e a remuneração; comprovante de acerto na tela e na bobina; Caixa passa a mostrar todos os tipos de movimento |
 | 03/12/2026 | — | Estoque ligado à venda (EST-001): baixa automática ao ir para preparo e devolução no cancelamento; cardápio público esconde o que acabou; validade com aviso no Início e no Estoque; consumo de funcionário no Novo pedido, como débito dele; Configurações → Estoque e validade |
+| 03/12/2026 | — | Horários (HOR-001): produto de outro turno some do cardápio digital e fica marcado para a equipe; feriados e datas especiais em Configurações → Horários; aviso no cardápio dos próximos 7 dias |
 
 ## Pendências deixadas pelas etapas
 
 | Etapa | Pendência | Vai para |
 |-------|-----------|----------|
-| 5 | Esconder o produto fora do turno de venda (almoço, noite): depende dos horários da seção 6 do Mestre | Etapa 11, ou antes, quando os horários forem configurados |
+| 5 | ~~Esconder o produto fora do turno de venda~~ — feito em 03/12/2026: some do cardápio digital; a equipe vende com aviso (HOR-001) | — |
 | 5 | ~~Cadastrar bordas, adicionais, categorias e tamanhos pela tela~~ — feito em 03/12/2026 (Produtos e cardápio, abas "Categorias e tamanhos" e "Bordas e adicionais") | — |
 | 5 | "Onde aparece" da promoção (banner, etiqueta ou aviso ao abrir o cardápio) saiu da tela: não há regra nem lugar para guardar | Etapa 11 (cardápio do cliente) |
 | 5 | ~~Novo pedido e Mesas usam a lista antiga~~ — com a API, leem o catálogo único por um adaptador (uma linha por pizza e tamanho). O cardápio do cliente continua na lista antiga | Etapa 11 |
@@ -93,7 +94,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 10 | Leitor de código de barras na contagem e histórico de preço por fornecedor (FIN-031) | Quando a equipe pedir |
 | 10 | Editar e inativar fornecedor | Quando a equipe pedir |
 | 11a | Limitar envios repetidos no cardápio público (proteção contra abuso) e HTTPS | Etapa 13 |
-| 11a | Datas especiais (feriados) e horário por produto (refeições só no almoço) pela tela; o backend já tem as datas especiais | Quando a equipe pedir |
+| 11a | ~~Datas especiais (feriados) e horário por produto pela tela~~ — feito em 03/12/2026 (HOR-001) | — |
 | 11a | ~~Editar cliente, definir limite e restrição de crédito pela tela, escolher o cliente cadastrado no fiado~~ — feito em 03/12/2026 (CLI-001, CLI-002) | — |
 | 11a | Meio a meio, bordas e adicionais no cardápio do cliente (hoje um sabor por pizza) | Quando a equipe pedir |
 | 11b | Ligar o cálculo pela rota: chave do Google Maps no `.env` do servidor e o endereço do restaurante em Configurações (seção 8, item 4) | Quando a chave chegar |
@@ -104,7 +105,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 12 | ~~Período livre ("Outras datas") no Início~~ — feito em 03/12/2026 (até um ano, comparado com o período anterior do mesmo tamanho). Nos Relatórios ainda só "Esta semana" e "Este mês"; o backend já aceita qualquer intervalo | Quando a equipe pedir |
 | 13 | Acesso pela rede (EST-10): testar na VPS com o endereço real (`CONFIAR_PROXY=true`), marcar o computador do caixa, conferir o Wi-Fi do salão e só então ligar a regra (seção 8, item 19). Localmente todos os aparelhos chegam com o mesmo endereço, então a tela de entrada "fora do restaurante" só foi testada pelos testes automáticos | Etapa 13 |
 | CFG | QR code do cardápio para imprimir, nas Configurações | Etapa 13, com o domínio definitivo |
-| CFG | Feriados e datas especiais pela tela (o backend já guarda; a tela de horários avisa que falta) | Quando a equipe pedir |
+| CFG | ~~Feriados e datas especiais pela tela~~ — feito em 03/12/2026 (HOR-001) | — |
 | CFG | ~~Bandeiras de vale, conta de destino de cada meio e atraso na cozinha~~ — feito em 03/12/2026 (PAG-002). Validade dos produtos (FIN-024) feita em 03/12/2026 (EST-001) | — |
 | FUN | ~~Funcionários (FUN-001 a FUN-003)~~ — feito em 03/12/2026 | — |
 | FUN | ~~Consumo de funcionário (C-Q14)~~ — feito em 03/12/2026: balcão para o funcionário no Novo pedido, débito no saldo dele (EST-001) | — |

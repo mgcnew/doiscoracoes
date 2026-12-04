@@ -15,8 +15,8 @@ export const mockConfiguracoes: ConfiguracoesService = {
   async salvarRestaurante(restaurante) {
     guardar({ restaurante });
   },
-  async salvarHorarios({ turnos, horarios }) {
-    guardar({ turnos, horarios });
+  async salvarHorarios({ turnos, horarios, especiais }) {
+    guardar({ turnos, horarios, especiais });
   },
   async salvarEntrega(entrega) {
     guardar({ entrega });

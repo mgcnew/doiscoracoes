@@ -8,6 +8,7 @@ interface CardapioApi {
   horario: { aberto: boolean; turno: { ate: string } | null; motivo: string | null };
   taxaEntrega: number;
   telefone: string;
+  proximasDatas: Array<{ data: string; motivo: string; turnos: string[] }>;
 }
 interface AcompanhamentoApi {
   numero: number;
@@ -52,6 +53,7 @@ export const httpCardapio: CardapioService = {
       aberto: r.horario.aberto,
       ateHora: r.horario.turno?.ate ?? null,
       taxaEntrega: r.taxaEntrega / 100,
+      avisos: r.proximasDatas.map((d) => `${d.data.slice(8, 10)}/${d.data.slice(5, 7)}, ${d.motivo}: ${d.turnos.length ? `só ${d.turnos.join(' e ').toLowerCase()}` : 'fechado'}`),
     };
   },
   async enviarPedido(p) {

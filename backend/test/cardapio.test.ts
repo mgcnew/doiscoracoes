@@ -201,3 +201,26 @@ describe('cliente no atendimento (CLI-001, CLI-002)', () => {
     expect((await listarClientes(db, dono, 'Rosa'))[0]).toMatchObject({ fiadoEmAberto: 1400 });
   });
 });
+
+describe('horário por produto e datas especiais (C-Q16.1)', () => {
+  it('produto só do almoço some do cardápio da noite e o pedido é recusado sem gastar número', async () => {
+    const refeicoes = await criarCategoria(db, dono, { nome: 'Refeições' });
+    const pf = (await criarProduto(db, dono, { categoriaId: refeicoes.id, nome: 'Prato feito', tipo: 'item', turnos: ['almoco'], precos: [{ tamanhoId: null, centavos: 2500 }] })).id;
+    const { catalogo } = await cardapioPublico(db, 'retirada', quartaNoite);
+    const ids = catalogo.categorias.flatMap((c) => c.produtos.map((p) => p.id));
+    expect(ids).not.toContain(pf);
+    expect(ids).toContain(calabresa);
+    expect(catalogo.categorias.map((c) => c.nome)).not.toContain('Refeições');
+    const antes = (await db.selectFrom('contador').select('valor').where('nome', '=', 'pedido').executeTakeFirstOrThrow()).valor;
+    await expect(criarPedidoDoCardapio(db, pedido({ modo: 'retirada', endereco: null, itens: [{ quantidade: 1, sabores: [pf] }] }), quartaNoite)).rejects.toMatchObject({ code: 'fora_do_turno' });
+    expect((await db.selectFrom('contador').select('valor').where('nome', '=', 'pedido').executeTakeFirstOrThrow()).valor).toBe(antes);
+    // A equipe vende assim mesmo.
+    await expect(criarPedido(db, camila, { canal: 'balcao', itens: [{ quantidade: 1, sabores: [pf] }] }, quartaNoite)).resolves.toBeTruthy();
+  });
+
+  it('avisa as datas especiais dos próximos 7 dias', async () => {
+    const r = await cardapioPublico(db, 'retirada', new Date('2026-12-20T15:00:00Z'));
+    expect(r.proximasDatas).toEqual([{ data: '2026-12-25', motivo: 'Natal', turnos: [] }]);
+    expect((await cardapioPublico(db, 'retirada', quartaNoite)).proximasDatas).toEqual([]);
+  });
+});

@@ -10,6 +10,8 @@ export interface CatalogProduct {
   nome: string;
   preco: number;
   flag: CatalogFlag;
+  /** Produto de um turno só (horário por produto). */
+  soNo?: 'almoco' | 'noite';
 }
 
 export interface Catalogo {
@@ -21,7 +23,7 @@ export interface Catalogo {
  * O catálogo único em forma de lista simples, como o Novo pedido e as Mesas desenham: uma
  * linha por pizza e tamanho, com id "produtoId|tamanhoId". Meio a meio e bordas: `MontarItem`.
  */
-export function catalogoPlano(c: CatalogoCompleto): Catalogo {
+export function catalogoPlano(c: CatalogoCompleto, turnoAgora: 'almoco' | 'noite' | null = null): Catalogo {
   const produtos: CatalogProduct[] = [];
   for (const cat of c.categorias) {
     for (const p of cat.produtos) {
@@ -32,7 +34,9 @@ export function catalogoPlano(c: CatalogoCompleto): Catalogo {
           cat: grupo,
           nome: v.tamanho ? `Pizza ${v.tamanho.nome === 'Média' ? 'M' : v.tamanho.nome === 'Grande' ? 'G' : v.tamanho.nome} ${p.nome.toLowerCase()}` : p.nome,
           preco: v.preco / 100,
-          flag: p.disponivel ? '' : 'indisp',
+          // Fora do turno do produto: marcado, mas a equipe vende (decisão de 03/12/2026).
+          flag: !p.disponivel ? 'indisp' : turnoAgora && !p.turnos.includes(turnoAgora) ? 'horario' : '',
+          ...(p.turnos.length === 1 && { soNo: p.turnos[0] }),
         });
       }
     }

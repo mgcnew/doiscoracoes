@@ -62,3 +62,16 @@ export function situacaoDoHorario(h: Horarios, instante: Date): Situacao {
   const especial = h.especiais.find((e) => e.data === data);
   return { aberto: !!atual, turno: atual ? { id: atual.id, nome: atual.nome, ate: atual.ate } : null, motivo: especial && !especial.turnos.length ? especial.motivo : null };
 }
+
+/**
+ * Aviso do cardápio (decisão de 03/12/2026): as datas especiais de hoje até `dias` adiante, com os
+ * turnos que abrem (vazio = fechado), para o cliente saber antes.
+ */
+export function proximasDatas(h: Horarios, instante: Date, dias = 7): Array<{ data: string; motivo: string; turnos: string[] }> {
+  const hoje = horaLocal(instante).data;
+  const ate = new Date(Date.parse(`${hoje}T12:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
+  return h.especiais
+    .filter((e) => e.data >= hoje && e.data <= ate)
+    .sort((a, b) => a.data.localeCompare(b.data))
+    .map((e) => ({ data: e.data, motivo: e.motivo, turnos: e.turnos.map((id) => h.turnos.find((t) => t.id === id)?.nome ?? id) }));
+}

@@ -19,6 +19,8 @@ export interface Configuracoes {
   turnos: Array<{ id: TurnoId; titulo: string; destaque: string; inicio: string; fim: string }>;
   /** Aberto ou fechado em cada turno de cada dia. */
   horarios: Record<Dia, Record<TurnoId, boolean>>;
+  /** C-Q16.1: feriados e datas especiais (aaaa-mm-dd); valem no lugar da semana. Sem turnos = fechado. */
+  especiais: Array<{ data: string; turnos: TurnoId[]; motivo: string }>;
   /** EST-02: valor-base até `kmBase`, mais `porKm` por km excedente (arredondado para cima). Reais. */
   entrega: { base: number; kmBase: number; porKm: number; maxKm: number; origem: string };
   /** Situação das integrações (as chaves ficam no servidor). */
@@ -115,7 +117,7 @@ export const limparLista = (l: string[]) => [...new Set(l.map((x) => x.trim()).f
  */
 export interface Rascunho {
   restaurante: Configuracoes['restaurante'];
-  horarios: Pick<Configuracoes, 'turnos' | 'horarios'>;
+  horarios: Pick<Configuracoes, 'turnos' | 'horarios' | 'especiais'>;
   entrega: { base: string; kmBase: string; porKm: string; maxKm: string; origem: string };
   servico: { percentual: string; canais: Canal[] };
   cardapio: Configuracoes['cardapio'];
@@ -127,12 +129,18 @@ export interface Rascunho {
 export type SecaoEditavel = keyof Rascunho;
 
 const decimal = (n: number) => String(n).replace('.', ',');
+const dataBR = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+function dataIso(br: string): string | null {
+  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(br)) return null;
+  const iso = `${br.slice(6)}-${br.slice(3, 5)}-${br.slice(0, 2)}`;
+  return Number.isNaN(Date.parse(`${iso}T12:00:00Z`)) || new Date(`${iso}T12:00:00Z`).toISOString().slice(0, 10) !== iso ? null : iso;
+}
 const reais = (n: number) => n.toFixed(2).replace('.', ',');
 
 export function rascunhoDe(c: Configuracoes): Rascunho {
   return {
     restaurante: { ...c.restaurante },
-    horarios: { turnos: c.turnos.map((t) => ({ ...t })), horarios: structuredClone(c.horarios) },
+    horarios: { turnos: c.turnos.map((t) => ({ ...t })), horarios: structuredClone(c.horarios), especiais: c.especiais.map((e) => ({ ...e, data: dataBR(e.data), turnos: [...e.turnos] })) },
     entrega: { base: reais(c.entrega.base), kmBase: decimal(c.entrega.kmBase), porKm: reais(c.entrega.porKm), maxKm: decimal(c.entrega.maxKm), origem: c.entrega.origem },
     servico: { percentual: decimal(c.servico.percentual), canais: [...c.servico.canais] },
     cardapio: { ...c.cardapio },
@@ -166,7 +174,17 @@ export function converter<S extends SecaoEditavel>(s: S, r: Rascunho): { ok: tru
       return r.restaurante.nome.trim() ? ok({ ...r.restaurante, nome: r.restaurante.nome.trim() }) : erro('Informe o nome do restaurante.');
     case 'horarios': {
       const t = r.horarios.turnos.find((x) => (x.inicio || x.fim) && !(horaValida(x.inicio) && horaValida(x.fim)));
-      return t ? erro(`Use horários como 18:00 no turno ${t.id === 'almoco' ? 'do almoço' : 'da noite'}.`) : ok(r.horarios);
+      if (t) return erro(`Use horários como 18:00 no turno ${t.id === 'almoco' ? 'do almoço' : 'da noite'}.`);
+      // As datas especiais são editadas como dd/mm/aaaa e guardadas como aaaa-mm-dd.
+      const especiais: Configuracoes['especiais'] = [];
+      for (const e of r.horarios.especiais) {
+        const data = dataIso(e.data);
+        if (!data) return erro('Use datas como 25/12/2026 nas datas especiais.');
+        if (!e.motivo.trim()) return erro('Diga o motivo de cada data especial, como "Natal".');
+        if (especiais.some((x) => x.data === data)) return erro('Cada data especial aparece uma vez só.');
+        especiais.push({ data, turnos: e.turnos, motivo: e.motivo.trim() });
+      }
+      return ok({ ...r.horarios, especiais: especiais.sort((a, b) => a.data.localeCompare(b.data)) });
     }
     case 'entrega': {
       const e = r.entrega;

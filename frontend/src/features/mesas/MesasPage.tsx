@@ -144,7 +144,7 @@ export function MesaPage() {
   };
 
   if (view === 'add') {
-    const products = (catalogo?.produtos ?? []).filter((p) => (cat === 'pz' ? p.cat === 'G' || p.cat === 'M' : p.cat === 'B') && !p.flag.match(/indisp|horario/));
+    const products = (catalogo?.produtos ?? []).filter((p) => (cat === 'pz' ? p.cat === 'G' || p.cat === 'M' : p.cat === 'B') && p.flag !== 'indisp');
     return (
       <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col">
         <div className="flex items-center gap-1 px-2 py-2.5">

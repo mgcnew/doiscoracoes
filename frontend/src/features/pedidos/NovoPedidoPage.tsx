@@ -33,7 +33,7 @@ const INITIAL_CART: CartLine[] = services.auth.demo
 
 function flagInfo(p: CatalogProduct) {
   if (p.flag === 'indisp') return { tag: 'Indisponível', cls: 'bg-bad-bg text-bad-ink', off: true };
-  if (p.flag === 'horario') return { tag: 'Só no almoço', cls: 'bg-chip text-body', off: true };
+  if (p.flag === 'horario') return { tag: p.soNo === 'noite' ? 'Só à noite' : 'Só no almoço', cls: 'bg-warn-bg text-warn-ink', off: false };
   if (p.flag === 'baixo') return { tag: 'Estoque baixo', cls: 'bg-warn-bg text-warn-ink', off: false };
   return { tag: '', cls: '', off: false };
 }
@@ -339,10 +339,10 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
               ))}
             </div>
           )}
-          {cat === 'R' && !q.trim() && (
+          {products.some((p) => p.flag === 'horario') && (
             <p className="m-0 flex items-center gap-2 rounded-12 bg-chip px-3 py-2.5 text-14 text-body">
               <Icon name="relogio" size={18} />
-              Refeições são vendidas das 11h às 15h. Agora aparecem só para consulta.
+              Os marcados são de outro turno: não aparecem no cardápio do cliente agora, mas a equipe pode vender.
             </p>
           )}
           {products.length === 0 && <p className="m-0 py-6 text-center text-14 text-meta">Nenhum produto encontrado.</p>}

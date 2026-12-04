@@ -306,7 +306,9 @@ export const httpPedidos: PedidosService = {
 
 export const httpCatalogo: CatalogoService = {
   async getCatalogo() {
-    return catalogoPlano(await api<Catalogo>('GET', '/catalogo?canal=salao'));
+    const [c, h] = await Promise.all([api<Catalogo>('GET', '/catalogo?canal=salao'), api<{ agora: { turno: { id: string } | null } }>('GET', '/configuracoes/horarios').catch(() => null)]);
+    const turno = h?.agora.turno?.id;
+    return catalogoPlano(c, turno === 'almoco' || turno === 'noite' ? turno : null);
   },
   completo: () => api<Catalogo>('GET', '/catalogo?canal=salao'),
   async preco(canal, item) {

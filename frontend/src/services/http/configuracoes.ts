@@ -36,8 +36,6 @@ const INDICE: Record<Dia, string> = {
 };
 const TURNOS: TurnoId[] = ['almoco', 'noite'];
 const centavos = (reais: number) => Math.round(reais * 100);
-/** As datas especiais (feriados) ainda não têm tela: voltam ao servidor como vieram. */
-let especiais: HorariosApi['especiais'] = [];
 
 /** Com a API, cada seção das Configurações lê e grava no servidor (CFG-001). */
 export const httpConfiguracoes: ConfiguracoesService = {
@@ -47,7 +45,6 @@ export const httpConfiguracoes: ConfiguracoesService = {
       api<IntegracoesApi>('GET', '/configuracoes/integracoes'),
       api<ParametrosApi>('GET', '/configuracoes/parametros'),
     ]);
-    especiais = r.horarios.especiais;
     const base = CONFIGURACOES;
     return {
       turnos: TURNOS.map((id) => {
@@ -55,6 +52,8 @@ export const httpConfiguracoes: ConfiguracoesService = {
         const b = base.turnos.find((x) => x.id === id);
         return { id, titulo: b?.titulo ?? id, destaque: b?.destaque ?? '', inicio: t?.inicio ?? '', fim: t?.fim ?? '' };
       }),
+      // Os turnos dos produtos são almoço e noite; outro id não entra na tela.
+      especiais: r.horarios.especiais.map((e) => ({ data: e.data, motivo: e.motivo, turnos: TURNOS.filter((t) => e.turnos.includes(t)) })),
       horarios: Object.fromEntries(
         DIAS.map((d) => [d, { almoco: !!r.horarios.dias[INDICE[d]]?.includes('almoco'), noite: !!r.horarios.dias[INDICE[d]]?.includes('noite') }]),
       ) as Configuracoes['horarios'],
@@ -72,10 +71,10 @@ export const httpConfiguracoes: ConfiguracoesService = {
   async salvarRestaurante(r) {
     await api('PUT', '/configuracoes/restaurante', r);
   },
-  async salvarHorarios({ turnos, horarios }) {
+  async salvarHorarios({ turnos, horarios, especiais }) {
     const validos = turnos.filter((t) => t.inicio && t.fim).map((t) => ({ id: t.id, nome: t.id === 'almoco' ? 'Almoço' : 'Noite', inicio: t.inicio, fim: t.fim }));
     const dias = Object.fromEntries(DIAS.map((d) => [INDICE[d], TURNOS.filter((k) => horarios[d][k] && validos.some((t) => t.id === k))]));
-    await api('PUT', '/configuracoes/horarios', { turnos: validos, dias, especiais });
+    await api('PUT', '/configuracoes/horarios', { turnos: validos, dias, especiais: especiais.map((e) => ({ ...e, turnos: e.turnos.filter((k) => validos.some((t) => t.id === k)) })) });
   },
   async salvarEntrega(e) {
     await api('PUT', '/configuracoes/entrega', { baseCentavos: centavos(e.base), kmBase: e.kmBase, porKmCentavos: centavos(e.porKm), maxKm: e.maxKm, origem: e.origem });

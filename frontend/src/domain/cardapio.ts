@@ -34,6 +34,8 @@ export interface Cardapio {
   ateHora: string | null;
   /** Taxa de entrega do cardápio, em reais, até o cálculo pela rota. */
   taxaEntrega: number | null;
+  /** C-Q16.1: feriados e datas especiais dos próximos 7 dias ("25/12, Natal: fechado"). */
+  avisos?: string[];
 }
 
 /** O que o cliente envia (FIN-035: o pagamento é intenção). */

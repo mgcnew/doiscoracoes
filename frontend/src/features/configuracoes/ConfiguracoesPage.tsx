@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Banner, Button, Card, Checkbox, ErrorState, Icon, MoneyField, Switch, TextField, useToast } from '@/components/ui';
+import { Banner, Button, Card, Checkbox, DateField, ErrorState, Icon, IconButton, MoneyField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { usePending } from '@/hooks/usePending';
@@ -439,8 +439,9 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
                 </tbody>
               </table>
             </div>
-            <p className="m-0 text-13 text-meta">O cardápio digital usa estes horários para aceitar pedidos. Feriados e datas especiais ainda não têm tela.</p>
+            <p className="m-0 text-13 text-meta">O cardápio digital usa estes horários para aceitar pedidos e mostrar só os produtos do turno.</p>
           </div>
+          <DatasEspeciais valor={v.especiais} onChange={(especiais) => editar('horarios', { ...v, especiais })} />
         </>
       );
     }
@@ -642,4 +643,39 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
     case 'acesso':
       return pode ? <AcessoRede /> : <p className="m-0 text-14 text-body">Os aparelhos do restaurante e a regra da rede ficam com os proprietários.</p>;
   }
+}
+
+type DataEspecial = Rascunho['horarios']['especiais'][number];
+
+/**
+ * C-Q16.1 (decisão de 03/12/2026): feriados e datas especiais valem no lugar da semana. Em cada
+ * data, fechado o dia todo ou só alguns turnos, com os horários normais deles.
+ */
+function DatasEspeciais({ valor, onChange }: { valor: DataEspecial[]; onChange: (v: DataEspecial[]) => void }) {
+  const mudar = (k: number, p: Partial<DataEspecial>) => onChange(valor.map((e, j) => (j === k ? { ...e, ...p } : e)));
+  return (
+    <div className="flex flex-col gap-2 border-t border-line-2 pt-4">
+      <h3 className="m-0 text-16 font-semibold">Feriados e datas especiais</h3>
+      <p className="m-0 text-13 text-meta">Na data, valem só os turnos marcados aqui; sem nenhum, o restaurante fica fechado. O cardápio digital avisa os clientes 7 dias antes.</p>
+      {valor.length === 0 && <p className="m-0 text-14 text-meta">Nenhuma data cadastrada.</p>}
+      {valor.map((e, k) => (
+        <div key={k} className="flex flex-wrap items-end gap-x-4 gap-y-2.5 border-b border-line-3 py-3">
+          <DateField label="Data" value={e.data} onChange={(ev) => mudar(k, { data: ev.target.value })} wrapperClassName="w-[170px]" />
+          <TextField label="Motivo" value={e.motivo} placeholder="Ex.: Natal" onChange={(ev) => mudar(k, { motivo: ev.target.value })} wrapperClassName="min-w-[160px] flex-1" />
+          <div role="group" aria-label={`Turnos abertos em ${e.data || 'esta data'}`} className="flex min-h-11 items-center gap-4">
+            {(['almoco', 'noite'] as const).map((t) => (
+              <Checkbox key={t} checked={e.turnos.includes(t)} onChange={(on) => mudar(k, { turnos: on ? [...e.turnos, t] : e.turnos.filter((x) => x !== t) })}>
+                {t === 'almoco' ? 'Almoço' : 'Noite'}
+              </Checkbox>
+            ))}
+            <span className={cx('text-13 font-semibold', e.turnos.length ? 'text-ok-ink' : 'text-bad-ink')}>{e.turnos.length ? 'Abre' : 'Fechado'}</span>
+          </div>
+          <IconButton icon="lixeira" label={`Tirar ${e.motivo || 'esta data'}`} onClick={() => onChange(valor.filter((_, j) => j !== k))} />
+        </div>
+      ))}
+      <Button size="sm" icon="novo" className="self-start" onClick={() => onChange([...valor, { data: '', motivo: '', turnos: [] }])}>
+        Adicionar data
+      </Button>
+    </div>
+  );
 }
