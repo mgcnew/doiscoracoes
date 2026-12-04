@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { Button, ButtonLink, Dot, FiltroResponsivo, Modal, SearchField, SelectField, TextField, useToast } from '@/components/ui';
+import { Button, ButtonLink, Dot, FiltroResponsivo, Modal, SearchField, SelectField, TextField, Tooltip, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useOrders } from '@/hooks/useOrders';
 import { diaEHora, useAgora } from '@/hooks/useAgora';
@@ -289,15 +289,20 @@ function OrderCard({ order: o, onAdvance, onRefuse, onCancel }: { order: Order; 
         <strong className="font-bold whitespace-nowrap">{brl(o.total)}</strong>
       </div>
       {step && (
-        <div className="flex gap-2">
+        // Texto do botão numa linha só: se não couberem lado a lado, a ação principal ganha a linha de cima inteira.
+        <div className="flex flex-wrap-reverse gap-2">
           {o.stage === 'aguardando' && (
-            <Button variant="danger" className="px-3" onClick={onRefuse}>
-              Recusar
-            </Button>
+            <Tooltip lado="acima" texto="Recusa o pedido; o motivo é pedido em seguida" className="flex grow">
+              <Button variant="danger" className="w-full px-3" onClick={onRefuse}>
+                Recusar
+              </Button>
+            </Tooltip>
           )}
-          <Button variant={step.primary ? 'primary' : 'secondary'} className="h-auto min-h-11 flex-1 px-3 py-2 leading-tight whitespace-normal!" onClick={onAdvance}>
-            {step.label}
-          </Button>
+          <Tooltip lado="acima" texto={step.dica} className="flex max-w-full min-w-0 grow-[3]">
+            <Button variant={step.primary ? 'primary' : 'secondary'} className="w-full min-w-0 px-3" onClick={onAdvance}>
+              <span className="truncate">{step.label}</span>
+            </Button>
+          </Tooltip>
         </div>
       )}
       <span className="flex flex-wrap gap-x-4">

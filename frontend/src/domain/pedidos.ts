@@ -89,6 +89,8 @@ export function matchesSearch(o: Order, q: string): boolean {
 
 export interface NextStep {
   label: string;
+  /** O que acontece ao tocar, na dica do botão. */
+  dica: string;
   primary: boolean;
   patch: Partial<Order>;
   message: string;
@@ -99,21 +101,22 @@ export function nextStep(o: Order, entregadorPadrao = 'Diego'): NextStep | null 
   const n = '#' + o.id;
   switch (o.stage) {
     case 'aguardando':
-      return { label: 'Confirmar e enviar à cozinha', primary: true, patch: { stage: 'preparo', tempo: 'agora', minutos: 0 }, message: `Pedido ${n} confirmado e enviado para a cozinha.` };
+      return { label: 'Enviar à cozinha', dica: 'Confirma o pedido e manda a comanda para a cozinha', primary: true, patch: { stage: 'preparo', tempo: 'agora', minutos: 0 }, message: `Pedido ${n} confirmado e enviado para a cozinha.` };
     case 'preparo':
-      return { label: 'Marcar como pronto', primary: false, patch: { stage: 'pronto', tempo: 'pronto agora' }, message: `Pedido ${n} marcado como pronto.` };
+      return { label: 'Marcar como pronto', dica: 'A cozinha terminou: o pedido passa para Pronto', primary: false, patch: { stage: 'pronto', tempo: 'pronto agora' }, message: `Pedido ${n} marcado como pronto.` };
     case 'pronto':
       if (o.tipo === 'delivery') {
         const nome = o.quem.split(',')[0] ?? o.quem;
         return {
           label: `Enviar com ${entregadorPadrao}`,
+          dica: `O pedido sai para entrega com ${entregadorPadrao}`,
           primary: true,
           patch: { stage: 'entrega', tempo: 'saiu agora', quem: `${nome}, com ${entregadorPadrao}`, entregador: entregadorPadrao },
           message: `Pedido ${n} saiu para entrega com ${entregadorPadrao}.`,
         };
       }
-      if (o.tipo === 'mesa') return { label: 'Servido na mesa', primary: true, patch: { stage: 'concluido' }, message: `Pedido ${n} concluído.` };
-      return { label: 'Retirado pelo cliente', primary: true, patch: { stage: 'concluido' }, message: `Pedido ${n} retirado e concluído.` };
+      if (o.tipo === 'mesa') return { label: 'Servido na mesa', dica: 'O pedido foi servido e sai do quadro', primary: true, patch: { stage: 'concluido' }, message: `Pedido ${n} concluído.` };
+      return { label: 'Retirado pelo cliente', dica: 'O cliente retirou e o pedido sai do quadro', primary: true, patch: { stage: 'concluido' }, message: `Pedido ${n} retirado e concluído.` };
     default:
       return null;
   }
