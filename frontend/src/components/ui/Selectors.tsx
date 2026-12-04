@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cx } from '@/lib/cx';
+import { setasNoGrupo } from '@/lib/atalhos';
 import { Icon } from './Icon';
 import type { IconName } from './icons';
 
@@ -19,7 +20,7 @@ interface SegmentedProps<T extends string> {
 /** Seletor de período em trilho cinza (desktop). */
 export function Segmented<T extends string>({ label, options, value, onChange, className }: SegmentedProps<T>) {
   return (
-    <div role="group" aria-label={label} className={cx('flex gap-0.5 rounded-12 bg-track p-1', className)}>
+    <div role="group" aria-label={label} onKeyDown={setasNoGrupo} className={cx('flex gap-0.5 rounded-12 bg-track p-1', className)}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -59,6 +60,7 @@ export function Chips<T extends string>({ label, options, value, onChange, class
     <div
       role="group"
       aria-label={label}
+      onKeyDown={setasNoGrupo}
       className={cx('flex gap-2', scroll ? 'no-scrollbar -mx-4 overflow-x-auto px-4 py-0.5' : 'flex-wrap', className)}
     >
       {options.map((o) => {
@@ -221,7 +223,7 @@ interface PayPickerProps<T extends string> {
 export function PayPicker<T extends string>({ label, options, value, onChange, columns = 3, height = 68 }: PayPickerProps<T>) {
   const cols = { 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5', 6: 'grid-cols-3 sm:grid-cols-6' }[columns];
   return (
-    <div role="radiogroup" aria-label={label} className={cx('grid gap-2', cols)}>
+    <div role="radiogroup" aria-label={label} onKeyDown={setasNoGrupo} className={cx('grid gap-2', cols)}>
       {options.map((o) => {
         const on = o.value === value;
         return (

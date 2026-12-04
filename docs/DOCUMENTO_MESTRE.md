@@ -40,6 +40,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.23 | 03/12/2026 | Horário por produto e datas especiais (HOR-001), com decisões do proprietário de 03/12/2026 |
 | 1.24 | 04/12/2026 | Comida por peso (VEN-001), com decisões do proprietário de 04/12/2026; o garçom acrescenta qualquer categoria na mesa |
 | 1.25 | 04/12/2026 | Entrada pelo nome digitado, sem lista da equipe, com "lembrar meu nome neste aparelho" e nome de entrada único (EST-11), decisões do proprietário de 04/12/2026; a busca de produtos, estoque, clientes e pedidos ignora acento, maiúsculas e pontuação |
+| 1.26 | 04/12/2026 | Uso pelo teclado no computador do caixa: código da entrada pelos números do teclado; F2 novo pedido, F4 pedidos, F6 caixa (conforme a permissão), "/" vai para a busca, "?" lista os atalhos; no novo pedido, setas e Enter escolhem e adicionam o produto da busca, "3*coca" adiciona 3, Ctrl+Enter envia; Ctrl+Enter registra o pagamento e confirma janelas; setas trocam a opção em grupos (tipo do pedido, forma de pagamento, filtros). No celular nada muda |
 
 ### Limites de integridade desta versão
 

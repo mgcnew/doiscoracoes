@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react';
 import { cx } from '@/lib/cx';
 import { Icon } from './Icon';
 
@@ -135,6 +135,7 @@ export function TextArea({ label, hint, error, id, rows = 2, wrapperClassName, c
 
 interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
   label: string;
+  ref?: Ref<HTMLInputElement>;
   wrapperClassName?: string;
 }
 
@@ -151,6 +152,7 @@ export function SearchField({ label, wrapperClassName, className, ...rest }: Sea
       <input
         type="search"
         aria-label={label}
+        data-busca
         className={cx('w-full min-w-0 border-0 bg-transparent text-ink outline-none placeholder:text-meta', className)}
         {...rest}
       />

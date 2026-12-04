@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { Button, Card, Checkbox, Chips, DateField, EmptyState, Icon, LoadingRows, Modal, MoneyField, PayPicker, Segmented, SelectField, TextField, buttonClasses, useToast } from '@/components/ui';
+import { Button, Card, Checkbox, Chips, DateField, EmptyState, Icon, Kbd, LoadingRows, Modal, MoneyField, PayPicker, Segmented, SelectField, TextField, buttonClasses, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { services } from '@/services';
@@ -8,6 +8,7 @@ import type { Conta, DestinoPagamento, NovoPagamento, PagamentoConta } from '@/s
 import { PAY_LABEL, type PayMethod } from '@/domain/pagamento';
 import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { useAtalho } from '@/lib/atalhos';
 import { cupomHtml } from '@/domain/impressao';
 import { imprimirHtml } from '@/lib/imprimir';
 import { tem } from '@/domain/user';
@@ -88,6 +89,8 @@ export function ReceberPagamentoPage() {
       .catch((e: unknown) => setErroCarga(mensagem(e, 'Não foi possível carregar a conta.')));
   }, [numero]);
   useEffect(carregar, [carregar]);
+  // Ctrl+Enter registra o valor na forma escolhida, como o botão (que já sabe se está liberado).
+  useAtalho('Ctrl+Enter', () => document.querySelector<HTMLButtonElement>('button[data-atalho="registrar"]:not(:disabled)')?.click());
 
   if (erroCarga) {
     return (
@@ -335,6 +338,7 @@ export function ReceberPagamentoPage() {
                 )}
                 <button
                   type="button"
+                  data-atalho="registrar"
                   disabled={!!motivoBloqueio || enviando}
                   onClick={register}
                   className={cx(
@@ -343,6 +347,7 @@ export function ReceberPagamentoPage() {
                   )}
                 >
                   {motivoBloqueio ?? `Registrar ${brlCentavos(cobrado)} em ${PAY_LABEL[method].toLowerCase()}`}
+                  {!motivoBloqueio && <Kbd className="ml-2">Ctrl+Enter</Kbd>}
                 </button>
               </>
             )}

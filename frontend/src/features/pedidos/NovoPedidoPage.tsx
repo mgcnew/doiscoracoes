@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Avatar, Button, ButtonLink, Card, Checkbox, Chips, ErrorState, Icon, LoadingRows, Modal, MoneyField, SearchField, Segmented, TextField, SelectField } from '@/components/ui';
+import { Avatar, Button, ButtonLink, Card, Checkbox, Chips, ErrorState, Icon, Kbd, LoadingRows, Modal, MoneyField, SearchField, Segmented, TextField, SelectField } from '@/components/ui';
 import { useUser } from '@/app/session';
 import { tem } from '@/domain/user';
 import type { Customer } from '@/domain/clientes';
@@ -16,7 +16,8 @@ import type { ContextoNovoPedido } from '@/services/contracts/pedidos';
 import type { Order, OrderType } from '@/domain/pedidos';
 import { brl, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
-import { combina } from '@/lib/busca';
+import { combina, lerBusca } from '@/lib/busca';
+import { temTeclado, useAtalho } from '@/lib/atalhos';
 
 interface CartLine {
   id: string;
@@ -120,9 +121,43 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const [sending, setSending] = useState(false);
 
   const qtyOf = (id: string) => cart.find((x) => x.id === id)?.q ?? 0;
-  const add = (id: string) =>
-    setCart((c) => (c.some((x) => x.id === id) ? c.map((x) => (x.id === id ? { ...x, q: x.q + 1 } : x)) : [...c, { id, q: 1, obs: '' }]));
-  const products = produtos.filter((p) => (q.trim() ? combina(p.nome, q) : p.cat === cat));
+  const add = (id: string, n = 1) =>
+    setCart((c) => (c.some((x) => x.id === id) ? c.map((x) => (x.id === id ? { ...x, q: x.q + n } : x)) : [...c, { id, q: n, obs: '' }]));
+  const { qtd, termo } = lerBusca(q);
+  const products = produtos.filter((p) => (termo.trim() ? combina(p.nome, termo) : p.cat === cat));
+  // Teclado: ↑ ↓ escolhem o produto da busca e Enter adiciona (-1: nenhum escolhido, Enter pega o primeiro).
+  const [destaque, setDestaque] = useState(-1);
+  const buscaRef = useRef<HTMLInputElement>(null);
+  const escolher = (p: CatalogProduct, n = 1) => {
+    // Pizza ("produto|tamanho") abre o Montar pizza; por peso abre a pesagem; o resto entra direto.
+    const [produtoId, tamanhoId] = p.id.split('|');
+    if (p.porPeso) setPesando(p);
+    else if (produtoId && tamanhoId) setMontando({ produtoId, tamanhoId });
+    else add(p.id, n);
+  };
+  const teclaNaBusca = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const livres = products.filter((p) => !flagInfo(p).off);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!termo.trim() || !livres.length) return;
+      e.preventDefault();
+      const atual = destaque < 0 ? -1 : livres.findIndex((p) => p.id === products[destaque]?.id);
+      const prox = e.key === 'ArrowDown' ? Math.min(atual + 1, livres.length - 1) : Math.max(atual - 1, 0);
+      setDestaque(products.findIndex((p) => p.id === livres[prox]?.id));
+    } else if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+      const p = (destaque >= 0 ? products[destaque] : undefined) ?? livres[0];
+      if (!termo.trim() || !p || flagInfo(p).off) return;
+      e.preventDefault();
+      escolher(p, qtd);
+      setQ('');
+      setDestaque(-1);
+    }
+  };
+  useEffect(() => {
+    if (destaque >= 0) document.querySelector('[data-destaque="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [destaque]);
+  useEffect(() => {
+    if (temTeclado()) buscaRef.current?.focus();
+  }, []);
 
   const subtotal = cart.reduce((s, c) => s + (linha(c)?.preco ?? 0) * c.q, 0);
   const fee = type === 'delivery' ? (services.auth.demo ? cliente.taxa : (parseBRL(taxaTexto) ?? 0)) : 0;
@@ -157,6 +192,8 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
       setSending(false);
     }
   };
+
+  useAtalho('Ctrl+Enter', () => void send(), { ativo: !empty && !sending && !sent && !pesando && !montando });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -326,8 +363,19 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
 
       <div className="flex flex-1 flex-col md:flex-row">
         <section aria-label="Produtos" className="flex min-w-0 flex-1 flex-col gap-3 px-4 py-4 md:pr-4 md:pl-5">
-          <SearchField label="Buscar produto" placeholder="Buscar produto" value={q} onChange={(e) => setQ(e.target.value)} wrapperClassName="border-[1.5px] border-field" />
-          {!q.trim() && (
+          <SearchField
+            ref={buscaRef}
+            label="Buscar produto"
+            placeholder={temTeclado() ? 'Buscar produto: Enter adiciona, 3*coca adiciona 3' : 'Buscar produto'}
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setDestaque(-1);
+            }}
+            onKeyDown={teclaNaBusca}
+            wrapperClassName="border-[1.5px] border-field"
+          />
+          {!termo.trim() && (
             // No celular as categorias ficam numa faixa só, que rola: trocar é um toque, sem abrir lista.
             <div role="group" aria-label="Categoria" className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
               {categorias.map((c) => (
@@ -354,24 +402,21 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           )}
           {products.length === 0 && <p className="m-0 py-6 text-center text-14 text-meta">Nenhum produto encontrado.</p>}
           <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
-            {products.map((p) => {
+            {products.map((p, i) => {
               const f = flagInfo(p);
               const qty = qtyOf(p.id);
+              const marcado = !!termo.trim() && !f.off && (destaque >= 0 ? i === destaque : products.findIndex((x) => !flagInfo(x).off) === i);
               return (
                 <button
                   key={p.id}
                   type="button"
                   disabled={f.off}
+                  data-destaque={marcado}
                   aria-label={f.off ? `${p.nome}, ${f.tag}` : `Adicionar ${p.nome}`}
-                  onClick={() => {
-                    // Pizza ("produto|tamanho") abre o Montar pizza; o resto entra direto.
-                    const [produtoId, tamanhoId] = p.id.split('|');
-                    if (p.porPeso) setPesando(p);
-                    else if (produtoId && tamanhoId) setMontando({ produtoId, tamanhoId });
-                    else add(p.id);
-                  }}
+                  onClick={() => escolher(p)}
                   className={cx(
                     'flex min-h-24 flex-col items-start justify-between gap-2.5 rounded-14 px-3.5 py-3 text-left',
+                    marcado && 'pointer-fine:outline-2 pointer-fine:outline-offset-2 pointer-fine:outline-ink',
                     f.off ? 'border border-dashed border-field bg-bg text-meta' : qty ? 'border-2 border-wine bg-surface text-ink' : 'border border-line bg-surface text-ink hover:bg-subtle',
                   )}
                 >
@@ -493,6 +538,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
             )}
             <Button variant="primary" size="lg" disabled={empty} loading={sending} onClick={() => void send()}>
               Enviar para preparo
+              <Kbd className="ml-1">Ctrl+Enter</Kbd>
             </Button>
           </div>
         </aside>
@@ -543,6 +589,8 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                 setSent(null);
                 setCart([]);
                 setEditing('');
+                // A janela devolve o foco a quem a abriu; no computador, o próximo pedido começa na busca.
+                if (temTeclado()) setTimeout(() => buscaRef.current?.focus());
               }}
             >
               Outro pedido

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { combina } from './busca';
+import { combina, lerBusca } from './busca';
 
 describe('busca sem acento, maiúsculas e pontuação', () => {
   it('acha o produto do jeito que a pessoa digitar', () => {
@@ -11,5 +11,14 @@ describe('busca sem acento, maiúsculas e pontuação', () => {
     expect(combina('Frango c/ catupiry', 'frango c catupiry')).toBe(true);
     expect(combina('Marguerita', 'calabresa')).toBe(false);
     expect(combina('Qualquer', '  ')).toBe(true);
+  });
+});
+
+describe('lerBusca', () => {
+  it('"3*coca" pede 3 unidades e busca coca; sem asterisco é 1', () => {
+    expect(lerBusca('3*coca')).toEqual({ qtd: 3, termo: 'coca' });
+    expect(lerBusca(' 12 * guaraná 2l')).toEqual({ qtd: 12, termo: 'guaraná 2l' });
+    expect(lerBusca('0*coca').qtd).toBe(1);
+    expect(lerBusca('coca 2l')).toEqual({ qtd: 1, termo: 'coca 2l' });
   });
 });

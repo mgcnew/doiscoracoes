@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { Link, Navigate } from 'react-router';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { Avatar, Banner, Button, Checkbox, EmptyState, Icon, TextField, buttonClasses } from '@/components/ui';
 import { Logo } from '@/components/layout/Logo';
 import { useSession } from '@/app/session';
@@ -23,6 +23,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '<'] as cons
  */
 export function LoginPage() {
   const { user: signed, signIn, aviso } = useSession();
+  const navigate = useNavigate();
   const load = useCallback(() => services.auth.telaDeEntrada(), []);
   const tela = useResource(load);
   const [lembrado, setLembrado] = useState(lerLembrado);
@@ -38,7 +39,13 @@ export function LoginPage() {
   const [nomeDigitado, setNomeDigitado] = useState('');
   const [lembrar, setLembrar] = useState(true);
 
-  if (signed && step !== 'in') return <Navigate to={homePathOf(signed)} replace />;
+  // No computador, o código também vai pelo teclado: números, Backspace para apagar e Esc para voltar.
+  const teclado = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => teclado.current(e);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const complete = async (code: string) => {
     if (!who) return;
@@ -120,6 +127,26 @@ export function LoginPage() {
       : step === 'confirma'
         ? 'Digite o mesmo código mais uma vez.'
         : 'Digite seu código de 4 números.';
+
+  // Layout effect: atualiza antes da próxima tecla, mesmo digitando rápido.
+  useLayoutEffect(() => {
+    teclado.current = (e) => {
+      if (step === 'in' && entered && e.key === 'Enter' && !(e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement)) {
+        e.preventDefault();
+        signIn(entered);
+        void navigate(homePathOf(entered));
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || !who || (step !== 'pin' && step !== 'novo' && step !== 'confirma')) return;
+      if (/^\d$/.test(e.key)) press(e.key);
+      else if (e.key === 'Backspace') setPin((p) => p.slice(0, -1));
+      else if (e.key === 'Escape') restart();
+      else return;
+      e.preventDefault();
+    };
+  });
+
+  if (signed && step !== 'in') return <Navigate to={homePathOf(signed)} replace />;
 
   return (
     <div className="flex min-h-dvh justify-center bg-login md:items-center md:py-10">

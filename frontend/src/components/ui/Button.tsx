@@ -32,6 +32,7 @@ export function Button({
     <button
       type={type}
       className={buttonClasses(variant, size, block, cx(loading && 'opacity-85', className))}
+      data-variant={variant}
       aria-busy={loading || undefined}
       {...rest}
     >

@@ -41,6 +41,14 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
     (focusable ?? panel)?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCloseRef.current();
+      // Ctrl+Enter confirma: aciona o botão principal da janela, se houver um só disponível.
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && panel) {
+        const principais = Array.from(panel.querySelectorAll<HTMLButtonElement>('button[data-variant="primary"]:not(:disabled)'));
+        if (principais.length === 1) {
+          e.preventDefault();
+          principais[0]?.click();
+        }
+      }
       if (e.key === 'Tab' && panel) {
         const items = Array.from(
           panel.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'),

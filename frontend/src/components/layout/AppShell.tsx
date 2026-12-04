@@ -9,6 +9,7 @@ import { cx } from "@/lib/cx";
 import { Logo } from "./Logo";
 import { navFor } from "./nav";
 import { AlertsDialog } from "./AlertsDialog";
+import { Atalhos } from "./Atalhos";
 import { useMenuRecolhido } from "./useMenuRecolhido";
 import { useScrollFades } from "@/hooks/useScrollFades";
 
@@ -77,6 +78,7 @@ export function AppShell() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [alertsOpen, setAlertsOpen] = useState(false);
+  const [atalhosOpen, setAtalhosOpen] = useState(false);
   const { recolhido, alternar: alternarMenu } = useMenuRecolhido();
 
   // Um item ativo por vez: o de caminho mais longo que casa com a URL.
@@ -446,6 +448,17 @@ export function AppShell() {
         </p>
         <button
           type="button"
+          onClick={() => {
+            setProfileOpen(false);
+            setAtalhosOpen(true);
+          }}
+          className="hidden h-12 items-center justify-center gap-2 rounded-12 border border-field bg-surface font-semibold text-ink pointer-fine:flex hover:bg-hover"
+        >
+          Atalhos do teclado
+          <kbd className="rounded-6 border border-line-2 px-1.5 font-sans text-12">?</kbd>
+        </button>
+        <button
+          type="button"
           onClick={switchPerson}
           className="h-12 rounded-12 border border-field bg-surface font-semibold text-ink hover:bg-hover"
         >
@@ -454,6 +467,7 @@ export function AppShell() {
       </Modal>
 
       <AlertsDialog open={alertsOpen} onClose={() => setAlertsOpen(false)} />
+      <Atalhos ajuda={atalhosOpen} setAjuda={setAtalhosOpen} />
     </div>
   );
 }

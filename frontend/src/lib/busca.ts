@@ -16,3 +16,9 @@ export function combina(texto: string, busca: string): boolean {
   const alvo = chaveDeBusca(texto);
   return palavras.every((p) => alvo.includes(p));
 }
+
+/** "3*coca": os números antes do asterisco são a quantidade; o resto é a busca. */
+export function lerBusca(texto: string): { qtd: number; termo: string } {
+  const m = /^\s*(\d{1,2})\s*\*\s*(.*)$/.exec(texto);
+  return m ? { qtd: Math.max(1, Number(m[1])), termo: m[2] ?? '' } : { qtd: 1, termo: texto };
+}
