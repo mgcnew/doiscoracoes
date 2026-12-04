@@ -77,7 +77,7 @@ export const NAV_GROUPS: Array<{ label: string; items: ModuleId[] }> = [
   { label: 'Dinheiro', items: ['caixa', 'financeiro', 'relatorios'] },
   { label: 'Compras e estoque', items: ['compras', 'estoque'] },
   { label: 'Cardápio digital', items: ['produtos', 'promocoes'] },
-  { label: 'Equipe', items: ['funcionarios', 'permissoes'] },
+  { label: 'Equipe', items: ['funcionarios'] },
 ];
 
 export interface TabDef {

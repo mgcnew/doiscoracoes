@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Avatar, Banner, Button, Card, ErrorState, LoadingRows, Modal, Segmented, SelectField, Switch, Tag, TextField, useToast } from '@/components/ui';
-import { Page, PageHeader } from '@/components/layout/Page';
+import { PageHeader } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
 import type { ProfileId } from '@/domain/access';
@@ -25,15 +25,15 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possíve
  * ponto de partida e cada permissão é ligada ou desligada para a pessoa.
  * Com a API, salvar muda o acesso de verdade e fica na auditoria.
  */
-export function PermissoesPage() {
+export function UsuariosEPermissoes() {
   const load = useCallback(() => services.equipe.listar(), []);
   const equipe = useResource(load);
   return (
-    <Page className="xl:px-9 xl:pb-10">
+    <>
       {equipe.status === 'loading' && <LoadingRows label="Carregando equipe" />}
       {equipe.status === 'error' && <ErrorState title="Não foi possível carregar a equipe" onRetry={equipe.reload} />}
       {equipe.status === 'ready' && <Equipe inicial={equipe.data} />}
-    </Page>
+    </>
   );
 }
 
@@ -63,6 +63,7 @@ function Equipe({ inicial }: { inicial: PessoaEquipe[] }) {
     <>
       <PageHeader
         title="Usuários e permissões"
+        size="md"
         description="Quem tem acesso total pode tudo. Para as outras pessoas, o perfil dá o ponto de partida e cada permissão pode ser ajustada."
         actions={
           <Button variant="primary" onClick={() => setNovo(true)}>

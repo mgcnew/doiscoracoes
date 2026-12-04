@@ -42,7 +42,7 @@ export interface Configuracoes {
  * Seções da tela e quem altera cada uma (D-06, CFG-001): as sensíveis só os proprietários;
  * as do dia a dia também quem tem "Alterar configurações do dia a dia".
  */
-export type SecaoId = 'restaurante' | 'horarios' | 'entrega' | 'servico' | 'cardapio' | 'salao' | 'caixa' | 'pagamento' | 'estoque' | 'impressao' | 'acesso';
+export type SecaoId = 'restaurante' | 'horarios' | 'entrega' | 'servico' | 'cardapio' | 'salao' | 'caixa' | 'pagamento' | 'estoque' | 'usuarios' | 'impressao' | 'acesso';
 export type QuemAltera = 'proprietarios' | 'dia_a_dia' | 'ninguem';
 
 export interface Secao {
@@ -78,11 +78,15 @@ export const GRUPOS_SECOES: Array<{ nome: string; secoes: Secao[] }> = [
     ],
   },
   {
-    nome: 'Equipamentos e acesso',
+    nome: 'Equipe e acesso',
     secoes: [
-      { id: 'impressao', titulo: 'Impressão', resumo: 'Como as comandas e o cupom saem na Celark do caixa.', quem: 'ninguem' },
+      { id: 'usuarios', titulo: 'Usuários e permissões', resumo: 'Quem entra no sistema, com qual perfil e o que cada pessoa pode fazer.', quem: 'proprietarios' },
       { id: 'acesso', titulo: 'Acesso pela rede', resumo: 'Quem pode entrar fora do Wi-Fi do restaurante.', quem: 'proprietarios' },
     ],
+  },
+  {
+    nome: 'Equipamentos',
+    secoes: [{ id: 'impressao', titulo: 'Impressão', resumo: 'Como as comandas e o cupom saem na Celark do caixa.', quem: 'ninguem' }],
   },
 ];
 

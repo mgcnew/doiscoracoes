@@ -29,6 +29,7 @@ import { brl } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { cx } from '@/lib/cx';
 import { AcessoRede } from './AcessoRede';
+import { UsuariosEPermissoes } from '../permissoes/PermissoesPage';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 const EDITAVEIS: readonly SecaoId[] = ['restaurante', 'horarios', 'entrega', 'servico', 'cardapio', 'salao', 'caixa', 'pagamento', 'estoque'];
@@ -130,19 +131,17 @@ function Configuracoes({ inicial }: { inicial: Configuracoes }) {
       <PageHeader
         title="Configurações"
         description="Regras que valem para todo o sistema. Cada seção é salva separadamente."
-        actions={
-          quem.proprietario && (
-            <Link to="/permissoes" className="tap inline-flex items-center gap-1.5 text-14 font-semibold no-underline">
-              <Icon name="permissoes" size={18} />
-              Usuários e permissões
-            </Link>
-          )
-        }
       />
       <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-6">
         <Navegacao atual={atual.id} quem={quem} pendentes={pendentes} onEscolher={escolher} />
 
-        <Card as="section" radius={18} aria-labelledby="secao-titulo" className="flex min-w-0 flex-1 flex-col">
+        {/* Usuários e permissões tem lista e ficha próprias: ocupa a área inteira, sem o cartão da seção. */}
+        {atual.id === 'usuarios' && pode ? (
+          <section aria-label="Usuários e permissões" className="flex min-w-0 flex-1 flex-col gap-4 md:gap-6">
+            <UsuariosEPermissoes />
+          </section>
+        ) : (
+          <Card as="section" radius={18} aria-labelledby="secao-titulo" className="flex min-w-0 flex-1 flex-col">
           <header className="flex flex-col gap-1.5 border-b border-line-2 px-5 pt-5 pb-4 md:px-7 md:pt-6">
             <h2 id="secao-titulo" className="m-0 text-20 font-semibold text-balance">
               {atual.titulo}
@@ -174,7 +173,8 @@ function Configuracoes({ inicial }: { inicial: Configuracoes }) {
               onSalvar={() => void salvar(editavel)}
             />
           )}
-        </Card>
+          </Card>
+        )}
       </div>
     </Page>
   );
@@ -639,6 +639,9 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
           <p className="m-0 text-13 text-meta">A impressão é feita pelo navegador do computador ligado à Celark, que deve ficar com a tela da impressora aberta.</p>
         </>
       );
+
+    case 'usuarios':
+      return <p className="m-0 text-14 text-body">Cadastrar pessoas, mudar perfil e permissões e redefinir códigos de acesso ficam com os proprietários.</p>;
 
     case 'acesso':
       return pode ? <AcessoRede /> : <p className="m-0 text-14 text-body">Os aparelhos do restaurante e a regra da rede ficam com os proprietários.</p>;

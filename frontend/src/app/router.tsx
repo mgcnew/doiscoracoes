@@ -1,4 +1,4 @@
-import { createBrowserRouter, type RouteObject } from 'react-router';
+import { Navigate, createBrowserRouter, type RouteObject } from 'react-router';
 import { AppShell } from '@/components/layout/AppShell';
 import { LoginPage } from '@/features/acesso/LoginPage';
 import type { ModuleId } from '@/domain/access';
@@ -28,7 +28,6 @@ const CardapioClientePage = page(() => import('@/features/cardapio/CardapioClien
 const ProdutosPage = page(() => import('@/features/produtos/ProdutosPage'), 'ProdutosPage');
 const PromocoesPage = page(() => import('@/features/produtos/PromocoesPage'), 'PromocoesPage');
 const ClientesPage = page(() => import('@/features/clientes/ClientesPage'), 'ClientesPage');
-const PermissoesPage = page(() => import('@/features/permissoes/PermissoesPage'), 'PermissoesPage');
 const RelatoriosPage = page(() => import('@/features/relatorios/RelatoriosPage'), 'RelatoriosPage');
 const ConfiguracoesPage = page(() => import('@/features/configuracoes/ConfiguracoesPage'), 'ConfiguracoesPage');
 const DesignSystemPage = page(() => import('@/features/designsystem/DesignSystemPage'), 'DesignSystemPage');
@@ -75,7 +74,8 @@ const internal: RouteObject[] = [
   { path: 'produtos', element: m('produtos', <ProdutosPage />) },
   { path: 'promocoes', element: m('promocoes', <PromocoesPage />) },
   { path: 'clientes', element: m('clientes', <ClientesPage />) },
-  { path: 'permissoes', element: m('permissoes', <PermissoesPage />) },
+  // Usuários e permissões agora é uma seção das Configurações; o endereço antigo leva até ela.
+  { path: 'permissoes', element: <Navigate to="/configuracoes?secao=usuarios" replace /> },
   { path: 'relatorios', element: m('relatorios', <RelatoriosPage />) },
   { path: 'configuracoes', element: m('configuracoes', <ConfiguracoesPage />) },
   { path: 'design-system', element: m('configuracoes', <DesignSystemPage />) },
