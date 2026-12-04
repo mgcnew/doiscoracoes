@@ -82,6 +82,8 @@ export interface NovoPagamento {
   ocorridoEm?: string;
   /** A pessoa confirmou que é outro pagamento, igual a um recente. */
   confirmarSemelhante?: boolean;
+  /** Vale: a bandeira (PAG-002), obrigatória quando há bandeiras cadastradas. */
+  bandeira?: string;
 }
 
 /**

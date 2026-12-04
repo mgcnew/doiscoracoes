@@ -127,9 +127,10 @@ export function contaLinhas(o: Order): Array<{ descricao: string; valor: number;
   return o.itens.map((i) => ({ descricao: `${i.q}x ${i.nome}`, valor: (i.preco ?? 0) * i.q, status: i.status }));
 }
 
-/** Pedidos em preparo há 12 minutos ou mais ficam destacados na cozinha. */
+/** Padrão do atraso na cozinha; o valor de verdade vem das Configurações (Salão e cozinha). */
 export const COZINHA_ATRASO_MIN = 12;
-export const isLate = (o: Order) => (o.minutos ?? 0) >= COZINHA_ATRASO_MIN;
+/** Pedido em preparo há `limite` minutos ou mais fica destacado na cozinha. */
+export const isLate = (o: Order, limite = COZINHA_ATRASO_MIN) => (o.minutos ?? 0) >= limite;
 
 /** Mesa do salão. `total` e `pedidoId` vêm do design quando a mesa não tem pedido no quadro. */
 export interface Mesa {

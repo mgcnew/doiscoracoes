@@ -292,6 +292,8 @@ export interface PagamentoTable {
   lancado_depois: Generated<boolean>;
   reverte_id: string | null;
   motivo: string | null;
+  /** C-Q02: bandeira do vale (só quando o meio é vale e há bandeiras cadastradas). */
+  bandeira: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface DevolucaoTable {

@@ -12,6 +12,7 @@ export const CONFIGURACOES: Configuracoes = {
   integracoes: { rota: false, whatsapp: false },
   servico: { percentual: 10, canais: ['salao'] },
   caixa: { limiteDespesa: 150, categorias: ['Gelo', 'Gás de cozinha', 'Hortifrúti', 'Embalagens', 'Limpeza'] },
-  salao: { mesas: 12, motivosRecusa: ['Endereço fora da área de entrega', 'Item indisponível', 'Restaurante fechando'] },
+  salao: { mesas: 12, motivosRecusa: ['Endereço fora da área de entrega', 'Item indisponível', 'Restaurante fechando'], atrasoCozinha: 12 },
+  pagamento: { bandeirasVale: ['Alelo', 'Pluxee', 'Ticket', 'VR'] },
   cardapio: { confirmarPedidos: true },
 };

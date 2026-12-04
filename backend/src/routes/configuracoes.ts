@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { definirCaixa, definirSalao, definirServico, parametrosGerais } from '../configuracoes/parametros.ts';
+import { definirCaixa, definirPagamento, definirSalao, definirServico, parametrosGerais } from '../configuracoes/parametros.ts';
 import type { Db } from '../db/index.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 
@@ -13,6 +13,7 @@ export function rotasConfiguracoes(app: FastifyInstance, db: Db): void {
     ['/configuracoes/servico', definirServico],
     ['/configuracoes/caixa', definirCaixa],
     ['/configuracoes/salao', definirSalao],
+    ['/configuracoes/pagamento', definirPagamento],
   ] as const) {
     app.put(rota, auth, async (request, reply) => {
       await definir(db, ator(request), request.body);

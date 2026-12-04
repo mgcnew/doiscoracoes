@@ -33,4 +33,13 @@ export const mockConfiguracoes: ConfiguracoesService = {
   async salvarCaixa(caixa) {
     guardar({ caixa });
   },
+  async salvarPagamento(pagamento) {
+    guardar({ pagamento });
+  },
+  async bandeirasVale() {
+    return [...data.pagamento.bandeirasVale];
+  },
+  async atrasoCozinha() {
+    return data.salao.atrasoCozinha;
+  },
 };

@@ -20,7 +20,8 @@ interface IntegracoesApi {
 interface ParametrosApi {
   servico: { percentualCentesimos: number; canais: Canal[] };
   caixa: { limiteDespesaCentavos: number; categorias: string[] };
-  salao: { mesas: number; motivosRecusa: string[] };
+  salao: { mesas: number; motivosRecusa: string[]; atrasoCozinhaMinutos: number };
+  pagamento: { bandeirasVale: string[] };
 }
 
 const INDICE: Record<Dia, string> = {
@@ -62,7 +63,8 @@ export const httpConfiguracoes: ConfiguracoesService = {
       integracoes: { rota: integ.rotaLigada, whatsapp: integ.whatsappLigado },
       servico: { percentual: p.servico.percentualCentesimos / 100, canais: p.servico.canais },
       caixa: { limiteDespesa: p.caixa.limiteDespesaCentavos / 100, categorias: p.caixa.categorias },
-      salao: p.salao,
+      salao: { mesas: p.salao.mesas, motivosRecusa: p.salao.motivosRecusa, atrasoCozinha: p.salao.atrasoCozinhaMinutos },
+      pagamento: p.pagamento,
     };
   },
   async salvarRestaurante(r) {
@@ -83,7 +85,16 @@ export const httpConfiguracoes: ConfiguracoesService = {
     await api('PUT', '/configuracoes/cardapio', { confirmacaoAutomatica: !c.confirmarPedidos });
   },
   async salvarSalao(s) {
-    await api('PUT', '/configuracoes/salao', s);
+    await api('PUT', '/configuracoes/salao', { mesas: s.mesas, motivosRecusa: s.motivosRecusa, atrasoCozinhaMinutos: s.atrasoCozinha });
+  },
+  async salvarPagamento(p) {
+    await api('PUT', '/configuracoes/pagamento', p);
+  },
+  async bandeirasVale() {
+    return (await api<ParametrosApi>('GET', '/configuracoes/parametros')).pagamento.bandeirasVale;
+  },
+  async atrasoCozinha() {
+    return (await api<ParametrosApi>('GET', '/configuracoes/parametros')).salao.atrasoCozinhaMinutos;
   },
   async salvarCaixa(c) {
     await api('PUT', '/configuracoes/caixa', { limiteDespesaCentavos: centavos(c.limiteDespesa), categorias: c.categorias });

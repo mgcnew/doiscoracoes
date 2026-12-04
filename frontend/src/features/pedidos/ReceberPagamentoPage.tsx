@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { Button, Card, Checkbox, DateField, EmptyState, Icon, LoadingRows, Modal, MoneyField, PayPicker, Segmented, SelectField, TextField, buttonClasses, useToast } from '@/components/ui';
+import { Button, Card, Checkbox, Chips, DateField, EmptyState, Icon, LoadingRows, Modal, MoneyField, PayPicker, Segmented, SelectField, TextField, buttonClasses, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { services } from '@/services';
@@ -54,6 +54,12 @@ export function ReceberPagamentoPage() {
   const [conta, setConta] = useState<Conta | null>(null);
   const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [method, setMethod] = useState<PayMethod>('dinheiro');
+  // PAG-002: bandeiras de vale aceitas; com lista, o vale pede a bandeira.
+  const [bandeiras, setBandeiras] = useState<string[]>([]);
+  const [bandeira, setBandeira] = useState('');
+  useEffect(() => {
+    void services.configuracoes.bandeirasVale().then(setBandeiras, () => setBandeiras([]));
+  }, []);
   const [destino, setDestino] = useState<DestinoPagamento>('caixa');
   const [valText, setValText] = useState<string | null>(null);
   const [gorjetaText, setGorjetaText] = useState('');
@@ -112,6 +118,7 @@ export function ReceberPagamentoPage() {
     : val > conta.falta ? 'Valor maior que o que falta'
     : dinheiroNoCaixa && given < cobrado ? 'Entregue menor que o valor'
     : depois && !ocorridoEm ? 'Informe o horário real'
+    : method === 'vale' && bandeiras.length > 0 && !bandeira ? 'Escolha a bandeira do vale'
     : null;
 
   const limparForm = () => {
@@ -151,6 +158,7 @@ export function ReceberPagamentoPage() {
       gorjeta,
       ...(dinheiroNoCaixa && { recebido: given }),
       ...(ocorridoEm && { ocorridoEm }),
+      ...(method === 'vale' && bandeira && { bandeira }),
     });
   };
 
@@ -282,6 +290,12 @@ export function ReceberPagamentoPage() {
                 <div className="[&_[role=radiogroup]]:grid-cols-[repeat(auto-fit,minmax(min(120px,100%),1fr))]">
                   <PayPicker label="Forma de pagamento" options={METHODS} value={method} onChange={setMethod} height={72} />
                 </div>
+                {method === 'vale' && bandeiras.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-14 font-semibold">Bandeira do vale</span>
+                    <Chips label="Bandeira do vale" value={bandeira} onChange={setBandeira} options={bandeiras.map((b) => ({ value: b, label: b }))} />
+                  </div>
+                )}
                 {destinos.length > 1 && (
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-14 font-semibold">Onde ficou o dinheiro</span>

@@ -251,13 +251,13 @@ export const httpFinanceiro: FinanceiroService = {
   },
   async maquininha() {
     const m = await api<{
-      recebiveis: Array<{ id: string; meio: Maquininha['recebiveis'][number]['meio']; origem: string; valor: number; esperado: number; vendidoEm: string; previstoPara: string | null; atrasado: boolean }>;
+      recebiveis: Array<{ id: string; meio: Maquininha['recebiveis'][number]['meio']; bandeira: string | null; origem: string; valor: number; esperado: number; vendidoEm: string; previstoPara: string | null; atrasado: boolean }>;
       conciliacoes: Array<{ id: string; creditado: number; taxa: number; creditadoEm: string; conta: string; referencia: string | null; autor: string }>;
       taxas: Record<string, { taxa?: number | null; prazoDias?: number | null }>;
     }>('GET', '/financeiro/maquininha');
     const quando = (iso: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)).replace(', ', ' ').replace(':', 'h');
     return {
-      recebiveis: m.recebiveis.map((r) => ({ id: r.id, meio: r.meio, origem: r.origem, valor: reais(r.valor), esperado: reais(r.esperado), quando: quando(r.vendidoEm), previsto: r.previstoPara ? ddmm(r.previstoPara) : null, atrasado: r.atrasado })),
+      recebiveis: m.recebiveis.map((r) => ({ id: r.id, meio: r.meio, bandeira: r.bandeira, origem: r.origem, valor: reais(r.valor), esperado: reais(r.esperado), quando: quando(r.vendidoEm), previsto: r.previstoPara ? ddmm(r.previstoPara) : null, atrasado: r.atrasado })),
       conciliacoes: m.conciliacoes.map((c) => ({ ...c, creditado: reais(c.creditado), taxa: reais(c.taxa), creditadoEm: ddmm(c.creditadoEm) })),
       taxas: Object.fromEntries(Object.entries(m.taxas).map(([k, v]) => [k, { taxa: v.taxa != null ? v.taxa / 100 : null, prazoDias: v.prazoDias ?? null }])),
     };

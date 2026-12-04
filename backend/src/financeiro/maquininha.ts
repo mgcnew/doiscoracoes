@@ -8,13 +8,18 @@ import type { Database } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { parametro } from '../pedidos/pedidos.ts';
 
-/** FIN-066: taxa em centésimos de ponto (250 = 2,5%) e prazo em dias; os dois opcionais. */
-export type TaxasMaquininha = Partial<Record<'credito' | 'debito' | 'vale' | 'pix', { taxa?: number | null; prazoDias?: number | null }>>;
+/**
+ * FIN-066: taxa em centésimos de ponto (250 = 2,5%) e prazo em dias; os dois opcionais. Chaves:
+ * `credito`, `debito`, `pix`, `vale` (taxa geral do vale) e `vale:<bandeira>` (PAG-002).
+ */
+export type TaxasMaquininha = Partial<Record<string, { taxa?: number | null; prazoDias?: number | null }>>;
 
 export interface Recebivel {
   /** "pagamento:<id>" ou "repasse:<id>". */
   id: string;
   meio: 'credito' | 'debito' | 'vale' | 'pix';
+  /** Vale: a bandeira, quando informada. */
+  bandeira: string | null;
   origem: string;
   valor: number;
   /** Valor menos a taxa configurada; sem taxa, o valor cheio (FIN-066). */
@@ -42,7 +47,7 @@ export async function recebiveis(db: Kysely<Database>, instante = new Date()): P
     .selectFrom('pagamento as pg')
     .leftJoin('comanda', 'comanda.id', 'pg.comanda_id')
     .leftJoin('pedido', 'pedido.id', 'pg.pedido_id')
-    .select(['pg.id', 'pg.meio', 'pg.valor_centavos', 'pg.ocorrido_em', 'comanda.mesa', 'pedido.numero'])
+    .select(['pg.id', 'pg.meio', 'pg.bandeira', 'pg.valor_centavos', 'pg.ocorrido_em', 'comanda.mesa', 'pedido.numero'])
     .where('pg.destino', '=', 'maquininha')
     .where('pg.reverte_id', 'is', null)
     .where((eb) => eb.not(eb.exists(eb.selectFrom('pagamento as r').select('r.id').whereRef('r.reverte_id', '=', 'pg.id'))))
@@ -57,14 +62,15 @@ export async function recebiveis(db: Kysely<Database>, instante = new Date()): P
     .where((eb) => eb.not(eb.exists(eb.selectFrom('conciliacao_item as ci').select('ci.conciliacao_id').whereRef('ci.repasse_id', '=', 'r.id'))))
     .orderBy('r.ocorrido_em')
     .execute();
-  const montar = (id: string, meio: Recebivel['meio'], origem: string, valor: number, em: Date): Recebivel => {
-    const cfg = taxas[meio] ?? {};
+  const montar = (id: string, meio: Recebivel['meio'], origem: string, valor: number, em: Date, bandeira: string | null = null): Recebivel => {
+    // Vale com bandeira: a taxa dela; sem taxa própria (ou sem bandeira), a taxa geral do vale.
+    const cfg = (bandeira ? taxas[`vale:${bandeira}`] : undefined) ?? taxas[meio] ?? {};
     const desconto = cfg.taxa ? Math.round((valor * cfg.taxa) / 10_000) : 0;
     const previsto = cfg.prazoDias != null ? somarDias(horaLocal(em).data, cfg.prazoDias) : null;
-    return { id, meio, origem, valor, esperado: valor - desconto, vendidoEm: em, previstoPara: previsto, atrasado: !!previsto && previsto < hoje };
+    return { id, meio, bandeira, origem, valor, esperado: valor - desconto, vendidoEm: em, previstoPara: previsto, atrasado: !!previsto && previsto < hoje };
   };
   return [
-    ...pags.map((p) => montar(`pagamento:${p.id}`, p.meio as Recebivel['meio'], p.mesa != null ? `Mesa ${p.mesa}` : `Pedido #${p.numero}`, p.valor_centavos, p.ocorrido_em)),
+    ...pags.map((p) => montar(`pagamento:${p.id}`, p.meio as Recebivel['meio'], p.mesa != null ? `Mesa ${p.mesa}` : `Pedido #${p.numero}`, p.valor_centavos, p.ocorrido_em, p.bandeira)),
     ...reps.map((r) => montar(`repasse:${r.id}`, 'pix', `Repasse de ${r.nome}`, r.valor_centavos, r.ocorrido_em)),
   ].sort((a, b) => a.vendidoEm.getTime() - b.vendidoEm.getTime());
 }
@@ -136,8 +142,8 @@ export async function conciliar(db: Db, ator: Ator, entrada: z.input<typeof conc
   });
 }
 
-export const taxasSchema = z.partialRecord(
-  z.enum(['credito', 'debito', 'vale', 'pix']),
+export const taxasSchema = z.record(
+  z.string().regex(/^(credito|debito|pix|vale)$|^vale:[^:]{1,40}$/, 'Meio da maquininha desconhecido'),
   z.object({ taxa: z.number().int().min(0).max(10_000).nullish(), prazoDias: z.number().int().min(0).max(120).nullish() }),
 );
 

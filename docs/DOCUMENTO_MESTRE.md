@@ -33,6 +33,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.16 | 03/12/2026 | Delegação das Configurações decidida pelo proprietário (CFG-001). Configurações refeitas: cada seção salva sozinha e mostra quem altera; dados do restaurante e taxa de entrega passaram a ser gravados de fato (antes ficavam só na tela); taxa de serviço, caixa, mesas e motivos de recusa ganharam tela; o "fundo fixo" saiu (FIN-009) |
 | 1.17 | 03/12/2026 | Cadastro de funcionários, com decisões do proprietário de 03/12/2026: cadastro separado do acesso (FUN-001), salário como conta a pagar por pagamento, mensal, quinzenal ou semanal, sem folha automática (FUN-002), dados pessoais e documentos só com os proprietários (FUN-003). Itens 20 e 21 da seção 8 |
 | 1.18 | 03/12/2026 | FUN-001 a FUN-003 implementadas; o salário usa a categoria "Funcionários" já existente. Consumo de funcionário (C-Q14) segue sem backend; backup dos documentos fica para a etapa 13 |
+| 1.19 | 03/12/2026 | Bandeiras de vale (PAG-002), com decisões do proprietário de 03/12/2026; atraso da cozinha configurável (12 min) |
 
 ### Limites de integridade desta versão
 
@@ -247,6 +248,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 | FIN-015 | Venda em cartão credita imediatamente a conta financeira **interna**; sem cálculo de taxa da maquininha na V1; conciliação manual dos repasses com confirmação, data, valores e auditoria, **sem lançar novamente o crédito**; distinguir saldo interno de saldo bancário real. | [PT] | aprovada com alteração (FIN-066: taxa opcional) |
 | C-Q02 | **(a) Pix pela maquininha do restaurante** é tratado como o cartão (FIN-015): crédito na conta interna da maquininha e conciliação do repasse sem novo crédito. **(b) Vale-refeição e vale-alimentação** são aceitos na V1, passados na maquininha, com o mesmo tratamento do cartão; cada bandeira usada é um meio de pagamento configurável. | (a) [R01] (I-1); (b) [R01] (P3) | aprovada |
 | FIN-066 | **Taxa e prazo da operadora são opcionais.** Para cada meio passado na maquininha (crédito, débito, Pix na maquininha, cada bandeira de vale), as Configurações podem ter taxa e prazo de repasse, ambos opcionais. Sem taxa, o recebível esperado é o valor integral da venda. Na conciliação, a diferença entre o esperado e o valor efetivamente creditado é registrada como **despesa de taxa da operadora**, vinculada ao repasse conciliado, sem novo crédito da venda. Sem prazo, o recebível não tem data prevista e não gera alerta de atraso. | [R01] (P3, I-8) | aprovada |
+| PAG-002 | **Bandeiras de vale** (C-Q02 b, FIN-066). Bandeiras aceitas: Alelo, Pluxee, Ticket e VR (editáveis em Configurações → Formas de pagamento, só proprietários). No caixa e no salão, quem recebe em vale escolhe a bandeira (obrigatória); o entregador, que recebe na porta, pode deixar sem. Cada bandeira pode ter taxa e prazo próprios na maquininha; bandeira sem taxa própria, ou vale sem bandeira, usa a taxa geral do vale. | [R03] (resposta do proprietário em 03/12/2026) | aprovada; implementada em 03/12/2026 |
 | FIN-053 | Pix na V1 é confirmado manualmente por autorizado após conferência; comprovante opcional não confirma sozinho. Distinguem-se Pix direto ao restaurante, Pix pela maquininha do restaurante e Pix na **conta pessoal do entregador**. Pix do cliente ao entregador, após confirmação, quita a parcela do pedido e gera **pendência do entregador**, sem creditar caixa ou conta do restaurante. O repasse posterior do entregador pela maquininha do restaurante é operação **separada**, vinculada à pendência, com meio real, data, valor, responsável e referência; após confirmação reduz ou quita a pendência, **sem criar segunda venda, receita ou pagamento do pedido**. Não compensa automaticamente a remuneração; sem taxas de maquininha na V1 (ver FIN-066); histórico, auditoria e idempotência. | [PT] | aprovada |
 | FIN-055 | Pagamentos mistos no delivery, em parcelas de dinheiro, Pix, cartão ou outros, cada uma com recebedor efetivo e destino; só o confirmado reduz o saldo do pedido; parcelas pendentes preservadas; vínculo com pedido, caixa ou conta e acerto do entregador, sem duplicidade e com auditoria. | [PT] | aprovada; estendida pela FIN-061 |
 | FIN-004 | Fiado para cliente cadastrado, concedido por proprietários ou autorizados; dívida, vencimento, pagamentos parciais e histórico; não registrar recebimento fictício. | [PT] | aprovada |
@@ -473,7 +475,7 @@ São **dados**, não decisões: o sistema tem de permitir configurá-los, e nenh
 | Canais com taxa de serviço | FIN-068 | só salão (padrão aprovado) | — |
 | Contas financeiras e saldos iniciais | FIN-014 | **a informar** | — |
 | Conta de destino de cada meio de pagamento | FIN-015, FIN-053 | **a informar** | — |
-| Bandeiras de vale aceitas; taxa e prazo por meio (opcionais) | C-Q02, FIN-066 | **a informar** | — |
+| Bandeiras de vale aceitas; taxa e prazo por meio (opcionais) | C-Q02, FIN-066, PAG-002 | Alelo, Pluxee, Ticket e VR (03/12/2026); taxas **a informar** | — |
 | Limite de aviso para despesa no caixa | FIN-010 | R$ 150 (valor inicial aprovado) | — |
 | Horários semanais por turno e calendário especial | C-Q16.1 | **a informar** (exemplo no sistema: almoço 11h às 15h e noite 18h às 23h30, fechado às segundas; editável em Configurações) | horários do design |
 | Confirmação automática de pedidos do cardápio | C-05 | manual (padrão aprovado) | — |
@@ -486,7 +488,7 @@ São **dados**, não decisões: o sistema tem de permitir configurá-los, e nenh
 | Estoque mínimo por produto | FIN-022 | **a informar** | — |
 | Limite de crédito por cliente | FIN-005 | **a informar** | — |
 | Fatores de embalagem por apresentação | FIN-026 | **a informar** | — |
-| Tempo para alerta de atraso na cozinha | — | **a informar** | 12 min |
+| Tempo para alerta de atraso na cozinha | — | 12 min (03/12/2026), editável em Configurações → Salão e cozinha | 12 min |
 | Erros de PIN seguidos antes do bloqueio | D-11 | 5 (valor inicial técnico) | — |
 | Duração do bloqueio por PIN errado | D-11 | 15 min (valor inicial técnico); um proprietário libera antes redefinindo o PIN | — |
 | Duração máxima de uma sessão | D-11 | 12 h, um turno (valor inicial técnico) | — |

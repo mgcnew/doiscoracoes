@@ -10,8 +10,8 @@ import { parametro } from '../pedidos/pedidos.ts';
 
 /**
  * Parâmetros da seção 6 que ainda não tinham tela (CFG-001). Os sensíveis (taxa de serviço,
- * limite e categorias do caixa) só os proprietários alteram; os do dia a dia (mesas e motivos
- * de recusa), também quem tem "Alterar configurações do dia a dia" (D-06).
+ * limite e categorias do caixa, bandeiras de vale) só os proprietários alteram; os do dia a dia
+ * (mesas, motivos de recusa, atraso da cozinha), também quem tem "Alterar configurações do dia a dia" (D-06).
  */
 
 export function exigirProprietario(ator: Ator, mensagem: string): void {
@@ -34,18 +34,21 @@ export async function gravarParametro(trx: Kysely<Database>, ator: Ator, chave: 
 }
 
 export async function parametrosGerais(db: Kysely<Database>) {
-  const [percentual, canais, limite, categorias, mesas, motivos] = await Promise.all([
+  const [percentual, canais, limite, categorias, mesas, motivos, bandeiras, atraso] = await Promise.all([
     parametro(db, 'servico_percentual_centesimos', 1000),
     parametro<string[]>(db, 'servico_canais', ['salao']),
     parametro(db, 'despesa_limite_aviso_centavos', 15_000),
     parametro<string[]>(db, 'categorias_despesa', ['Outros']),
     parametro(db, 'mesas_quantidade', 12),
     parametro<string[]>(db, 'motivos_recusa', []),
+    parametro<string[]>(db, 'vale_bandeiras', []),
+    parametro(db, 'cozinha_atraso_minutos', 12),
   ]);
   return {
     servico: { percentualCentesimos: percentual, canais },
     caixa: { limiteDespesaCentavos: limite, categorias },
-    salao: { mesas, motivosRecusa: motivos },
+    salao: { mesas, motivosRecusa: motivos, atrasoCozinhaMinutos: atraso },
+    pagamento: { bandeirasVale: bandeiras },
   };
 }
 
@@ -77,7 +80,7 @@ export async function definirCaixa(db: Db, ator: Ator, entrada: unknown): Promis
 /** Salão: quantidade de mesas do mapa e motivos de recusa oferecidos no quadro. Do dia a dia. */
 export async function definirSalao(db: Db, ator: Ator, entrada: unknown): Promise<void> {
   exigirDiaADia(ator);
-  const d = z.object({ mesas: z.number().int().min(1).max(200), motivosRecusa: lista }).parse(entrada);
+  const d = z.object({ mesas: z.number().int().min(1).max(200), motivosRecusa: lista, atrasoCozinhaMinutos: z.number().int().min(1).max(120).optional() }).parse(entrada);
   await db.transaction().execute(async (trx) => {
     // Mesa com conta aberta não pode sumir do mapa.
     const maior = await trx.selectFrom('comanda').select((eb) => eb.fn.max('mesa').as('m')).where('fechada_em', 'is', null).executeTakeFirst();
@@ -85,5 +88,13 @@ export async function definirSalao(db: Db, ator: Ator, entrada: unknown): Promis
     if (d.mesas < ocupada) throw new ErroDeRegra('mesa_ocupada', `A mesa ${ocupada} está com a conta aberta; feche-a antes de diminuir para ${d.mesas} mesas`, 409);
     await gravarParametro(trx, ator, 'mesas_quantidade', d.mesas);
     await gravarParametro(trx, ator, 'motivos_recusa', d.motivosRecusa);
+    if (d.atrasoCozinhaMinutos !== undefined) await gravarParametro(trx, ator, 'cozinha_atraso_minutos', d.atrasoCozinhaMinutos);
   });
+}
+
+/** C-Q02, PAG-002: bandeiras de vale aceitas. Parâmetro financeiro: só os proprietários. */
+export async function definirPagamento(db: Db, ator: Ator, entrada: unknown): Promise<void> {
+  exigirProprietario(ator, 'Só os proprietários mudam as formas de pagamento');
+  const d = z.object({ bandeirasVale: z.array(z.string().trim().min(1).max(40).regex(/^[^:]+$/, 'Bandeira sem dois-pontos')).transform((l) => [...new Set(l)]) }).parse(entrada);
+  await db.transaction().execute(async (trx) => gravarParametro(trx, ator, 'vale_bandeiras', d.bandeirasVale));
 }

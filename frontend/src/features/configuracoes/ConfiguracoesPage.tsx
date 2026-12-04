@@ -31,7 +31,7 @@ import { cx } from '@/lib/cx';
 import { AcessoRede } from './AcessoRede';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
-const EDITAVEIS: readonly SecaoId[] = ['restaurante', 'horarios', 'entrega', 'servico', 'cardapio', 'salao', 'caixa'];
+const EDITAVEIS: readonly SecaoId[] = ['restaurante', 'horarios', 'entrega', 'servico', 'cardapio', 'salao', 'caixa', 'pagamento'];
 const ehEditavel = (s: SecaoId): s is SecaoEditavel => EDITAVEIS.includes(s);
 
 /**
@@ -65,6 +65,7 @@ const SALVAR: { [K in SecaoEditavel]: (v: never) => Promise<void> } = {
   cardapio: (v) => services.configuracoes.salvarCardapio(v),
   salao: (v) => services.configuracoes.salvarSalao(v),
   caixa: (v) => services.configuracoes.salvarCaixa(v),
+  pagamento: (v) => services.configuracoes.salvarPagamento(v),
 };
 
 function Configuracoes({ inicial }: { inicial: Configuracoes }) {
@@ -549,6 +550,14 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
             onChange={(e) => editar('salao', { ...v, mesas: e.target.value })}
           />
           <ListaEditavel rotulo="Motivos de recusa" itens={v.motivosRecusa} exemplo="Sem entregador no momento" onChange={(l) => editar('salao', { ...v, motivosRecusa: l })} />
+          <TextField
+            label="Pedido atrasado na cozinha depois de (minutos)"
+            value={v.atrasoCozinha}
+            inputMode="numeric"
+            wrapperClassName="max-w-[320px]"
+            hint="A partir daí, o pedido em preparo fica destacado na tela da cozinha."
+            onChange={(e) => editar('salao', { ...v, atrasoCozinha: e.target.value.replace(/\D/g, '').slice(0, 3) })}
+          />
         </>
       );
     }
@@ -566,6 +575,36 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
           />
           <ListaEditavel rotulo="Categorias de despesa" itens={v.categorias} exemplo="Gás de cozinha" onChange={(l) => editar('caixa', { ...v, categorias: l })} />
           <p className="m-0 text-13 text-meta">O fundo de troco não é fixo: quem abre o turno conta o dinheiro da gaveta.</p>
+        </>
+      );
+    }
+
+    case 'pagamento': {
+      const v = r.pagamento;
+      return (
+        <>
+          <ListaEditavel rotulo="Bandeiras de vale aceitas" itens={v.bandeirasVale} exemplo="Ex.: Ben" onChange={(l) => editar('pagamento', { bandeirasVale: l })} />
+          <p className="m-0 text-13 text-meta">
+            No caixa e no salão, quem recebe em vale escolhe a bandeira; o entregador pode deixar sem. Cada bandeira pode ter taxa e prazo próprios em Financeiro → Maquininha; sem eles, vale a taxa geral do vale.
+          </p>
+          <div className="flex flex-col gap-2 border-t border-line-2 pt-4">
+            <h3 className="m-0 text-16 font-semibold">Para onde vai cada meio</h3>
+            <dl className="m-0 grid gap-x-6 gap-y-2.5 [grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr))]">
+              {[
+                ['Dinheiro', 'Gaveta do caixa do turno, ou fica com o entregador até o acerto.'],
+                ['Pix', 'Conta marcada como "cai o Pix dos clientes".'],
+                ['Cartão, vale e Pix na maquininha', 'Conta da maquininha, até a conciliação do repasse.'],
+              ].map(([meio, destino]) => (
+                <div key={meio} className="flex flex-col gap-0.5">
+                  <dt className="text-13 font-semibold text-meta">{meio}</dt>
+                  <dd className="m-0 text-14 text-body">{destino}</dd>
+                </div>
+              ))}
+            </dl>
+            <Link to="/financeiro" className="tap self-start text-14 font-semibold no-underline">
+              Ver as contas em Financeiro
+            </Link>
+          </div>
         </>
       );
     }

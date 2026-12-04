@@ -65,9 +65,9 @@ describe('maquininha (FIN-015, FIN-066)', () => {
     const { banco } = await contas();
     const p = await criarPedido(db, camila, { canal: 'balcao', itens: [{ quantidade: 1, sabores: [prato] }] });
     const ref = { tipo: 'pedido' as const, id: p.id };
-    await receberPagamento(db, camila, ref, { chave: chave(), meio: 'vale', valor: 10000 });
+    await receberPagamento(db, camila, ref, { chave: chave(), meio: 'vale', bandeira: 'Alelo', valor: 10000 });
     const [r] = (await listarRecebiveis(db, dono)).recebiveis;
-    expect(r).toMatchObject({ valor: 10000, esperado: 10000 });
+    expect(r).toMatchObject({ valor: 10000, esperado: 10000, bandeira: 'Alelo' });
     await conciliar(db, dono, { chave: chave(), itens: [r!.id], creditado: 9400, creditadoEm: '2026-12-10', contaDestinoId: banco });
     const { conciliacoes } = await listarRecebiveis(db, dono);
     expect(conciliacoes[0]).toMatchObject({ creditado: 9400, taxa: 600 });
@@ -85,6 +85,21 @@ describe('maquininha (FIN-015, FIN-066)', () => {
     await receberPagamento(db, camila, ref, { chave: chave(), meio: 'credito', valor: 11000 }, new Date('2026-12-02T23:00:00Z'));
     const [r] = (await listarRecebiveis(db, dono)).recebiveis;
     expect(r).toMatchObject({ esperado: 11000 - 330, previstoPara: '2027-01-01' });
+  });
+
+  it('vale: bandeira obrigatória no caixa, da lista; taxa da bandeira e, sem ela, a geral do vale (PAG-002)', async () => {
+    await contas();
+    const conta = async () => ({ tipo: 'pedido' as const, id: (await criarPedido(db, camila, { canal: 'balcao', itens: [{ quantidade: 1, sabores: [prato] }] })).id });
+    await expect(receberPagamento(db, camila, await conta(), { chave: chave(), meio: 'vale', valor: 10000 })).rejects.toMatchObject({ code: 'bandeira_obrigatoria' });
+    await expect(receberPagamento(db, camila, await conta(), { chave: chave(), meio: 'vale', bandeira: 'Banricard', valor: 10000 })).rejects.toMatchObject({ code: 'bandeira_invalida' });
+    await definirTaxas(db, dono, { vale: { taxa: 500 }, 'vale:Alelo': { taxa: 700 } });
+    await receberPagamento(db, camila, await conta(), { chave: chave(), meio: 'vale', bandeira: 'alelo', valor: 10000 });
+    await receberPagamento(db, camila, await conta(), { chave: chave(), meio: 'vale', bandeira: 'VR', valor: 10000 });
+    const rs = (await listarRecebiveis(db, dono)).recebiveis;
+    expect(rs.map((r) => [r.bandeira, r.esperado])).toEqual([
+      ['Alelo', 9300],
+      ['VR', 9500],
+    ]);
   });
 
   it('Pix que o entregador repassou pela maquininha também é recebível', async () => {

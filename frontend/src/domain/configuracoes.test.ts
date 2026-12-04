@@ -47,4 +47,16 @@ describe('rascunho das configurações', () => {
     r.horarios.turnos[0]!.inicio = '25:00';
     expect(converter('horarios', r)).toMatchObject({ ok: false, erro: expect.stringMatching(/almoço/) });
   });
+
+  it('formas de pagamento e atraso da cozinha (PAG-002)', () => {
+    const r = rascunhoDe(CONFIGURACOES);
+    r.pagamento.bandeirasVale = [' Alelo ', 'Alelo', 'Ben'];
+    expect(converter('pagamento', r)).toEqual({ ok: true, valor: { bandeirasVale: ['Alelo', 'Ben'] } });
+    r.pagamento.bandeirasVale = ['Vale:X'];
+    expect(converter('pagamento', r)).toMatchObject({ ok: false });
+    r.salao.atrasoCozinha = '0';
+    expect(converter('salao', r)).toMatchObject({ ok: false, erro: expect.stringMatching(/cozinha/) });
+    r.salao.atrasoCozinha = '15';
+    expect(converter('salao', r)).toMatchObject({ ok: true, valor: { atrasoCozinha: 15 } });
+  });
 });

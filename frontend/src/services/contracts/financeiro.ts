@@ -20,6 +20,8 @@ export interface FinanceiroState {
 export interface RecebivelMaquininha {
   id: string;
   meio: 'credito' | 'debito' | 'vale' | 'pix';
+  /** Vale: a bandeira, quando informada (PAG-002). */
+  bandeira?: string | null;
   origem: string;
   valor: number;
   esperado: number;
@@ -32,8 +34,8 @@ export interface RecebivelMaquininha {
 export interface Maquininha {
   recebiveis: RecebivelMaquininha[];
   conciliacoes: Array<{ id: string; creditado: number; taxa: number; creditadoEm: string; conta: string; referencia: string | null; autor: string }>;
-  /** FIN-066: taxa em % e prazo em dias, opcionais por meio. */
-  taxas: Partial<Record<RecebivelMaquininha['meio'], { taxa: number | null; prazoDias: number | null }>>;
+  /** FIN-066: taxa em % e prazo em dias, opcionais por meio; "vale:<bandeira>" por bandeira (PAG-002). */
+  taxas: Partial<Record<string, { taxa: number | null; prazoDias: number | null }>>;
 }
 
 export interface Repasses {

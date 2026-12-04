@@ -7,7 +7,7 @@ import type { Canal, Database, DestinoPagamento, EtapaPedido, MeioPagamento } fr
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
 import { saldoDeFiado } from '../clientes/clientes.ts';
-import { buscarPedido, type PedidoDetalhe } from '../pedidos/pedidos.ts';
+import { buscarPedido, parametro, type PedidoDetalhe } from '../pedidos/pedidos.ts';
 import { alocarProporcional, COM_SALDO, somar, taxaDeServico, zerados, type ComponenteComSaldo, type Componentes } from './alocacao.ts';
 
 const texto = z.string().trim().min(1);
@@ -269,6 +269,8 @@ export const pagamentoSchema = z
     ocorridoEm: z.coerce.date().nullish(),
     /** FIN-051: a pessoa confirmou que é outro pagamento, igual a um recente. */
     confirmarSemelhante: z.boolean().default(false),
+    /** C-Q02: bandeira do vale (Alelo, Pluxee…), quando há bandeiras cadastradas. */
+    bandeira: z.string().trim().min(1).max(40).nullish(),
   })
   .refine((p) => p.valor + p.gorjeta > 0, { message: 'Informe o valor', path: ['valor'] });
 export type NovoPagamento = z.input<typeof pagamentoSchema>;
@@ -277,10 +279,27 @@ export type NovoPagamento = z.input<typeof pagamentoSchema>;
  * Registra um pagamento confirmado (FIN-061). Idempotente pela chave (FIN-051). Dinheiro no
  * caixa entra no turno aberto; Pix, cartão e vale não passam pela gaveta (seção 5.2).
  */
+/**
+ * C-Q02 (PAG-002): com bandeiras cadastradas, o vale diz qual é e ela tem de estar na lista. No caixa
+ * e no salão é obrigatória; o entregador, que recebe na porta, pode deixar sem (vale a taxa geral do
+ * vale, FIN-066). Sem lista, o vale fica sem bandeira.
+ */
+async function bandeiraValida(db: Kysely<Database>, bandeira: string | null | undefined, obrigatoria: boolean): Promise<string | null> {
+  const aceitas = await parametro<string[]>(db, 'vale_bandeiras', []);
+  if (!bandeira) {
+    if (obrigatoria && aceitas.length) throw new ErroDeRegra('bandeira_obrigatoria', 'Escolha a bandeira do vale');
+    return null;
+  }
+  const achada = aceitas.find((b) => b.toLowerCase() === bandeira.toLowerCase());
+  if (!achada) throw new ErroDeRegra('bandeira_invalida', `A bandeira ${bandeira} não está entre as aceitas (Configurações)`);
+  return achada;
+}
+
 export async function receberPagamento(db: Db, ator: Ator, ref: RefConta, entrada: NovoPagamento, instante = new Date()): Promise<Conta> {
   const d = pagamentoSchema.parse(entrada);
   const destino: DestinoPagamento = d.destino ?? DESTINOS[d.meio][0]!;
   if (!DESTINOS[d.meio].includes(destino)) throw new ErroDeRegra('destino_invalido', 'Este meio de pagamento não vai para esse destino');
+  const bandeira = d.meio === 'vale' ? await bandeiraValida(db, d.bandeira, podeReceber(ator)) : null;
   if (!podeReceber(ator)) {
     // FIN-048: o entregador registra o que recebeu na própria entrega, com ele ou na maquininha que levou.
     const p = ref.tipo === 'pedido' ? await db.selectFrom('pedido').select(['entregador_id', 'etapa']).where('id', '=', ref.id).executeTakeFirst() : null;
@@ -366,6 +385,7 @@ export async function receberPagamento(db: Db, ator: Ator, ref: RefConta, entrad
         chave: d.chave,
         ...colunaDa(ref),
         meio: d.meio,
+        bandeira,
         destino,
         entregador_id: entregadorId,
         valor_centavos: valor,

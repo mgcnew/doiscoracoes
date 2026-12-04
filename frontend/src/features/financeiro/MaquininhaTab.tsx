@@ -62,7 +62,8 @@ export function MaquininhaTab() {
             <Checkbox checked={marcados.includes(r.id)} onChange={(on) => setMarcados(on ? [...marcados, r.id] : marcados.filter((x) => x !== r.id))}>
               <span className="flex flex-col">
                 <span className="font-semibold">
-                  {MEIO[r.meio]}, {r.origem}
+                  {MEIO[r.meio]}
+                  {r.bandeira ? ` ${r.bandeira}` : ''}, {r.origem}
                 </span>
                 <span className="text-13 text-meta">
                   {r.quando}
@@ -189,9 +190,19 @@ function ConciliarDialog({ itens, onClose, onDone }: { itens: RecebivelMaquininh
 
 function TaxasDialog({ atuais, onClose, onDone }: { atuais: Maquininha['taxas']; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
-  const meios = Object.keys(MEIO) as RecebivelMaquininha['meio'][];
-  const [form, setForm] = useState(() =>
-    Object.fromEntries(meios.map((m) => [m, { taxa: atuais[m]?.taxa != null ? String(atuais[m]?.taxa).replace('.', ',') : '', prazo: atuais[m]?.prazoDias != null ? String(atuais[m]?.prazoDias) : '' }])),
+  // Uma linha por meio e uma por bandeira de vale (PAG-002); a do vale geral vale para quem não tem a sua.
+  const [bandeiras, setBandeiras] = useState<string[]>([]);
+  useEffect(() => {
+    void services.configuracoes.bandeirasVale().then(setBandeiras, () => setBandeiras([]));
+  }, []);
+  const linhas: Array<{ chave: string; rotulo: string }> = [
+    ...(Object.keys(MEIO) as RecebivelMaquininha['meio'][]).map((m) => ({ chave: m, rotulo: m === 'vale' ? 'Vale (geral)' : MEIO[m] })),
+    ...bandeiras.map((b) => ({ chave: `vale:${b}`, rotulo: `Vale ${b}` })),
+  ];
+  const meios = linhas.map((l) => l.chave);
+  const MEIO_DA = Object.fromEntries(linhas.map((l) => [l.chave, l.rotulo])) as Record<string, string>;
+  const [form, setForm] = useState<Record<string, { taxa: string; prazo: string }>>(() =>
+    Object.fromEntries(Object.entries(atuais).map(([m, v]) => [m, { taxa: v?.taxa != null ? String(v.taxa).replace('.', ',') : '', prazo: v?.prazoDias != null ? String(v.prazoDias) : '' }])),
   );
   const salvar = async () => {
     const taxas: Maquininha['taxas'] = {};
@@ -200,7 +211,7 @@ function TaxasDialog({ atuais, onClose, onDone }: { atuais: Maquininha['taxas'];
       const taxa = f?.taxa ? Number(f.taxa.replace(',', '.')) : null;
       const prazo = f?.prazo ? Number(f.prazo) : null;
       if ((taxa !== null && !(taxa >= 0 && taxa <= 100)) || (prazo !== null && !Number.isInteger(prazo))) {
-        toast.show({ message: `Confira a taxa e o prazo de ${MEIO[m].toLowerCase()}.` });
+        toast.show({ message: `Confira a taxa e o prazo de ${(MEIO_DA[m] ?? m).toLowerCase()}.` });
         return;
       }
       if (taxa !== null || prazo !== null) taxas[m] = { taxa, prazoDias: prazo };
@@ -218,7 +229,7 @@ function TaxasDialog({ atuais, onClose, onDone }: { atuais: Maquininha['taxas'];
       open
       onClose={onClose}
       title="Taxas e prazos da maquininha"
-      subtitle="Opcionais. Sem taxa, o sistema espera o valor cheio; sem prazo, não avisa atraso."
+      subtitle="Opcionais. Sem taxa, o sistema espera o valor cheio; sem prazo, não avisa atraso. Bandeira sem taxa própria usa a do vale geral."
       width={480}
       footer={
         <>
@@ -231,7 +242,7 @@ function TaxasDialog({ atuais, onClose, onDone }: { atuais: Maquininha['taxas'];
     >
       {meios.map((m) => (
         <div key={m} className="grid grid-cols-[1fr_90px_90px] items-end gap-2">
-          <span className="pb-3 text-14 font-semibold">{MEIO[m]}</span>
+          <span className="pb-3 text-14 font-semibold">{MEIO_DA[m]}</span>
           <TextField label="Taxa %" value={form[m]?.taxa ?? ''} inputMode="decimal" onChange={(e) => setForm({ ...form, [m]: { taxa: e.target.value, prazo: form[m]?.prazo ?? '' } })} />
           <TextField label="Dias" value={form[m]?.prazo ?? ''} inputMode="numeric" onChange={(e) => setForm({ ...form, [m]: { taxa: form[m]?.taxa ?? '', prazo: e.target.value } })} />
         </div>

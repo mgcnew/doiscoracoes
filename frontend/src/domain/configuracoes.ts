@@ -27,15 +27,18 @@ export interface Configuracoes {
   servico: { percentual: number; canais: Canal[] };
   /** FIN-010: o limite só avisa. O fundo de troco é contado a cada abertura (FIN-009), não é configuração. */
   caixa: { limiteDespesa: number; categorias: string[] };
-  salao: { mesas: number; motivosRecusa: string[] };
+  /** Mesas do mapa, motivos de recusa e minutos para destacar pedido atrasado na cozinha. */
+  salao: { mesas: number; motivosRecusa: string[]; atrasoCozinha: number };
   cardapio: { confirmarPedidos: boolean };
+  /** C-Q02, PAG-002: bandeiras de vale aceitas (cada uma com taxa própria na maquininha). */
+  pagamento: { bandeirasVale: string[] };
 }
 
 /**
  * Seções da tela e quem altera cada uma (D-06, CFG-001): as sensíveis só os proprietários;
  * as do dia a dia também quem tem "Alterar configurações do dia a dia".
  */
-export type SecaoId = 'restaurante' | 'horarios' | 'entrega' | 'servico' | 'cardapio' | 'salao' | 'caixa' | 'impressao' | 'acesso';
+export type SecaoId = 'restaurante' | 'horarios' | 'entrega' | 'servico' | 'cardapio' | 'salao' | 'caixa' | 'pagamento' | 'impressao' | 'acesso';
 export type QuemAltera = 'proprietarios' | 'dia_a_dia' | 'ninguem';
 
 export interface Secao {
@@ -59,12 +62,15 @@ export const GRUPOS_SECOES: Array<{ nome: string; secoes: Secao[] }> = [
       { id: 'entrega', titulo: 'Taxa de entrega', resumo: 'Valor-base, valor por km e até onde o restaurante entrega.', quem: 'proprietarios' },
       { id: 'servico', titulo: 'Taxa de serviço', resumo: 'Percentual e em quais canais ela é cobrada.', quem: 'proprietarios' },
       { id: 'cardapio', titulo: 'Cardápio digital', resumo: 'Link do cardápio e se os pedidos esperam confirmação.', quem: 'dia_a_dia' },
-      { id: 'salao', titulo: 'Mesas e recusas', resumo: 'Quantas mesas aparecem no mapa e os motivos para recusar um pedido.', quem: 'dia_a_dia' },
+      { id: 'salao', titulo: 'Salão e cozinha', resumo: 'Mesas do mapa, motivos para recusar um pedido e quando o pedido fica atrasado na cozinha.', quem: 'dia_a_dia' },
     ],
   },
   {
     nome: 'Dinheiro',
-    secoes: [{ id: 'caixa', titulo: 'Caixa do turno', resumo: 'Limite de aviso para despesas e as categorias delas.', quem: 'proprietarios' }],
+    secoes: [
+      { id: 'caixa', titulo: 'Caixa do turno', resumo: 'Limite de aviso para despesas e as categorias delas.', quem: 'proprietarios' },
+      { id: 'pagamento', titulo: 'Formas de pagamento', resumo: 'Bandeiras de vale aceitas e para onde vai o dinheiro de cada meio.', quem: 'proprietarios' },
+    ],
   },
   {
     nome: 'Equipamentos e acesso',
@@ -110,8 +116,9 @@ export interface Rascunho {
   entrega: { base: string; kmBase: string; porKm: string; maxKm: string; origem: string };
   servico: { percentual: string; canais: Canal[] };
   cardapio: Configuracoes['cardapio'];
-  salao: { mesas: string; motivosRecusa: string[] };
+  salao: { mesas: string; motivosRecusa: string[]; atrasoCozinha: string };
   caixa: { limiteDespesa: string; categorias: string[] };
+  pagamento: { bandeirasVale: string[] };
 }
 export type SecaoEditavel = keyof Rascunho;
 
@@ -125,8 +132,9 @@ export function rascunhoDe(c: Configuracoes): Rascunho {
     entrega: { base: reais(c.entrega.base), kmBase: decimal(c.entrega.kmBase), porKm: reais(c.entrega.porKm), maxKm: decimal(c.entrega.maxKm), origem: c.entrega.origem },
     servico: { percentual: decimal(c.servico.percentual), canais: [...c.servico.canais] },
     cardapio: { ...c.cardapio },
-    salao: { mesas: String(c.salao.mesas), motivosRecusa: [...c.salao.motivosRecusa] },
+    salao: { mesas: String(c.salao.mesas), motivosRecusa: [...c.salao.motivosRecusa], atrasoCozinha: String(c.salao.atrasoCozinha) },
     caixa: { limiteDespesa: reais(c.caixa.limiteDespesa), categorias: [...c.caixa.categorias] },
+    pagamento: { bandeirasVale: [...c.pagamento.bandeirasVale] },
   };
 }
 
@@ -140,7 +148,9 @@ export function numero(t: string): number | null {
   return Number.isFinite(v) ? v : null;
 }
 
-type Convertida = { [K in SecaoEditavel]: K extends 'entrega' ? Configuracoes['entrega'] : K extends 'servico' ? Configuracoes['servico'] : K extends 'salao' ? Configuracoes['salao'] : K extends 'caixa' ? Configuracoes['caixa'] : Rascunho[K] };
+type Convertida = {
+  [K in SecaoEditavel]: K extends 'entrega' ? Configuracoes['entrega'] : K extends 'servico' ? Configuracoes['servico'] : K extends 'salao' ? Configuracoes['salao'] : K extends 'caixa' ? Configuracoes['caixa'] : Rascunho[K];
+};
 
 /** Confere o rascunho da seção e devolve o valor para salvar, ou o que está errado, dito para quem preenche. */
 export function converter<S extends SecaoEditavel>(s: S, r: Rascunho): { ok: true; valor: Convertida[S] } | { ok: false; erro: string } {
@@ -168,11 +178,18 @@ export function converter<S extends SecaoEditavel>(s: S, r: Rascunho): { ok: tru
     }
     case 'cardapio':
       return ok(r.cardapio);
+    case 'pagamento':
+      // Sem dois-pontos: a bandeira vira a chave "vale:<bandeira>" da taxa da maquininha.
+      if (r.pagamento.bandeirasVale.some((b) => b.includes(':'))) return erro('Bandeira sem dois-pontos.');
+      return ok({ bandeirasVale: limparLista(r.pagamento.bandeirasVale) });
     case 'salao': {
       const m = numero(r.salao.mesas);
       if (m === null || !Number.isInteger(m) || m < 1 || m > 200) return erro('Informe de 1 a 200 mesas.');
       const motivos = limparLista(r.salao.motivosRecusa);
-      return motivos.length ? ok({ mesas: m, motivosRecusa: motivos }) : erro('Deixe pelo menos um motivo de recusa.');
+      if (!motivos.length) return erro('Deixe pelo menos um motivo de recusa.');
+      const atraso = numero(r.salao.atrasoCozinha);
+      if (atraso === null || !Number.isInteger(atraso) || atraso < 1 || atraso > 120) return erro('Informe de 1 a 120 minutos para o atraso na cozinha.');
+      return ok({ mesas: m, motivosRecusa: motivos, atrasoCozinha: atraso });
     }
     case 'caixa': {
       const l = numero(r.caixa.limiteDespesa);

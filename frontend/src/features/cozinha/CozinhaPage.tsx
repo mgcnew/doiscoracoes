@@ -1,10 +1,11 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Icon, useToast } from '@/components/ui';
 import { Logo } from '@/components/layout/Logo';
 import { useOrders } from '@/hooks/useOrders';
 import { horaCurta, useAgora } from '@/hooks/useAgora';
 import { services } from '@/services';
-import { isLate } from '@/domain/pedidos';
+import { COZINHA_ATRASO_MIN, isLate } from '@/domain/pedidos';
 import { cx } from '@/lib/cx';
 import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
@@ -23,6 +24,11 @@ function CozinhaPageConteudo() {
   const orders = useOrders();
   const toast = useToast();
   const agora = useAgora();
+  // Minutos para destacar o pedido atrasado, das Configurações; até chegar, o padrão.
+  const [atraso, setAtraso] = useState(COZINHA_ATRASO_MIN);
+  useEffect(() => {
+    void services.configuracoes.atrasoCozinha().then(setAtraso, () => undefined);
+  }, []);
   const list = orders.filter((o) => o.stage === 'preparo').sort((a, b) => (b.minutos ?? 0) - (a.minutos ?? 0));
 
   const done = async (id: number, onde: string) => {
@@ -56,7 +62,7 @@ function CozinhaPageConteudo() {
           <div className="col-span-full rounded-18 bg-surface p-[60px] text-center text-20 text-body">Nenhum pedido para preparar agora.</div>
         )}
         {list.map((t) => {
-          const late = isLate(t);
+          const late = isLate(t, atraso);
           return (
             <article
               key={t.id}
