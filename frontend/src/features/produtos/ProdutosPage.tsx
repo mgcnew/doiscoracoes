@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
-import { Button, ButtonLink, Card, ErrorState, LoadingRows, MoneyField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
+import { Button, ButtonLink, Card, ErrorState, Icon, LoadingRows, Modal, MoneyField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { usePending } from '@/hooks/usePending';
 import { useResource } from '@/hooks/useResource';
@@ -24,17 +24,20 @@ export function ProdutosPage() {
   const [aba, setAba] = useState<Aba>('produtos');
   return (
     <Page className="xl:px-8 xl:pb-10">
-      <Segmented
-        label="Partes do cardápio"
-        value={aba}
-        onChange={setAba}
-        options={[
-          { value: 'produtos', label: 'Produtos' },
-          { value: 'estrutura', label: 'Categorias e tamanhos' },
-          { value: 'complementos', label: 'Bordas e adicionais' },
-        ]}
-        className="self-start"
-      />
+      {/* No celular as três abas não cabem: a faixa rola para o lado, sem alargar a página. */}
+      <div className="no-scrollbar -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+        <Segmented
+          label="Partes do cardápio"
+          value={aba}
+          onChange={setAba}
+          options={[
+            { value: 'produtos', label: 'Produtos' },
+            { value: 'estrutura', label: 'Categorias e tamanhos' },
+            { value: 'complementos', label: 'Bordas e adicionais' },
+          ]}
+          className="w-max"
+        />
+      </div>
       {/* Cada aba busca o próprio dado ao abrir; voltar a Produtos relê o catálogo com o que mudou. */}
       {aba === 'produtos' ? <ProdutosAba /> : <EstruturaCatalogoAba aba={aba} />}
     </Page>
@@ -59,10 +62,8 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
   const toast = useToast();
   const [catalogo, setCatalogo] = useState(inicial);
   const [cat, setCat] = useState(inicial.categorias[0]?.id ?? '');
-  const [sel, setSel] = useState<Selecao | null>(() => {
-    const first = inicial.categorias[0]?.produtos[0];
-    return first ? { tipo: 'editar', id: first.id } : null;
-  });
+  // A edição abre na janela lateral; a tabela fica com a largura toda.
+  const [sel, setSel] = useState<Selecao | null>(null);
 
   const categoria = catalogo.categorias.find((c) => c.id === cat);
   const rows = categoria?.produtos ?? [];
@@ -108,11 +109,7 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
               type="button"
               role="tab"
               aria-selected={on}
-              onClick={() => {
-                setCat(c.id);
-                const first = c.produtos[0];
-                setSel(first ? { tipo: 'editar', id: first.id } : null);
-              }}
+              onClick={() => setCat(c.id)}
               className={cx('flex h-10 items-center gap-2 rounded-full border px-3.5 text-14', on ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink')}
             >
               {c.nome}
@@ -121,33 +118,42 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
           );
         })}
       </div>
-      <div className="flex flex-wrap items-start gap-5">
-        <Card as="section" className="min-w-0 flex-[2_1_560px] overflow-x-auto px-3 py-1.5">
-          <table className="w-full min-w-[640px] border-collapse text-14">
+      <Card as="section" aria-label={`Produtos de ${categoria?.nome ?? 'categoria'}`} className="min-w-0 overflow-x-auto px-3 py-1.5 md:px-4">
+        {rows.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
+            <p className="m-0 text-15 text-body">Nenhum produto em {categoria?.nome ?? 'esta categoria'} ainda.</p>
+            <Button icon="novo" onClick={() => setSel({ tipo: 'novo' })}>
+              Cadastrar produto
+            </Button>
+          </div>
+        ) : (
+          <table className="w-full min-w-[680px] border-collapse text-14">
             <thead>
               <tr>
                 {['Produto', 'Preço', 'Vende em', 'Estoque', 'No cardápio'].map((h) => (
-                  <th key={h} scope="col" className={cx('border-b border-line-2 px-2 py-3 text-13 font-semibold text-meta', h === 'Preço' ? 'text-right' : 'text-left')}>
+                  <th key={h} scope="col" className={cx('border-b border-line-2 px-3 py-3 text-13 font-semibold text-meta', h === 'Preço' ? 'text-right' : 'text-left')}>
                     {h}
                   </th>
                 ))}
+                <th scope="col" className="relative w-12 border-b border-line-2">
+                  <span className="sr-only">Editar</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {rows.map((p) => (
-                <tr key={p.id} className={cx('hover:bg-[#FBF9F8]', editando?.id === p.id && 'bg-[#FBF3F3]')}>
-                  <td className="border-b border-line-3 px-2 py-2.5">
+                <tr key={p.id} className={cx('group transition-colors hover:bg-hover', !p.disponivel && 'text-meta')}>
+                  <td className="border-b border-line-3 px-3 py-2.5">
                     <button
                       type="button"
-                      aria-pressed={editando?.id === p.id}
                       onClick={() => setSel({ tipo: 'editar', id: p.id })}
-                      className="flex min-h-11 flex-col items-start justify-center border-0 bg-transparent p-0 text-left text-ink"
+                      className="flex min-h-11 flex-col items-start justify-center border-0 bg-transparent p-0 text-left text-ink hover:text-wine focus-visible:text-wine"
                     >
                       <span className="font-semibold">{p.nome}</span>
                       {p.descricao && <span className="text-13 text-meta">{p.descricao}</span>}
                     </button>
                   </td>
-                  <td className="border-b border-line-3 px-2 py-2.5 text-right whitespace-nowrap">
+                  <td className="border-b border-line-3 px-3 py-2.5 text-right whitespace-nowrap tabular-nums">
                     {p.variacoes.map((v) => (
                       <span key={v.id} className="flex items-baseline justify-end gap-1.5">
                         {v.tamanho && <span className="text-13 text-meta">{v.tamanho.nome}</span>}
@@ -158,42 +164,56 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
                       </span>
                     ))}
                   </td>
-                  <td className="border-b border-line-3 px-2 py-2.5 text-body">{p.turnos.map((t) => TURNO_LABEL[t]).join(' e ')}</td>
-                  <td className="border-b border-line-3 px-2 py-2.5 text-13 text-body">{p.controlaEstoque ? 'Baixa automática' : 'Sem controle'}</td>
-                  <td className="border-b border-line-3 px-2 py-2.5">
+                  <td className="border-b border-line-3 px-3 py-2.5 text-body">{p.turnos.length === TURNOS.length ? 'Almoço e noite' : `Só ${TURNO_LABEL[p.turnos[0] ?? 'almoco'].toLowerCase()}`}</td>
+                  <td className="border-b border-line-3 px-3 py-2.5 text-13 text-body">{p.controlaEstoque ? 'Baixa automática' : 'Sem controle'}</td>
+                  <td className="border-b border-line-3 px-3 py-2.5">
                     <span className="flex items-center gap-2.5">
                       <Switch checked={p.disponivel} onChange={() => void toggle(p)} label={`Disponível no cardápio: ${p.nome}`} />
                       <span className={cx('text-14 font-semibold', p.disponivel ? 'text-ok-ink' : 'text-bad-ink')}>{p.disponivel ? 'Disponível' : 'Indisponível'}</span>
                     </span>
                   </td>
+                  <td className="border-b border-line-3 px-1 py-2.5 text-right">
+                    <button
+                      type="button"
+                      aria-label={`Editar ${p.nome}`}
+                      onClick={() => setSel({ tipo: 'editar', id: p.id })}
+                      className="inline-flex size-10 items-center justify-center rounded-10 border-0 bg-transparent text-meta transition-colors group-hover:text-ink hover:bg-surface hover:text-wine"
+                    >
+                      <Icon name="chevronDireita" size={18} />
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </Card>
-        {sel?.tipo === 'novo' && (
-          <EditPanel
-            key="novo"
-            catalogo={catalogo}
-            categoriaInicial={cat}
-            onSalvo={async (nome) => {
-              await recarregar();
-              toast.show({ message: `${nome} cadastrado.` });
-            }}
-          />
         )}
-        {editando && (
-          <EditPanel
-            key={editando.id}
-            catalogo={catalogo}
-            produto={editando}
-            onSalvo={async (nome) => {
-              await recarregar();
-              toast.show({ message: `${nome} salvo.` });
-            }}
-          />
-        )}
-      </div>
+      </Card>
+      {sel?.tipo === 'novo' && (
+        <EditPanel
+          key="novo"
+          catalogo={catalogo}
+          categoriaInicial={cat}
+          onClose={() => setSel(null)}
+          onSalvo={async (nome) => {
+            await recarregar();
+            setSel(null);
+            toast.show({ message: `${nome} cadastrado.` });
+          }}
+        />
+      )}
+      {editando && (
+        <EditPanel
+          key={editando.id}
+          catalogo={catalogo}
+          produto={editando}
+          onClose={() => setSel(null)}
+          onSalvo={async (nome) => {
+            await recarregar();
+            setSel(null);
+            toast.show({ message: `${nome} salvo.` });
+          }}
+        />
+      )}
     </>
   );
 }
@@ -203,11 +223,13 @@ function EditPanel({
   catalogo,
   produto,
   categoriaInicial,
+  onClose,
   onSalvo,
 }: {
   catalogo: Catalogo;
   produto?: Produto;
   categoriaInicial?: string;
+  onClose: () => void;
   onSalvo: (nome: string) => Promise<void>;
 }) {
   const toast = useToast();
@@ -268,10 +290,19 @@ function EditPanel({
   };
 
   return (
-    <Card as="aside" aria-labelledby="ed-t" className="flex w-full flex-[1_1_300px] flex-col gap-3.5 p-5 lg:max-w-[380px]">
-      <h2 id="ed-t" className="m-0 text-17 font-semibold">
-        {novo ? 'Novo produto' : `Editar ${produto.nome}`}
-      </h2>
+    <Modal
+      open
+      onClose={onClose}
+      variant="drawer"
+      width={480}
+      title={novo ? 'Novo produto' : produto.nome}
+      subtitle={novo ? 'Aparece no cardápio assim que for cadastrado.' : 'Mudanças valem para os próximos pedidos.'}
+      footer={
+        <Button variant="primary" size="lg" block loading={busy} onClick={() => void save()}>
+          {novo ? 'Cadastrar produto' : 'Salvar alterações'}
+        </Button>
+      }
+    >
       {!novo && (
         <div className="flex items-center gap-3">
           <span aria-hidden className="flex size-16 items-center justify-center rounded-14 bg-gold-50 text-focus">
@@ -334,7 +365,7 @@ function EditPanel({
             );
           })}
         </div>
-        <span className="text-13 text-support">O cardápio passa a seguir o horário quando os horários de cada turno forem configurados.</span>
+        <span className="text-13 text-support">Fora destes turnos, some do cardápio digital; a equipe ainda vende, com aviso.</span>
       </div>
       <div className="flex items-center justify-between gap-2.5 border-t border-line-2 py-3">
         <span className="flex flex-col">
@@ -357,13 +388,16 @@ function EditPanel({
           </span>
         </div>
       )}
-      {error && <span className="text-13 font-medium text-bad-ink">{error}</span>}
-      <Button variant="primary" className="h-12" disabled={busy} onClick={() => void save()}>
-        {novo ? 'Cadastrar produto' : 'Salvar alterações'}
-      </Button>
-      <Link to="/promocoes" className="tap text-14 font-semibold no-underline">
-        Ver promoções
-      </Link>
-    </Card>
+      {error && (
+        <span role="alert" className="text-13 font-medium text-bad-ink">
+          {error}
+        </span>
+      )}
+      {!novo && (
+        <Link to="/promocoes" className="tap self-start text-14 font-semibold no-underline">
+          Ver promoções deste produto
+        </Link>
+      )}
+    </Modal>
   );
 }
