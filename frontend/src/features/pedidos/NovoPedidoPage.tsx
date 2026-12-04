@@ -64,6 +64,8 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   // CLI-001: o telefone acha o cliente e os endereços salvos; telefone novo vira cadastro ao enviar.
   const [cliente, setCliente] = useState(clienteDelivery);
   const [achado, setAchado] = useState<Customer | null | undefined>(undefined);
+  // CLI-003: cliente bloqueado só sai com a liberação de um proprietário, com motivo.
+  const [liberacao, setLiberacao] = useState('');
   const buscarTelefone = (tel: string) => {
     if (tel.replace(/\D/g, '').length < 10) return setAchado(undefined);
     services.clientes
@@ -169,6 +171,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const descontoFrete = type !== 'delivery' || descontoModo === 'nenhum' ? 0 : descontoModo === 'gratis' ? fee : Math.min(parseBRL(descontoTexto) ?? 0, fee);
   const count = cart.reduce((s, c) => s + c.q, 0);
   const empty = cart.length === 0;
+  const bloqueado = type === 'delivery' && !!achado?.bloqueio;
   const where = acrescentarA ? `Acréscimo ao pedido #${acrescentarA}` : type === 'mesa' ? `Mesa ${mesa}` : type === 'balcao' ? `Balcão, ${chamarPor || 'sem nome'}` : `Delivery, ${cliente.nome}`;
 
   const itensDoCarrinho = () =>
@@ -195,6 +198,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
     }
     if (type === 'delivery' && (!cliente.nome.trim() || !cliente.endereco.trim())) return setErro('Informe o nome do cliente e o endereço.');
     if (descontoFrete > 0 && !descontoMotivo.trim()) return setErro('Informe o motivo do desconto na entrega.');
+    if (bloqueado && !liberacao.trim()) return setErro(user.profile === 'proprietario' ? 'Cliente bloqueado: informe o motivo para liberar este pedido.' : 'Cliente bloqueado: só um proprietário libera o pedido.');
     setErro('');
     setSending(true);
     try {
@@ -206,6 +210,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), taxa: fee, motivoTaxa: motivoTaxa.trim() || undefined, ...(descontoFrete > 0 && { descontoEntrega: { valor: descontoFrete, motivo: descontoMotivo.trim() } }) } : undefined,
         itens: itensDoCarrinho(),
         imprimirComanda: print,
+        ...(bloqueado && liberacao.trim() && { liberarBloqueio: liberacao.trim() }),
       });
       setSent(order);
     } catch (e) {
@@ -317,6 +322,21 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
               <div className="flex flex-col gap-1.5 sm:col-span-4">
                 {achado ? (
                   <>
+                    {achado.bloqueio && (
+                      <div role="alert" className="flex flex-col gap-2 rounded-12 border border-[#E8B9B4] bg-bad-bg px-3 py-2.5">
+                        <span className="flex items-start gap-2 text-14 text-bad-ink">
+                          <Icon name="cadeado" size={18} className="mt-px" />
+                          <span>
+                            <strong className="font-semibold">Cliente bloqueado desde {achado.bloqueio.desde}:</strong> {achado.bloqueio.motivo}
+                          </span>
+                        </span>
+                        {user.profile === 'proprietario' ? (
+                          <TextField label="Motivo para liberar só este pedido" value={liberacao} placeholder="Ex.: pediu desculpas, combinado por telefone" onChange={(e) => setLiberacao(e.target.value)} />
+                        ) : (
+                          <span className="text-13 text-body">O pedido não pode ser enviado. Só um proprietário libera.</span>
+                        )}
+                      </div>
+                    )}
                     <span className="text-13 text-support">
                       Cliente cadastrado: <strong className="font-semibold text-ink">{achado.nome}</strong>
                       {achado.restrShort && <span className="ml-2 rounded-full bg-warn-bg px-2 py-0.5 text-12 font-bold text-warn-ink">{achado.restrShort}</span>}
@@ -570,7 +590,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                 {erro}
               </span>
             )}
-            <Button variant="primary" size="lg" disabled={empty} loading={sending} onClick={() => void send()}>
+            <Button variant="primary" size="lg" disabled={empty || (bloqueado && !liberacao.trim())} loading={sending} onClick={() => void send()}>
               {acrescentarA ? 'Acrescentar ao pedido' : 'Enviar para preparo'}
               <Kbd className="ml-1">Ctrl+Enter</Kbd>
             </Button>

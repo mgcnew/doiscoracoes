@@ -62,6 +62,8 @@ export interface Periodo {
 export interface Entregador {
   id: string;
   nome: string;
+  /** FOT-001: foto do entregador, quando tem. */
+  foto?: string | null;
   periodo: Periodo | null;
   naRua: EntregaResumo[];
   pendencias: Pendencia[];

@@ -33,4 +33,6 @@ export interface ClientesService {
   alterar(id: string, dados: AlteracaoCliente): Promise<void>;
   /** C-Q06, C-Q15: limite do fiado em centavos (null = sem limite) e restrição de crédito. */
   definirCredito(id: string, limite: number | null, restricao: boolean): Promise<void>;
+  /** CLI-003: só os proprietários; motivo obrigatório ao bloquear, null desbloqueia. */
+  bloquear(id: string, motivo: string | null): Promise<void>;
 }

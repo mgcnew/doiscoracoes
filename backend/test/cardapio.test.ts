@@ -4,7 +4,7 @@ import type { Ator } from '../src/acesso/permissoes.ts';
 import { acompanhar, cardapioPublico, criarPedidoDoCardapio, definirHorarios, horarios } from '../src/cardapio/cardapio.ts';
 import { situacaoDoHorario, type Horarios } from '../src/cardapio/horarios.ts';
 import { criarCategoria, criarProduto, criarTamanho, definirDisponivel } from '../src/catalogo/catalogo.ts';
-import { cadastrarCliente, definirCredito, listarClientes } from '../src/clientes/clientes.ts';
+import { bloquearCliente, cadastrarCliente, definirCredito, listarClientes } from '../src/clientes/clientes.ts';
 import { createDb } from '../src/db/index.ts';
 import { converterEmFiado } from '../src/pagamentos/pagamentos.ts';
 import { criarPedido, mudarEtapa } from '../src/pedidos/pedidos.ts';
@@ -151,6 +151,35 @@ describe('clientes e crédito do fiado (FIN-032, C-Q06, C-Q15)', () => {
     const b = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Dona Cida', itens: [{ quantidade: 1, sabores: [coca] }] });
     await expect(converterEmFiado(db, dono, { tipo: 'pedido', id: b.id }, { clienteId: id })).rejects.toThrow(/restrição de crédito/);
     await expect(definirCredito(db, camila, id, { limite: 1, restricaoCredito: false })).rejects.toMatchObject({ code: 'sem_permissao' });
+  });
+});
+
+describe('cliente bloqueado (CLI-003)', () => {
+  it('só proprietário bloqueia, com motivo; o cardápio recusa sem dizer por quê; a equipe só envia com liberação do dono', async () => {
+    const { id } = await cadastrarCliente(db, dono, { nome: 'Seu Jorge', telefone: '35999991111' });
+    await expect(bloquearCliente(db, camila, id, 'Ofendeu a entregadora')).rejects.toMatchObject({ code: 'sem_permissao' });
+    await expect(bloquearCliente(db, dono, id, ' ')).rejects.toThrow(/motivo/);
+    await bloquearCliente(db, dono, id, 'Ofendeu a entregadora');
+    expect((await listarClientes(db, camila, 'Jorge'))[0]?.bloqueio).toMatchObject({ motivo: 'Ofendeu a entregadora' });
+
+    const antes = (await db.selectFrom('contador').select('valor').where('nome', '=', 'pedido').executeTakeFirstOrThrow()).valor;
+    await expect(criarPedidoDoCardapio(db, pedido({ telefone: '(35) 99999-1111' }), quartaNoite)).rejects.toMatchObject({
+      code: 'pedido_nao_recebido',
+      message: 'Não conseguimos receber seu pedido pelo cardápio. Ligue para o restaurante.',
+    });
+    const novo = { canal: 'balcao' as const, clienteNome: 'Seu Jorge', clienteTelefone: '35999991111', itens: [{ quantidade: 1, sabores: [coca] }] };
+    await expect(criarPedido(db, camila, novo)).rejects.toMatchObject({ code: 'cliente_bloqueado' });
+    await expect(criarPedido(db, camila, { ...novo, liberarBloqueio: { motivo: 'pediu desculpas' } })).rejects.toMatchObject({ code: 'sem_permissao' });
+    // Nada disso tirou número (C-Q10).
+    expect((await db.selectFrom('contador').select('valor').where('nome', '=', 'pedido').executeTakeFirstOrThrow()).valor).toBe(antes);
+    const liberado = await criarPedido(db, dono, { ...novo, liberarBloqueio: { motivo: 'pediu desculpas' } });
+    expect(liberado.eventos.map((e) => e.evento)).toContain('Cliente bloqueado; pedido liberado: pediu desculpas');
+    // Fiado novo, nem com exceção.
+    await expect(converterEmFiado(db, dono, { tipo: 'pedido', id: liberado.id }, { clienteId: id, excecao: 'qualquer' })).rejects.toMatchObject({ code: 'cliente_bloqueado' });
+
+    await bloquearCliente(db, dono, id, null);
+    expect((await listarClientes(db, camila, 'Jorge'))[0]?.bloqueio).toBeNull();
+    await expect(criarPedido(db, camila, novo)).resolves.toBeTruthy();
   });
 });
 

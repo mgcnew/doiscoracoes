@@ -15,6 +15,7 @@ interface ClienteApi {
   restricaoCurta: string | null;
   limiteCredito: number | null;
   restricaoCredito: boolean;
+  bloqueio?: { em: string; motivo: string } | null;
   criadoEm: string;
   enderecos: Array<{ rotulo: string; endereco: string; preferido: boolean }>;
   pedidos: number;
@@ -49,6 +50,7 @@ function paraCustomer(c: ClienteApi): Customer {
     limiteCredito: c.limiteCredito,
     restricaoCredito: c.restricaoCredito,
     fiadoEmAberto: c.fiadoEmAberto,
+    bloqueio: c.bloqueio ? { desde: new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date(c.bloqueio.em)), motivo: c.bloqueio.motivo } : null,
     hist: c.historico.map((h) => ({ data: ddmm(h.em), n: `#${h.numero}`, itens: h.itens, tipo: CANAL[h.canal] ?? h.canal, v: brlCentavos(h.total) })),
   };
 }
@@ -106,6 +108,11 @@ export const httpClientes: ClientesService = {
   },
   async definirCredito(id, limite, restricao) {
     await api('PUT', `/clientes/${id}/credito`, { limite, restricaoCredito: restricao });
+    await recarregar();
+  },
+  async bloquear(id, motivo) {
+    if (motivo === null) await api('DELETE', `/clientes/${id}/bloqueio`);
+    else await api('PUT', `/clientes/${id}/bloqueio`, { motivo });
     await recarregar();
   },
   async buscar(texto) {

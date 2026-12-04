@@ -25,6 +25,9 @@ export const mockClientes: ClientesService = {
   async definirCredito(id, limite, restricao) {
     store.set((l) => l.map((c) => (c.id === id ? { ...c, limiteCredito: limite, restricaoCredito: restricao } : c)));
   },
+  async bloquear(id, motivo) {
+    store.set((l) => l.map((c) => (c.id === id ? { ...c, bloqueio: motivo ? { desde: new Date().toLocaleDateString('pt-BR'), motivo } : null } : c)));
+  },
   snapshot: () => store.get(),
   subscribe: (l) => store.subscribe(l),
   async cadastrar(c) {

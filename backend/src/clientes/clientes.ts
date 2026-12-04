@@ -26,6 +26,8 @@ export interface Cliente {
   restricaoCurta: string | null;
   limiteCredito: number | null;
   restricaoCredito: boolean;
+  /** CLI-003: bloqueado para pedidos novos. */
+  bloqueio: { em: Date; motivo: string } | null;
   criadoEm: Date;
   enderecos: Array<{ id: string; rotulo: string; endereco: string; preferido: boolean }>;
   pedidos: number;
@@ -93,6 +95,7 @@ export async function listarClientes(db: Kysely<Database>, ator: Ator, busca?: s
       restricaoCurta: c.restricao_curta,
       limiteCredito: c.limite_credito_centavos,
       restricaoCredito: c.restricao_credito,
+      bloqueio: c.bloqueado_em ? { em: c.bloqueado_em, motivo: c.bloqueio_motivo ?? '' } : null,
       criadoEm: c.criado_em,
       enderecos: enderecos.filter((e) => e.cliente_id === c.id).map((e) => ({ id: e.id, rotulo: e.rotulo, endereco: e.endereco, preferido: e.preferido })),
       pedidos: meus.length,
@@ -170,6 +173,25 @@ export async function definirCredito(db: Db, ator: Ator, clienteId: string, entr
     if (!antes) throw naoEncontrado('Cliente');
     await trx.updateTable('cliente').set({ limite_credito_centavos: d.limite, restricao_credito: d.restricaoCredito }).where('id', '=', clienteId).execute();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'cliente.credito', entidade: 'cliente', entidade_id: clienteId, antes, depois: d });
+  });
+}
+
+/**
+ * CLI-003: só os proprietários bloqueiam (com motivo) e desbloqueiam. O bloqueio vale para pedidos
+ * novos; o que está em andamento e o fiado em aberto continuam.
+ */
+export async function bloquearCliente(db: Db, ator: Ator, clienteId: string, motivo: string | null): Promise<void> {
+  if (!temAcessoTotal(ator.perfil)) throw semPermissao('Só os proprietários bloqueiam ou desbloqueiam um cliente');
+  const m = motivo === null ? null : z.string().trim().min(1, 'Informe o motivo do bloqueio').max(300).parse(motivo);
+  await db.transaction().execute(async (trx) => {
+    const antes = await trx.selectFrom('cliente').select(['bloqueado_em', 'bloqueio_motivo']).where('id', '=', clienteId).forUpdate().executeTakeFirst();
+    if (!antes) throw naoEncontrado('Cliente');
+    await trx
+      .updateTable('cliente')
+      .set(m ? { bloqueado_em: new Date(), bloqueado_por: ator.id, bloqueio_motivo: m } : { bloqueado_em: null, bloqueado_por: null, bloqueio_motivo: null })
+      .where('id', '=', clienteId)
+      .execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: m ? 'cliente.bloquear' : 'cliente.desbloquear', entidade: 'cliente', entidade_id: clienteId, motivo: m, antes, depois: { bloqueado: !!m } });
   });
 }
 

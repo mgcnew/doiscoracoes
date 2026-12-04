@@ -128,7 +128,7 @@ function EntregasPageConteudo() {
                   >
                     <span className="relative">
                       <span className={cx('flex rounded-full p-[3px] ring-2 transition-[box-shadow,transform] group-hover:scale-[1.04]', ANEL[st])}>
-                        <Avatar initials={iniciais(r.nome)} tone={TOM[st]} size={56} />
+                        <Avatar initials={iniciais(r.nome)} foto={r.foto} tone={TOM[st]} size={56} />
                       </span>
                       {r.naRua.length > 0 && (
                         <span className="absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-info px-1 text-12 font-bold text-white tabular-nums ring-2 ring-bg">
@@ -183,7 +183,7 @@ function EntregasPageConteudo() {
                         onClick={() => setPick({ ...pick, [d.id]: r.id })}
                         className={cx('flex h-11 items-center gap-2 rounded-full border py-1 pr-3.5 pl-1 text-14', on ? 'border-wine bg-wine-50 font-semibold text-wine' : 'border-line bg-surface text-ink hover:bg-hover')}
                       >
-                        <Avatar initials={iniciais(r.nome)} tone={on ? 'wine' : 'neutral'} size={32} />
+                        <Avatar initials={iniciais(r.nome)} foto={r.foto} tone={on ? 'wine' : 'neutral'} size={32} />
                         {r.nome}
                         {r.naRua.length > 0 && <span className="text-12 text-meta">{r.naRua.length} na rua</span>}
                       </button>
@@ -226,7 +226,7 @@ function EntregasPageConteudo() {
             return (
               <li key={r.id}>
                 <button type="button" onClick={() => abrir(r)} className="flex w-full items-center gap-3 border-0 border-t border-line-3 bg-transparent py-3 text-left text-ink">
-                  <Avatar initials={iniciais(r.nome)} tone={TOM[st]} size={40} />
+                  <Avatar initials={iniciais(r.nome)} foto={r.foto} tone={TOM[st]} size={40} />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="font-semibold">{r.nome}</span>
                     <span className="text-13 text-meta tabular-nums">
@@ -264,7 +264,7 @@ function EntregasPageConteudo() {
                   <tr key={r.id} className="transition-colors hover:bg-hover">
                     <td className="border-b border-line-3 px-2 py-2.5">
                       <span className="flex items-center gap-2.5 font-semibold">
-                        <Avatar initials={iniciais(r.nome)} tone={TOM[st]} size={32} />
+                        <Avatar initials={iniciais(r.nome)} foto={r.foto} tone={TOM[st]} size={32} />
                         {r.nome}
                       </span>
                     </td>
@@ -726,7 +726,7 @@ function EntregaNaRua({ d, r, estreito, podeEndereco, onAbrir, onConcluir, onEnd
       </span>
       {r && (
         <button type="button" onClick={onAbrir} className="flex flex-none items-center gap-2 border-0 bg-transparent p-0 text-14 text-body hover:text-wine">
-          <Avatar initials={iniciais(r.nome)} tone="blue" size={28} />
+          <Avatar initials={iniciais(r.nome)} foto={r.foto} tone="blue" size={28} />
           {r.nome}
         </button>
       )}
@@ -762,7 +762,7 @@ function EntregadorDrawer({ r, podeEndereco, onClose, onAcao, onIniciar }: { r: 
       width={520}
       title={
         <span className="flex items-center gap-3">
-          <Avatar initials={iniciais(r.nome)} tone={TOM[st]} size={44} />
+          <Avatar initials={iniciais(r.nome)} foto={r.foto} tone={TOM[st]} size={44} />
           {r.nome}
         </span>
       }

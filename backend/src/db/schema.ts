@@ -630,6 +630,10 @@ export interface ClienteTable {
   ativo: Generated<boolean>;
   criado_por: string | null;
   criado_em: ColumnType<Date, never, never>;
+  /** CLI-003: bloqueado para pedidos novos, por um proprietário, com motivo. */
+  bloqueado_em: ColumnType<Date | null, Date | null | undefined, Date | null>;
+  bloqueado_por: ColumnType<string | null, string | null | undefined, string | null>;
+  bloqueio_motivo: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface ClienteEnderecoTable {

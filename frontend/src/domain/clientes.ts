@@ -20,6 +20,8 @@ export interface Customer {
   limiteCredito?: number | null;
   restricaoCredito?: boolean;
   fiadoEmAberto?: number;
+  /** CLI-003: bloqueado para pedidos novos, desde quando e por quê. */
+  bloqueio?: { desde: string; motivo: string } | null;
 }
 
 export interface AlteracaoCliente {

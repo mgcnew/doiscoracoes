@@ -23,6 +23,8 @@ export interface NewOrderInput {
   cliente?: { nome: string; tel: string; endereco: string; taxa: number; motivoTaxa?: string; /** C-Q04: frete grátis ou desconto na taxa, com motivo (CLI-001: quem dá desconto). */ descontoEntrega?: { valor: number; motivo: string } };
   itens: Array<Required<Pick<OrderItem, 'q' | 'nome' | 'preco'>> & { obs?: string; ref?: string; item?: ItemMontado; pesoGramas?: number }>;
   imprimirComanda: boolean;
+  /** CLI-003: um proprietário libera só este pedido de cliente bloqueado, com o motivo. */
+  liberarBloqueio?: string;
   /** Pedidos do cardápio digital entram aguardando confirmação. */
   origem?: 'salao' | 'cardapio';
   pagamento?: string;

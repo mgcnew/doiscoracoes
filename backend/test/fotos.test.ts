@@ -8,6 +8,7 @@ import { trocarFotoDaPessoa, trocarFotoDoProduto } from '../src/arquivos/fotosCa
 import { lerFoto } from '../src/arquivos/fotos.ts';
 import { buildApp } from '../src/app.ts';
 import { acompanhar } from '../src/cardapio/cardapio.ts';
+import { situacaoDasEntregas } from '../src/entregas/entregas.ts';
 import { criarCategoria, criarProduto, montarCatalogo } from '../src/catalogo/catalogo.ts';
 import { createDb } from '../src/db/index.ts';
 import { enviarAvisosPendentes } from '../src/integracoes/eventos.ts';
@@ -75,6 +76,7 @@ describe('fotos (FOT-001)', () => {
     const cat = await criarCategoria(db, dono, { nome: 'Bebidas' });
     const coca = await criarProduto(db, dono, { categoriaId: cat.id, nome: 'Coca-Cola 2 L', tipo: 'item', precos: [{ tamanhoId: null, centavos: 1400 }] });
     const { foto } = await trocarFotoDaPessoa(db, dir, marcos, marcos.id, { conteudo: jpg });
+    expect((await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.id === marcos.id)?.foto).toBe(foto);
     const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', clienteTelefone: '35998124470', endereco: 'Rua A', taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [coca.id] }] });
     await db.updateTable('pedido').set({ chave_publica: 'chave-de-teste-1234567' }).where('id', '=', p.id).execute();
     expect((await acompanhar(db, 'chave-de-teste-1234567')).entregador).toBeNull();

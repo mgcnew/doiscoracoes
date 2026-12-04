@@ -8,7 +8,7 @@ import type { Db } from '../db/index.ts';
 import type { Database, EtapaPedido } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
-import { calcularLinhas, clientePeloTelefone, parametro, servicoDoCanal, soDigitos } from '../pedidos/pedidos.ts';
+import { bloqueioDoTelefone, calcularLinhas, clientePeloTelefone, parametro, servicoDoCanal, soDigitos } from '../pedidos/pedidos.ts';
 import { registrarAviso, registrarComanda } from '../integracoes/eventos.ts';
 import { calcularTaxaEntrega, regraDeEntrega, rotaDoAmbiente, type CalculaRota } from '../integracoes/rota.ts';
 import { conferirSaldoDoCardapio, produtosSemSaldo, sincronizarPedido } from '../estoque/vendas.ts';
@@ -119,6 +119,8 @@ export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedi
   const d = pedidoPublicoSchema.parse(entrada);
   const existente = await db.selectFrom('pedido').select(['id', 'numero']).where('chave_publica', '=', d.chave).executeTakeFirst();
   if (existente) return acompanhar(db, d.chave);
+  // CLI-003: telefone bloqueado não pede pelo cardápio; a mensagem não diz que é bloqueio.
+  if (await bloqueioDoTelefone(db, d.telefone)) throw new ErroDeRegra('pedido_nao_recebido', 'Não conseguimos receber seu pedido pelo cardápio. Ligue para o restaurante.', 422);
   const agora = situacaoDoHorario(await horarios(db), instante);
   if (!agora.aberto) throw new ErroDeRegra('fechado', 'O restaurante está fechado agora. Dá para ver o cardápio, mas não fazer pedido.', 409);
   // Horário por produto: o cardápio não mostra, e o backend recusa, o que é de outro turno.

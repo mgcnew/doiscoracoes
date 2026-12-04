@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, ButtonLink, Card, Icon, Modal, SearchField } from '@/components/ui';
+import { Button, ButtonLink, Card, Icon, Modal, SearchField, TextField, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { services } from '@/services';
@@ -24,6 +24,8 @@ function ClientesPageConteudo() {
   const user = useUser();
   // Proprietários têm todas as permissões; "Ver restrições completas" também libera o crédito (CLI-001).
   const privileged = tem(user, 'cl_restr');
+  // CLI-003: bloquear e desbloquear é só dos proprietários.
+  const dono = user.profile === 'proprietario';
   const list = useLive(services.clientes);
   const [cur, setCur] = useState('luciana');
   const [q, setQ] = useState('');
@@ -190,7 +192,7 @@ function ClientesPageConteudo() {
                 </ButtonLink>
               </div>
             </Card>
-            <FichaCliente c={c} privileged={privileged} cartoes />
+            <FichaCliente c={c} privileged={privileged} dono={dono} cartoes />
           </section>
         )}
       </div>
@@ -220,7 +222,7 @@ function ClientesPageConteudo() {
           }
         >
           {aberto.resumo && <p className="m-0 text-14 text-body">{aberto.resumo}</p>}
-          <FichaCliente c={aberto} privileged={privileged} />
+          <FichaCliente c={aberto} privileged={privileged} dono={dono} />
         </Modal>
       )}
       {editar && c && <ClienteEditar key={c.id} cliente={c} podeRestricao={privileged} podeCredito={privileged} onClose={() => setEditar(false)} />}
@@ -237,6 +239,7 @@ function ClientesPageConteudo() {
 /** Restrição de atendimento, sem crédito e fiado em aberto, como selos na tabela. */
 function SituacaoCliente({ c }: { c: Customer }) {
   const selos = [
+    c.bloqueio && { t: 'Bloqueado', cls: 'bg-bad-ink text-white' },
     (c.restr || c.restrShort) && { t: 'Restrição', cls: 'bg-warn-bg text-warn-ink' },
     c.restricaoCredito && { t: 'Sem crédito', cls: 'bg-bad-bg text-bad-ink' },
     !!c.fiadoEmAberto && { t: `Deve ${brlCentavos(c.fiadoEmAberto)}`, cls: 'bg-chip text-body' },
@@ -257,10 +260,38 @@ function SituacaoCliente({ c }: { c: Customer }) {
  * Restrição, contatos, preferências e últimos pedidos. No celular, em cartões abaixo da lista;
  * no desktop, sem cartões, dentro da janela lateral.
  */
-function FichaCliente({ c, privileged, cartoes }: { c: Customer; privileged: boolean; cartoes?: boolean }) {
+function FichaCliente({ c, privileged, dono, cartoes }: { c: Customer; privileged: boolean; dono: boolean; cartoes?: boolean }) {
   const bloco = cartoes ? 'flex flex-col gap-2.5 rounded-18 border border-line bg-surface p-[18px]' : 'flex flex-col gap-2.5 border-t border-line-2 pt-4';
+  const toast = useToast();
+  const [bloqueando, setBloqueando] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  const mudarBloqueio = async (m: string | null) => {
+    try {
+      await services.clientes.bloquear(c.id, m);
+      toast.show({ message: m ? `${c.nome} está bloqueado para pedidos novos.` : `${c.nome} foi desbloqueado.` });
+      setBloqueando(false);
+      setMotivo('');
+    } catch (e) {
+      toast.show({ message: e instanceof Error ? e.message : 'Não foi possível mudar o bloqueio.' });
+    }
+  };
   return (
     <>
+      {c.bloqueio && (
+        <div role="note" className="flex flex-wrap items-start gap-3 rounded-16 border border-[#E8B9B4] bg-bad-bg p-4">
+          <Icon name="cadeado" size={20} className="text-bad-ink" />
+          <div className="flex min-w-[200px] flex-1 flex-col gap-0.5">
+            <strong className="font-semibold text-bad-ink">Cliente bloqueado desde {c.bloqueio.desde}</strong>
+            <span className="text-14 text-body">{c.bloqueio.motivo}</span>
+            <span className="text-13 text-meta">Não faz pedido pelo cardápio nem recebe fiado. Pedido pela equipe, só com a liberação de um proprietário.</span>
+          </div>
+          {dono && (
+            <Button size="sm" onClick={() => void mudarBloqueio(null)}>
+              Desbloquear
+            </Button>
+          )}
+        </div>
+      )}
       {(c.restr || c.restrShort) && (
         <div role="note" className="flex gap-3 rounded-16 border border-warn-line bg-warn-surface p-4">
           <Icon name="alerta" size={20} className="text-warn-ink" />
@@ -318,6 +349,31 @@ function FichaCliente({ c, privileged, cartoes }: { c: Customer; privileged: boo
           </div>
         ))}
       </section>
+      {dono && !c.bloqueio && (
+        <Button variant="ghost" size="sm" icon="cadeado" className="self-start px-0 text-bad-ink hover:bg-transparent hover:text-bad-ink" onClick={() => setBloqueando(true)}>
+          Bloquear cliente
+        </Button>
+      )}
+      <Modal
+        open={bloqueando}
+        onClose={() => setBloqueando(false)}
+        title={`Bloquear ${c.nome}?`}
+        width={440}
+        variant="dialog"
+        footer={
+          <>
+            <Button onClick={() => setBloqueando(false)}>Voltar</Button>
+            <Button variant="danger" disabled={!motivo.trim()} onClick={() => void mudarBloqueio(motivo.trim())}>
+              Bloquear
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0 text-15 text-body">
+          O cliente não consegue mais pedir pelo cardápio (vê só que deve ligar para o restaurante) nem ganha fiado novo. A equipe vê o aviso e só envia pedido com a liberação de um proprietário. O que já está em andamento e o fiado em aberto continuam.
+        </p>
+        <TextField label="Motivo" value={motivo} placeholder="Ex.: ofendeu a entregadora" onChange={(e) => setMotivo(e.target.value)} />
+      </Modal>
     </>
   );
 }

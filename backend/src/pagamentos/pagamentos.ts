@@ -636,8 +636,10 @@ export async function converterEmFiado(db: Db, ator: Ator, ref: RefConta, entrad
     if (estado.encerrado) throw new ErroDeRegra('conta_fechada', 'Pedido recusado ou cancelado não vai para o fiado', 409);
     const conta = await buscarConta(trx, ref);
     if (conta.falta <= 0) throw new ErroDeRegra('sem_saldo', 'Não falta nada nesta conta');
-    const c = await trx.selectFrom('cliente').select(['nome', 'telefone', 'limite_credito_centavos', 'restricao_credito', 'ativo']).where('id', '=', d.clienteId).forUpdate().executeTakeFirst();
+    const c = await trx.selectFrom('cliente').select(['nome', 'telefone', 'limite_credito_centavos', 'restricao_credito', 'ativo', 'bloqueado_em']).where('id', '=', d.clienteId).forUpdate().executeTakeFirst();
     if (!c || !c.ativo) throw naoEncontrado('Cliente');
+    // CLI-003: cliente bloqueado não ganha fiado novo, nem com exceção.
+    if (c.bloqueado_em) throw new ErroDeRegra('cliente_bloqueado', `${c.nome} está bloqueado e não recebe fiado novo`, 409);
     {
       const aberto = (await saldoDeFiado(trx, [d.clienteId])).get(d.clienteId) ?? 0;
       const passa = c.limite_credito_centavos !== null && aberto + conta.falta > c.limite_credito_centavos;

@@ -1,6 +1,6 @@
 import { sql, type Insertable, type Kysely } from 'kysely';
 import { z } from 'zod';
-import { pode, type Ator } from '../acesso/permissoes.ts';
+import { pode, temAcessoTotal, type Ator } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
 import { CANAIS, calcularItem } from '../catalogo/catalogo.ts';
 import { aplicarDescontoManual, horaLocal, FUSO } from '../catalogo/preco.ts';
@@ -52,6 +52,8 @@ export const novoPedidoSchema = z
     observacao: opcional,
     /** C-Q14: pedido de balcão que o funcionário leva; vira débito dele pelo preço do cardápio. */
     consumoFuncionarioId: z.uuid().nullish(),
+    /** CLI-003: um proprietário libera só este pedido de cliente bloqueado, com motivo. */
+    liberarBloqueio: z.object({ motivo: texto }).nullish(),
     itens: z.array(itemSchema).min(1).max(60),
   })
   .refine((p) => (p.canal === 'salao') === (p.mesa != null), { message: 'Pedido do salão tem mesa; os outros não', path: ['mesa'] })
@@ -274,6 +276,10 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
     const quantidade = await parametro(db, 'mesas_quantidade', 12);
     if (d.mesa > quantidade) throw new ErroDeRegra('mesa_invalida', `O salão tem ${quantidade} mesas`);
   }
+  // CLI-003: cliente bloqueado não faz pedido novo; só um proprietário libera este, com motivo. Antes de tirar o número.
+  const bloqueio = await bloqueioDoTelefone(db, d.clienteTelefone);
+  if (bloqueio && !d.liberarBloqueio) throw new ErroDeRegra('cliente_bloqueado', `${bloqueio.nome} está bloqueado: ${bloqueio.motivo}. Só um proprietário libera este pedido.`, 409);
+  if (bloqueio && !temAcessoTotal(ator.perfil)) throw semPermissao('Só os proprietários liberam pedido de cliente bloqueado');
   const { taxaCalculada, taxaManual, taxaMotivo, distancia } =
     d.canal === 'delivery' ? await taxaDoEndereco(db, d.endereco ?? '', d.taxaEntregaCentavos, d.taxaEntregaMotivo, rota) : { taxaCalculada: 0, taxaManual: false, taxaMotivo: null, distancia: null };
   if (d.descontoEntrega) {
@@ -342,6 +348,7 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
     await trx.insertInto('pedido_item').values(itens.map((i) => ({ ...i, pedido_id: id }))).execute();
     await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: 'Recebido e enviado para preparo' }).execute();
     if (funcionario) await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: `Consumo de ${funcionario.nome}: vai para o saldo dele, descontado no acerto` }).execute();
+    if (bloqueio && d.liberarBloqueio) await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: `Cliente bloqueado; pedido liberado: ${d.liberarBloqueio.motivo}` }).execute();
     if (d.canal === 'delivery') {
       await trx
         .insertInto('pedido_evento')
@@ -913,6 +920,14 @@ export async function clientePeloTelefone(db: Kysely<Database>, telefone: string
   if (!t) return null;
   const c = await db.selectFrom('cliente').select('id').where('telefone', '=', t).where('ativo', '=', true).orderBy('criado_em').executeTakeFirst();
   return c?.id ?? null;
+}
+
+/** CLI-003: o cliente deste telefone está bloqueado? Devolve nome e motivo, ou null. */
+export async function bloqueioDoTelefone(db: Kysely<Database>, telefone: string | null | undefined): Promise<{ nome: string; motivo: string } | null> {
+  const t = soDigitos(telefone);
+  if (!t) return null;
+  const c = await db.selectFrom('cliente').select(['nome', 'bloqueio_motivo']).where('telefone', '=', t).where('ativo', '=', true).where('bloqueado_em', 'is not', null).executeTakeFirst();
+  return c ? { nome: c.nome, motivo: c.bloqueio_motivo ?? '' } : null;
 }
 
 /** FIN-068: percentual da taxa de serviço se estiver ligada para o canal; senão zero. */

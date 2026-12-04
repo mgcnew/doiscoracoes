@@ -35,6 +35,7 @@ interface PeriodoApi {
 interface EntregadorApi {
   id: string;
   nome: string;
+  foto?: string | null;
   periodo: PeriodoApi | null;
   naRua: EntregaApi[];
   pendencias: Array<{ pagamentoId: string; pedido: number; periodoId: string | null; meio: 'dinheiro' | 'pix'; valor: number; pendente: number }>;
@@ -83,6 +84,7 @@ const periodo = (p: PeriodoApi): Periodo => ({
 const entregador = (e: EntregadorApi): Entregador => ({
   id: e.id,
   nome: e.nome,
+  foto: e.foto ?? null,
   periodo: e.periodo ? periodo(e.periodo) : null,
   naRua: e.naRua.map(entrega),
   pendencias: e.pendencias.map((p) => ({ pagamentoId: p.pagamentoId, pedido: p.pedido, meio: p.meio, valor: p.valor, pendente: p.pendente, anterior: p.periodoId !== e.periodo?.id })),
