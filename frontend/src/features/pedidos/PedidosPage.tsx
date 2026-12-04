@@ -147,7 +147,8 @@ function PedidosPageConteudo() {
       </div>
       </FiltroResponsivo>
 
-      <div className="grid items-start gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(250px, 100%), 1fr))' }}>
+      {/* As quatro etapas sempre numa linha a partir do tablet: estreitam até 220 px e, se ainda não couber, o quadro rola para o lado. No celular, uma embaixo da outra. */}
+      <div className="grid items-start gap-3.5 md:-mx-1 md:auto-cols-[minmax(220px,1fr)] md:grid-flow-col md:overflow-x-auto md:px-1 md:pb-1">
         {LIVE_STAGES.map((s) => {
           const cards = visible.filter((o) => o.stage === s.id);
           return (
