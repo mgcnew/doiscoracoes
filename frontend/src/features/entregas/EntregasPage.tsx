@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Dot, LoadingRows, Modal, MoneyField, Radio, Segmented, SummaryRow, TextField, useToast } from '@/components/ui';
+import { Avatar, Button, Card, Dot, LoadingRows, Modal, MoneyField, Radio, Segmented, SummaryRow, TextField, useToast, type AvatarTone } from '@/components/ui';
 import { ComprovanteModal } from './Comprovante';
 import { useUser } from '@/app/session';
 import { tem } from '@/domain/user';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { services } from '@/services';
-import { SITUACAO_LABEL, iniciais, situacao, type EntregaResumo, type Entregador, type Periodo } from '@/domain/entregas';
+import { SITUACAO_LABEL, iniciais, situacao, type EntregaResumo, type Entregador, type Periodo, type Situacao } from '@/domain/entregas';
 import type { PayMethod } from '@/domain/pagamento';
 import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
@@ -27,6 +27,7 @@ const COMO_PAGOU: Array<{ meio: PayMethod; label: string; hint: string }> = [
 ];
 
 type Dialogo =
+  | { tipo: 'entregador'; id: string }
   | { tipo: 'concluir'; entrega: EntregaResumo }
   | { tipo: 'repasse'; entregador: Entregador }
   | { tipo: 'remuneracao'; entregador: Entregador }
@@ -78,25 +79,72 @@ function EntregasPageConteudo() {
     }
   };
 
+  // Todas as entregas na rua, de todos os entregadores, numa lista só.
+  const naRuaAgora = entregadores.flatMap((r) => r.naRua.map((d) => ({ d, r })));
+  const detalhe = dialogo?.tipo === 'entregador' ? entregadores.find((e) => e.id === dialogo.id) : undefined;
+  const abrir = (r: Entregador) => setDialogo({ tipo: 'entregador', id: r.id });
+
   return (
     <Page className="xl:px-9 xl:pb-10">
       <PageHeader
         title="Entregas"
         description="O entregador devolve tudo o que recebeu dos clientes. A remuneração dele é paga à parte, no acerto: uma não desconta a outra."
       />
-      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 100%), 1fr))' }}>
+
+      <Card as="section" aria-label="Resumo das entregas" className="grid grid-cols-2 divide-line-2 md:grid-cols-4 md:divide-x">
         {[
           ['Prontos para sair', String(prontos.length)],
           ['Na rua agora', String(naRua)],
           ['A devolver pelos entregadores', brlCentavos(aDevolver)],
           ['Remuneração a pagar', brlCentavos(aPagar)],
         ].map(([l, v]) => (
-          <Card key={l} radius={14} className="flex flex-col gap-0.5 px-4 py-3.5">
+          <div key={l} className="flex flex-col gap-0.5 px-5 py-4">
             <span className="text-13 text-support">{l}</span>
-            <strong className="text-22 font-semibold">{v}</strong>
-          </Card>
+            <strong className="text-22 font-semibold tabular-nums">{v}</strong>
+          </div>
         ))}
-      </div>
+      </Card>
+
+      <section aria-labelledby="ent-t" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="ent-t" className="m-0 text-16 font-semibold">
+            Entregadores
+          </h2>
+          <span className="text-13 text-support">Toque no entregador para ver as entregas e fazer o acerto.</span>
+        </div>
+        {entregadores.length === 0 ? (
+          <p className="m-0 text-14 text-meta">Nenhum entregador ativo. Cadastre em Funcionários, com o perfil de entregador.</p>
+        ) : (
+          <ul className="no-scrollbar -mx-4 m-0 flex list-none gap-5 overflow-x-auto px-4 py-1 md:mx-0 md:flex-wrap md:px-0">
+            {entregadores.map((r) => {
+              const st = situacao(r);
+              return (
+                <li key={r.id} className="flex-none">
+                  <button
+                    type="button"
+                    onClick={() => abrir(r)}
+                    aria-label={`${r.nome}: ${SITUACAO_LABEL[st].label}`}
+                    className="group flex w-[84px] flex-col items-center gap-1.5 border-0 bg-transparent p-0 text-center text-ink"
+                  >
+                    <span className="relative">
+                      <span className={cx('flex rounded-full p-[3px] ring-2 transition-[box-shadow,transform] group-hover:scale-[1.04]', ANEL[st])}>
+                        <Avatar initials={iniciais(r.nome)} tone={TOM[st]} size={56} />
+                      </span>
+                      {r.naRua.length > 0 && (
+                        <span className="absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-info px-1 text-12 font-bold text-white tabular-nums ring-2 ring-bg">
+                          {r.naRua.length}
+                        </span>
+                      )}
+                    </span>
+                    <span className="w-full truncate text-14 font-semibold">{r.nome}</span>
+                    <span className={cx('w-full truncate text-12', st === 'deve' ? 'font-semibold text-warn-ink' : 'text-meta')}>{CURTO[st]}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       <div className="flex flex-wrap items-start gap-5">
         <Card as="section" radius={18} aria-labelledby="pr-t" className="flex w-full flex-[1_1_320px] flex-col gap-3 p-5">
@@ -104,16 +152,14 @@ function EntregasPageConteudo() {
             <Dot tone="success" className="size-[9px]" />
             Prontos para sair
           </h2>
-          {prontos.length === 0 && (
-            <p className="m-0 rounded-12 border-[1.5px] border-dashed border-field p-4 text-center text-14 text-meta">Nenhum pedido esperando entregador.</p>
-          )}
+          {prontos.length === 0 && <p className="m-0 py-6 text-center text-14 text-meta">Nenhum pedido esperando entregador.</p>}
           {prontos.map((d) => {
             const escolhido = entregadores.find((e) => e.id === pick[d.id]) ?? entregadores[0];
             return (
-              <div key={d.id} className="flex flex-col gap-3 rounded-14 border border-line-2 p-3.5">
+              <div key={d.id} className="flex flex-col gap-3 border-t border-line-2 pt-3 first-of-type:border-t-0 first-of-type:pt-0">
                 <div className="flex justify-between gap-2">
                   <strong className="font-bold">#{d.numero}</strong>
-                  <strong className="font-bold">{brlCentavos(d.total)}</strong>
+                  <strong className="font-bold tabular-nums">{brlCentavos(d.total)}</strong>
                 </div>
                 <span className="flex flex-col text-14">
                   <span className="font-semibold">{d.cliente}</span>
@@ -125,20 +171,24 @@ function EntregasPageConteudo() {
                     Mudar endereço
                   </button>
                 )}
-                <div role="radiogroup" aria-label="Entregador" className="flex flex-col gap-1.5">
-                  <span className="text-13 font-semibold text-body">Quem leva</span>
-                  {entregadores.map((r) => (
-                    <Radio
-                      key={r.id}
-                      name={`rider-${d.id}`}
-                      checked={escolhido?.id === r.id}
-                      onChange={() => setPick({ ...pick, [d.id]: r.id })}
-                      className={cx('rounded-12 px-3 text-15', escolhido?.id === r.id ? 'border-2 border-wine bg-surface' : 'border border-line bg-surface')}
-                    >
-                      <span className="flex-1">{r.nome}</span>
-                      <span className="text-13 text-support">{r.periodo ? `${r.naRua.length} na rua` : 'Sem período aberto'}</span>
-                    </Radio>
-                  ))}
+                <div role="radiogroup" aria-label={`Quem leva o pedido #${d.numero}`} className="flex flex-wrap gap-2">
+                  {entregadores.map((r) => {
+                    const on = escolhido?.id === r.id;
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => setPick({ ...pick, [d.id]: r.id })}
+                        className={cx('flex h-11 items-center gap-2 rounded-full border py-1 pr-3.5 pl-1 text-14', on ? 'border-wine bg-wine-50 font-semibold text-wine' : 'border-line bg-surface text-ink hover:bg-hover')}
+                      >
+                        <Avatar initials={iniciais(r.nome)} tone={on ? 'wine' : 'neutral'} size={32} />
+                        {r.nome}
+                        {r.naRua.length > 0 && <span className="text-12 text-meta">{r.naRua.length} na rua</span>}
+                      </button>
+                    );
+                  })}
                 </div>
                 {escolhido && (
                   <Button variant="primary" className="h-12" onClick={() => void enviar(d, escolhido)}>
@@ -150,92 +200,16 @@ function EntregasPageConteudo() {
           })}
         </Card>
 
-        <section aria-labelledby="rua-t" className="flex min-w-0 flex-[2_1_560px] flex-col gap-3">
-          <h2 id="rua-t" className="m-0 flex items-center gap-2 text-16 font-semibold">
-            <Dot tone="neutral" className="size-[9px]" />
-            Na rua e voltando
+        <Card as="section" radius={18} aria-labelledby="rua-t" className="flex min-w-0 flex-[2_1_560px] flex-col gap-1 p-5">
+          <h2 id="rua-t" className="m-0 mb-2 flex items-center gap-2 text-16 font-semibold">
+            <Dot tone="info" className="size-[9px]" />
+            Na rua agora
           </h2>
-          <div className="grid items-start gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))' }}>
-            {entregadores.map((r) => {
-              const mine = r.periodo?.entregas.filter((x) => x.etapa === 'entrega' || x.etapa === 'concluido') ?? [];
-              return (
-                <div key={r.id} className="flex flex-col gap-2.5 rounded-18 bg-band p-3.5">
-                  <div className="flex items-center gap-2.5 px-0.5">
-                    <span aria-hidden className="flex size-9 items-center justify-center rounded-full bg-surface text-13 font-bold">
-                      {iniciais(r.nome)}
-                    </span>
-                    <span className="flex flex-1 flex-col">
-                      <strong className="font-semibold">{r.nome}</strong>
-                      <span className="text-13 text-body">
-                        {!r.periodo ? 'Sem período aberto' : r.naRua.length ? `${r.naRua.length} ${r.naRua.length === 1 ? 'entrega na rua' : 'entregas na rua'}` : `No restaurante, desde ${r.periodo.desde}`}
-                      </span>
-                    </span>
-                  </div>
-                  {mine.length === 0 && <p className="m-0 rounded-12 bg-surface p-3 text-center text-14 text-support">Sem entregas neste período.</p>}
-                  {mine.map((d) => (
-                    <div key={d.id} className="flex flex-col gap-2 rounded-14 bg-surface px-3.5 py-3">
-                      <div className="flex justify-between gap-2">
-                        <span className="flex items-center gap-2">
-                          <strong className="font-bold">#{d.numero}</strong>
-                          <span className={cx('rounded-full px-2 py-0.5 text-12 font-bold', d.etapa === 'entrega' ? 'bg-chip text-body' : 'bg-ok-bg text-ok-ink')}>
-                            {d.etapa === 'entrega' ? 'Na rua' : 'Entregue'}
-                          </span>
-                        </span>
-                        <span className="text-13 text-meta">{d.hora}</span>
-                      </div>
-                      <span className="text-14">
-                        <span className="font-semibold">{d.cliente}</span> <span className="text-support">{d.endereco}</span>
-                      </span>
-                      <div className="flex flex-col gap-[3px] rounded-10 bg-bg px-3 py-2.5 text-13">
-                        <div className="flex justify-between gap-2">
-                          <span className="text-body">Total do pedido</span>
-                          <span>{brlCentavos(d.total)}</span>
-                        </div>
-                        <div className="flex justify-between gap-2">
-                          <span className="text-body">{d.falta > 0 ? 'Receber do cliente' : 'Pagamento'}</span>
-                          <strong className="font-bold">{d.falta > 0 ? brlCentavos(d.falta) : 'Quitado'}</strong>
-                        </div>
-                        <div className="flex justify-between gap-2">
-                          <span className="text-body">Remuneração da entrega</span>
-                          <span>{brlCentavos(d.remuneracao)}</span>
-                        </div>
-                      </div>
-                      {d.etapa === 'entrega' && (
-                        <div className="flex flex-wrap gap-2">
-                          <Button className="flex-1" onClick={() => setDialogo({ tipo: 'concluir', entrega: d })}>
-                            Marcar como entregue
-                          </Button>
-                          {podeEndereco && (
-                            <Button variant="quiet" onClick={() => setDialogo({ tipo: 'endereco', entrega: d })}>
-                              Mudar endereço
-                            </Button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                  {r.fundo > 0 && (
-                    <p className="m-0 rounded-12 bg-surface px-3.5 py-2.5 text-14 text-body">
-                      Fundo de troco com ele: <strong className="text-ink">{brlCentavos(r.fundo)}</strong>
-                    </p>
-                  )}
-                  {r.pendenteTotal > 0 && (
-                    <div className="flex flex-col gap-2.5 rounded-14 border border-warn-line bg-warn-surface p-3.5">
-                      <span className="text-14 text-body">
-                        <strong className="text-ink">{r.nome}</strong> deve <strong className="text-ink">{brlCentavos(r.pendenteTotal)}</strong> de{' '}
-                        {r.pendencias.map((p) => `#${p.pedido}`).join(', ')}
-                        {r.pendenteAnterior > 0 ? `, ${brlCentavos(r.pendenteAnterior)} de períodos anteriores` : ''}.
-                      </span>
-                      <Button variant="primary" className="h-12" onClick={() => setDialogo({ tipo: 'repasse', entregador: r })}>
-                        Receber de {r.nome}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </section>
+          {naRuaAgora.length === 0 && <p className="m-0 py-6 text-center text-14 text-meta">Nenhuma entrega na rua.</p>}
+          {naRuaAgora.map(({ d, r }) => (
+            <EntregaNaRua key={d.id} d={d} r={r} podeEndereco={podeEndereco} onAbrir={() => abrir(r)} onConcluir={() => setDialogo({ tipo: 'concluir', entrega: d })} onEndereco={() => setDialogo({ tipo: 'endereco', entrega: d })} />
+          ))}
+        </Card>
       </div>
 
       <Card as="section" radius={18} aria-labelledby="ac-t" className="flex flex-col gap-2 px-4 py-5 md:px-[22px]">
@@ -246,7 +220,7 @@ function EntregasPageConteudo() {
           <span className="text-13 text-support">Encerrar o período não quita o que ficou pendente.</span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[940px] border-collapse text-14">
+          <table className="w-full min-w-[760px] border-collapse text-14">
             <thead>
               <tr>
                 {['Entregador', 'Entregas', 'Remuneração', 'A pagar', 'A devolver', 'Fundo de troco', 'Situação'].map((h, i) => (
@@ -254,8 +228,8 @@ function EntregasPageConteudo() {
                     {h}
                   </th>
                 ))}
-                <th scope="col" className="relative border-b border-line-2 px-2 py-2.5">
-                  <span className="sr-only">Ações</span>
+                <th scope="col" className="relative w-24 border-b border-line-2 px-2 py-2.5">
+                  <span className="sr-only">Acertar</span>
                 </th>
               </tr>
             </thead>
@@ -264,49 +238,25 @@ function EntregasPageConteudo() {
                 const st = situacao(r);
                 const rem = r.periodo?.remuneracao;
                 return (
-                  <tr key={r.id}>
-                    <td className="border-b border-line-3 px-2 py-3 font-semibold">{r.nome}</td>
-                    <td className="border-b border-line-3 px-2 py-3 text-right">{r.periodo?.quantidadeEntregas ?? 0}</td>
-                    <td className="border-b border-line-3 px-2 py-3 text-right">{rem ? brlCentavos(rem.devida) : '—'}</td>
-                    <td className="border-b border-line-3 px-2 py-3 text-right font-bold">{rem?.aPagar ? brlCentavos(rem.aPagar) : '—'}</td>
-                    <td className="border-b border-line-3 px-2 py-3 text-right">{r.pendenteTotal ? brlCentavos(r.pendenteTotal) : '—'}</td>
-                    <td className="border-b border-line-3 px-2 py-3 text-right">{r.fundo ? brlCentavos(r.fundo) : '—'}</td>
-                    <td className="border-b border-line-3 px-2 py-3">
-                      <span className={cx('inline-flex rounded-full px-2.5 py-[3px] text-13 font-semibold', SITUACAO_LABEL[st].cls)}>{SITUACAO_LABEL[st].label}</span>
+                  <tr key={r.id} className="transition-colors hover:bg-hover">
+                    <td className="border-b border-line-3 px-2 py-2.5">
+                      <span className="flex items-center gap-2.5 font-semibold">
+                        <Avatar initials={iniciais(r.nome)} tone={TOM[st]} size={32} />
+                        {r.nome}
+                      </span>
                     </td>
-                    <td className="border-b border-line-3 p-2">
-                      <div className="flex flex-wrap justify-end gap-1.5">
-                        <Button size="sm" onClick={() => setDialogo({ tipo: 'fundo', entregador: r })}>
-                          Fundo de troco
-                        </Button>
-                        <Button size="sm" variant="quiet" onClick={() => setDialogo({ tipo: 'comprovantes', entregador: r })}>
-                          Comprovantes
-                        </Button>
-                        {r.periodo ? (
-                          <>
-                            <Button size="sm" variant="primary" disabled={!rem?.aPagar} onClick={() => setDialogo({ tipo: 'remuneracao', entregador: r })}>
-                              Pagar remuneração
-                            </Button>
-                            <Button size="sm" onClick={() => setDialogo({ tipo: 'ajuste', entregador: r })}>
-                              Ajuste
-                            </Button>
-                            <Button size="sm" disabled={r.naRua.length > 0} onClick={() => setDialogo({ tipo: 'encerrar', entregador: r })}>
-                              Encerrar período
-                            </Button>
-                          </>
-                        ) : (
-                          <Button
-                            size="sm"
-                            onClick={() =>
-                              r.pendenteTotal > 0
-                                ? setDialogo({ tipo: 'ciencia', entregador: r })
-                                : void acao(() => services.entregas.iniciarPeriodo(r.id, false), `Período de ${r.nome} iniciado`, 'Não foi possível iniciar.')
-                            }
-                          >
-                            Iniciar período
-                          </Button>
-                        )}
-                      </div>
+                    <td className="border-b border-line-3 px-2 py-2.5 text-right tabular-nums">{r.periodo?.quantidadeEntregas ?? 0}</td>
+                    <td className="border-b border-line-3 px-2 py-2.5 text-right tabular-nums">{rem ? brlCentavos(rem.devida) : '—'}</td>
+                    <td className="border-b border-line-3 px-2 py-2.5 text-right font-bold tabular-nums">{rem?.aPagar ? brlCentavos(rem.aPagar) : '—'}</td>
+                    <td className="border-b border-line-3 px-2 py-2.5 text-right tabular-nums">{r.pendenteTotal ? brlCentavos(r.pendenteTotal) : '—'}</td>
+                    <td className="border-b border-line-3 px-2 py-2.5 text-right tabular-nums">{r.fundo ? brlCentavos(r.fundo) : '—'}</td>
+                    <td className="border-b border-line-3 px-2 py-2.5">
+                      <span className={cx('inline-flex rounded-full px-2.5 py-[3px] text-13 font-semibold whitespace-nowrap', SITUACAO_LABEL[st].cls)}>{SITUACAO_LABEL[st].label}</span>
+                    </td>
+                    <td className="border-b border-line-3 px-2 py-2.5 text-right">
+                      <Button size="sm" onClick={() => abrir(r)}>
+                        Acertar
+                      </Button>
                     </td>
                   </tr>
                 );
@@ -316,6 +266,19 @@ function EntregasPageConteudo() {
         </div>
       </Card>
 
+      {detalhe && (
+        <EntregadorDrawer
+          r={detalhe}
+          podeEndereco={podeEndereco}
+          onClose={() => setDialogo(null)}
+          onAcao={(d) => setDialogo(d)}
+          onIniciar={() =>
+            detalhe.pendenteTotal > 0
+              ? setDialogo({ tipo: 'ciencia', entregador: detalhe })
+              : void acao(() => services.entregas.iniciarPeriodo(detalhe.id, false), `Período de ${detalhe.nome} iniciado`, 'Não foi possível iniciar.')
+          }
+        />
+      )}
       {dialogo?.tipo === 'concluir' && (
         <ConcluirModal entrega={dialogo.entrega} onClose={() => setDialogo(null)} onConfirm={(meio) => acao(() => services.entregas.concluir(dialogo.entrega.id, meio ? { chave: novaChave(), meio } : null), `Pedido #${dialogo.entrega.numero} entregue.`, 'Não foi possível concluir.')} />
       )}
@@ -709,6 +672,153 @@ function EnderecoModal({ entrega, onClose, onConfirm }: { entrega: EntregaResumo
       <p className="m-0 rounded-12 bg-bg px-3.5 py-3 text-14 text-body">
         Se havia desconto na entrega, ele continua. Se o cliente já pagou, a diferença fica a cobrar ou a devolver no Receber pagamento. A remuneração do entregador segue a taxa nova.
       </p>
+    </Modal>
+  );
+}
+
+/** Anel e tom do avatar pela situação do entregador: o que pede atenção aparece primeiro na cor. */
+const ANEL: Record<Situacao, string> = {
+  na_rua: 'ring-info',
+  deve: 'ring-warn',
+  a_pagar: 'ring-gold',
+  em_dia: 'ring-ok',
+  sem_periodo: 'ring-line',
+};
+const TOM: Record<Situacao, AvatarTone> = { na_rua: 'blue', deve: 'gold', a_pagar: 'gold', em_dia: 'green', sem_periodo: 'neutral' };
+const CURTO: Record<Situacao, string> = { na_rua: 'Na rua', deve: 'Deve valor', a_pagar: 'A receber', em_dia: 'No restaurante', sem_periodo: 'Sem período' };
+
+/** Uma entrega na rua. Na janela lateral (estreita), os botões descem para a linha de baixo. */
+function EntregaNaRua({ d, r, estreito, podeEndereco, onAbrir, onConcluir, onEndereco }: { d: EntregaResumo; r?: Entregador; estreito?: boolean; podeEndereco: boolean; onAbrir?: () => void; onConcluir: () => void; onEndereco: () => void }) {
+  return (
+    <div className={cx('flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line-2 py-3 first-of-type:border-t-0', !estreito && 'lg:flex-nowrap')}>
+      <span className={cx('flex min-w-[200px] flex-1 flex-col text-14', !estreito && 'lg:min-w-0')}>
+        <span className="flex min-w-0 items-baseline gap-2">
+          <strong className="flex-none font-bold">#{d.numero}</strong>
+          <span className="truncate font-semibold">{d.cliente}</span>
+        </span>
+        <span className="truncate text-support">
+          {d.hora && <span className="text-meta">{d.hora} · </span>}
+          {d.endereco}
+        </span>
+      </span>
+      {r && (
+        <button type="button" onClick={onAbrir} className="flex flex-none items-center gap-2 border-0 bg-transparent p-0 text-14 text-body hover:text-wine">
+          <Avatar initials={iniciais(r.nome)} tone="blue" size={28} />
+          {r.nome}
+        </button>
+      )}
+      <span className={cx('flex-none text-14', !estreito && 'lg:w-[96px] lg:text-right')}>
+        <span className={cx('text-12 text-meta', !estreito && 'lg:block')}>{d.falta > 0 ? 'Receber ' : 'Pagamento '}</span>
+        <strong className="font-bold tabular-nums">{d.falta > 0 ? brlCentavos(d.falta) : 'Quitado'}</strong>
+      </span>
+      <span className="flex flex-none gap-2">
+        {podeEndereco && (
+          <Button size="sm" variant="quiet" onClick={onEndereco}>
+            Mudar endereço
+          </Button>
+        )}
+        <Button size="sm" onClick={onConcluir}>
+          Entregue
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+/** Tudo de um entregador: entregas do período, o que ele deve, fundo de troco e o acerto. */
+function EntregadorDrawer({ r, podeEndereco, onClose, onAcao, onIniciar }: { r: Entregador; podeEndereco: boolean; onClose: () => void; onAcao: (d: Dialogo) => void; onIniciar: () => void }) {
+  const st = situacao(r);
+  const p = r.periodo;
+  const rem = p?.remuneracao;
+  const entregues = p?.entregas.filter((x) => x.etapa === 'concluido') ?? [];
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      variant="drawer"
+      width={520}
+      title={
+        <span className="flex items-center gap-3">
+          <Avatar initials={iniciais(r.nome)} tone={TOM[st]} size={44} />
+          {r.nome}
+        </span>
+      }
+      subtitle={!p ? 'Sem período aberto' : `Período desde ${p.desde}`}
+      footer={
+        p ? (
+          <>
+            <Button variant="quiet" disabled={r.naRua.length > 0} onClick={() => onAcao({ tipo: 'encerrar', entregador: r })}>
+              Encerrar período
+            </Button>
+            <Button variant="primary" className="px-5" disabled={!rem?.aPagar} onClick={() => onAcao({ tipo: 'remuneracao', entregador: r })}>
+              Pagar remuneração
+            </Button>
+          </>
+        ) : (
+          <Button variant="primary" className="px-5" onClick={onIniciar}>
+            Iniciar período
+          </Button>
+        )
+      }
+    >
+      <span className={cx('self-start rounded-full px-2.5 py-[3px] text-13 font-semibold', SITUACAO_LABEL[st].cls)}>{SITUACAO_LABEL[st].label}</span>
+
+      {r.pendenteTotal > 0 && (
+        <div className="flex flex-col gap-2.5 rounded-14 border border-warn-line bg-warn-surface p-3.5">
+          <span className="text-14 text-body">
+            Deve <strong className="text-ink">{brlCentavos(r.pendenteTotal)}</strong> de {r.pendencias.map((x) => `#${x.pedido}`).join(', ')}
+            {r.pendenteAnterior > 0 ? `, ${brlCentavos(r.pendenteAnterior)} de períodos anteriores` : ''}.
+          </span>
+          <Button variant="primary" onClick={() => onAcao({ tipo: 'repasse', entregador: r })}>
+            Receber de {r.nome}
+          </Button>
+        </div>
+      )}
+
+      <section className="flex flex-col">
+        <h3 className="m-0 mb-1 text-15 font-semibold">Na rua</h3>
+        {r.naRua.length === 0 && <p className="m-0 py-2 text-14 text-meta">Nenhuma entrega na rua.</p>}
+        {r.naRua.map((d) => (
+          <EntregaNaRua key={d.id} d={d} estreito podeEndereco={podeEndereco} onConcluir={() => onAcao({ tipo: 'concluir', entrega: d })} onEndereco={() => onAcao({ tipo: 'endereco', entrega: d })} />
+        ))}
+      </section>
+
+      {p && (
+        <section className="flex flex-col gap-1.5 border-t border-line-2 pt-4 text-14">
+          <h3 className="m-0 mb-1 text-15 font-semibold">Acerto do período</h3>
+          <SummaryRow label={`${p.quantidadeEntregas} ${p.quantidadeEntregas === 1 ? 'entrega concluída' : 'entregas concluídas'}`} value={<span className="font-normal tabular-nums">{brlCentavos(rem?.entregas ?? 0)}</span>} />
+          {rem?.ajustes.map((a, i) => (
+            <SummaryRow key={i} label={`Ajuste: ${a.motivo}`} value={<span className="font-normal tabular-nums">{brlCentavos(a.valor)}</span>} />
+          ))}
+          {!!rem?.paga && <SummaryRow label="Já pago" value={<span className="font-normal tabular-nums">− {brlCentavos(rem.paga)}</span>} />}
+          <SummaryRow strong label="Remuneração a pagar" value={<span className="tabular-nums">{brlCentavos(rem?.aPagar ?? 0)}</span>} />
+          {entregues.length > 0 && (
+            <span className="text-13 text-meta">
+              Entregues: {entregues.map((x) => `#${x.numero}`).join(', ')}
+            </span>
+          )}
+        </section>
+      )}
+
+      <section className="flex flex-col gap-2 border-t border-line-2 pt-4">
+        <div className="flex items-center justify-between gap-2 text-14">
+          <span className="font-semibold">Fundo de troco com ele</span>
+          <strong className="tabular-nums">{brlCentavos(r.fundo)}</strong>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => onAcao({ tipo: 'fundo', entregador: r })}>
+            Fundo de troco
+          </Button>
+          {p && (
+            <Button size="sm" onClick={() => onAcao({ tipo: 'ajuste', entregador: r })}>
+              Ajuste na remuneração
+            </Button>
+          )}
+          <Button size="sm" variant="quiet" onClick={() => onAcao({ tipo: 'comprovantes', entregador: r })}>
+            Comprovantes
+          </Button>
+        </div>
+      </section>
     </Modal>
   );
 }
