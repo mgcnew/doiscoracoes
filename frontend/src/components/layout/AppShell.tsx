@@ -316,7 +316,10 @@ export function AppShell() {
           </header>
         )}
 
-        <Outlet context={{ openAlerts: () => setAlertsOpen(true) }} />
+        {/* Sem caixa própria (display: contents): só anima a tela que entra, sem mexer no layout. */}
+        <div className="dc-tela contents">
+          <Outlet context={{ openAlerts: () => setAlertsOpen(true) }} />
+        </div>
 
         {/* Barra inferior (celular) */}
         <nav

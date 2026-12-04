@@ -5,7 +5,7 @@ import { Page } from '@/components/layout/Page';
 // eslint-disable-next-line react-refresh/only-export-components -- fábrica de telas lazy, não é componente de UI
 function PageFallback() {
   return (
-    <Page>
+    <Page busy>
       <Card className="p-5">
         <LoadingRows label="Carregando tela" />
       </Card>

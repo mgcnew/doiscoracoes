@@ -4,9 +4,10 @@ import { Icon } from '@/components/ui';
 import { cx } from '@/lib/cx';
 
 /** Área de conteúdo com os espaçamentos do design por tamanho de tela. */
-export function Page({ children, className, wide }: { children: ReactNode; className?: string; wide?: boolean }) {
+export function Page({ children, className, wide, busy }: { children: ReactNode; className?: string; wide?: boolean; /** Carregando: na troca de tela, só aparece se demorar. */ busy?: boolean }) {
   return (
     <main
+      aria-busy={busy || undefined}
       className={cx(
         'flex w-full min-w-0 flex-col gap-4 px-4 pt-3.5 pb-7 md:gap-6 md:px-6 md:pt-6 md:pb-10 xl:gap-7 xl:px-10 xl:pt-7 xl:pb-14',
         !wide && 'mx-auto max-w-[1600px]',
