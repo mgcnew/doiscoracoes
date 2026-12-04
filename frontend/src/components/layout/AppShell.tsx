@@ -110,7 +110,8 @@ export function AppShell() {
           recolhido ? "hidden" : "hidden xl:flex",
         )}
       >
-        <div className="flex flex-col gap-3.5 px-3.5 pt-5 pb-3">
+        {/* Telas baixas (até ~960 px de altura): espaços menores para o menu inteiro caber sem rolar. */}
+        <div className="flex flex-col gap-3.5 px-3.5 pt-5 pb-3 [@media(max-height:960px)]:gap-2.5 [@media(max-height:960px)]:pt-3.5 [@media(max-height:960px)]:pb-2">
           <Link to="/" aria-label="Início" className="ml-1.5 block">
             <Logo width={176} />
           </Link>
@@ -132,7 +133,7 @@ export function AppShell() {
           </button>
         </div>
         <ListaRolavel className="px-3.5">
-          <div className="flex flex-col gap-2.5 py-1">
+          <div className="flex flex-col gap-2.5 py-1 [@media(max-height:960px)]:gap-1.5">
             {groups.map((g) => (
               <div key={g.label || "inicio"} className="flex flex-col gap-px">
                 {g.label && (
@@ -148,7 +149,7 @@ export function AppShell() {
                       to={it.path}
                       aria-current={on ? "page" : undefined}
                       className={cx(
-                        "flex min-h-10 items-center gap-3 rounded-10 px-2.5 py-1.5 text-15 leading-tight no-underline",
+                        "flex min-h-10 items-center gap-3 rounded-10 px-2.5 py-1.5 text-15 leading-tight no-underline [@media(max-height:960px)]:min-h-9 [@media(max-height:960px)]:py-1",
                         on
                           ? "bg-wine-50 font-semibold text-wine hover:text-wine"
                           : "font-medium text-ink-2 hover:bg-hover hover:text-ink-2",
@@ -168,7 +169,7 @@ export function AppShell() {
             ))}
           </div>
         </ListaRolavel>
-        <div className="flex flex-col gap-px border-t border-line-2 px-3.5 pt-2 pb-4">
+        <div className="flex flex-col gap-px border-t border-line-2 px-3.5 pt-2 pb-4 [@media(max-height:960px)]:pt-1.5 [@media(max-height:960px)]:pb-2.5">
           {podeVer(user, "configuracoes") && (
             <NavLink
               to="/configuracoes"
