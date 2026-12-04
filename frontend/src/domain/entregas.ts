@@ -53,6 +53,10 @@ export interface Periodo {
   pendente: number;
   encerradoEm: string | null;
   justificativa: string | null;
+  /** FIN-046: o que ele repassou das entregas deste período ("Ter 02/12, 22h10"). */
+  repasses: Array<{ valor: number; meio: 'dinheiro' | 'maquininha' | 'conta'; quando: string; autor: string }>;
+  /** FIN-049: fundo de troco entregue e devolvido neste período. */
+  fundo: Array<{ tipo: 'entrega' | 'devolucao'; valor: number; quando: string; autor: string }>;
 }
 
 export interface Entregador {
@@ -63,6 +67,8 @@ export interface Entregador {
   pendencias: Pendencia[];
   pendenteAnterior: number;
   pendenteTotal: number;
+  /** FIN-049: fundo de troco que está com ele. */
+  fundo: number;
 }
 
 export const iniciais = (nome: string) =>

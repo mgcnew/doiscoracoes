@@ -248,7 +248,7 @@ export interface TurnoCaixaTable {
   reconhecido_em: Date | null;
 }
 
-export type TipoMovimentoCaixa = 'suprimento' | 'sangria' | 'despesa' | 'venda' | 'devolucao_entregador' | 'reversao' | 'devolucao_cliente' | 'remuneracao_entregador' | 'recebimento_fiado' | 'repasse_funcionario' | 'adiantamento' | 'retirada_pessoal';
+export type TipoMovimentoCaixa = 'suprimento' | 'sangria' | 'despesa' | 'venda' | 'devolucao_entregador' | 'reversao' | 'devolucao_cliente' | 'remuneracao_entregador' | 'recebimento_fiado' | 'repasse_funcionario' | 'adiantamento' | 'retirada_pessoal' | 'fundo_entregador' | 'devolucao_fundo';
 
 export interface MovimentoCaixaTable {
   id: Generated<string>;
@@ -332,6 +332,19 @@ export interface RepasseEntregadorTable {
   autor_id: string;
   ocorrido_em: ColumnType<Date, Date | undefined, never>;
   movimento_caixa_id: string | null;
+}
+
+/** FIN-049: fundo de troco que o entregador leva da gaveta e devolve no acerto. */
+export interface FundoEntregadorTable {
+  id: Generated<string>;
+  chave: string;
+  entregador_id: string;
+  periodo_id: string | null;
+  tipo: 'entrega' | 'devolucao';
+  valor_centavos: number;
+  movimento_caixa_id: string;
+  autor_id: string;
+  ocorrido_em: ColumnType<Date, Date | undefined, never>;
 }
 
 export interface RepasseItemTable {
@@ -717,6 +730,7 @@ export interface Database {
   periodo_entregador: PeriodoEntregadorTable;
   repasse_entregador: RepasseEntregadorTable;
   repasse_item: RepasseItemTable;
+  fundo_entregador: FundoEntregadorTable;
   remuneracao_lancamento: RemuneracaoLancamentoTable;
   conta_financeira: ContaFinanceiraTable;
   saldo_informado: SaldoInformadoTable;

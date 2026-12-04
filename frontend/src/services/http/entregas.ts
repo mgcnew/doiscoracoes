@@ -29,6 +29,8 @@ interface PeriodoApi {
   entregas: EntregaApi[];
   remuneracao: Periodo['remuneracao'];
   pendente: number;
+  repasses: Array<{ valor: number; meio: 'dinheiro' | 'maquininha' | 'conta'; em: string; autor: string }>;
+  fundo: Array<{ tipo: 'entrega' | 'devolucao'; valor: number; em: string; autor: string }>;
 }
 interface EntregadorApi {
   id: string;
@@ -38,6 +40,7 @@ interface EntregadorApi {
   pendencias: Array<{ pagamentoId: string; pedido: number; periodoId: string | null; meio: 'dinheiro' | 'pix'; valor: number; pendente: number }>;
   pendenteAnterior: number;
   pendenteTotal: number;
+  fundo: number;
 }
 
 const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', ...o });
@@ -73,6 +76,8 @@ const periodo = (p: PeriodoApi): Periodo => ({
   pendente: p.pendente,
   encerradoEm: p.encerradoEm ? dia(p.encerradoEm) : null,
   justificativa: p.justificativa,
+  repasses: p.repasses.map((r) => ({ valor: r.valor, meio: r.meio, quando: `${dia(r.em)}, ${hora(r.em)}`, autor: r.autor })),
+  fundo: p.fundo.map((f) => ({ tipo: f.tipo, valor: f.valor, quando: `${dia(f.em)}, ${hora(f.em)}`, autor: f.autor })),
 });
 
 const entregador = (e: EntregadorApi): Entregador => ({
@@ -83,6 +88,7 @@ const entregador = (e: EntregadorApi): Entregador => ({
   pendencias: e.pendencias.map((p) => ({ pagamentoId: p.pagamentoId, pedido: p.pedido, meio: p.meio, valor: p.valor, pendente: p.pendente, anterior: p.periodoId !== e.periodo?.id })),
   pendenteAnterior: e.pendenteAnterior,
   pendenteTotal: e.pendenteTotal,
+  fundo: e.fundo,
 });
 
 const store = createStore<EntregasState>({ prontos: [], entregadores: [], carregado: false }, { carregado: false });
@@ -152,5 +158,20 @@ export const httpEntregas: EntregasService = {
   async ajustarRemuneracao(periodoId, a) {
     await api('POST', `/periodos/${periodoId}/ajustes`, a);
     await recarregar();
+  },
+  async entregarFundo(entregadorId, f) {
+    await api('POST', `/entregadores/${entregadorId}/fundo`, f);
+    await recarregar();
+  },
+  async devolverFundo(entregadorId, f) {
+    await api('POST', `/entregadores/${entregadorId}/fundo/devolucao`, f);
+    await recarregar();
+  },
+  async alterarEndereco(pedidoId, e) {
+    await api('PUT', `/pedidos/${pedidoId}/endereco`, { endereco: e.endereco, taxaEntregaCentavos: e.taxa ?? null, taxaEntregaMotivo: e.motivo || null });
+    await recarregar();
+  },
+  async periodos(entregadorId) {
+    return (await api<{ periodos: PeriodoApi[] }>('GET', `/entregadores/${entregadorId}/periodos`)).periodos.map(periodo);
   },
 };

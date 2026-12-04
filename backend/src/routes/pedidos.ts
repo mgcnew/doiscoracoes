@@ -4,6 +4,7 @@ import type { Db } from '../db/index.ts';
 import { ouvirPedidos } from '../pedidos/avisos.ts';
 import {
   acrescentarItens,
+  alterarEndereco,
   buscarPedido,
   cancelarItem,
   cancelarPedido,
@@ -58,6 +59,7 @@ export function rotasPedidos(app: FastifyInstance, db: Db): void {
     return cancelarItem(db, sessaoDe(request).ator, idSchema.parse(request.params).id, itemId, quantidade, motivo);
   });
 
+  app.put('/pedidos/:id/endereco', auth, async (request) => alterarEndereco(db, sessaoDe(request).ator, idSchema.parse(request.params).id, request.body as never));
   app.post('/pedidos/:id/itens', auth, async (request) => {
     const { itens } = z.object({ itens: z.array(z.unknown()) }).parse(request.body);
     return acrescentarItens(db, sessaoDe(request).ator, idSchema.parse(request.params).id, itens as never);

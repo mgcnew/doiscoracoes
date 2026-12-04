@@ -6,7 +6,8 @@ import { useUser } from '@/app/session';
 import { usePending } from '@/hooks/usePending';
 import { services } from '@/services';
 import type { MinhasEntregas } from '@/services/contracts/entregas';
-import type { EntregaResumo } from '@/domain/entregas';
+import type { EntregaResumo, Periodo } from '@/domain/entregas';
+import { ComprovanteModal } from './Comprovante';
 import type { PayMethod } from '@/domain/pagamento';
 import { brlCentavos } from '@/lib/format';
 import { cx } from '@/lib/cx';
@@ -161,6 +162,8 @@ export function EntregadorPage() {
 
 export function EntregadorAcertoPage() {
   const { dados, erro } = useMinhas();
+  const user = useUser();
+  const [vendo, setVendo] = useState<Periodo | null>(null);
   if (erro) return <Page className="max-w-[640px]"><Header title="Meu acerto" /><Card className="p-6 text-center text-body">{erro}</Card></Page>;
   if (!dados) return <Page className="max-w-[640px]"><Header title="Meu acerto" /><LoadingRows rows={3} label="Carregando acerto" /></Page>;
   const rem = dados.periodo?.remuneracao;
@@ -183,11 +186,18 @@ export function EntregadorAcertoPage() {
           {dados.pendenteAnterior > 0 ? ` Inclui ${brlCentavos(dados.pendenteAnterior)} de períodos anteriores.` : ''}
         </span>
       </section>
+      {dados.fundo > 0 && (
+        <Card as="section" radius={18} className="flex flex-col gap-1 p-[18px]">
+          <h2 className="m-0 text-14 font-semibold text-body">Fundo de troco com você</h2>
+          <span className="font-display text-26 font-semibold">{brlCentavos(dados.fundo)}</span>
+          <span className="text-14 text-body">Saiu do caixa para o seu troco. Devolva no acerto.</span>
+        </Card>
+      )}
       <Card as="section" radius={18} className="flex flex-col px-[18px] py-4">
         <h2 className="m-0 mb-1.5 text-15 font-semibold">Acertos anteriores</h2>
         {dados.anteriores.length === 0 && <span className="text-14 text-meta">Nenhum acerto registrado.</span>}
         {dados.anteriores.map((h) => (
-          <div key={h.id} className="flex items-center justify-between border-t border-line-3 py-2.5">
+          <button key={h.id} type="button" onClick={() => setVendo(h)} className="flex items-center justify-between border-0 border-t border-line-3 bg-transparent px-0 py-2.5 text-left text-ink">
             <span className="flex flex-col">
               <span className="text-14 font-semibold">{h.encerradoEm ?? h.desde}</span>
               <span className="text-13 text-meta">
@@ -197,9 +207,10 @@ export function EntregadorAcertoPage() {
               </span>
             </span>
             <strong className="font-semibold">{brlCentavos(h.remuneracao.paga)}</strong>
-          </div>
+          </button>
         ))}
       </Card>
+      {vendo && <ComprovanteModal entregador={user.name} periodo={vendo} onClose={() => setVendo(null)} />}
       <Link to="/entregador" className="tap text-14 font-semibold no-underline md:hidden">
         Ver minhas entregas
       </Link>

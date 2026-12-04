@@ -258,33 +258,8 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
     const quantidade = await parametro(db, 'mesas_quantidade', 12);
     if (d.mesa > quantidade) throw new ErroDeRegra('mesa_invalida', `O salão tem ${quantidade} mesas`);
   }
-  // EST-02, FIN-040 (INT-001): pela rota quando dá; à mão só quando o cálculo falha, ou para
-  // liberar um endereço fora da área, sempre com o motivo.
-  let taxaCalculada = 0;
-  let taxaManual = false;
-  let taxaMotivo: string | null = null;
-  let distancia: number | null = null;
-  if (d.canal === 'delivery') {
-    const r = await calcularTaxaEntrega(db, d.endereco ?? '', rota);
-    if (r.tipo === 'rota') {
-      taxaCalculada = r.taxa;
-      distancia = r.metros;
-    } else if (r.tipo === 'fora_da_area') {
-      const km = (r.metros / 1000).toFixed(1).replace('.', ',');
-      if (d.taxaEntregaCentavos == null || !d.taxaEntregaMotivo) {
-        throw new ErroDeRegra('fora_da_area', `O endereço fica a ${km} km, fora da área de entrega. Para entregar assim mesmo, informe a taxa e o motivo.`);
-      }
-      taxaCalculada = d.taxaEntregaCentavos;
-      taxaManual = true;
-      distancia = r.metros;
-      taxaMotivo = `Fora da área (${km} km): ${d.taxaEntregaMotivo}`;
-    } else {
-      if (d.taxaEntregaCentavos == null) throw new ErroDeRegra('taxa_obrigatoria', `${r.motivo}: informe a taxa de entrega`);
-      taxaCalculada = d.taxaEntregaCentavos;
-      taxaManual = true;
-      taxaMotivo = d.taxaEntregaMotivo ? `${r.motivo}: ${d.taxaEntregaMotivo}` : r.motivo;
-    }
-  }
+  const { taxaCalculada, taxaManual, taxaMotivo, distancia } =
+    d.canal === 'delivery' ? await taxaDoEndereco(db, d.endereco ?? '', d.taxaEntregaCentavos, d.taxaEntregaMotivo, rota) : { taxaCalculada: 0, taxaManual: false, taxaMotivo: null, distancia: null };
   if (d.descontoEntrega) {
     if (d.canal !== 'delivery') throw new ErroDeRegra('dados_invalidos', 'Só delivery tem taxa de entrega');
     if (d.descontoEntrega.valor > taxaCalculada) throw new ErroDeRegra('desconto_invalido', 'O desconto passa da taxa de entrega');
@@ -602,6 +577,82 @@ export async function acrescentarItens(db: Db, ator: Ator, pedidoId: string, ite
     }
     await registrarAviso(trx, pedidoId, 'alterado');
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.acrescentar', entidade: 'pedido', entidade_id: pedidoId, antes: { etapa: p.etapa }, depois: { itens: validados } });
+  });
+  avisarPedidos();
+  return buscarPedido(db, pedidoId);
+}
+
+/**
+ * EST-02, FIN-040 (INT-001): a taxa pela rota quando dá; à mão só quando o cálculo falha, ou para
+ * liberar um endereço fora da área, sempre com o motivo.
+ */
+async function taxaDoEndereco(db: Kysely<Database>, endereco: string, informada: number | null | undefined, motivo: string | null | undefined, rota: CalculaRota | null) {
+  const r = await calcularTaxaEntrega(db, endereco, rota);
+  if (r.tipo === 'rota') return { taxaCalculada: r.taxa, taxaManual: false, taxaMotivo: null, distancia: r.metros };
+  if (r.tipo === 'fora_da_area') {
+    const km = (r.metros / 1000).toFixed(1).replace('.', ',');
+    if (informada == null || !motivo) throw new ErroDeRegra('fora_da_area', `O endereço fica a ${km} km, fora da área de entrega. Para entregar assim mesmo, informe a taxa e o motivo.`);
+    return { taxaCalculada: informada, taxaManual: true, taxaMotivo: `Fora da área (${km} km): ${motivo}`, distancia: r.metros };
+  }
+  if (informada == null) throw new ErroDeRegra('taxa_obrigatoria', `${r.motivo}: informe a taxa de entrega`);
+  return { taxaCalculada: informada, taxaManual: true, taxaMotivo: motivo ? `${r.motivo}: ${motivo}` : r.motivo, distancia: null };
+}
+
+export const enderecoSchema = z.object({
+  endereco: texto,
+  /** Só quando a rota não calcula ou o endereço fica fora da área (FIN-040). */
+  taxaEntregaCentavos: z.number().int().min(0).nullish(),
+  taxaEntregaMotivo: opcional,
+});
+
+/**
+ * FIN-039 (decisão de 03/12/2026): mudar o endereço do delivery recalcula a taxa pela rota. O
+ * desconto na entrega continua (até a taxa nova); se o cliente já pagou, a diferença fica a cobrar
+ * ou a devolver na conta. A remuneração do entregador segue a taxa calculada nova (C-Q04). Com o
+ * pedido pronto ou na rua, a mudança fica destacada (FIN-038).
+ */
+export async function alterarEndereco(db: Db, ator: Ator, pedidoId: string, entrada: z.input<typeof enderecoSchema>, instante = new Date(), rota: CalculaRota | null = rotaDoAmbiente()): Promise<PedidoDetalhe> {
+  if (!pode(ator, 'ped_criar')) throw semPermissao();
+  const d = enderecoSchema.parse(entrada);
+  const atual = await db.selectFrom('pedido').select(['canal', 'numero']).where('id', '=', pedidoId).executeTakeFirst();
+  if (!atual) throw naoEncontrado('Pedido');
+  if (atual.canal !== 'delivery') throw new ErroDeRegra('dados_invalidos', 'Só delivery tem endereço de entrega');
+  const nova = await taxaDoEndereco(db, d.endereco, d.taxaEntregaCentavos, d.taxaEntregaMotivo, rota);
+  await db.transaction().execute(async (trx) => {
+    const p = await travarPedido(trx, pedidoId);
+    if (!ABERTAS.includes(p.etapa) || p.etapa === 'concluido') throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} já está encerrado`, 409);
+    const desconto = Math.min(p.taxa_calculada_centavos - p.taxa_entrega_centavos, nova.taxaCalculada);
+    const destacar = p.etapa === 'pronto' || p.etapa === 'entrega';
+    await trx
+      .updateTable('pedido')
+      .set({
+        endereco: d.endereco,
+        taxa_calculada_centavos: nova.taxaCalculada,
+        taxa_entrega_centavos: nova.taxaCalculada - desconto,
+        taxa_entrega_manual: nova.taxaManual,
+        taxa_entrega_motivo: nova.taxaMotivo,
+        distancia_metros: nova.distancia,
+        ...(destacar && { alterado_em: instante }),
+      })
+      .where('id', '=', pedidoId)
+      .execute();
+    const antes = p.taxa_entrega_centavos;
+    const depois = nova.taxaCalculada - desconto;
+    const taxa = antes === depois ? 'taxa igual' : `taxa de ${(antes / 100).toFixed(2).replace('.', ',')} para ${(depois / 100).toFixed(2).replace('.', ',')}`;
+    await trx
+      .insertInto('pedido_evento')
+      .values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Endereço alterado para ${d.endereco} (${taxa})${p.etapa === 'entrega' ? ' com o entregador na rua' : ''}` })
+      .execute();
+    if (p.cliente_telefone) await clienteDoDelivery(trx, ator, p.cliente_telefone, p.cliente_nome, d.endereco);
+    await registrarAviso(trx, pedidoId, 'alterado');
+    await registrarAuditoria(trx, {
+      autor_id: ator.id,
+      acao: 'pedido.alterar_endereco',
+      entidade: 'pedido',
+      entidade_id: pedidoId,
+      antes: { endereco: p.endereco, taxaCalculada: p.taxa_calculada_centavos, taxaEntrega: antes },
+      depois: { endereco: d.endereco, taxaCalculada: nova.taxaCalculada, taxaEntrega: depois, manual: nova.taxaManual, motivo: nova.taxaMotivo },
+    });
   });
   avisarPedidos();
   return buscarPedido(db, pedidoId);

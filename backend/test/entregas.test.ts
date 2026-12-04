@@ -7,15 +7,18 @@ import { createDb } from '../src/db/index.ts';
 import {
   ajustarRemuneracao,
   concluirEntrega,
+  devolverFundo,
+  entregarFundo,
   encerrarPeriodo,
   iniciarPeriodo,
   minhasEntregas,
   pagarRemuneracao,
+  periodosDoEntregador,
   receberRepasse,
   situacaoDasEntregas,
 } from '../src/entregas/entregas.ts';
-import { buscarConta, reverterPagamento } from '../src/pagamentos/pagamentos.ts';
-import { criarPedido, mudarEtapa } from '../src/pedidos/pedidos.ts';
+import { buscarConta, receberPagamento, reverterPagamento } from '../src/pagamentos/pagamentos.ts';
+import { alterarEndereco, criarPedido, mudarEtapa } from '../src/pedidos/pedidos.ts';
 import { limparBanco, testDatabaseUrl } from './db.ts';
 
 const db = createDb(testDatabaseUrl());
@@ -236,5 +239,71 @@ describe('API', () => {
     expect(minhas.json()).toMatchObject({ pendenteTotal: 4700 });
     expect((await app.inject({ method: 'GET', url: '/entregas', headers })).statusCode).toBe(403);
     await app.close();
+  });
+});
+
+describe('fundo de troco do entregador (FIN-049)', () => {
+  it('sai da gaveta, volta no acerto; o que não volta fica com ele e pede justificativa', async () => {
+    await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 20000 });
+    await expect(entregarFundo(db, marcos, marcos.id, { chave: chave(), valor: 5000 })).rejects.toMatchObject({ code: 'sem_permissao' });
+    const m = await entregarFundo(db, rafael, marcos.id, { chave: chave(), valor: 5000 });
+    expect(m.fundo).toBe(5000);
+    expect(m.periodo).not.toBeNull();
+    expect((await situacaoDoCaixa(db)).aberto!.esperado).toBe(15000);
+
+    await expect(devolverFundo(db, rafael, marcos.id, { chave: chave(), valor: 6000 })).rejects.toMatchObject({ code: 'fundo_maior' });
+    const depois = await devolverFundo(db, rafael, marcos.id, { chave: chave(), valor: 3000 });
+    expect(depois.fundo).toBe(2000);
+    expect((await situacaoDoCaixa(db)).aberto!.esperado).toBe(18000);
+
+    const periodo = depois.periodo!;
+    await expect(encerrarPeriodo(db, dono, periodo.id)).rejects.toMatchObject({ code: 'justificativa_obrigatoria' });
+    const encerrado = await encerrarPeriodo(db, dono, periodo.id, 'Perdeu uma nota; acerta amanhã');
+    expect(encerrado.fundo.map((f) => [f.tipo, f.valor])).toEqual([
+      ['entrega', 5000],
+      ['devolucao', 3000],
+    ]);
+    // O fundo não é venda nem remuneração: o período não deve nada a ele.
+    expect(encerrado.remuneracao.devida).toBe(0);
+  });
+
+  it('sem caixa aberto, não entrega o fundo', async () => {
+    await expect(entregarFundo(db, dono, marcos.id, { chave: chave(), valor: 5000 })).rejects.toMatchObject({ code: 'caixa_fechado' });
+  });
+});
+
+describe('comprovante de acerto (FIN-046)', () => {
+  it('o período encerrado traz entregas, repasses e fundo; o entregador vê só os dele', async () => {
+    await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 10000 });
+    const p = await naRua(marcos);
+    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'dinheiro' } });
+    await receberRepasse(db, rafael, marcos.id, { chave: chave(), valor: 4700, meio: 'dinheiro' });
+    const periodoId = (await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.nome === 'Marcos')!.periodo!.id;
+    await encerrarPeriodo(db, dono, periodoId);
+    const [c] = await periodosDoEntregador(db, dono, marcos.id);
+    expect(c).toMatchObject({ id: periodoId, entregas: [{ numero: p.numero }], repasses: [{ valor: 4700, meio: 'dinheiro' }] });
+    await expect(periodosDoEntregador(db, diego, marcos.id)).rejects.toMatchObject({ code: 'sem_permissao' });
+    expect((await minhasEntregas(db, marcos)).anteriores.map((a) => a.id)).toEqual([periodoId]);
+  });
+});
+
+describe('mudança de endereço (FIN-039)', () => {
+  it('recalcula a taxa, mantém o desconto, deixa a diferença na conta e muda a remuneração', async () => {
+    const p = await naRua(marcos, { taxa: 800, descontoEntrega: { valor: 300, motivo: 'Cliente antigo' } });
+    expect(p).toMatchObject({ taxaEntrega: 500, taxaCalculada: 800 });
+    await expect(alterarEndereco(db, marcos, p.id, { endereco: 'Rua B, 20', taxaEntregaCentavos: 1200 }, new Date(), null)).rejects.toMatchObject({ code: 'sem_permissao' });
+    const novo = await alterarEndereco(db, camila, p.id, { endereco: 'Rua B, 20', taxaEntregaCentavos: 1200 }, new Date(), null);
+    expect(novo).toMatchObject({ endereco: 'Rua B, 20', taxaCalculada: 1200, taxaEntrega: 900, total: 3900 + 900 });
+    expect(novo.eventos.at(-1)?.evento).toContain('Rua B, 20');
+    const m = (await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.nome === 'Marcos')!;
+    expect(m.naRua[0]).toMatchObject({ remuneracao: 1200 });
+  });
+
+  it('pedido já pago: a diferença fica a devolver na conta', async () => {
+    await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 10000 });
+    const p = await naRua(marcos, { taxa: 1200 });
+    await receberPagamento(db, rafael, { tipo: 'pedido', id: p.id }, { chave: chave(), meio: 'dinheiro', valor: 5100 });
+    await alterarEndereco(db, camila, p.id, { endereco: 'Rua C, 5', taxaEntregaCentavos: 800 }, new Date(), null);
+    expect((await buscarConta(db, { tipo: 'pedido', id: p.id })).aDevolver).toBe(400);
   });
 });

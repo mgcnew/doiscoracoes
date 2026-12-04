@@ -1,5 +1,8 @@
-import { useState } from 'react';
-import { Button, Card, Dot, Modal, MoneyField, Radio, SummaryRow, TextField, useToast } from '@/components/ui';
+import { useEffect, useState } from 'react';
+import { Button, Card, Dot, LoadingRows, Modal, MoneyField, Radio, Segmented, SummaryRow, TextField, useToast } from '@/components/ui';
+import { ComprovanteModal } from './Comprovante';
+import { useUser } from '@/app/session';
+import { tem } from '@/domain/user';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { services } from '@/services';
 import { SITUACAO_LABEL, iniciais, situacao, type EntregaResumo, type Entregador, type Periodo } from '@/domain/entregas';
@@ -29,6 +32,9 @@ type Dialogo =
   | { tipo: 'remuneracao'; entregador: Entregador }
   | { tipo: 'ajuste'; entregador: Entregador }
   | { tipo: 'encerrar'; entregador: Entregador }
+  | { tipo: 'fundo'; entregador: Entregador }
+  | { tipo: 'endereco'; entrega: EntregaResumo }
+  | { tipo: 'comprovantes'; entregador: Entregador }
   | { tipo: 'ciencia'; entregador: Entregador; depois?: { pedidoId: string; numero: number } };
 
 /** Entregas e acerto com os entregadores (artboard desktop 1440), responsivo até o celular. */
@@ -41,6 +47,7 @@ export function EntregasPage() {
 function EntregasPageConteudo() {
   const { prontos, entregadores } = useEntregas();
   const toast = useToast();
+  const podeEndereco = tem(useUser(), 'ped_criar');
   const [pick, setPick] = useState<Record<string, string>>({});
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);
 
@@ -113,6 +120,11 @@ function EntregasPageConteudo() {
                   <span className="text-support">{d.endereco}</span>
                   <span className="text-support">{d.falta > 0 ? `Receber ${brlCentavos(d.falta)} na entrega` : 'Já pago'}</span>
                 </span>
+                {podeEndereco && (
+                  <button type="button" className="tap self-start border-0 bg-transparent p-0 text-14 font-semibold text-wine" onClick={() => setDialogo({ tipo: 'endereco', entrega: d })}>
+                    Mudar endereço
+                  </button>
+                )}
                 <div role="radiogroup" aria-label="Entregador" className="flex flex-col gap-1.5">
                   <span className="text-13 font-semibold text-body">Quem leva</span>
                   {entregadores.map((r) => (
@@ -188,9 +200,25 @@ function EntregasPageConteudo() {
                           <span>{brlCentavos(d.remuneracao)}</span>
                         </div>
                       </div>
-                      {d.etapa === 'entrega' && <Button onClick={() => setDialogo({ tipo: 'concluir', entrega: d })}>Marcar como entregue</Button>}
+                      {d.etapa === 'entrega' && (
+                        <div className="flex flex-wrap gap-2">
+                          <Button className="flex-1" onClick={() => setDialogo({ tipo: 'concluir', entrega: d })}>
+                            Marcar como entregue
+                          </Button>
+                          {podeEndereco && (
+                            <Button variant="quiet" onClick={() => setDialogo({ tipo: 'endereco', entrega: d })}>
+                              Mudar endereço
+                            </Button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
+                  {r.fundo > 0 && (
+                    <p className="m-0 rounded-12 bg-surface px-3.5 py-2.5 text-14 text-body">
+                      Fundo de troco com ele: <strong className="text-ink">{brlCentavos(r.fundo)}</strong>
+                    </p>
+                  )}
                   {r.pendenteTotal > 0 && (
                     <div className="flex flex-col gap-2.5 rounded-14 border border-warn-line bg-warn-surface p-3.5">
                       <span className="text-14 text-body">
@@ -218,11 +246,11 @@ function EntregasPageConteudo() {
           <span className="text-13 text-support">Encerrar o período não quita o que ficou pendente.</span>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] border-collapse text-14">
+          <table className="w-full min-w-[940px] border-collapse text-14">
             <thead>
               <tr>
-                {['Entregador', 'Entregas', 'Remuneração', 'A pagar', 'A devolver', 'Situação'].map((h, i) => (
-                  <th key={h} scope="col" className={cx('border-b border-line-2 px-2 py-2.5 text-13 font-semibold text-meta', i > 0 && i < 5 ? 'text-right' : 'text-left')}>
+                {['Entregador', 'Entregas', 'Remuneração', 'A pagar', 'A devolver', 'Fundo de troco', 'Situação'].map((h, i) => (
+                  <th key={h} scope="col" className={cx('border-b border-line-2 px-2 py-2.5 text-13 font-semibold text-meta', i > 0 && i < 6 ? 'text-right' : 'text-left')}>
                     {h}
                   </th>
                 ))}
@@ -242,11 +270,18 @@ function EntregasPageConteudo() {
                     <td className="border-b border-line-3 px-2 py-3 text-right">{rem ? brlCentavos(rem.devida) : '—'}</td>
                     <td className="border-b border-line-3 px-2 py-3 text-right font-bold">{rem?.aPagar ? brlCentavos(rem.aPagar) : '—'}</td>
                     <td className="border-b border-line-3 px-2 py-3 text-right">{r.pendenteTotal ? brlCentavos(r.pendenteTotal) : '—'}</td>
+                    <td className="border-b border-line-3 px-2 py-3 text-right">{r.fundo ? brlCentavos(r.fundo) : '—'}</td>
                     <td className="border-b border-line-3 px-2 py-3">
                       <span className={cx('inline-flex rounded-full px-2.5 py-[3px] text-13 font-semibold', SITUACAO_LABEL[st].cls)}>{SITUACAO_LABEL[st].label}</span>
                     </td>
                     <td className="border-b border-line-3 p-2">
                       <div className="flex flex-wrap justify-end gap-1.5">
+                        <Button size="sm" onClick={() => setDialogo({ tipo: 'fundo', entregador: r })}>
+                          Fundo de troco
+                        </Button>
+                        <Button size="sm" variant="quiet" onClick={() => setDialogo({ tipo: 'comprovantes', entregador: r })}>
+                          Comprovantes
+                        </Button>
                         {r.periodo ? (
                           <>
                             <Button size="sm" variant="primary" disabled={!rem?.aPagar} onClick={() => setDialogo({ tipo: 'remuneracao', entregador: r })}>
@@ -296,6 +331,27 @@ function EntregasPageConteudo() {
       {dialogo?.tipo === 'encerrar' && periodoAberto && (
         <EncerrarModal entregador={dialogo.entregador} periodo={periodoAberto} onClose={() => setDialogo(null)} onConfirm={(j) => acao(() => services.entregas.encerrarPeriodo(periodoAberto.id, j), `Período de ${dialogo.entregador.nome} encerrado.`, 'Não foi possível encerrar.')} />
       )}
+      {dialogo?.tipo === 'fundo' && (
+        <FundoModal
+          entregador={dialogo.entregador}
+          onClose={() => setDialogo(null)}
+          onConfirm={(tipo, f) =>
+            acao(
+              () => (tipo === 'entrega' ? services.entregas.entregarFundo(dialogo.entregador.id, f) : services.entregas.devolverFundo(dialogo.entregador.id, f)),
+              tipo === 'entrega' ? `${brlCentavos(f.valor)} de fundo de troco com ${dialogo.entregador.nome}.` : `${dialogo.entregador.nome} devolveu ${brlCentavos(f.valor)} do fundo de troco.`,
+              'Não foi possível registrar o fundo.',
+            )
+          }
+        />
+      )}
+      {dialogo?.tipo === 'endereco' && (
+        <EnderecoModal
+          entrega={dialogo.entrega}
+          onClose={() => setDialogo(null)}
+          onConfirm={(e) => acao(() => services.entregas.alterarEndereco(dialogo.entrega.id, e), `Endereço do pedido #${dialogo.entrega.numero} alterado.`, 'Não foi possível mudar o endereço.')}
+        />
+      )}
+      {dialogo?.tipo === 'comprovantes' && <ComprovantesModal entregador={dialogo.entregador} onClose={() => setDialogo(null)} />}
       {dialogo?.tipo === 'ciencia' && (
         <Modal
           open
@@ -498,7 +554,7 @@ function AjusteModal({ entregador, onClose, onConfirm }: { entregador: Entregado
 
 function EncerrarModal({ entregador, periodo: p, onClose, onConfirm }: { entregador: Entregador; periodo: Periodo; onClose: () => void; onConfirm: (justificativa: string | null) => Promise<unknown> }) {
   const [just, setJust] = useState('');
-  const precisa = p.pendente > 0;
+  const precisa = p.pendente > 0 || entregador.fundo > 0;
   return (
     <Modal
       open
@@ -515,6 +571,7 @@ function EncerrarModal({ entregador, periodo: p, onClose, onConfirm }: { entrega
         <SummaryRow label="Entregas concluídas" value={String(p.quantidadeEntregas)} />
         <SummaryRow label="Remuneração paga" value={`${brlCentavos(p.remuneracao.paga)} de ${brlCentavos(p.remuneracao.devida)}`} />
         <SummaryRow label="Ainda a devolver deste período" value={brlCentavos(p.pendente)} />
+        {entregador.fundo > 0 && <SummaryRow label="Fundo de troco que não voltou" value={brlCentavos(entregador.fundo)} />}
       </div>
       {precisa ? (
         <TextField label="Por que fica pendente" value={just} placeholder="Ex.: repassa o Pix amanhã cedo" onChange={(e) => setJust(e.target.value)} />
@@ -522,6 +579,136 @@ function EncerrarModal({ entregador, periodo: p, onClose, onConfirm }: { entrega
         <p className="m-0 text-body">Nada pendente deste período.</p>
       )}
       <p className="m-0 text-13 text-support">Encerrar não quita: o que ficou pendente continua ligado a este período e aos pedidos.</p>
+    </Modal>
+  );
+}
+
+/** FIN-049: o fundo sai da gaveta do caixa e volta no acerto; o que não volta fica com ele. */
+function FundoModal({ entregador, onClose, onConfirm }: { entregador: Entregador; onClose: () => void; onConfirm: (tipo: 'entrega' | 'devolucao', f: { chave: string; valor: number }) => Promise<unknown> }) {
+  const [tipo, setTipo] = useState<'entrega' | 'devolucao'>(entregador.fundo > 0 ? 'devolucao' : 'entrega');
+  const [valor, setValor] = useState(entregador.fundo > 0 ? brlInput(entregador.fundo / 100) : '');
+  const [chave, setChave] = useState(novaChave);
+  const v = centavos(valor);
+  const demais = tipo === 'devolucao' && v > entregador.fundo;
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Fundo de troco de ${entregador.nome}`}
+      width={460}
+      footer={
+        <Button variant="primary" className="h-12 w-full" disabled={v <= 0 || demais} onClick={() => void onConfirm(tipo, { chave, valor: v })}>
+          {demais ? 'Maior que o fundo com ele' : tipo === 'entrega' ? `Entregar ${brlCentavos(v)} da gaveta` : `Recebi ${brlCentavos(v)} de volta`}
+        </Button>
+      }
+    >
+      <Segmented
+        label="O que fazer"
+        value={tipo}
+        onChange={(t) => {
+          setTipo(t);
+          setChave(novaChave());
+          setValor(t === 'devolucao' && entregador.fundo > 0 ? brlInput(entregador.fundo / 100) : '');
+        }}
+        options={[
+          { value: 'entrega', label: 'Entregar fundo' },
+          { value: 'devolucao', label: 'Receber de volta' },
+        ]}
+      />
+      <SummaryRow label="Com ele agora" value={brlCentavos(entregador.fundo)} />
+      <MoneyField label={tipo === 'entrega' ? 'Valor que ele leva' : 'Valor devolvido'} value={valor} placeholder="0,00" onChange={(e) => setValor(e.target.value)} />
+      <p className="m-0 rounded-12 bg-bg px-3.5 py-3 text-14 text-body">
+        {tipo === 'entrega'
+          ? 'Sai da gaveta do caixa aberto. Não é despesa nem remuneração: volta no acerto.'
+          : 'Volta para a gaveta. O que faltar continua com ele e aparece no acerto.'}
+      </p>
+    </Modal>
+  );
+}
+
+/** FIN-046: o período aberto e os acertos encerrados, para ver e imprimir. */
+function ComprovantesModal({ entregador, onClose }: { entregador: Entregador; onClose: () => void }) {
+  const [lista, setLista] = useState<Periodo[] | null>(null);
+  const [erro, setErro] = useState('');
+  const [aberto, setAberto] = useState<Periodo | null>(null);
+  useEffect(() => {
+    services.entregas.periodos(entregador.id).then(setLista, (e: unknown) => setErro(mensagem(e, 'Não foi possível carregar os acertos.')));
+  }, [entregador.id]);
+  if (aberto) return <ComprovanteModal entregador={entregador.nome} periodo={aberto} imprimir onClose={() => setAberto(null)} />;
+  const todos = [...(entregador.periodo ? [entregador.periodo] : []), ...(lista ?? [])];
+  return (
+    <Modal open onClose={onClose} title={`Acertos de ${entregador.nome}`} width={480}>
+      {erro && <p className="m-0 text-14 text-bad-ink">{erro}</p>}
+      {!lista && !erro && <LoadingRows rows={3} label="Carregando acertos" />}
+      {lista && todos.length === 0 && <p className="m-0 text-14 text-meta">Nenhum acerto registrado.</p>}
+      <div className="flex flex-col">
+        {todos.map((p) => (
+          <button key={p.id} type="button" onClick={() => setAberto(p)} className="flex min-h-[56px] items-center justify-between gap-3 border-0 border-t border-line-3 bg-transparent px-1 py-2 text-left text-ink hover:bg-hover">
+            <span className="flex flex-col">
+              <span className="text-14 font-semibold">{p.encerradoEm ? `${p.desde} até ${p.encerradoEm}` : `Em aberto, desde ${p.desde}`}</span>
+              <span className="text-13 text-meta">
+                {p.quantidadeEntregas} {p.quantidadeEntregas === 1 ? 'entrega' : 'entregas'}
+                {p.pendente > 0 ? `, ${brlCentavos(p.pendente)} pendentes` : ''}
+              </span>
+            </span>
+            <strong className="font-semibold">{brlCentavos(p.remuneracao.devida)}</strong>
+          </button>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * FIN-039: o endereço novo recalcula a taxa pela rota; o desconto na entrega continua. Se o cliente
+ * já pagou, a diferença fica a cobrar ou a devolver na conta; a remuneração segue a taxa nova.
+ */
+function EnderecoModal({ entrega, onClose, onConfirm }: { entrega: EntregaResumo; onClose: () => void; onConfirm: (e: { endereco: string; taxa?: number; motivo?: string }) => Promise<unknown> }) {
+  const [endereco, setEndereco] = useState(entrega.endereco);
+  const [rota, setRota] = useState<Awaited<ReturnType<typeof services.pedidos.taxaEntrega>> | null>(null);
+  const [taxa, setTaxa] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const consultar = (e: string) => {
+    if (e.trim().length < 5) return setRota(null);
+    services.pedidos.taxaEntrega(e).then(setRota, () => setRota({ tipo: 'manual', motivo: 'Sem resposta do cálculo da rota' }));
+  };
+  const manual = rota && rota.tipo !== 'rota';
+  const faltaMotivo = rota?.tipo === 'fora_da_area' && !motivo.trim();
+  const mudou = endereco.trim() && endereco.trim() !== entrega.endereco;
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={`Mudar o endereço do pedido #${entrega.numero}`}
+      width={460}
+      footer={
+        <Button
+          variant="primary"
+          className="h-12 w-full"
+          disabled={!mudou || !rota || (manual && !taxa.trim()) || faltaMotivo}
+          onClick={() => void onConfirm({ endereco: endereco.trim(), ...(manual && { taxa: centavos(taxa), motivo: motivo.trim() }) })}
+        >
+          Mudar endereço
+        </Button>
+      }
+    >
+      <TextField label="Endereço novo" value={endereco} onChange={(e) => (setEndereco(e.target.value), setRota(null))} onBlur={(e) => consultar(e.target.value)} autoFocus />
+      <div className="flex flex-col gap-1.5 text-14">
+        <SummaryRow label="Taxa cobrada hoje" value={<span className="font-normal">{brlCentavos(entrega.taxaEntrega)}</span>} />
+        {rota?.tipo === 'rota' && <SummaryRow label={`Taxa pela rota (${rota.km.toFixed(1).replace('.', ',')} km)`} value={brlCentavos(Math.round(rota.taxa * 100))} />}
+      </div>
+      {manual && (
+        <>
+          <span role="note" className="text-13 font-medium text-warn-ink">
+            {rota.tipo === 'fora_da_area' ? `Fica a ${rota.km.toFixed(1).replace('.', ',')} km, fora da área. Para entregar assim mesmo, informe a taxa e o motivo.` : `${rota.motivo}. Informe a taxa; fica marcada como manual.`}
+          </span>
+          <MoneyField label="Taxa de entrega" value={taxa} placeholder="0,00" onChange={(e) => setTaxa(e.target.value)} />
+          <TextField label={rota.tipo === 'fora_da_area' ? 'Motivo' : 'Motivo (opcional)'} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+        </>
+      )}
+      <p className="m-0 rounded-12 bg-bg px-3.5 py-3 text-14 text-body">
+        Se havia desconto na entrega, ele continua. Se o cliente já pagou, a diferença fica a cobrar ou a devolver no Receber pagamento. A remuneração do entregador segue a taxa nova.
+      </p>
     </Modal>
   );
 }

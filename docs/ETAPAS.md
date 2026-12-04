@@ -53,6 +53,8 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 03/12/2026 | — | Desempenho: Início carrega só o período aberto (os outros por `/painel/vendas`, ao clicar); 34 índices para as buscas que crescem com o tempo; extrato das contas com as consultas em paralelo; Contas a pagar e despesas filtradas no banco; histórico de fornecedores do último ano, agrupado numa passada; esqueletos com o formato de cada tela até a primeira carga; Clientes em páginas de 50 com busca no servidor e "Carregar mais"; pacote inicial sem os dados de demonstração (151,8 → 137 kB comprimidos) e tela inicial do perfil pré-carregada na entrada; avisos dos pedidos em rajada juntados numa carga; impressora com leitura de reserva a cada 15 s. `npm run build:api` gera a versão com servidor |
 | 03/12/2026 | — | Catálogo pela tela, para a virada: categorias e tamanhos (criar, renomear, ordenar, fatias, ativar; não desativa o que tem produto ativo), bordas e adicionais (preço por tamanho ou único, categorias em que valem, disponível para quando acaba, ativar) |
 | 03/12/2026 | — | Formas de pagamento (PAG-002): bandeiras de vale (Alelo, Pluxee, Ticket, VR) nas Configurações, obrigatória no Receber pagamento, opcional para o entregador; taxa e prazo por bandeira na maquininha, com a do vale geral de reserva; "para onde vai cada meio"; atraso da cozinha configurável |
+| 03/12/2026 | — | Atendimento (CLI-001, CLI-002): o telefone acha o cliente no Novo pedido e telefone novo vira cadastro; frete grátis e desconto na entrega; editar cliente, limite e restrição de crédito pela tela; fiado só para cliente cadastrado, com motivo na exceção (`9e250ed`) |
+| 03/12/2026 | — | Entregadores (ENT-002): fundo de troco pela gaveta, devolvido no acerto; mudar o endereço recalcula a taxa e a remuneração; comprovante de acerto na tela e na bobina; Caixa passa a mostrar todos os tipos de movimento |
 
 ## Pendências deixadas pelas etapas
 
@@ -72,10 +74,10 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 7b | Tirar a taxa de serviço depois de paga deixa o serviço pago a mais e os produtos a menos na conta, sem ajuste entre eles; o repasse de serviço e gorjeta usa isso | Etapa 9 |
 | 7b | ~~Fiado e conversão do saldo da mesa em conta a receber~~ — feito na 9a | — |
 | 7b | ~~Pedido cancelado já pago não leva à devolução~~ — feito na etapa 8 | — |
-| 8 | Fundo de troco individual do entregador (FIN-049): hoje o troco que ele leva não é registrado | Quando a equipe pedir, ou na etapa 9 |
+| 8 | ~~Fundo de troco individual do entregador (FIN-049)~~ — feito em 03/12/2026: sai da gaveta e volta no acerto (ENT-002) | — |
 | 8 | ~~Desconto ou frete grátis na taxa de entrega~~ — feito em 03/12/2026 no Novo pedido (CLI-001) | — |
-| 8 | Comprovante de acerto para imprimir (FIN-046) | Etapa 11, com a impressão na Celark |
-| 8 | Mudança de endereço recalculando a taxa e a remuneração (FIN-039) | Etapa 11, com o cálculo pela rota |
+| 8 | ~~Comprovante de acerto para imprimir (FIN-046)~~ — feito em 03/12/2026, na tela e na bobina (ENT-002) | — |
+| 8 | ~~Mudança de endereço recalculando a taxa e a remuneração (FIN-039)~~ — feito em 03/12/2026, em Entregas (ENT-002) | — |
 | 8 | ~~Remuneração paga no Pix ainda não aparece no Financeiro~~ — feito na 9a (sai da conta que recebe Pix) | — |
 | 9a | ~~Retirada pessoal e adiantamento pagos pelo caixa~~ — feito na 9b | — |
 | 9a | ~~Limite de crédito por cliente para o fiado~~ — feito na 11a; a tela do fiado escolhe o cliente cadastrado desde 03/12/2026 (CLI-002) | — |

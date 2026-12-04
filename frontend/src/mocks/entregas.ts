@@ -27,6 +27,8 @@ const periodo = (id: string, desde: string, entregas: EntregaResumo[], antes: nu
   pendente: 0,
   encerradoEm: null,
   justificativa: null,
+  repasses: [],
+  fundo: [],
 });
 
 export const PRONTOS: EntregaResumo[] = [entrega(1045, 'pronto', 'Patrícia Andrade', 'Rua das Palmeiras, 58, Jardim América', 13200, false, '')];
@@ -48,6 +50,7 @@ export const ENTREGADORES: Entregador[] = [
     pendencias: [],
     pendenteAnterior: 0,
     pendenteTotal: 0,
+    fundo: 0,
   },
   {
     id: 'diego',
@@ -57,8 +60,9 @@ export const ENTREGADORES: Entregador[] = [
     pendencias: [],
     pendenteAnterior: 0,
     pendenteTotal: 0,
+    fundo: 0,
   },
-  { id: 'sergio', nome: 'Sérgio', periodo: null, naRua: [], pendencias: [], pendenteAnterior: 0, pendenteTotal: 0 },
+  { id: 'sergio', nome: 'Sérgio', periodo: null, naRua: [], pendencias: [], pendenteAnterior: 0, pendenteTotal: 0, fundo: 0 },
 ];
 
 const fechado = (id: string, dia: string, n: number, meio: string): Periodo => ({

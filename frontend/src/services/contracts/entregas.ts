@@ -32,4 +32,11 @@ export interface EntregasService {
   encerrarPeriodo(periodoId: string, justificativa: string | null): Promise<void>;
   pagarRemuneracao(periodoId: string, p: { chave: string; valor: number; meio: 'dinheiro' | 'pix' }): Promise<void>;
   ajustarRemuneracao(periodoId: string, a: { valor: number; motivo: string }): Promise<void>;
+  /** FIN-049: o fundo de troco sai da gaveta do caixa e volta no acerto. */
+  entregarFundo(entregadorId: string, f: { chave: string; valor: number }): Promise<void>;
+  devolverFundo(entregadorId: string, f: { chave: string; valor: number }): Promise<void>;
+  /** FIN-039: muda o endereço e recalcula a taxa pela rota; taxa (centavos) e motivo só se a rota não calcular. */
+  alterarEndereco(pedidoId: string, e: { endereco: string; taxa?: number; motivo?: string }): Promise<void>;
+  /** FIN-046: acertos já encerrados, do mais recente para o mais antigo. */
+  periodos(entregadorId: string): Promise<Periodo[]>;
 }

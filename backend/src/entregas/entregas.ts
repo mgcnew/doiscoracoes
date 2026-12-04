@@ -1,4 +1,4 @@
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
 import { pode, type Ator } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
@@ -8,7 +8,7 @@ import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { receberPagamento } from '../pagamentos/pagamentos.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
 import { listarPedidos, mudarEtapa, type PedidoDetalhe } from '../pedidos/pedidos.ts';
-import { pendenciasDoEntregador, podeAcertar, type Pendencia } from './pendencias.ts';
+import { pendenciasDoEntregador, periodoParaDespacho, podeAcertar, type Pendencia } from './pendencias.ts';
 
 const texto = z.string().trim().min(1);
 const reais = (c: number) => (c / 100).toFixed(2).replace('.', ',');
@@ -52,6 +52,10 @@ export interface Periodo {
   remuneracao: Remuneracao;
   /** Pendências que nasceram neste período e ainda não foram repassadas. */
   pendente: number;
+  /** FIN-046: o que o entregador repassou das entregas deste período. */
+  repasses: Array<{ id: string; valor: number; meio: 'dinheiro' | 'maquininha' | 'conta'; autor: string; em: Date }>;
+  /** FIN-049: fundo de troco entregue e devolvido neste período. */
+  fundo: Array<{ id: string; tipo: 'entrega' | 'devolucao'; valor: number; autor: string; em: Date }>;
 }
 
 export interface Entregador {
@@ -63,6 +67,8 @@ export interface Entregador {
   /** Pendências de períodos já encerrados (FIN-057). */
   pendenteAnterior: number;
   pendenteTotal: number;
+  /** FIN-049: fundo de troco que está com ele (entregue menos devolvido). */
+  fundo: number;
 }
 
 const resumo = (p: PedidoDetalhe): EntregaResumo => ({
@@ -107,6 +113,26 @@ async function carregarPeriodo(db: Kysely<Database>, id: string, pendencias?: Pe
   const devida = porEntregas + ajustes.reduce((t, a) => t + a.valor, 0);
   const paga = pagamentos.reduce((t, a) => t + a.valor, 0);
   const pend = pendencias ?? (await pendenciasDoEntregador(db, p.entregador_id));
+  const [repasses, fundo] = await Promise.all([
+    db
+      .selectFrom('repasse_item as ri')
+      .innerJoin('repasse_entregador as r', 'r.id', 'ri.repasse_id')
+      .innerJoin('pagamento as pg', 'pg.id', 'ri.pagamento_id')
+      .innerJoin('pedido as pe', 'pe.id', 'pg.pedido_id')
+      .innerJoin('pessoa', 'pessoa.id', 'r.autor_id')
+      .select(['r.id', 'r.meio', 'r.ocorrido_em', 'pessoa.nome as autor', sql<number>`sum(ri.valor_centavos)::int`.as('valor')])
+      .where('pe.periodo_entregador_id', '=', id)
+      .groupBy(['r.id', 'pessoa.nome'])
+      .orderBy('r.ocorrido_em')
+      .execute(),
+    db
+      .selectFrom('fundo_entregador as f')
+      .innerJoin('pessoa', 'pessoa.id', 'f.autor_id')
+      .select(['f.id', 'f.tipo', 'f.valor_centavos', 'f.ocorrido_em', 'pessoa.nome as autor'])
+      .where('f.periodo_id', '=', id)
+      .orderBy('f.ocorrido_em')
+      .execute(),
+  ]);
   return {
     id: p.id,
     iniciadoEm: p.iniciado_em,
@@ -119,7 +145,19 @@ async function carregarPeriodo(db: Kysely<Database>, id: string, pendencias?: Pe
     entregas,
     remuneracao: { entregas: porEntregas, ajustes, devida, paga, aPagar: Math.max(0, devida - paga), pagamentos },
     pendente: pend.filter((x) => x.periodoId === id).reduce((t, x) => t + x.pendente, 0),
+    repasses: repasses.map((r) => ({ id: r.id, valor: r.valor, meio: r.meio, autor: r.autor, em: r.ocorrido_em })),
+    fundo: fundo.map((f) => ({ id: f.id, tipo: f.tipo, valor: f.valor_centavos, autor: f.autor, em: f.ocorrido_em })),
   };
+}
+
+/** FIN-049: o fundo de troco com o entregador, de todos os períodos. */
+async function fundoComEntregador(db: Kysely<Database>, entregadorId: string): Promise<number> {
+  const r = await db
+    .selectFrom('fundo_entregador')
+    .select(sql<number>`coalesce(sum(case when tipo = 'entrega' then valor_centavos else -valor_centavos end), 0)::int`.as('saldo'))
+    .where('entregador_id', '=', entregadorId)
+    .executeTakeFirstOrThrow();
+  return r.saldo;
 }
 
 async function carregarEntregador(db: Kysely<Database>, pessoa: { id: string; nome: string }): Promise<Entregador> {
@@ -127,6 +165,7 @@ async function carregarEntregador(db: Kysely<Database>, pessoa: { id: string; no
   const aberto = await db.selectFrom('periodo_entregador').select('id').where('entregador_id', '=', pessoa.id).where('encerrado_em', 'is', null).executeTakeFirst();
   const periodo = aberto ? await carregarPeriodo(db, aberto.id, pendencias) : null;
   const pendenteTotal = pendencias.reduce((t, p) => t + p.pendente, 0);
+  const fundo = await fundoComEntregador(db, pessoa.id);
   return {
     id: pessoa.id,
     nome: pessoa.nome,
@@ -135,6 +174,7 @@ async function carregarEntregador(db: Kysely<Database>, pessoa: { id: string; no
     pendencias,
     pendenteAnterior: pendenteTotal - (periodo?.pendente ?? 0),
     pendenteTotal,
+    fundo,
   };
 }
 
@@ -212,9 +252,10 @@ export async function encerrarPeriodo(db: Db, ator: Ator, periodoId: string, jus
     if (p.encerrado_em) throw new ErroDeRegra('periodo_encerrado', 'Este período já foi encerrado', 409);
     const periodo = await carregarPeriodo(trx, periodoId);
     if (periodo.entregas.some((e) => e.etapa === 'entrega')) throw new ErroDeRegra('entrega_na_rua', 'Ainda há entrega na rua neste período', 409);
-    if (periodo.pendente > 0 && !just) {
-      throw new ErroDeRegra('justificativa_obrigatoria', `Ficam ${reais(periodo.pendente)} pendentes: explique antes de encerrar`);
-    }
+    // FIN-049: o fundo de troco que não voltou fica com o entregador, como pendência dele.
+    const fundo = await fundoComEntregador(trx, p.entregador_id);
+    const fica = [periodo.pendente > 0 && `${reais(periodo.pendente)} pendentes`, fundo > 0 && `${reais(fundo)} de fundo de troco com ele`].filter(Boolean).join(' e ');
+    if (fica && !just) throw new ErroDeRegra('justificativa_obrigatoria', `Ficam ${fica}: explique antes de encerrar`);
     await trx.updateTable('periodo_entregador').set({ encerrado_por: ator.id, encerrado_em: instante, justificativa_encerramento: just }).where('id', '=', periodoId).execute();
     await registrarAuditoria(trx, {
       autor_id: ator.id,
@@ -222,7 +263,7 @@ export async function encerrarPeriodo(db: Db, ator: Ator, periodoId: string, jus
       entidade: 'periodo_entregador',
       entidade_id: periodoId,
       motivo: just,
-      depois: { pendente: periodo.pendente, remuneracaoDevida: periodo.remuneracao.devida, remuneracaoPaga: periodo.remuneracao.paga },
+      depois: { pendente: periodo.pendente, fundo, remuneracaoDevida: periodo.remuneracao.devida, remuneracaoPaga: periodo.remuneracao.paga },
     });
   });
   return carregarPeriodo(db, periodoId);
@@ -381,4 +422,85 @@ export async function ajustarRemuneracao(db: Db, ator: Ator, periodoId: string, 
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'entregador.ajustar_remuneracao', entidade: 'remuneracao_lancamento', entidade_id: id, motivo: d.motivo, depois: { periodo: periodoId, valor: d.valor } });
   });
   return carregarPeriodo(db, periodoId);
+}
+
+// ── Fundo de troco (FIN-049) ───────────────────────────────────────────────
+
+export const fundoSchema = z.object({ chave: z.string().trim().min(8).max(100), valor: z.number().int().positive() });
+
+/**
+ * Decisão de 03/12/2026: o fundo de troco sai da gaveta do caixa aberto, como movimento interno
+ * (não é despesa nem remuneração). Fica no período do entregador; sem período, abre um, como no
+ * despacho (FIN-057).
+ */
+export async function entregarFundo(db: Db, ator: Ator, entregadorId: string, entrada: z.input<typeof fundoSchema>, instante = new Date()): Promise<Entregador> {
+  if (!podeAcertar(ator)) throw semPermissao('Você não tem permissão para fazer acerto com entregadores');
+  const d = fundoSchema.parse(entrada);
+  const e = await exigirEntregador(db, entregadorId);
+  await db.transaction().execute(async (trx) => {
+    await trx.selectFrom('pessoa').select('id').where('id', '=', e.id).forUpdate().executeTakeFirst();
+    if (await trx.selectFrom('fundo_entregador').select('id').where('chave', '=', d.chave).executeTakeFirst()) return;
+    const turno = await trx.selectFrom('turno_caixa').select('id').where('fechado_em', 'is', null).forUpdate().executeTakeFirst();
+    if (!turno) throw new ErroDeRegra('caixa_fechado', 'Abra o caixa para entregar o fundo de troco', 409);
+    const periodoId = await periodoParaDespacho(trx, ator, e.id);
+    const mov = await trx
+      .insertInto('movimento_caixa')
+      .values({ turno_id: turno.id, tipo: 'fundo_entregador', valor_centavos: -d.valor, descricao: `Fundo de troco de ${e.nome}`, autor_id: ator.id, ocorrido_em: instante })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const { id } = await trx
+      .insertInto('fundo_entregador')
+      .values({ chave: d.chave, entregador_id: e.id, periodo_id: periodoId, tipo: 'entrega', valor_centavos: d.valor, movimento_caixa_id: mov.id, autor_id: ator.id, ocorrido_em: instante })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'entregador.fundo_entregar', entidade: 'fundo_entregador', entidade_id: id, depois: { entregador: e.id, valor: d.valor } });
+  });
+  avisarPedidos();
+  return carregarEntregador(db, e);
+}
+
+/** Devolução do fundo, no acerto: volta para a gaveta. Mais do que está com ele é recusado. */
+export async function devolverFundo(db: Db, ator: Ator, entregadorId: string, entrada: z.input<typeof fundoSchema>, instante = new Date()): Promise<Entregador> {
+  if (!pode(ator, 'en_dev')) throw semPermissao('Você não tem permissão para receber dinheiro dos entregadores');
+  const d = fundoSchema.parse(entrada);
+  const e = await exigirEntregador(db, entregadorId);
+  await db.transaction().execute(async (trx) => {
+    await trx.selectFrom('pessoa').select('id').where('id', '=', e.id).forUpdate().executeTakeFirst();
+    if (await trx.selectFrom('fundo_entregador').select('id').where('chave', '=', d.chave).executeTakeFirst()) return;
+    const comEle = await fundoComEntregador(trx, e.id);
+    if (d.valor > comEle) throw new ErroDeRegra('fundo_maior', comEle ? `${e.nome} está com ${reais(comEle)} de fundo de troco` : `${e.nome} não está com fundo de troco`, 409);
+    const turno = await trx.selectFrom('turno_caixa').select('id').where('fechado_em', 'is', null).forUpdate().executeTakeFirst();
+    if (!turno) throw new ErroDeRegra('caixa_fechado', 'Abra o caixa para receber o fundo de troco', 409);
+    const aberto = await trx.selectFrom('periodo_entregador').select('id').where('entregador_id', '=', e.id).where('encerrado_em', 'is', null).executeTakeFirst();
+    const mov = await trx
+      .insertInto('movimento_caixa')
+      .values({ turno_id: turno.id, tipo: 'devolucao_fundo', valor_centavos: d.valor, descricao: `Fundo de troco devolvido por ${e.nome}`, autor_id: ator.id, ocorrido_em: instante })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const { id } = await trx
+      .insertInto('fundo_entregador')
+      .values({ chave: d.chave, entregador_id: e.id, periodo_id: aberto?.id ?? null, tipo: 'devolucao', valor_centavos: d.valor, movimento_caixa_id: mov.id, autor_id: ator.id, ocorrido_em: instante })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'entregador.fundo_devolver', entidade: 'fundo_entregador', entidade_id: id, depois: { entregador: e.id, valor: d.valor, ficaComEle: comEle - d.valor } });
+  });
+  avisarPedidos();
+  return carregarEntregador(db, e);
+}
+
+// ── Comprovantes (FIN-046) ─────────────────────────────────────────────────
+
+/** Acertos já encerrados do entregador, para consultar e imprimir; o entregador vê os dele em "minhas". */
+export async function periodosDoEntregador(db: Kysely<Database>, ator: Ator, entregadorId: string): Promise<Periodo[]> {
+  if (!podeAcertar(ator) && !pode(ator, 'en_dev')) throw semPermissao();
+  await exigirEntregador(db, entregadorId);
+  const ids = await db
+    .selectFrom('periodo_entregador')
+    .select('id')
+    .where('entregador_id', '=', entregadorId)
+    .where('encerrado_em', 'is not', null)
+    .orderBy('encerrado_em', 'desc')
+    .limit(20)
+    .execute();
+  return Promise.all(ids.map((p) => carregarPeriodo(db, p.id)));
 }

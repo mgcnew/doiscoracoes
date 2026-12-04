@@ -1,5 +1,5 @@
 import type { EntregasService, EntregasState, MinhasEntregas } from '../contracts/entregas';
-import type { Entregador } from '@/domain/entregas';
+import type { EntregaResumo, Entregador } from '@/domain/entregas';
 import { ANTERIORES, ENTREGADORES, PRONTOS } from '@/mocks/entregas';
 import { createStore } from './store';
 import { mockCaixa } from './caixa';
@@ -54,7 +54,7 @@ export const mockEntregas: EntregasService = {
     if (!p) throw new Error('Pedido não está pronto');
     store.set((s) => ({ ...s, prontos: s.prontos.filter((x) => x.id !== pedidoId) }));
     mudar(entregadorId, (e) => {
-      const periodo = e.periodo ?? { id: `p-${e.id}`, desde: 'Agora', pendenciasAnteriores: 0, cienciaPor: null, entregas: [], quantidadeEntregas: 0, remuneracao: { entregas: 0, ajustes: [], devida: 0, paga: 0, aPagar: 0 }, pendente: 0, encerradoEm: null, justificativa: null };
+      const periodo = e.periodo ?? { id: `p-${e.id}`, desde: 'Agora', pendenciasAnteriores: 0, cienciaPor: null, entregas: [], quantidadeEntregas: 0, remuneracao: { entregas: 0, ajustes: [], devida: 0, paga: 0, aPagar: 0 }, pendente: 0, encerradoEm: null, justificativa: null, repasses: [], fundo: [] };
       return { ...e, periodo: { ...periodo, entregas: [...periodo.entregas, { ...p, etapa: 'entrega', hora: 'saiu 20h41' }] } };
     });
   },
@@ -99,7 +99,7 @@ export const mockEntregas: EntregasService = {
   async iniciarPeriodo(entregadorId) {
     mudar(entregadorId, (e) => ({
       ...e,
-      periodo: { id: `p-${e.id}-${Date.now()}`, desde: 'Agora', pendenciasAnteriores: e.pendenteTotal, cienciaPor: e.pendenteTotal ? 'Valdeci' : null, entregas: [], quantidadeEntregas: 0, remuneracao: { entregas: 0, ajustes: [], devida: 0, paga: 0, aPagar: 0 }, pendente: 0, encerradoEm: null, justificativa: null },
+      periodo: { id: `p-${e.id}-${Date.now()}`, desde: 'Agora', pendenciasAnteriores: e.pendenteTotal, cienciaPor: e.pendenteTotal ? 'Valdeci' : null, entregas: [], quantidadeEntregas: 0, remuneracao: { entregas: 0, ajustes: [], devida: 0, paga: 0, aPagar: 0 }, pendente: 0, encerradoEm: null, justificativa: null, repasses: [], fundo: [] },
       pendencias: e.pendencias.map((p) => ({ ...p, anterior: true })),
     }));
   },
@@ -107,7 +107,7 @@ export const mockEntregas: EntregasService = {
     const e = doPeriodo(periodoId);
     if (!e?.periodo) throw new Error('Período não encontrado');
     if (e.naRua.length) throw new Error('Ainda há entrega na rua');
-    if (e.periodo.pendente > 0 && !justificativa) throw new Error('Explique a pendência antes de encerrar');
+    if ((e.periodo.pendente > 0 || e.fundo > 0) && !justificativa) throw new Error('Explique a pendência antes de encerrar');
     const fechado = { ...e.periodo, encerradoEm: 'Hoje', justificativa };
     ANTERIORES[e.id] = [fechado, ...(ANTERIORES[e.id] ?? [])];
     mudar(e.id, (x) => ({ ...x, periodo: null, pendencias: x.pendencias.map((p) => ({ ...p, anterior: true })) }));
@@ -130,5 +130,24 @@ export const mockEntregas: EntregasService = {
       const r = x.periodo.remuneracao;
       return { ...x, periodo: { ...x.periodo, remuneracao: { ...r, ajustes: [...r.ajustes, a], devida: r.devida + a.valor, aPagar: Math.max(0, r.aPagar + a.valor) } } };
     });
+  },
+  async entregarFundo(entregadorId, f) {
+    const e = store.get().entregadores.find((x) => x.id === entregadorId);
+    if (!e) throw new Error('Entregador não encontrado');
+    mudar(entregadorId, (x) => ({ ...x, fundo: x.fundo + f.valor, periodo: x.periodo && { ...x.periodo, fundo: [...x.periodo.fundo, { tipo: 'entrega', valor: f.valor, quando: 'Agora', autor: 'Você' }] } }));
+    await mockCaixa.registrar({ hora: '18h00', kind: 'fundo', desc: `Fundo de troco de ${e.nome}`, valor: -f.valor / 100 });
+  },
+  async devolverFundo(entregadorId, f) {
+    const e = store.get().entregadores.find((x) => x.id === entregadorId);
+    if (!e || f.valor > e.fundo) throw new Error('Valor maior que o fundo com ele');
+    mudar(entregadorId, (x) => ({ ...x, fundo: x.fundo - f.valor, periodo: x.periodo && { ...x.periodo, fundo: [...x.periodo.fundo, { tipo: 'devolucao', valor: f.valor, quando: 'Agora', autor: 'Você' }] } }));
+    await mockCaixa.registrar({ hora: '22h00', kind: 'fundoVolta', desc: `Fundo de troco devolvido por ${e.nome}`, valor: f.valor / 100 });
+  },
+  async alterarEndereco(pedidoId, e) {
+    const troca = (x: EntregaResumo) => (x.id === pedidoId ? { ...x, endereco: e.endereco } : x);
+    store.set((s) => ({ ...s, prontos: s.prontos.map(troca), entregadores: s.entregadores.map((d) => normalizar({ ...d, periodo: d.periodo && { ...d.periodo, entregas: d.periodo.entregas.map(troca) } })) }));
+  },
+  async periodos(entregadorId) {
+    return ANTERIORES[entregadorId] ?? [];
   },
 };

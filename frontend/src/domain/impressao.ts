@@ -64,3 +64,46 @@ export function cupomHtml(c: Cupom): string {
     '<div class="centro">Obrigado e volte sempre!</div>',
   ].join('');
 }
+
+/** Comprovante de acerto do entregador (FIN-046): o período inteiro, sem apagar nada. Valores em centavos. */
+export interface ComprovanteAcerto {
+  restaurante: string;
+  entregador: string;
+  desde: string;
+  ate: string | null;
+  entregas: Array<{ numero: number; cliente: string; remuneracao: number }>;
+  remuneracao: { entregas: number; ajustes: Array<{ motivo: string; valor: number }>; devida: number; paga: number; aPagar: number };
+  repasses: Array<{ quando: string; meio: string; valor: number }>;
+  fundo: Array<{ quando: string; tipo: 'entrega' | 'devolucao'; valor: number }>;
+  pendente: number;
+  justificativa: string | null;
+}
+
+export function comprovanteAcertoHtml(c: ComprovanteAcerto): string {
+  const linha = (a: string, b: string, cls = '') => `<div class="linha${cls}"><span>${escapar(a)}</span><span>${escapar(b)}</span></div>`;
+  return [
+    `<h1>${escapar(c.restaurante)}</h1>`,
+    '<div class="centro grande">ACERTO DO ENTREGADOR</div>',
+    `<div class="centro">${escapar(c.entregador)}</div>`,
+    `<div class="centro">${escapar(c.desde)}${c.ate ? ` até ${escapar(c.ate)}` : ' (em aberto)'}</div>`,
+    '<hr><h2>Entregas</h2>',
+    ...c.entregas.map((e) => linha(`#${e.numero} ${e.cliente}`, reais(e.remuneracao))),
+    c.entregas.length ? '' : '<div>Nenhuma entrega concluída.</div>',
+    '<hr><h2>Remuneração</h2>',
+    linha('Pelas entregas', reais(c.remuneracao.entregas)),
+    ...c.remuneracao.ajustes.map((a) => linha(`Ajuste: ${a.motivo}`, reais(a.valor))),
+    linha('Devida', reais(c.remuneracao.devida)),
+    linha('Paga', reais(c.remuneracao.paga)),
+    linha('A pagar', reais(c.remuneracao.aPagar), ' grande'),
+    c.repasses.length ? '<hr><h2>Repasses ao restaurante</h2>' : '',
+    ...c.repasses.map((r) => linha(`${r.quando} ${r.meio}`, reais(r.valor))),
+    c.fundo.length ? '<hr><h2>Fundo de troco</h2>' : '',
+    ...c.fundo.map((f) => linha(`${f.quando} ${f.tipo === 'entrega' ? 'levou' : 'devolveu'}`, reais(f.valor))),
+    '<hr>',
+    linha('Pendente deste período', reais(c.pendente), ' grande'),
+    c.justificativa ? `<div>Obs.: ${escapar(c.justificativa)}</div>` : '',
+    '<hr>',
+    '<div>Entregador: ____________________</div>',
+    '<div>Acerto: ________________________</div>',
+  ].join('');
+}

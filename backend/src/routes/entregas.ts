@@ -4,10 +4,13 @@ import type { Db } from '../db/index.ts';
 import {
   ajustarRemuneracao,
   concluirEntrega,
+  devolverFundo,
+  entregarFundo,
   encerrarPeriodo,
   iniciarPeriodo,
   minhasEntregas,
   pagarRemuneracao,
+  periodosDoEntregador,
   receberRepasse,
   situacaoDasEntregas,
 } from '../entregas/entregas.ts';
@@ -30,6 +33,13 @@ export function rotasEntregas(app: FastifyInstance, db: Db): void {
   app.post('/entregadores/:id/repasses', auth, async (request, reply) =>
     reply.code(201).send(await receberRepasse(db, ator(request), idSchema.parse(request.params).id, request.body as never)),
   );
+  app.post('/entregadores/:id/fundo', auth, async (request, reply) =>
+    reply.code(201).send(await entregarFundo(db, ator(request), idSchema.parse(request.params).id, request.body as never)),
+  );
+  app.post('/entregadores/:id/fundo/devolucao', auth, async (request, reply) =>
+    reply.code(201).send(await devolverFundo(db, ator(request), idSchema.parse(request.params).id, request.body as never)),
+  );
+  app.get('/entregadores/:id/periodos', auth, async (request) => ({ periodos: await periodosDoEntregador(db, ator(request), idSchema.parse(request.params).id) }));
   app.post('/periodos/:id/encerrar', auth, async (request) => {
     const { justificativa } = z.object({ justificativa: z.string().nullish() }).parse(request.body ?? {});
     return encerrarPeriodo(db, ator(request), idSchema.parse(request.params).id, justificativa);

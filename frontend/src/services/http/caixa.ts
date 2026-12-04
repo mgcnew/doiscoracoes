@@ -19,7 +19,21 @@ interface TurnoApi {
   justificativaFechamento: string | null;
   movimentos: Array<{
     id: string;
-    tipo: 'suprimento' | 'sangria' | 'despesa' | 'venda' | 'devolucao_entregador' | 'reversao' | 'devolucao_cliente';
+    tipo:
+      | 'suprimento'
+      | 'sangria'
+      | 'despesa'
+      | 'venda'
+      | 'devolucao_entregador'
+      | 'reversao'
+      | 'devolucao_cliente'
+      | 'remuneracao_entregador'
+      | 'recebimento_fiado'
+      | 'repasse_funcionario'
+      | 'adiantamento'
+      | 'retirada_pessoal'
+      | 'fundo_entregador'
+      | 'devolucao_fundo';
     valor: number;
     descricao: string;
     categoria: string | null;
@@ -62,6 +76,13 @@ const KIND: Record<TurnoApi['movimentos'][number]['tipo'], CashKind> = {
   devolucao_entregador: 'devolucao',
   reversao: 'reversao',
   devolucao_cliente: 'estorno',
+  remuneracao_entregador: 'remuneracao',
+  recebimento_fiado: 'fiado',
+  repasse_funcionario: 'repasse',
+  adiantamento: 'repasse',
+  retirada_pessoal: 'retirada',
+  fundo_entregador: 'fundo',
+  devolucao_fundo: 'fundoVolta',
 };
 const TIPO: Partial<Record<CashKind, 'suprimento' | 'sangria' | 'despesa'>> = { troco: 'suprimento', sangria: 'sangria', despesa: 'despesa' };
 
