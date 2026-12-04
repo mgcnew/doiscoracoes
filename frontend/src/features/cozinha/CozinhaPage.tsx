@@ -81,7 +81,8 @@ function CozinhaPageConteudo() {
                 </span>
               </div>
               <ul className="m-0 flex flex-1 list-none flex-col gap-2.5 border-t border-dashed border-field p-0 pt-3">
-                {t.itens.map((i, k) => (
+                {/* Prato pesado já está servido: não aparece para a cozinha. */}
+                {t.itens.filter((i) => !i.pesoGramas).map((i, k) => (
                   <li key={k} className="flex flex-col gap-1">
                     <span className="text-[19px] leading-[1.25] font-semibold">
                       <span className="inline-block min-w-[34px] font-bold">{i.q}x</span>

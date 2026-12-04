@@ -40,11 +40,15 @@ export async function registrarComanda(
         .selectFrom('pedido_item')
         .select(['quantidade', 'quantidade_cancelada', 'descricao', 'observacao'])
         .where('pedido_id', '=', pedidoId)
+        // Prato pesado já está servido: não vai para a cozinha.
+        .where('peso_gramas', 'is', null)
         .orderBy('ordem')
         .execute()
     )
       .filter((i) => i.quantidade > i.quantidade_cancelada)
       .map((i) => ({ quantidade: i.quantidade - i.quantidade_cancelada, descricao: i.descricao, observacao: i.observacao }));
+  // Nada para a cozinha (só pratos pesados): nenhuma comanda sai.
+  if (!itens.length) return;
   const onde = p.canal === 'salao' ? `Mesa ${p.mesa}` : p.canal === 'balcao' ? 'Balcão' : p.canal === 'retirada' ? 'Retirada' : 'Delivery';
   const conteudo: ConteudoComanda = { numero: p.numero, onde, cliente: p.cliente_nome, hora: hora(instante), itens, observacao: tipo === 'novo' ? p.observacao : null, aviso: extra.aviso ?? null };
   await trx.insertInto('impressao').values({ pedido_id: pedidoId, tipo, conteudo: JSON.stringify(conteudo) }).execute();

@@ -33,6 +33,8 @@ const itemSchema = z.object({
   complementos: z.array(z.uuid()).max(10).default([]),
   observacao: opcional,
   desconto: descontoSchema.nullish(),
+  /** Comida por peso: o peso pesado, em gramas (até 20 kg). Só para produto por peso. */
+  pesoGramas: z.number().int().min(1).max(20_000).nullish(),
 });
 
 export const novoPedidoSchema = z
@@ -66,6 +68,8 @@ export interface ItemDoPedido {
   /** Unidades canceladas (C-Q03); a linha fica para o histórico. */
   quantidadeCancelada: number;
   descricao: string;
+  /** Comida por peso: gramas pesadas (o prato não vai para a cozinha). */
+  pesoGramas: number | null;
   unitario: number;
   desconto: number;
   descontoMotivo: string | null;
@@ -152,6 +156,7 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
         quantidade: i.quantidade,
         quantidadeCancelada: i.quantidade_cancelada,
         descricao: i.descricao,
+        pesoGramas: i.peso_gramas,
         unitario: i.unitario_centavos,
         desconto: i.desconto_centavos,
         descontoMotivo: i.desconto_motivo,
@@ -289,6 +294,7 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
 
   const itens = (await calcularLinhas(db, ator, d.canal, d.itens, instante)).map((l, ordem) => ({ ...l, ordem }));
 
+  const soPeso = itens.length > 0 && itens.every((l) => l.peso_gramas);
   const id = await db.transaction().execute(async (trx) => {
     const { valor: numero } = await trx
       .updateTable('contador')
@@ -320,10 +326,12 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
         taxa_entrega_motivo: taxaMotivo,
         distancia_metros: distancia,
         observacao: d.observacao,
-        etapa: 'preparo',
+        // Só pratos pesados: já estão servidos, o pedido entra pronto e não passa pela cozinha.
+        etapa: soPeso ? 'pronto' : 'preparo',
         criado_por: ator.id,
         criado_em: instante,
         preparo_em: instante,
+        pronto_em: soPeso ? instante : null,
         // Na mesa, a taxa de serviço é da comanda; o consumo do funcionário não tem serviço.
         servico_centesimos: d.canal === 'salao' || funcionario ? 0 : await servicoDoCanal(trx, d.canal),
         consumo_funcionario_id: funcionario?.id ?? null,
@@ -528,7 +536,7 @@ export async function cancelarItem(db: Db, ator: Ator, pedidoId: string, itemId:
     }
     // INT-003: a cozinha já recebeu a comanda; o cancelamento sai impresso para ela parar.
     if (p.etapa === 'preparo' || p.etapa === 'pronto') {
-      await registrarComanda(trx, pedidoId, 'cancelamento', { itens: [{ quantidade: qtd, descricao: item.descricao, observacao: null }], aviso: `Cancelado: ${m}` });
+      if (!item.peso_gramas) await registrarComanda(trx, pedidoId, 'cancelamento', { itens: [{ quantidade: qtd, descricao: item.descricao, observacao: null }], aviso: `Cancelado: ${m}` });
     }
     await registrarAviso(trx, pedidoId, Number(ativos.n) === 0 ? 'cancelado' : 'alterado');
     await sincronizarPedido(trx, pedidoId, ator.id);
@@ -599,7 +607,7 @@ export async function acrescentarItens(db: Db, ator: Ator, pedidoId: string, ite
       .values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Acrescentado: ${resumo}${destacar ? (p.etapa === 'entrega' ? ' (com o entregador na rua)' : ' (depois de pronto)') : ''}` })
       .execute();
     if (p.etapa !== 'aguardando') {
-      await registrarComanda(trx, pedidoId, 'acrescimo', { itens: linhas.map((l) => ({ quantidade: l.quantidade, descricao: l.descricao, observacao: l.observacao ?? null })), aviso: 'Acréscimo ao pedido' }, instante);
+      await registrarComanda(trx, pedidoId, 'acrescimo', { itens: linhas.filter((l) => !l.peso_gramas).map((l) => ({ quantidade: l.quantidade, descricao: l.descricao, observacao: l.observacao ?? null })), aviso: 'Acréscimo ao pedido' }, instante);
     }
     await registrarAviso(trx, pedidoId, 'alterado');
     await sincronizarPedido(trx, pedidoId, ator.id);
@@ -689,26 +697,35 @@ export async function calcularLinhas(db: Db, ator: Ator | null, canal: Canal, it
   const linhas: Array<Omit<Insertable<PedidoItemTable>, 'pedido_id' | 'ordem'>> = [];
   for (const i of itens) {
     const c = await calcularItem(db, { canal, sabores: i.sabores, tamanhoId: i.tamanhoId, complementos: i.complementos }, instante);
+    // Comida por peso (decisões de 04/12/2026): peso digitado × preço do quilo, ao centavo mais próximo; um prato por linha.
+    if (c.porPeso && !i.pesoGramas) throw new ErroDeRegra('peso_obrigatorio', `${c.descricao}: informe o peso`);
+    if (!c.porPeso && i.pesoGramas) throw new ErroDeRegra('peso_invalido', `${c.descricao} não é vendido por peso`);
+    if (c.porPeso && (i.quantidade !== 1 || i.complementos.length)) throw new ErroDeRegra('peso_invalido', 'Cada pesagem entra como um item, sem adicionais');
+    const unitario = c.porPeso && i.pesoGramas ? Math.round((c.unitario * i.pesoGramas) / 1000) : c.unitario;
     const final = i.desconto
-      ? aplicarDescontoManual(c.unitario, i.desconto.tipo === 'valor' ? { tipo: 'valor', centavos: i.desconto.valor } : { tipo: 'percentual', centesimos: i.desconto.valor })
-      : c.unitario;
+      ? aplicarDescontoManual(unitario, i.desconto.tipo === 'valor' ? { tipo: 'valor', centavos: i.desconto.valor } : { tipo: 'percentual', centesimos: i.desconto.valor })
+      : unitario;
     linhas.push({
       quantidade: i.quantidade,
-      descricao: c.descricao,
+      descricao: c.porPeso && i.pesoGramas ? `${c.descricao}, ${kg(i.pesoGramas)}` : c.descricao,
       variacoes: c.variacoes,
       complementos: i.complementos,
-      unitario_centavos: c.unitario,
+      unitario_centavos: unitario,
       promocoes: JSON.stringify(c.sabores.flatMap((s) => (s.promocao ? [s.promocao] : []))),
-      desconto_centavos: c.unitario - final,
+      desconto_centavos: unitario - final,
       desconto_motivo: i.desconto?.motivo ?? null,
       desconto_por: i.desconto && ator ? ator.id : null,
       observacao: i.observacao,
       // C-12: o produto de um sabor só liga a venda ao estoque.
       produto_id: i.sabores.length === 1 ? (i.sabores[0] ?? null) : null,
+      peso_gramas: c.porPeso ? (i.pesoGramas ?? null) : null,
     });
   }
   return linhas;
 }
+
+/** "0,532 kg" */
+const kg = (gramas: number) => `${(gramas / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })} kg`;
 
 export const soDigitos = (t: string | null | undefined) => (t ? t.replace(/\D/g, '') || null : null);
 
@@ -845,6 +862,7 @@ export async function transferirItem(db: Db, ator: Ator, pedidoId: string, itemI
         desconto_por: item.desconto_por,
         observacao: item.observacao,
         produto_id: item.produto_id,
+        peso_gramas: item.peso_gramas,
       })
       .execute();
     await trx.updateTable('pedido_item').set({ quantidade_cancelada: item.quantidade_cancelada + qtd }).where('id', '=', itemId).execute();

@@ -10,6 +10,8 @@ import { services } from '@/services';
 import type { CatalogCat, CatalogProduct, Catalogo } from '@/domain/catalogo';
 import type { Catalogo as CatalogoCompleto, ItemMontado } from '@/domain/produtos';
 import { MontarItem } from './MontarItem';
+import { PesoModal } from './PesoModal';
+import { textoKg, valorDoPeso } from '@/domain/peso';
 import type { ContextoNovoPedido } from '@/services/contracts/pedidos';
 import type { Order, OrderType } from '@/domain/pedidos';
 import { brl, brlInput, parseBRL } from '@/lib/format';
@@ -21,6 +23,8 @@ interface CartLine {
   obs: string;
   /** Pizza montada (meio a meio, borda, desconto): nome e preço próprios, não os da lista. */
   montado?: { nome: string; preco: number; item: ItemMontado };
+  /** Comida por peso: cada pesagem é uma linha, com o produto e as gramas. */
+  peso?: { ref: string; nome: string; preco: number; gramas: number };
 }
 
 // A comanda de exemplo do design só existe na demonstração; com a API começa vazia.
@@ -94,7 +98,8 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   };
   const [erro, setErro] = useState('');
   const byId = (id: string) => produtos.find((p) => p.id === id);
-  const linha = (c: CartLine) => (c.montado ? { nome: c.montado.nome, preco: c.montado.preco } : byId(c.id));
+  const linha = (c: CartLine) => (c.montado ? { nome: c.montado.nome, preco: c.montado.preco } : c.peso ? { nome: c.peso.nome, preco: c.peso.preco } : byId(c.id));
+  const [pesando, setPesando] = useState<CatalogProduct | null>(null);
   const [montando, setMontando] = useState<{ produtoId: string; tamanhoId: string } | null>(null);
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -140,7 +145,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), taxa: fee, motivoTaxa: motivoTaxa.trim() || undefined, ...(descontoFrete > 0 && { descontoEntrega: { valor: descontoFrete, motivo: descontoMotivo.trim() } }) } : undefined,
         itens: cart.map((c) => {
           const p = linha(c);
-          return { q: c.q, nome: p?.nome ?? c.id, preco: p?.preco ?? 0, obs: c.obs, ref: c.id, ...(c.montado && { item: c.montado.item }) };
+          return { q: c.q, nome: p?.nome ?? c.id, preco: p?.preco ?? 0, obs: c.obs, ref: c.peso ? c.peso.ref : c.id, ...(c.montado && { item: c.montado.item }), ...(c.peso && { pesoGramas: c.peso.gramas }) };
         }),
         imprimirComanda: print,
       });
@@ -360,7 +365,8 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                   onClick={() => {
                     // Pizza ("produto|tamanho") abre o Montar pizza; o resto entra direto.
                     const [produtoId, tamanhoId] = p.id.split('|');
-                    if (produtoId && tamanhoId) setMontando({ produtoId, tamanhoId });
+                    if (p.porPeso) setPesando(p);
+                    else if (produtoId && tamanhoId) setMontando({ produtoId, tamanhoId });
                     else add(p.id);
                   }}
                   className={cx(
@@ -370,7 +376,10 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                 >
                   <span className="text-15 leading-[1.3] font-semibold">{p.nome}</span>
                   <span className="flex w-full items-center justify-between gap-1.5">
-                    <span className="font-bold">{brl(p.preco)}</span>
+                    <span className="font-bold">
+                      {brl(p.preco)}
+                      {p.porPeso && <span className="text-13 font-medium text-meta">/kg</span>}
+                    </span>
                     {f.tag && <span className={cx('rounded-full px-2 py-0.5 text-12 font-bold', f.cls)}>{f.tag}</span>}
                     {qty > 0 && (
                       <span className="flex h-[26px] min-w-[26px] items-center justify-center rounded-[13px] bg-wine px-1.5 text-13 font-bold text-white">{qty}</span>
@@ -401,6 +410,15 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                     <span className="font-semibold">{p.nome}</span>
                     <span className="font-semibold whitespace-nowrap">{brl(p.preco * c.q)}</span>
                   </div>
+                  {c.peso ? (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-13 text-meta">Pesado, não vai para a cozinha</span>
+                      <button type="button" onClick={() => setCart((cs) => cs.filter((x) => x.id !== c.id))} className="flex h-10 items-center gap-1.5 border-0 bg-transparent px-2.5 text-14 font-semibold text-wine">
+                        <Icon name="lixeira" size={16} />
+                        Tirar
+                      </button>
+                    </div>
+                  ) : (
                   <div className="flex items-center justify-between gap-2">
                     <span className="flex items-center rounded-12 border-[1.5px] border-field">
                       <button
@@ -424,6 +442,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                       {isEditing ? 'Pronto' : c.obs ? 'Editar obs.' : 'Observação'}
                     </button>
                   </div>
+                  )}
                   {isEditing && (
                     <label className="flex flex-col gap-1 text-13 font-semibold">
                       Observação para a cozinha
@@ -478,6 +497,18 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         </aside>
       </div>
 
+      {pesando && (
+        <PesoModal
+          nome={pesando.nome}
+          precoKg={pesando.preco}
+          onClose={() => setPesando(null)}
+          onConfirm={(gramas) => {
+            const p = pesando;
+            setPesando(null);
+            setCart((cs) => [...cs, { id: `peso-${++seqMontado}`, q: 1, obs: '', peso: { ref: p.id, nome: `${p.nome}, ${textoKg(gramas)}`, preco: valorDoPeso(p.preco, gramas), gramas } }]);
+          }}
+        />
+      )}
       {montando && (
         <MontarItem
           // Um painel novo para cada pizza tocada: o estado começa do sabor e tamanho escolhidos.

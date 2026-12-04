@@ -12,6 +12,8 @@ export interface CatalogProduct {
   flag: CatalogFlag;
   /** Produto de um turno só (horário por produto). */
   soNo?: 'almoco' | 'noite';
+  /** Comida por peso: `preco` é o do quilo e o peso é digitado ao lançar. */
+  porPeso?: boolean;
 }
 
 export interface Catalogo {
@@ -28,7 +30,7 @@ export function catalogoPlano(c: CatalogoCompleto, turnoAgora: 'almoco' | 'noite
   for (const cat of c.categorias) {
     for (const p of cat.produtos) {
       for (const v of p.variacoes) {
-        const grupo: CatalogCat = v.tamanho ? (/m[eé]dia/i.test(v.tamanho.nome) ? 'M' : 'G') : /bebida/i.test(cat.nome) ? 'B' : 'R';
+        const grupo: CatalogCat = v.tamanho ? (/m[eé]dia/i.test(v.tamanho.nome) ? 'M' : 'G') : /bebida/i.test(cat.nome) && p.tipo !== 'peso' ? 'B' : 'R';
         produtos.push({
           id: v.tamanho ? `${p.id}|${v.tamanho.id}` : p.id,
           cat: grupo,
@@ -37,6 +39,7 @@ export function catalogoPlano(c: CatalogoCompleto, turnoAgora: 'almoco' | 'noite
           // Fora do turno do produto: marcado, mas a equipe vende (decisão de 03/12/2026).
           flag: !p.disponivel ? 'indisp' : turnoAgora && !p.turnos.includes(turnoAgora) ? 'horario' : '',
           ...(p.turnos.length === 1 && { soNo: p.turnos[0] }),
+          ...(p.tipo === 'peso' && { porPeso: true }),
         });
       }
     }

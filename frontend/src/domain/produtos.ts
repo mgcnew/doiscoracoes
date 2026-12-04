@@ -37,7 +37,7 @@ export interface Produto {
   nome: string;
   descricao: string | null;
   /** Pizza: preço por tamanho e meio a meio. Item: preço único. */
-  tipo: 'pizza' | 'item';
+  tipo: 'pizza' | 'item' | 'peso';
   disponivel: boolean;
   controlaEstoque: boolean;
   /** C-12: item de estoque que a venda baixa e quantas unidades (milésimos) por unidade vendida. */
@@ -109,7 +109,7 @@ export interface DadosProduto {
 
 export interface NovoProduto extends DadosProduto {
   categoriaId: string;
-  tipo: 'pizza' | 'item';
+  tipo: 'pizza' | 'item' | 'peso';
   precos: PrecoDe[];
 }
 

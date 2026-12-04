@@ -17,6 +17,8 @@ export interface OrderItem {
   /** Com a API: id do item no pedido e unidades já canceladas (C-Q03). */
   itemId?: string;
   cancelados?: number;
+  /** Comida por peso: gramas pesadas (o prato não vai para a cozinha). */
+  pesoGramas?: number;
 }
 
 export interface TimelineEvent {

@@ -31,7 +31,7 @@ interface PedidoApi {
   preparoEm: string | null;
   prontoEm: string | null;
   saiuEm: string | null;
-  itens: Array<{ id: string; quantidade: number; quantidadeCancelada: number; descricao: string; unitario: number; desconto: number; observacao: string | null; total: number }>;
+  itens: Array<{ id: string; quantidade: number; quantidadeCancelada: number; descricao: string; unitario: number; desconto: number; observacao: string | null; total: number; pesoGramas?: number | null }>;
   alteradoEm: string | null;
   eventos: Array<{ em: string; evento: string; autor: string | null }>;
 }
@@ -88,6 +88,7 @@ export function paraOrder(p: PedidoApi): Order {
         status: p.etapa === 'concluido' ? 'servido' : 'cozinha',
         itemId: i.id,
         cancelados: i.quantidadeCancelada,
+        ...(i.pesoGramas && { pesoGramas: i.pesoGramas }),
       })),
     ...(p.alteradoEm && { alterado: true }),
     pag: situacaoDoPagamento(p),
@@ -177,11 +178,11 @@ const uuid = (numero: number) => {
  * Item do pedido no backend: o item montado (meio a meio, bordas, desconto) ou a linha simples
  * "produtoId|tamanhoId" (só "produtoId" no item de preço único).
  */
-function itemApi(ref: string | undefined, q: number, obs?: string, montado?: ItemMontado) {
+function itemApi(ref: string | undefined, q: number, obs?: string, montado?: ItemMontado, pesoGramas?: number) {
   if (montado) return { quantidade: q, ...montado, observacao: obs || null };
   if (!ref) throw new Error('Item sem produto do catálogo');
   const [produtoId, tamanhoId] = ref.split('|');
-  return { quantidade: q, sabores: [produtoId], tamanhoId: tamanhoId || null, observacao: obs || null };
+  return { quantidade: q, sabores: [produtoId], tamanhoId: tamanhoId || null, observacao: obs || null, ...(pesoGramas && { pesoGramas }) };
 }
 
 export const httpPedidos: PedidosService = {
@@ -235,7 +236,7 @@ export const httpPedidos: PedidosService = {
       taxaEntregaCentavos: input.tipo === 'delivery' ? Math.round((input.cliente?.taxa ?? 0) * 100) : null,
       taxaEntregaMotivo: input.tipo === 'delivery' ? input.cliente?.motivoTaxa || null : null,
       descontoEntrega: input.tipo === 'delivery' && input.cliente?.descontoEntrega ? { valor: Math.round(input.cliente.descontoEntrega.valor * 100), motivo: input.cliente.descontoEntrega.motivo } : null,
-      itens: input.itens.map((i) => itemApi(i.ref, i.q, i.obs, i.item)),
+      itens: input.itens.map((i) => itemApi(i.ref, i.q, i.obs, i.item, i.pesoGramas)),
     });
     await recarregar();
     return paraOrder(p);
@@ -244,7 +245,7 @@ export const httpPedidos: PedidosService = {
   async addItems(id, itens) {
     const mesa = ultimaMesa.get(id);
     if (!mesa) throw new Error('Só pedidos de mesa recebem itens novos');
-    await api('POST', '/pedidos', { canal: 'salao', mesa, itens: itens.map((i) => itemApi(i.ref, i.q, i.obs)) });
+    await api('POST', '/pedidos', { canal: 'salao', mesa, itens: itens.map((i) => itemApi(i.ref, i.q, i.obs, undefined, i.pesoGramas)) });
     await recarregar();
   },
   async history() {

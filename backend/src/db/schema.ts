@@ -78,7 +78,8 @@ export interface ProdutoTable {
   categoria_id: string;
   nome: string;
   descricao: string | null;
-  tipo: 'pizza' | 'item';
+  /** 'peso': o preço é do quilo e o item do pedido leva o peso (comida por peso). */
+  tipo: 'pizza' | 'item' | 'peso';
   disponivel: Generated<boolean>;
   controla_estoque: Generated<boolean>;
   /** C-12: item de estoque que a venda baixa, e quantas unidades (milésimos) por unidade vendida. */
@@ -227,6 +228,8 @@ export interface PedidoItemTable {
   quantidade_cancelada: Generated<number>;
   /** Produto de um sabor só (item ou pizza inteira): liga a venda ao estoque (C-12). */
   produto_id: ColumnType<string | null, string | null | undefined, string | null>;
+  /** Comida por peso: o peso pesado, em gramas; o valor unitário já é peso × preço do quilo. */
+  peso_gramas: ColumnType<number | null, number | null | undefined, number | null>;
 }
 
 export interface PedidoEventoTable {

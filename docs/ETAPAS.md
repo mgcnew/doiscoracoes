@@ -57,6 +57,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 03/12/2026 | — | Entregadores (ENT-002): fundo de troco pela gaveta, devolvido no acerto; mudar o endereço recalcula a taxa e a remuneração; comprovante de acerto na tela e na bobina; Caixa passa a mostrar todos os tipos de movimento |
 | 03/12/2026 | — | Estoque ligado à venda (EST-001): baixa automática ao ir para preparo e devolução no cancelamento; cardápio público esconde o que acabou; validade com aviso no Início e no Estoque; consumo de funcionário no Novo pedido, como débito dele; Configurações → Estoque e validade |
 | 03/12/2026 | — | Horários (HOR-001): produto de outro turno some do cardápio digital e fica marcado para a equipe; feriados e datas especiais em Configurações → Horários; aviso no cardápio dos próximos 7 dias |
+| 04/12/2026 | — | Comida por peso (VEN-001): produto por peso com preço do quilo; o peso é digitado por quem pesa, na mesa do garçom, no Novo pedido ou no caixa; o prato não vai para a cozinha. A mesa do garçom passa a acrescentar qualquer categoria. Telas do celular: tabelas em cartões e filtros em listas suspensas |
 
 ## Pendências deixadas pelas etapas
 

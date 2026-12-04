@@ -12,6 +12,9 @@ import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
+import type { CatalogCat, CatalogProduct } from '@/domain/catalogo';
+import { PesoModal } from '../pedidos/PesoModal';
+import { textoKg, valorDoPeso } from '@/domain/peso';
 
 /** Linha da conta da mesa; com a API, sabe de qual pedido e item veio (para cancelar). */
 type LinhaDaConta = { descricao: string; valor: number; status?: OrderItem['status']; pedido?: number; item?: OrderItem };
@@ -115,7 +118,8 @@ export function MesaPage() {
   const [mudando, setMudando] = useState(false);
   const [view, setView] = useState<'mesa' | 'add'>('mesa');
   const [extra, setExtra] = useState<Draft[]>([]);
-  const [cat, setCat] = useState<'pz' | 'bb'>('bb');
+  const [cat, setCat] = useState<CatalogCat | null>(null);
+  const [pesando, setPesando] = useState<CatalogProduct | null>(null);
 
   if (!order) {
     return (
@@ -135,7 +139,7 @@ export function MesaPage() {
 
   const send = async () => {
     try {
-      await services.pedidos.addItems(order.id, extra.map(({ id, q, nome, preco }) => ({ q, nome, preco, status: 'cozinha', ref: id })));
+      await services.pedidos.addItems(order.id, extra.map(({ id, q, nome, preco, ref, pesoGramas }) => ({ q, nome, preco, status: 'cozinha', ref: ref ?? id, ...(pesoGramas && { pesoGramas }) })));
       setExtra([]);
       toast.show({ message: `Itens da mesa ${n} enviados. A comanda saiu na cozinha.` });
     } catch (e) {
@@ -144,7 +148,10 @@ export function MesaPage() {
   };
 
   if (view === 'add') {
-    const products = (catalogo?.produtos ?? []).filter((p) => (cat === 'pz' ? p.cat === 'G' || p.cat === 'M' : p.cat === 'B') && p.flag !== 'indisp');
+    // Todas as categorias do cardápio (antes só pizzas e bebidas); a comida por peso pede o peso.
+    const categorias = (catalogo?.categorias ?? []).filter((c) => catalogo?.produtos.some((p) => p.cat === c.id));
+    const atual = cat ?? categorias[0]?.id ?? 'G';
+    const products = (catalogo?.produtos ?? []).filter((p) => p.cat === atual && p.flag !== 'indisp');
     return (
       <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col">
         <div className="flex items-center gap-1 px-2 py-2.5">
@@ -152,18 +159,13 @@ export function MesaPage() {
           <h1 className="m-0 font-display text-22 font-semibold">Adicionar na mesa {n}</h1>
         </div>
         <div role="group" aria-label="Categorias" className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-2">
-          {(
-            [
-              ['pz', 'Pizzas'],
-              ['bb', 'Bebidas'],
-            ] as const
-          ).map(([id, label]) => (
+          {categorias.map(({ id, label }) => (
             <button
               key={id}
               type="button"
-              aria-pressed={id === cat}
+              aria-pressed={id === atual}
               onClick={() => setCat(id)}
-              className={cx('h-10 flex-none rounded-full border px-4 text-14', id === cat ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface text-ink')}
+              className={cx('h-10 flex-none rounded-full border px-4 text-14 whitespace-nowrap', id === atual ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface text-ink')}
             >
               {label}
             </button>
@@ -176,12 +178,15 @@ export function MesaPage() {
               <div key={p.id} className="flex items-center gap-3 border-b border-line-2 py-3">
                 <span className="flex flex-1 flex-col">
                   <span className="font-semibold">{p.nome}</span>
-                  <span className="text-14 text-body">{brl(p.preco)}</span>
+                  <span className="text-14 text-body">
+                    {brl(p.preco)}
+                    {p.porPeso && ' o quilo'}
+                  </span>
                 </span>
                 <button
                   type="button"
                   aria-label={`Adicionar ${p.nome}`}
-                  onClick={() => add(p.id, p.nome, p.preco)}
+                  onClick={() => (p.porPeso ? setPesando(p) : add(p.id, p.nome, p.preco))}
                   className={cx('h-12 min-w-12 rounded-12 text-20 font-bold', q ? 'border-0 bg-wine text-white' : 'border-[1.5px] border-wine bg-surface text-wine')}
                 >
                   {q || '+'}
@@ -190,6 +195,18 @@ export function MesaPage() {
             );
           })}
         </div>
+        {pesando && (
+          <PesoModal
+            nome={pesando.nome}
+            precoKg={pesando.preco}
+            onClose={() => setPesando(null)}
+            onConfirm={(gramas) => {
+              const p = pesando;
+              setPesando(null);
+              setExtra((x) => [...x, { id: `peso-${p.id}-${x.length}`, ref: p.id, q: 1, nome: `${p.nome}, ${textoKg(gramas)}`, preco: valorDoPeso(p.preco, gramas), pesoGramas: gramas }]);
+            }}
+          />
+        )}
         <div className="sticky bottom-[84px] mx-3 mb-5 md:bottom-5">
           <button type="button" onClick={() => setView('mesa')} className="h-14 w-full rounded-16 border-0 bg-ink text-16 font-semibold text-white">
             {nNew ? `Voltar para a mesa com ${nNew} ${nNew === 1 ? 'item novo' : 'itens novos'}` : 'Voltar para a mesa'}

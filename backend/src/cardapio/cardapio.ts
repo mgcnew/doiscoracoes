@@ -59,12 +59,13 @@ export async function cardapioPublico(db: Kysely<Database>, canal: 'retirada' | 
   const [base, semSaldo, h] = await Promise.all([montarCatalogo(db, { canal, instante }), produtosSemSaldo(db), horarios(db)]);
   const horario = situacaoDoHorario(h, instante);
   // Horário por produto (decisão de 03/12/2026): aberto, o produto de outro turno some do cardápio.
+  // Comida por peso só é vendida no salão e no balcão, depois de pesada: não aparece para o cliente.
   const turno = turnoDeVenda(horario.turno?.id);
   // C-Q11: produto controlado sem saldo aparece como indisponível para o cliente.
   const catalogo = {
     ...base,
     categorias: base.categorias
-      .map((c) => ({ ...c, produtos: c.produtos.filter((p) => !turno || p.turnos.includes(turno)).map((p) => (semSaldo.has(p.id) ? { ...p, disponivel: false } : p)) }))
+      .map((c) => ({ ...c, produtos: c.produtos.filter((p) => p.tipo !== 'peso' && (!turno || p.turnos.includes(turno))).map((p) => (semSaldo.has(p.id) ? { ...p, disponivel: false } : p)) }))
       .filter((c) => c.produtos.length > 0),
   };
   return {

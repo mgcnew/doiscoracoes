@@ -21,7 +21,7 @@ export interface NewOrderInput {
   /** C-Q14: balcão que o funcionário leva; vira débito dele, sem taxa de serviço. */
   consumoFuncionarioId?: string;
   cliente?: { nome: string; tel: string; endereco: string; taxa: number; motivoTaxa?: string; /** C-Q04: frete grátis ou desconto na taxa, com motivo (CLI-001: quem dá desconto). */ descontoEntrega?: { valor: number; motivo: string } };
-  itens: Array<Required<Pick<OrderItem, 'q' | 'nome' | 'preco'>> & { obs?: string; ref?: string; item?: ItemMontado }>;
+  itens: Array<Required<Pick<OrderItem, 'q' | 'nome' | 'preco'>> & { obs?: string; ref?: string; item?: ItemMontado; pesoGramas?: number }>;
   imprimirComanda: boolean;
   /** Pedidos do cardápio digital entram aguardando confirmação. */
   origem?: 'salao' | 'cardapio';

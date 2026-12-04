@@ -137,7 +137,7 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
                 <button type="button" onClick={() => setSel({ tipo: 'editar', id: p.id })} className="flex min-w-0 flex-1 flex-col items-start gap-0.5 border-0 bg-transparent p-0 text-left text-ink">
                   <span className="font-semibold">{p.nome}</span>
                   <span className="text-14 text-body tabular-nums">
-                    {p.variacoes.map((v) => `${v.tamanho ? `${v.tamanho.nome} ` : ''}${brlCentavos(v.preco)}`).join(' · ')}
+                    {p.variacoes.map((v) => `${v.tamanho ? `${v.tamanho.nome} ` : ''}${brlCentavos(v.preco)}${p.tipo === 'peso' ? ' o quilo' : ''}`).join(' · ')}
                   </span>
                   <span className="text-13 text-meta">
                     {p.turnos.length === TURNOS.length ? 'Almoço e noite' : `Só ${TURNO_LABEL[p.turnos[0] ?? 'almoco'].toLowerCase()}`}
@@ -185,6 +185,7 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
                         {v.promocao && <span className="text-13 text-meta line-through">{brlCentavos(v.base)}</span>}
                         <span className={cx('font-semibold', v.promocao && 'text-wine')} title={v.promocao ? `Promoção: ${v.promocao.nome}` : undefined}>
                           {brlCentavos(v.preco)}
+                          {p.tipo === 'peso' && <span className="text-13 font-normal text-meta">/kg</span>}
                         </span>
                       </span>
                     ))}
@@ -262,7 +263,7 @@ function EditPanel({
   const pending = usePending();
   const novo = !produto;
   const [categoriaId, setCategoriaId] = useState(categoriaInicial ?? catalogo.categorias[0]?.id ?? '');
-  const [tipo, setTipo] = useState<'pizza' | 'item'>(produto?.tipo ?? 'item');
+  const [tipo, setTipo] = useState<'pizza' | 'item' | 'peso'>(produto?.tipo ?? 'item');
   const [nome, setNome] = useState(produto?.nome ?? '');
   const [descricao, setDescricao] = useState(produto?.descricao ?? '');
   // Um campo por tamanho na pizza; a chave '' é o preço único do item.
@@ -278,7 +279,7 @@ function EditPanel({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const campos = tipo === 'pizza' ? catalogo.tamanhos.map((t) => ({ key: t.id, label: `Preço ${t.nome.toLowerCase()}` })) : [{ key: '', label: 'Preço' }];
+  const campos = tipo === 'pizza' ? catalogo.tamanhos.map((t) => ({ key: t.id, label: `Preço ${t.nome.toLowerCase()}` })) : [{ key: '', label: tipo === 'peso' ? 'Preço do quilo' : 'Preço' }];
 
   const save = async () => {
     if (!nome.trim()) return setError('O produto precisa de um nome.');
@@ -347,13 +348,14 @@ function EditPanel({
           <SelectField label="Categoria" value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} options={catalogo.categorias.map((c) => ({ value: c.id, label: c.nome }))} />
           <div className="flex flex-col gap-1.5">
             <span className="text-14 font-semibold">Como é vendido</span>
-            <Segmented<'pizza' | 'item'>
+            <Segmented<'pizza' | 'item' | 'peso'>
               label="Como é vendido"
               value={tipo}
               onChange={setTipo}
               options={[
                 { value: 'item', label: 'Preço único' },
                 { value: 'pizza', label: 'Pizza, por tamanho' },
+                { value: 'peso', label: 'Por peso (kg)' },
               ]}
             />
           </div>

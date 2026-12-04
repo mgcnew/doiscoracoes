@@ -38,6 +38,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.21 | 03/12/2026 | Entregadores (ENT-002), com decisões do proprietário de 03/12/2026: fundo de troco pela gaveta do caixa e devolvido no acerto (FIN-049), mudança de endereço recalculando a taxa pela rota (FIN-039), comprovante de acerto na tela e impresso (FIN-046) |
 | 1.22 | 03/12/2026 | Estoque ligado à venda (EST-001), com decisões do proprietário de 03/12/2026: baixa automática de N unidades ao ir para preparo, proteção do cardápio público ligada, validade com aviso 3 dias antes sem bloqueio, consumo de funcionário como pedido de balcão (C-Q14 implementada). Parâmetros da seção 6 preenchidos |
 | 1.23 | 03/12/2026 | Horário por produto e datas especiais (HOR-001), com decisões do proprietário de 03/12/2026 |
+| 1.24 | 04/12/2026 | Comida por peso (VEN-001), com decisões do proprietário de 04/12/2026; o garçom acrescenta qualquer categoria na mesa |
 
 ### Limites de integridade desta versão
 
@@ -202,6 +203,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 
 | ID | Regra | Origem | Estado |
 |----|-------|--------|--------|
+| VEN-001 | **Comida por peso** (decisões do proprietário em 04/12/2026; não constava da Base nem do pacote de decisões). (a) O produto pode ser vendido **por peso**: tem um preço do quilo, cadastrado em Produtos e cardápio, e as promoções valem sobre ele. (b) **Quem pesa lança**: na balança do balcão, o garçom pelo celular (na mesa ou no Novo pedido) ou o caixa pelo computador digita o **peso em quilos** que a balança mostra (a tara do prato é da balança); o sistema calcula **peso × preço do quilo, arredondado ao centavo mais próximo**. Cada pesagem é um item do pedido, com o peso guardado; até 20 kg por pesagem. (c) O prato pesado **não vai para a cozinha**: não sai na comanda nem aparece na tela da cozinha; pedido só de pratos pesados já entra pronto. (d) Não aparece no cardápio digital do cliente. (e) A ligação direta com a balança fica para depois (seção 8); a marmita continua com preço fixo por tamanho. | [R03] (resposta do proprietário em 04/12/2026) | aprovada; implementada em 04/12/2026 |
 | D-02 | Promoções e preços respeitam os canais de venda configurados; catálogo e preços centralizados. | [PT] | aprovada |
 | C-10 | Tamanhos são variações com preço; bordas e adicionais têm preço e compatibilidade próprios. Pizza meio a meio: ~~pelo sabor mais caro no tamanho escolhido~~ → ver C-Q13. | [PT] | aprovada com alteração (C-Q13) |
 | C-11 | Promoções para qualquer produto ou variação, com desconto percentual ou preço fixo, vigência, dias, horários e canais. | [PT] | aprovada |
@@ -564,6 +566,7 @@ Nenhum item. O backend foi autorizado em 02/12/2026 (DEC-13).
 |---|------|----------|-------------------------------------|
 | 13 | Texto original integral de FIN-001 a FIN-056 e de C-Q09, C-Q10, C-Q12, C-Q16.1, C-Q16.3 e C-Q16.5 | Fonte documental | Valem os resumos; podem refinar critérios de aceite |
 | 14 | Validação fiscal, contábil e trabalhista da FIN-058, da FIN-059 e da regularização da FIN-063 | Profissional externo | Relatórios são gerenciais, não oficiais |
+| 22 | **Ligação com a balança** (VEN-001 e): ler o peso direto da balança do balcão (modelo e conexão a informar) em vez de digitar | Proprietário | Quando a equipe pedir | Pendente |
 
 ---
 

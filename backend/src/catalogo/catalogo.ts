@@ -43,7 +43,7 @@ export interface ProdutoCatalogo {
   id: string;
   nome: string;
   descricao: string | null;
-  tipo: 'pizza' | 'item';
+  tipo: 'pizza' | 'item' | 'peso';
   disponivel: boolean;
   controlaEstoque: boolean;
   /** C-12: item de estoque que a venda baixa e quantas unidades (milésimos) por unidade vendida. */
@@ -137,6 +137,8 @@ export type ItemPedido = z.input<typeof itemSchema>;
 export interface ItemCalculado extends PrecoItem {
   descricao: string;
   variacoes: string[];
+  /** Produto vendido por peso: `unitario` é o preço do quilo. */
+  porPeso: boolean;
 }
 
 /**
@@ -208,6 +210,7 @@ export async function calcularItem(db: Kysely<Database>, entrada: ItemPedido, in
     ...calculado,
     descricao: [tamanho ? `${nomes}, ${tamanho}` : nomes, extras].filter(Boolean).join(' + '),
     variacoes: lista.map((l) => l.variacaoId),
+    porPeso: primeiro.tipo === 'peso',
   };
 }
 
@@ -245,7 +248,7 @@ export const produtoSchema = z.object({
   categoriaId: id,
   nome: texto,
   descricao: opcional,
-  tipo: z.enum(['pizza', 'item']),
+  tipo: z.enum(['pizza', 'item', 'peso']),
   controlaEstoque: z.boolean().default(false),
   estoqueItemId: id.nullish(),
   /** Milésimos: 1000 = uma unidade do item por unidade vendida. */
@@ -255,10 +258,13 @@ export const produtoSchema = z.object({
   precos: precosSchema,
 });
 
-function conferirPrecos(tipo: 'pizza' | 'item', precos: Array<{ tamanhoId: string | null }>): void {
+function conferirPrecos(tipo: 'pizza' | 'item' | 'peso', precos: Array<{ tamanhoId: string | null }>): void {
   if (tipo === 'pizza' && precos.some((p) => p.tamanhoId === null)) throw new ErroDeRegra('tamanho_obrigatorio', 'Pizza tem preço por tamanho');
   if (tipo === 'item' && (precos.length !== 1 || precos[0]?.tamanhoId !== null)) {
     throw new ErroDeRegra('preco_unico', 'Item tem um preço só, sem tamanho');
+  }
+  if (tipo === 'peso' && (precos.length !== 1 || precos[0]?.tamanhoId !== null)) {
+    throw new ErroDeRegra('preco_unico', 'Produto por peso tem um preço só: o do quilo');
   }
 }
 
