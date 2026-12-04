@@ -1,10 +1,12 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { Button, Chips, Modal, MoneyField, Segmented, Stepper, TextField, useToast } from '@/components/ui';
 import { services } from '@/services';
 import type { CanalPedido, Order, OrderItem } from '@/domain/pedidos';
 import { brl, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { EnderecoCampos } from '@/components/endereco/EnderecoCampos';
+import { ENDERECO_VAZIO, avisoDaTaxa, faltaNoEndereco, montarEndereco, type CamposEndereco, type PreviaTaxa } from '@/domain/endereco';
 
 type Avulso = Exclude<CanalPedido, 'salao'>;
 const NOME: Record<Avulso, string> = { balcao: 'Balcão', retirada: 'Retirada', delivery: 'Delivery' };
@@ -105,18 +107,31 @@ function Secao({ titulo, ajuda, children }: { titulo: string; ajuda?: string; ch
   );
 }
 
-/** Taxa de entrega de um endereço: pela rota quando dá; à mão, com motivo, quando não (FIN-040). */
-function useTaxa() {
-  const [rota, setRota] = useState<Awaited<ReturnType<typeof services.pedidos.taxaEntrega>> | null>(null);
+/**
+ * Taxa de entrega de um endereço em campos (CLI-004): com o endereço completo, refeita pela rota; à
+ * mão, com motivo, quando não sai (FIN-040) ou é de outra cidade.
+ */
+function useTaxa(campos: CamposEndereco) {
   const [taxa, setTaxa] = useState('');
   const [motivo, setMotivo] = useState('');
-  const consultar = (endereco: string) => {
-    if (endereco.trim().length < 5) return setRota(null);
-    services.pedidos.taxaEntrega(endereco).then(setRota, () => setRota({ tipo: 'manual', motivo: 'Sem resposta do cálculo da rota' }));
-  };
-  const manual = rota && rota.tipo !== 'rota' ? { taxa: parseBRL(taxa) ?? 0, motivo: motivo.trim() } : undefined;
-  const falta = !!rota && rota.tipo !== 'rota' && (!taxa.trim() || (rota.tipo === 'fora_da_area' && !motivo.trim()));
-  const campos = rota && (
+  const endereco = faltaNoEndereco(campos) ? '' : montarEndereco(campos);
+  const cidade = campos.cidade.trim();
+  // A prévia vale só para o endereço consultado; mudou o endereço, ela deixa de valer.
+  const chave = `${endereco}|${cidade}`;
+  const [resposta, setResposta] = useState<{ chave: string; r: PreviaTaxa } | null>(null);
+  const rota = endereco && resposta?.chave === chave ? resposta.r : null;
+  useEffect(() => {
+    if (!endereco) return;
+    const t = setTimeout(
+      () => services.pedidos.taxaEntrega(endereco, cidade || undefined).then((r) => setResposta({ chave, r }), () => setResposta({ chave, r: { tipo: 'manual', motivo: 'Sem resposta do cálculo da rota' } })),
+      500,
+    );
+    return () => clearTimeout(t);
+  }, [endereco, cidade, chave]);
+  const aviso = rota && rota.tipo !== 'rota' ? avisoDaTaxa(rota) : null;
+  const manual = aviso ? { taxa: parseBRL(taxa) ?? 0, motivo: motivo.trim() } : undefined;
+  const falta = !endereco || !rota || (!!aviso && (!taxa.trim() || (aviso.exigeMotivo && !motivo.trim())));
+  const campos2 = rota && (
     <>
       {rota.tipo === 'rota' ? (
         <span className="text-13 text-support">
@@ -125,17 +140,17 @@ function useTaxa() {
       ) : (
         <div className="flex flex-col gap-2">
           <span role="note" className="text-13 font-medium text-warn-ink">
-            {rota.tipo === 'fora_da_area' ? `Fica a ${rota.km.toFixed(1).replace('.', ',')} km, fora da área. Para entregar assim mesmo, informe a taxa e o motivo.` : `${rota.motivo}. Informe a taxa.`}
+            {aviso?.texto}
           </span>
           <div className="grid gap-2 sm:grid-cols-[140px_1fr]">
             <MoneyField label="Taxa de entrega" value={taxa} onChange={(e) => setTaxa(e.target.value)} />
-            <TextField label={rota.tipo === 'fora_da_area' ? 'Motivo' : 'Motivo (opcional)'} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+            <TextField label={aviso?.exigeMotivo ? 'Motivo' : 'Motivo (opcional)'} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
           </div>
         </div>
       )}
     </>
   );
-  return { consultar, limpar: () => setRota(null), manual, falta, campos };
+  return { endereco, cidade, manual, falta, campos: campos2 };
 }
 
 function Tipo({ order: o, salvando, executar }: { order: Order; salvando: boolean; executar: Executar }) {
@@ -143,14 +158,14 @@ function Tipo({ order: o, salvando, executar }: { order: Order; salvando: boolea
   const [para, setPara] = useState<Avulso>(atual);
   const [nome, setNome] = useState(o.cliente ?? '');
   const [tel, setTel] = useState(o.tel ?? '');
-  const [endereco, setEndereco] = useState(o.endereco ?? '');
-  const taxa = useTaxa();
+  const [enderecoCampos, setEnderecoCampos] = useState<CamposEndereco>(ENDERECO_VAZIO);
+  const taxa = useTaxa(enderecoCampos);
   const naRua = o.stage === 'entrega';
   const vaiParaDelivery = para === 'delivery' && atual !== 'delivery';
 
   const trocar = () =>
     void executar(
-      () => services.pedidos.trocarTipo(o.id, para, vaiParaDelivery ? { nome: nome.trim(), tel: tel.trim(), endereco: endereco.trim(), ...(taxa.manual && { taxaManual: taxa.manual }) } : undefined),
+      () => services.pedidos.trocarTipo(o.id, para, vaiParaDelivery ? { nome: nome.trim(), tel: tel.trim(), endereco: taxa.endereco, ...(taxa.cidade && { cidade: taxa.cidade }), ...(taxa.manual && { taxaManual: taxa.manual }) } : undefined),
       `Pedido #${o.id} agora é ${NOME[para].toLowerCase()}.`,
       'Não foi possível trocar o tipo.',
     );
@@ -175,15 +190,7 @@ function Tipo({ order: o, salvando, executar }: { order: Order; salvando: boolea
                 <TextField label="Cliente" value={nome} onChange={(e) => setNome(e.target.value)} />
                 <TextField label="Telefone" value={tel} inputMode="tel" onChange={(e) => setTel(e.target.value)} />
               </div>
-              <TextField
-                label="Endereço"
-                value={endereco}
-                onChange={(e) => {
-                  setEndereco(e.target.value);
-                  taxa.limpar();
-                }}
-                onBlur={(e) => taxa.consultar(e.target.value)}
-              />
+              <EnderecoCampos valor={enderecoCampos} onChange={setEnderecoCampos} />
               {taxa.campos}
             </>
           ) : (
@@ -193,7 +200,7 @@ function Tipo({ order: o, salvando, executar }: { order: Order; salvando: boolea
           )}
           <span className="flex gap-2">
             <Button onClick={() => setPara(atual)}>Desistir</Button>
-            <Button variant="primary" disabled={salvando || (vaiParaDelivery && (!nome.trim() || !endereco.trim() || taxa.falta))} onClick={trocar}>
+            <Button variant="primary" disabled={salvando || (vaiParaDelivery && (!nome.trim() || taxa.falta))} onClick={trocar}>
               Trocar para {NOME[para].toLowerCase()}
             </Button>
           </span>
@@ -243,27 +250,19 @@ function Cliente({ order: o, salvando, executar }: { order: Order; salvando: boo
 }
 
 function Endereco({ order: o, salvando, executar }: { order: Order; salvando: boolean; executar: Executar }) {
-  const [endereco, setEndereco] = useState(o.endereco ?? '');
-  const taxa = useTaxa();
-  const mudou = endereco.trim() !== (o.endereco ?? '') && endereco.trim().length > 0;
+  const [campos, setCampos] = useState<CamposEndereco>(ENDERECO_VAZIO);
+  const taxa = useTaxa(campos);
   return (
     <>
-      <TextField
-        label="Endereço"
-        value={endereco}
-        onChange={(e) => {
-          setEndereco(e.target.value);
-          taxa.limpar();
-        }}
-        onBlur={(e) => mudou && taxa.consultar(e.target.value)}
-      />
-      {mudou && taxa.campos}
+      <span className="text-14 text-body">Hoje: {o.endereco ?? 'sem endereço'}</span>
+      <EnderecoCampos valor={campos} onChange={setCampos} />
+      {taxa.campos}
       <Button
         className="self-start"
-        disabled={salvando || !mudou || taxa.falta}
-        onClick={() => void executar(() => services.pedidos.alterarEndereco(o.id, endereco.trim(), taxa.manual), `Endereço do pedido #${o.id} alterado.`, 'Não foi possível trocar o endereço.')}
+        disabled={salvando || taxa.falta}
+        onClick={() => void executar(() => services.pedidos.alterarEndereco(o.id, taxa.endereco, taxa.manual, taxa.cidade || undefined), `Endereço do pedido #${o.id} alterado.`, 'Não foi possível trocar o endereço.')}
       >
-        Salvar endereço
+        Salvar endereço novo
       </Button>
     </>
   );

@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { Button, Icon, Modal, TextField, useToast } from '@/components/ui';
-import { usePending } from '@/hooks/usePending';
+import { Button, Modal, TextField, useToast } from '@/components/ui';
 import { services } from '@/services';
 import type { Customer } from '@/domain/clientes';
+import { EnderecoCampos } from '@/components/endereco/EnderecoCampos';
+import { ENDERECO_VAZIO, faltaNoEndereco, montarEndereco, type CamposEndereco } from '@/domain/endereco';
 
 /** Cadastro "Cadastrar cliente" (painel lateral). */
 export function ClienteForm({ open, onClose, onSave, canSeeRestriction }: { open: boolean; onClose: () => void; onSave: (c: Customer) => void; canSeeRestriction: boolean }) {
   const toast = useToast();
-  const pending = usePending();
-  const [nome, setNome] = useState('');
+   const [nome, setNome] = useState('');
   const [tel, setTel] = useState('');
-  const [endereco, setEndereco] = useState('');
+  // CLI-004: endereço opcional no cadastro, em campos com o CEP.
+  const [campos, setCampos] = useState<CamposEndereco>(ENDERECO_VAZIO);
+  const comEndereco = [campos.cep, campos.rua, campos.numero, campos.bairro].some((x) => x.trim());
   const [prefs, setPrefs] = useState('');
   const [restr, setRestr] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -21,6 +23,7 @@ export function ClienteForm({ open, onClose, onSave, canSeeRestriction }: { open
     const e: Record<string, string> = {};
     if (!nome.trim()) e.nome = 'Informe o nome.';
     if (tel.replace(/\D/g, '').length < 10) e.tel = 'Telefone com DDD, ex.: (35) 99418-7720.';
+    if (comEndereco && faltaNoEndereco(campos)) e.endereco = faltaNoEndereco(campos) ?? '';
     setErrors(e);
     if (Object.keys(e).length) return;
     let c;
@@ -28,7 +31,7 @@ export function ClienteForm({ open, onClose, onSave, canSeeRestriction }: { open
       c = await services.clientes.cadastrar({
         nome: nome.trim(),
         tel: tel.trim(),
-        endereco: endereco.trim() || undefined,
+        endereco: comEndereco ? montarEndereco(campos) : undefined,
         prefs: prefs.split(',').map((p) => p.trim()).filter(Boolean),
         restr: (canSeeRestriction && restr.trim()) || undefined,
         confirmarTelefone: avisoTelefone,
@@ -46,7 +49,7 @@ export function ClienteForm({ open, onClose, onSave, canSeeRestriction }: { open
     toast.show({ message: `${nome.trim()} cadastrado.` });
     setNome('');
     setTel('');
-    setEndereco('');
+    setCampos(ENDERECO_VAZIO);
     setPrefs('');
     setRestr('');
     onClose();
@@ -70,11 +73,16 @@ export function ClienteForm({ open, onClose, onSave, canSeeRestriction }: { open
         <TextField label="Nome" value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" error={errors.nome} />
         <TextField label="Telefone" value={tel} onChange={(e) => setTel(e.target.value)} type="tel" inputMode="tel" placeholder="(35) 99999-9999" error={errors.tel} />
       </div>
-      <TextField label="Endereço" value={endereco} onChange={(e) => setEndereco(e.target.value)} placeholder="Rua, número, bairro" hint="A taxa de entrega por rota será calculada pelo backend." />
-      <button type="button" onClick={() => pending('Adicionar outro endereço')} className="flex min-h-11 items-center gap-2 self-start border-0 bg-transparent p-0 font-semibold text-wine">
-        <Icon name="novo" size={18} />
-        Adicionar endereço
-      </button>
+      <fieldset className="m-0 flex flex-col gap-2 rounded-14 border border-line-2 p-4">
+        <legend className="px-1 text-15 font-semibold">Endereço (opcional)</legend>
+        <EnderecoCampos valor={campos} onChange={setCampos} />
+        {errors.endereco && (
+          <span role="alert" className="text-13 font-semibold text-bad-ink">
+            {errors.endereco}
+          </span>
+        )}
+        <span className="text-13 text-meta">Outros endereços, depois, em Editar.</span>
+      </fieldset>
       <TextField
         label={
           <>

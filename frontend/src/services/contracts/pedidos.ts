@@ -1,5 +1,6 @@
 import type { CanalPedido, ClienteDelivery, HistoryEntry, Mesa, Order, OrderItem, OrderType } from '@/domain/pedidos';
 import type { ItemMontado } from '@/domain/produtos';
+import type { PreviaTaxa } from '@/domain/endereco';
 
 export interface HistoricoDia {
   pedidos: HistoryEntry[];
@@ -20,7 +21,7 @@ export interface NewOrderInput {
   chamarPor?: string;
   /** C-Q14: balcão que o funcionário leva; vira débito dele, sem taxa de serviço. */
   consumoFuncionarioId?: string;
-  cliente?: { nome: string; tel: string; endereco: string; taxa: number; motivoTaxa?: string; /** C-Q04: frete grátis ou desconto na taxa, com motivo (CLI-001: quem dá desconto). */ descontoEntrega?: { valor: number; motivo: string } };
+  cliente?: { nome: string; tel: string; endereco: string; /** CLI-004: cidade do endereço em campos. */ cidade?: string; taxa: number; motivoTaxa?: string; /** C-Q04: frete grátis ou desconto na taxa, com motivo (CLI-001: quem dá desconto). */ descontoEntrega?: { valor: number; motivo: string } };
   itens: Array<Required<Pick<OrderItem, 'q' | 'nome' | 'preco'>> & { obs?: string; ref?: string; item?: ItemMontado; pesoGramas?: number }>;
   imprimirComanda: boolean;
   /** CLI-003: um proprietário libera só este pedido de cliente bloqueado, com o motivo. */
@@ -62,9 +63,9 @@ export interface PedidosService {
   /** PED-002 (b): troca a observação de um item; a cozinha recebe a alteração impressa. */
   alterarObservacao(id: number, itemId: string, observacao: string): Promise<void>;
   /** FIN-039: endereço novo do delivery; a taxa é refeita pela rota (em reais quando à mão). */
-  alterarEndereco(id: number, endereco: string, taxaManual?: { taxa: number; motivo: string }): Promise<void>;
+  alterarEndereco(id: number, endereco: string, taxaManual?: { taxa: number; motivo: string }, cidade?: string): Promise<void>;
   /** PED-002 (a): balcão, retirada e delivery trocam entre si até sair para entrega. */
-  trocarTipo(id: number, para: Exclude<CanalPedido, 'salao'>, cliente?: { nome: string; tel: string; endereco: string; taxaManual?: { taxa: number; motivo: string } }): Promise<void>;
+  trocarTipo(id: number, para: Exclude<CanalPedido, 'salao'>, cliente?: { nome: string; tel: string; endereco: string; cidade?: string; taxaManual?: { taxa: number; motivo: string } }): Promise<void>;
   /** PED-002 (c): nome, telefone e pagamento combinado. */
   alterarCliente(id: number, dados: { nome?: string; tel?: string; pagamentoCombinado?: string }): Promise<void>;
   /** Entregadores ativos, para escolher quem leva o delivery (C-07). */
@@ -73,5 +74,5 @@ export interface PedidosService {
   funcionariosParaConsumo(): Promise<Array<{ id: string; nome: string }>>;
   contextoNovoPedido(): Promise<ContextoNovoPedido>;
   /** EST-02: prévia da taxa pela rota; sem cálculo, diz por quê (FIN-040). Taxa em reais. */
-  taxaEntrega(endereco: string): Promise<{ tipo: 'rota'; taxa: number; km: number } | { tipo: 'fora_da_area'; km: number } | { tipo: 'manual'; motivo: string }>;
+  taxaEntrega(endereco: string, cidade?: string): Promise<PreviaTaxa>;
 }

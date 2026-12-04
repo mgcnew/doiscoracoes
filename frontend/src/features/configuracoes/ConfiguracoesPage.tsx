@@ -465,6 +465,13 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
             </p>
           )}
           <TextField label="Endereço do restaurante (de onde a rota parte)" value={v.origem} placeholder="Rua, número, bairro, cidade" onChange={(e) => set({ origem: e.target.value })} />
+          <TextField
+            label="Cidades atendidas"
+            value={v.cidades}
+            placeholder="Ex.: sua cidade, cidade vizinha"
+            hint="Separe por vírgula. O endereço com CEP de outra cidade não é aceito no cardápio, e a equipe só segue com a taxa e o motivo. Em branco, não há controle por cidade. A primeira já vem escrita no endereço."
+            onChange={(e) => set({ cidades: e.target.value })}
+          />
           <Banner tone={salvo.integracoes.rota ? 'success' : 'info'} title={salvo.integracoes.rota ? 'Cálculo pela rota ligado' : 'Cálculo pela rota desligado'}>
             {salvo.integracoes.rota
               ? 'A taxa sai do cálculo pelo Google. Se o cálculo falhar, a equipe informa a taxa e o motivo fica registrado.'

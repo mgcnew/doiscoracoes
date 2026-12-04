@@ -22,7 +22,7 @@ export interface Configuracoes {
   /** C-Q16.1: feriados e datas especiais (aaaa-mm-dd); valem no lugar da semana. Sem turnos = fechado. */
   especiais: Array<{ data: string; turnos: TurnoId[]; motivo: string }>;
   /** EST-02: valor-base até `kmBase`, mais `porKm` por km excedente (arredondado para cima). Reais. */
-  entrega: { base: number; kmBase: number; porKm: number; maxKm: number; origem: string };
+  entrega: { base: number; kmBase: number; porKm: number; maxKm: number; origem: string; /** CLI-004: cidades onde entrega; vazio, sem controle. */ cidades: string[] };
   /** Situação das integrações (as chaves ficam no servidor). */
   integracoes: { rota: boolean; whatsapp: boolean };
   /** FIN-003, FIN-068: percentual (ex.: 10) e canais em que a taxa de serviço vale. */
@@ -122,7 +122,7 @@ export const limparLista = (l: string[]) => [...new Set(l.map((x) => x.trim()).f
 export interface Rascunho {
   restaurante: Configuracoes['restaurante'];
   horarios: Pick<Configuracoes, 'turnos' | 'horarios' | 'especiais'>;
-  entrega: { base: string; kmBase: string; porKm: string; maxKm: string; origem: string };
+  entrega: { base: string; kmBase: string; porKm: string; maxKm: string; origem: string; /** Separadas por vírgula. */ cidades: string };
   servico: { percentual: string; canais: Canal[] };
   cardapio: Configuracoes['cardapio'];
   salao: { mesas: string; motivosRecusa: string[]; atrasoCozinha: string };
@@ -145,7 +145,7 @@ export function rascunhoDe(c: Configuracoes): Rascunho {
   return {
     restaurante: { ...c.restaurante },
     horarios: { turnos: c.turnos.map((t) => ({ ...t })), horarios: structuredClone(c.horarios), especiais: c.especiais.map((e) => ({ ...e, data: dataBR(e.data), turnos: [...e.turnos] })) },
-    entrega: { base: reais(c.entrega.base), kmBase: decimal(c.entrega.kmBase), porKm: reais(c.entrega.porKm), maxKm: decimal(c.entrega.maxKm), origem: c.entrega.origem },
+    entrega: { base: reais(c.entrega.base), kmBase: decimal(c.entrega.kmBase), porKm: reais(c.entrega.porKm), maxKm: decimal(c.entrega.maxKm), origem: c.entrega.origem, cidades: c.entrega.cidades.join(', ') },
     servico: { percentual: decimal(c.servico.percentual), canais: [...c.servico.canais] },
     cardapio: { ...c.cardapio },
     salao: { mesas: String(c.salao.mesas), motivosRecusa: [...c.salao.motivosRecusa], atrasoCozinha: String(c.salao.atrasoCozinha) },
@@ -196,7 +196,7 @@ export function converter<S extends SecaoEditavel>(s: S, r: Rascunho): { ok: tru
       if (base === null || porKm === null || base < 0 || porKm < 0) return erro('Use valores em reais, como 8,00.');
       if (kmBase === null || maxKm === null || kmBase < 0 || maxKm <= 0) return erro('Use distâncias em km, como 3 ou 2,5.');
       if (maxKm < kmBase) return erro('A distância máxima precisa ser maior que a da taxa base.');
-      return ok({ base, kmBase, porKm, maxKm, origem: e.origem.trim() });
+      return ok({ base, kmBase, porKm, maxKm, origem: e.origem.trim(), cidades: e.cidades.split(',').map((c) => c.trim()).filter(Boolean) });
     }
     case 'servico': {
       const p = numero(r.servico.percentual);

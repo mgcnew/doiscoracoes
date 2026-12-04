@@ -16,10 +16,12 @@ export const regraSchema = z.object({
   maxKm: z.number().positive(),
   /** Endereço do restaurante, de onde a rota parte. */
   origem: z.string().trim().default(''),
+  /** CLI-004: cidades onde entrega; vazio, não há controle por cidade. */
+  cidades: z.array(z.string().trim().min(1)).max(20).default([]),
 });
 export type RegraEntrega = z.output<typeof regraSchema>;
 
-export function taxaPelaDistancia(metros: number, r: RegraEntrega): number {
+export function taxaPelaDistancia(metros: number, r: Pick<RegraEntrega, 'baseCentavos' | 'kmBase' | 'porKmCentavos'>): number {
   const km = metros / 1000;
   const excedente = Math.max(0, Math.ceil(km - r.kmBase - 1e-9));
   return r.baseCentavos + excedente * r.porKmCentavos;
@@ -49,7 +51,19 @@ export function rotaDoAmbiente(env: NodeJS.ProcessEnv = process.env): CalculaRot
   return env.GOOGLE_MAPS_CHAVE ? rotaGoogle(env.GOOGLE_MAPS_CHAVE) : null;
 }
 
-const PADRAO: RegraEntrega = { baseCentavos: 800, kmBase: 3, porKmCentavos: 150, maxKm: 8, origem: '' };
+const PADRAO: RegraEntrega = { baseCentavos: 800, kmBase: 3, porKmCentavos: 150, maxKm: 8, origem: '', cidades: [] };
+
+/** Comparação de cidade sem acento, maiúscula nem espaços sobrando. */
+const chaveCidade = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+/** CLI-004: a cidade é atendida? Sem cidade configurada (ou sem cidade informada), não há controle. */
+export function cidadeAtendida(regra: RegraEntrega, cidade: string | null | undefined): boolean {
+  if (!cidade || regra.cidades.length === 0) return true;
+  return regra.cidades.some((c) => chaveCidade(c) === chaveCidade(cidade));
+}
+
+/** O ponto de referência vai para o entregador, não para o cálculo da rota. */
+export const enderecoParaRota = (endereco: string) => endereco.replace(/\s*\(Ref\.:[^)]*\)\s*$/, '').trim();
 
 export async function regraDeEntrega(db: Kysely<Database>): Promise<RegraEntrega> {
   return regraSchema.parse(await parametro(db, 'entrega_regra', PADRAO));
@@ -58,18 +72,20 @@ export async function regraDeEntrega(db: Kysely<Database>): Promise<RegraEntrega
 export type ResultadoTaxa =
   | { tipo: 'rota'; metros: number; taxa: number }
   | { tipo: 'fora_da_area'; metros: number }
+  | { tipo: 'fora_da_cidade'; cidade: string }
   | { tipo: 'manual'; motivo: string };
 
 /**
  * Calcula a taxa pelo endereço. Sem chave, sem origem configurada ou com falha do Google, devolve
  * `manual` com o motivo: a equipe informa o valor (FIN-040). Nunca inventa uma taxa.
  */
-export async function calcularTaxaEntrega(db: Kysely<Database>, endereco: string, rota: CalculaRota | null = rotaDoAmbiente()): Promise<ResultadoTaxa> {
+export async function calcularTaxaEntrega(db: Kysely<Database>, endereco: string, rota: CalculaRota | null = rotaDoAmbiente(), cidade?: string | null): Promise<ResultadoTaxa> {
   const regra = await regraDeEntrega(db);
+  if (cidade && !cidadeAtendida(regra, cidade)) return { tipo: 'fora_da_cidade', cidade };
   if (!rota) return { tipo: 'manual', motivo: 'Cálculo pela rota desligado (sem chave do Google)' };
   if (!regra.origem) return { tipo: 'manual', motivo: 'Endereço do restaurante não configurado' };
   try {
-    const { metros } = await rota(regra.origem, endereco);
+    const { metros } = await rota(regra.origem, enderecoParaRota(endereco));
     if (metros / 1000 > regra.maxKm) return { tipo: 'fora_da_area', metros };
     return { tipo: 'rota', metros, taxa: taxaPelaDistancia(metros, regra) };
   } catch (e) {

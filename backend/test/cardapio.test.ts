@@ -154,6 +154,16 @@ describe('clientes e crédito do fiado (FIN-032, C-Q06, C-Q15)', () => {
   });
 });
 
+describe('cidades atendidas no cardápio (CLI-004)', () => {
+  it('endereço de outra cidade não é aceito; sem cidade configurada, não há controle', async () => {
+    const { definirRegraDeEntrega } = await import('../src/integracoes/rota.ts');
+    await expect(criarPedidoDoCardapio(db, pedido({ cidade: 'Piranguinho' }), quartaNoite)).resolves.toBeTruthy();
+    await definirRegraDeEntrega(db, dono, { baseCentavos: 800, kmBase: 3, porKmCentavos: 150, maxKm: 8, origem: '', cidades: ['Itajubá'] });
+    await expect(criarPedidoDoCardapio(db, pedido({ cidade: 'Piranguinho' }), quartaNoite)).rejects.toMatchObject({ code: 'fora_da_cidade' });
+    await expect(criarPedidoDoCardapio(db, pedido({ cidade: 'ITAJUBA' }), quartaNoite)).resolves.toBeTruthy();
+  });
+});
+
 describe('cliente bloqueado (CLI-003)', () => {
   it('só proprietário bloqueia, com motivo; o cardápio recusa sem dizer por quê; a equipe só envia com liberação do dono', async () => {
     const { id } = await cadastrarCliente(db, dono, { nome: 'Seu Jorge', telefone: '35999991111' });

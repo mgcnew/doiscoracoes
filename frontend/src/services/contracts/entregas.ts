@@ -36,7 +36,7 @@ export interface EntregasService {
   entregarFundo(entregadorId: string, f: { chave: string; valor: number }): Promise<void>;
   devolverFundo(entregadorId: string, f: { chave: string; valor: number }): Promise<void>;
   /** FIN-039: muda o endereço e recalcula a taxa pela rota; taxa (centavos) e motivo só se a rota não calcular. */
-  alterarEndereco(pedidoId: string, e: { endereco: string; taxa?: number; motivo?: string }): Promise<void>;
+  alterarEndereco(pedidoId: string, e: { endereco: string; cidade?: string; taxa?: number; motivo?: string }): Promise<void>;
   /** FIN-046: acertos já encerrados, do mais recente para o mais antigo. */
   periodos(entregadorId: string): Promise<Periodo[]>;
 }

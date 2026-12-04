@@ -44,6 +44,8 @@ export const novoPedidoSchema = z
     clienteNome: opcional,
     clienteTelefone: opcional,
     endereco: opcional,
+    /** CLI-004: cidade do endereço em campos, para conferir as cidades atendidas. */
+    enderecoCidade: opcional,
     taxaEntregaCentavos: z.number().int().min(0).nullish(),
     /** FIN-040: motivo da taxa à mão (cálculo falhou, ou endereço fora da área liberado pela equipe). */
     taxaEntregaMotivo: opcional,
@@ -281,7 +283,7 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
   if (bloqueio && !d.liberarBloqueio) throw new ErroDeRegra('cliente_bloqueado', `${bloqueio.nome} está bloqueado: ${bloqueio.motivo}. Só um proprietário libera este pedido.`, 409);
   if (bloqueio && !temAcessoTotal(ator.perfil)) throw semPermissao('Só os proprietários liberam pedido de cliente bloqueado');
   const { taxaCalculada, taxaManual, taxaMotivo, distancia } =
-    d.canal === 'delivery' ? await taxaDoEndereco(db, d.endereco ?? '', d.taxaEntregaCentavos, d.taxaEntregaMotivo, rota) : { taxaCalculada: 0, taxaManual: false, taxaMotivo: null, distancia: null };
+    d.canal === 'delivery' ? await taxaDoEndereco(db, d.endereco ?? '', d.taxaEntregaCentavos, d.taxaEntregaMotivo, rota, d.enderecoCidade) : { taxaCalculada: 0, taxaManual: false, taxaMotivo: null, distancia: null };
   if (d.descontoEntrega) {
     if (d.canal !== 'delivery') throw new ErroDeRegra('dados_invalidos', 'Só delivery tem taxa de entrega');
     if (d.descontoEntrega.valor > taxaCalculada) throw new ErroDeRegra('desconto_invalido', 'O desconto passa da taxa de entrega');
@@ -628,13 +630,18 @@ export async function acrescentarItens(db: Db, ator: Ator, pedidoId: string, ite
  * EST-02, FIN-040 (INT-001): a taxa pela rota quando dá; à mão só quando o cálculo falha, ou para
  * liberar um endereço fora da área, sempre com o motivo.
  */
-async function taxaDoEndereco(db: Kysely<Database>, endereco: string, informada: number | null | undefined, motivo: string | null | undefined, rota: CalculaRota | null) {
-  const r = await calcularTaxaEntrega(db, endereco, rota);
+async function taxaDoEndereco(db: Kysely<Database>, endereco: string, informada: number | null | undefined, motivo: string | null | undefined, rota: CalculaRota | null, cidade?: string | null) {
+  const r = await calcularTaxaEntrega(db, endereco, rota, cidade);
   if (r.tipo === 'rota') return { taxaCalculada: r.taxa, taxaManual: false, taxaMotivo: null, distancia: r.metros };
   if (r.tipo === 'fora_da_area') {
     const km = (r.metros / 1000).toFixed(1).replace('.', ',');
     if (informada == null || !motivo) throw new ErroDeRegra('fora_da_area', `O endereço fica a ${km} km, fora da área de entrega. Para entregar assim mesmo, informe a taxa e o motivo.`);
     return { taxaCalculada: informada, taxaManual: true, taxaMotivo: `Fora da área (${km} km): ${motivo}`, distancia: r.metros };
+  }
+  // CLI-004: outra cidade só segue com a taxa e o motivo, como o fora da área.
+  if (r.tipo === 'fora_da_cidade') {
+    if (informada == null || !motivo) throw new ErroDeRegra('fora_da_cidade', `Não entregamos em ${r.cidade}. Para entregar assim mesmo, informe a taxa e o motivo.`);
+    return { taxaCalculada: informada, taxaManual: true, taxaMotivo: `Fora das cidades atendidas (${r.cidade}): ${motivo}`, distancia: null };
   }
   if (informada == null) throw new ErroDeRegra('taxa_obrigatoria', `${r.motivo}: informe a taxa de entrega`);
   return { taxaCalculada: informada, taxaManual: true, taxaMotivo: motivo ? `${r.motivo}: ${motivo}` : r.motivo, distancia: null };
@@ -642,6 +649,8 @@ async function taxaDoEndereco(db: Kysely<Database>, endereco: string, informada:
 
 export const enderecoSchema = z.object({
   endereco: texto,
+  /** CLI-004: cidade do endereço em campos, para conferir as cidades atendidas. */
+  cidade: opcional,
   /** Só quando a rota não calcula ou o endereço fica fora da área (FIN-040). */
   taxaEntregaCentavos: z.number().int().min(0).nullish(),
   taxaEntregaMotivo: opcional,
@@ -659,7 +668,7 @@ export async function alterarEndereco(db: Db, ator: Ator, pedidoId: string, entr
   const atual = await db.selectFrom('pedido').select(['canal', 'numero']).where('id', '=', pedidoId).executeTakeFirst();
   if (!atual) throw naoEncontrado('Pedido');
   if (atual.canal !== 'delivery') throw new ErroDeRegra('dados_invalidos', 'Só delivery tem endereço de entrega');
-  const nova = await taxaDoEndereco(db, d.endereco, d.taxaEntregaCentavos, d.taxaEntregaMotivo, rota);
+  const nova = await taxaDoEndereco(db, d.endereco, d.taxaEntregaCentavos, d.taxaEntregaMotivo, rota, d.cidade);
   await db.transaction().execute(async (trx) => {
     const p = await travarPedido(trx, pedidoId);
     if (!ABERTAS.includes(p.etapa) || p.etapa === 'concluido') throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} já está encerrado`, 409);
@@ -709,6 +718,7 @@ export const trocaDeCanalSchema = z
     clienteNome: opcional,
     clienteTelefone: opcional,
     endereco: opcional,
+    enderecoCidade: opcional,
     /** Só quando a rota não calcula ou o endereço fica fora da área (FIN-040). */
     taxaEntregaCentavos: z.number().int().min(0).nullish(),
     taxaEntregaMotivo: opcional,
@@ -729,7 +739,7 @@ export async function trocarCanal(db: Db, ator: Ator, pedidoId: string, entrada:
   if (atual.canal === 'salao') throw new ErroDeRegra('use_a_comanda', 'Pedido de mesa fica na comanda: use a transferência de mesa ou de item');
   if (atual.consumo_funcionario_id) throw new ErroDeRegra('dados_invalidos', 'Consumo de funcionário é sempre de balcão');
   if (atual.canal === d.canal) throw new ErroDeRegra('dados_invalidos', `O pedido já é de ${NOME_DO_CANAL[d.canal]}`);
-  const nova = d.canal === 'delivery' && d.endereco ? await taxaDoEndereco(db, d.endereco, d.taxaEntregaCentavos, d.taxaEntregaMotivo, rota) : null;
+  const nova = d.canal === 'delivery' && d.endereco ? await taxaDoEndereco(db, d.endereco, d.taxaEntregaCentavos, d.taxaEntregaMotivo, rota, d.enderecoCidade) : null;
   const servico = await servicoDoCanal(db, d.canal);
   await db.transaction().execute(async (trx) => {
     const p = await travarPedido(trx, pedidoId);

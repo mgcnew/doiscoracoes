@@ -45,6 +45,7 @@ interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id
   error?: ReactNode;
   id?: string;
   wrapperClassName?: string;
+  ref?: Ref<HTMLInputElement>;
 }
 
 export function TextField({ label, hint, error, id, wrapperClassName, className, ...rest }: TextFieldProps) {

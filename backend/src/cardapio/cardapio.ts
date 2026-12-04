@@ -94,6 +94,8 @@ export const pedidoPublicoSchema = z
     nome: texto,
     telefone: z.string().refine((t) => (soDigitos(t) ?? '').length >= 10, 'Informe o telefone com DDD'),
     endereco: z.string().trim().max(300).nullish(),
+    /** CLI-004: cidade do endereço em campos; outra cidade não é aceita. */
+    cidade: z.string().trim().max(80).nullish(),
     observacao: z.string().trim().max(300).nullish(),
     /** FIN-035: intenção, não pagamento. */
     pagamento: z.enum(['pix', 'dinheiro', 'cartao']),
@@ -135,7 +137,8 @@ export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedi
   let distancia: number | null = null;
   let taxaMotivo: string | null = null;
   if (d.modo === 'delivery') {
-    const r = await calcularTaxaEntrega(db, d.endereco ?? '', rota);
+    const r = await calcularTaxaEntrega(db, d.endereco ?? '', rota, d.cidade);
+    if (r.tipo === 'fora_da_cidade') throw new ErroDeRegra('fora_da_cidade', `Não entregamos em ${r.cidade}. Dá para retirar no balcão.`);
     if (r.tipo === 'fora_da_area') throw new ErroDeRegra('fora_da_area', 'Este endereço fica fora da nossa área de entrega. Dá para retirar no balcão.');
     if (r.tipo === 'rota') {
       taxa = r.taxa;

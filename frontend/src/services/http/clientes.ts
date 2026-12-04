@@ -110,6 +110,10 @@ export const httpClientes: ClientesService = {
     await api('PUT', `/clientes/${id}/credito`, { limite, restricaoCredito: restricao });
     await recarregar();
   },
+  async adicionarEndereco(id, e) {
+    await api('POST', `/clientes/${id}/enderecos`, e);
+    await recarregar();
+  },
   async bloquear(id, motivo) {
     if (motivo === null) await api('DELETE', `/clientes/${id}/bloqueio`);
     else await api('PUT', `/clientes/${id}/bloqueio`, { motivo });

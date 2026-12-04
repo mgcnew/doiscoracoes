@@ -5,6 +5,7 @@
  */
 import { httpAuth } from './http/auth';
 import { httpFotos } from './http/fotos';
+import { httpCep } from './http/cep';
 import { httpEquipe } from './http/equipe';
 import { httpCaixa } from './http/caixa';
 import { httpContas } from './http/contas';
@@ -25,6 +26,7 @@ import { httpCatalogo, httpPedidos } from './http/pedidos';
 import { httpProdutos, httpPromocoes } from './http/produtos';
 import { mockAuth } from './mock/auth';
 import { mockFotos } from './mock/fotos';
+import { mockCep } from './mock/cep';
 import { mockPainel } from './mock/painel';
 import { mockPedidos } from './mock/pedidos';
 import { mockCaixa } from './mock/caixa';
@@ -69,6 +71,7 @@ export const services = {
   impressao: import.meta.env.VITE_API_URL ? httpImpressao : mockImpressao,
   rede: import.meta.env.VITE_API_URL ? httpRede : mockRede,
   fotos: import.meta.env.VITE_API_URL ? httpFotos : mockFotos,
+  cep: import.meta.env.VITE_API_URL ? httpCep : mockCep,
 };
 
 export type Services = typeof services;

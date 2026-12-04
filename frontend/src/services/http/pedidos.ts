@@ -193,10 +193,11 @@ function itemApi(ref: string | undefined, q: number, obs?: string, montado?: Ite
 }
 
 export const httpPedidos: PedidosService = {
-  async taxaEntrega(endereco) {
-    const r = await api<{ tipo: 'rota'; metros: number; taxa: number } | { tipo: 'fora_da_area'; metros: number } | { tipo: 'manual'; motivo: string }>(
+  async taxaEntrega(endereco, cidade) {
+    const q = new URLSearchParams({ endereco, ...(cidade && { cidade }) });
+    const r = await api<{ tipo: 'rota'; metros: number; taxa: number } | { tipo: 'fora_da_area'; metros: number } | { tipo: 'fora_da_cidade'; cidade: string } | { tipo: 'manual'; motivo: string }>(
       'GET',
-      `/entregas/taxa?endereco=${encodeURIComponent(endereco)}`,
+      `/entregas/taxa?${q.toString()}`,
     );
     if (r.tipo === 'rota') return { tipo: 'rota', taxa: r.taxa / 100, km: r.metros / 1000 };
     if (r.tipo === 'fora_da_area') return { tipo: 'fora_da_area', km: r.metros / 1000 };
@@ -240,6 +241,7 @@ export const httpPedidos: PedidosService = {
       consumoFuncionarioId: input.tipo === 'balcao' ? (input.consumoFuncionarioId ?? null) : null,
       clienteTelefone: input.cliente?.tel || null,
       endereco: input.cliente?.endereco || null,
+      enderecoCidade: input.tipo === 'delivery' ? input.cliente?.cidade || null : null,
       taxaEntregaCentavos: input.tipo === 'delivery' ? Math.round((input.cliente?.taxa ?? 0) * 100) : null,
       taxaEntregaMotivo: input.tipo === 'delivery' ? input.cliente?.motivoTaxa || null : null,
       descontoEntrega: input.tipo === 'delivery' && input.cliente?.descontoEntrega ? { valor: Math.round(input.cliente.descontoEntrega.valor * 100), motivo: input.cliente.descontoEntrega.motivo } : null,
@@ -311,14 +313,14 @@ export const httpPedidos: PedidosService = {
     await api('PUT', `/pedidos/${uuid(id)}/itens/${itemId}/observacao`, { observacao: observacao.trim() || null });
     await recarregar();
   },
-  async alterarEndereco(id, endereco, taxaManual) {
-    await api('PUT', `/pedidos/${uuid(id)}/endereco`, { endereco, ...taxaApi(taxaManual) });
+  async alterarEndereco(id, endereco, taxaManual, cidade) {
+    await api('PUT', `/pedidos/${uuid(id)}/endereco`, { endereco, cidade: cidade ?? null, ...taxaApi(taxaManual) });
     await recarregar();
   },
   async trocarTipo(id, para, cliente) {
     await api('PUT', `/pedidos/${uuid(id)}/canal`, {
       canal: para,
-      ...(cliente && { clienteNome: cliente.nome, clienteTelefone: cliente.tel || null, endereco: cliente.endereco, ...taxaApi(cliente.taxaManual) }),
+      ...(cliente && { clienteNome: cliente.nome, clienteTelefone: cliente.tel || null, endereco: cliente.endereco, enderecoCidade: cliente.cidade ?? null, ...taxaApi(cliente.taxaManual) }),
     });
     await recarregar();
   },

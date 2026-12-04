@@ -5,7 +5,8 @@ import { criarPedidoDoCardapio, definirHorarios } from '../src/cardapio/cardapio
 import { criarCategoria, criarProduto } from '../src/catalogo/catalogo.ts';
 import { createDb } from '../src/db/index.ts';
 import { comandasPendentes, enviarAvisosPendentes, marcarImpressa, whatsappCloud } from '../src/integracoes/eventos.ts';
-import { calcularTaxaEntrega, definirRegraDeEntrega, rotaGoogle, taxaPelaDistancia, type CalculaRota } from '../src/integracoes/rota.ts';
+import { calcularTaxaEntrega, definirRegraDeEntrega, enderecoParaRota, rotaGoogle, taxaPelaDistancia, type CalculaRota } from '../src/integracoes/rota.ts';
+import { buscaCep } from '../src/integracoes/cep.ts';
 import { acrescentarItens, cancelarItem, cancelarPedido, criarPedido, mudarEtapa, recusarPedido, transferirMesa } from '../src/pedidos/pedidos.ts';
 import { limparBanco, testDatabaseUrl } from './db.ts';
 
@@ -39,6 +40,43 @@ beforeEach(async () => {
 
 const coca1 = [{ quantidade: 1, sabores: [] as string[] }];
 const delivery = (extra: Record<string, unknown> = {}) => ({ canal: 'delivery' as const, clienteNome: 'Luciana', endereco: 'Rua A, 10', itens: coca1.map((i) => ({ ...i, sabores: [coca] })), ...extra });
+
+describe('endereço com CEP e cidades atendidas (CLI-004)', () => {
+  it('ViaCEP preenche; se falhar, BrasilAPI; CEP inexistente devolve nada; a resposta fica guardada', async () => {
+    const chamadas: string[] = [];
+    const fetcher = (async (url: string) => {
+      chamadas.push(url);
+      if (url.includes('viacep') && url.includes('37500000')) return new Response(JSON.stringify({ logradouro: '', bairro: '', localidade: 'Itajubá', uf: 'MG' }));
+      if (url.includes('viacep') && url.includes('37501000')) return new Response('fora', { status: 502 });
+      if (url.includes('brasilapi')) return new Response(JSON.stringify({ street: 'Rua Coronel Pedro', neighborhood: 'Centro', city: 'Itajubá', state: 'MG' }));
+      return new Response(JSON.stringify({ erro: true }));
+    }) as typeof fetch;
+    const busca = buscaCep(fetcher);
+    expect(await busca('37500-000')).toEqual({ cep: '37500000', rua: '', bairro: '', cidade: 'Itajubá', uf: 'MG' });
+    expect(await busca('37501000')).toMatchObject({ rua: 'Rua Coronel Pedro', bairro: 'Centro' });
+    expect(await busca('99999999')).toBeNull();
+    // Só a resposta do ViaCEP fica guardada; a da reserva é consultada de novo.
+    const antes = chamadas.length;
+    await busca('37500000');
+    expect(chamadas.length).toBe(antes);
+    await busca('37501000');
+    expect(chamadas.length).toBe(antes + 2);
+  });
+
+  it('outra cidade: a equipe só segue com taxa e motivo; o cardápio não aceita; a referência não vai para a rota', async () => {
+    await definirRegraDeEntrega(db, dono, { ...REGRA, cidades: ['Itajubá'] });
+    expect(await calcularTaxaEntrega(db, 'Rua A, 10', null, 'itajuba')).toMatchObject({ tipo: 'manual' });
+    expect(await calcularTaxaEntrega(db, 'Rua A, 10', null, 'Piranguinho')).toEqual({ tipo: 'fora_da_cidade', cidade: 'Piranguinho' });
+    await expect(criarPedido(db, camila, delivery({ enderecoCidade: 'Piranguinho', taxaEntregaCentavos: 1500 }))).rejects.toMatchObject({ code: 'fora_da_cidade' });
+    const p = await criarPedido(db, camila, delivery({ enderecoCidade: 'Piranguinho', taxaEntregaCentavos: 1500, taxaEntregaMotivo: 'cliente antigo' }));
+    expect(p).toMatchObject({ taxaEntrega: 1500, taxaEntregaManual: true });
+    expect(enderecoParaRota('Rua A, 10 - Centro, Itajubá/MG (Ref.: casa azul)')).toBe('Rua A, 10 - Centro, Itajubá/MG');
+    const destinos: string[] = [];
+    const rota: CalculaRota = async (_o, d) => (destinos.push(d), { metros: 1000 });
+    await calcularTaxaEntrega(db, 'Rua A, 10 - Centro, Itajubá/MG (Ref.: casa azul)', rota, 'Itajubá');
+    expect(destinos).toEqual(['Rua A, 10 - Centro, Itajubá/MG']);
+  });
+});
 
 describe('taxa pela rota (EST-02, FIN-040, INT-001)', () => {
   it('base até 3 km e adicional por km excedente, arredondado para cima', () => {

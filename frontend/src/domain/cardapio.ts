@@ -48,6 +48,8 @@ export interface PedidoCardapio {
   nome: string;
   telefone: string;
   endereco: string;
+  /** CLI-004: cidade do endereço em campos; outra cidade não é aceita. */
+  cidade?: string;
   pagamento: 'pix' | 'dinheiro' | 'cartao';
   /** Reais. */
   trocoPara: number | null;

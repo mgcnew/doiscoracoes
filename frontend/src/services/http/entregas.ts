@@ -170,7 +170,7 @@ export const httpEntregas: EntregasService = {
     await recarregar();
   },
   async alterarEndereco(pedidoId, e) {
-    await api('PUT', `/pedidos/${pedidoId}/endereco`, { endereco: e.endereco, taxaEntregaCentavos: e.taxa ?? null, taxaEntregaMotivo: e.motivo || null });
+    await api('PUT', `/pedidos/${pedidoId}/endereco`, { endereco: e.endereco, cidade: e.cidade || null, taxaEntregaCentavos: e.taxa ?? null, taxaEntregaMotivo: e.motivo || null });
     await recarregar();
   },
   async periodos(entregadorId) {

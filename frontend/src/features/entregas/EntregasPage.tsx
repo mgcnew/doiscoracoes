@@ -12,6 +12,8 @@ import { cx } from '@/lib/cx';
 import { useEntregas } from './useEntregas';
 import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
+import { EnderecoCampos } from '@/components/endereco/EnderecoCampos';
+import { ENDERECO_VAZIO, avisoDaTaxa, faltaNoEndereco, montarEndereco, type CamposEndereco, type PreviaTaxa } from '@/domain/endereco';
 
 const novaChave = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `e-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 const centavos = (t: string) => Math.round((parseBRL(t) ?? 0) * 100);
@@ -649,17 +651,28 @@ function ComprovantesModal({ entregador, onClose }: { entregador: Entregador; on
  * FIN-039: o endereço novo recalcula a taxa pela rota; o desconto na entrega continua. Se o cliente
  * já pagou, a diferença fica a cobrar ou a devolver na conta; a remuneração segue a taxa nova.
  */
-function EnderecoModal({ entrega, onClose, onConfirm }: { entrega: EntregaResumo; onClose: () => void; onConfirm: (e: { endereco: string; taxa?: number; motivo?: string }) => Promise<unknown> }) {
-  const [endereco, setEndereco] = useState(entrega.endereco);
-  const [rota, setRota] = useState<Awaited<ReturnType<typeof services.pedidos.taxaEntrega>> | null>(null);
+function EnderecoModal({ entrega, onClose, onConfirm }: { entrega: EntregaResumo; onClose: () => void; onConfirm: (e: { endereco: string; cidade?: string; taxa?: number; motivo?: string }) => Promise<unknown> }) {
+  // CLI-004: o endereço novo em campos, com o CEP.
+  const [campos, setCampos] = useState<CamposEndereco>(ENDERECO_VAZIO);
+  const endereco = faltaNoEndereco(campos) ? '' : montarEndereco(campos);
   const [taxa, setTaxa] = useState('');
   const [motivo, setMotivo] = useState('');
-  const consultar = (e: string) => {
-    if (e.trim().length < 5) return setRota(null);
-    services.pedidos.taxaEntrega(e).then(setRota, () => setRota({ tipo: 'manual', motivo: 'Sem resposta do cálculo da rota' }));
-  };
+  // Com o endereço completo, a taxa é refeita (depois de uma pausa na digitação); a prévia vale só para o endereço consultado.
+  const cidade = campos.cidade.trim();
+  const chave = `${endereco}|${cidade}`;
+  const [resposta, setResposta] = useState<{ chave: string; r: PreviaTaxa } | null>(null);
+  const rota = endereco && resposta?.chave === chave ? resposta.r : null;
+  useEffect(() => {
+    if (!endereco) return;
+    const t = setTimeout(
+      () => services.pedidos.taxaEntrega(endereco, cidade || undefined).then((r) => setResposta({ chave, r }), () => setResposta({ chave, r: { tipo: 'manual', motivo: 'Sem resposta do cálculo da rota' } })),
+      500,
+    );
+    return () => clearTimeout(t);
+  }, [endereco, cidade, chave]);
   const manual = rota && rota.tipo !== 'rota';
-  const faltaMotivo = rota?.tipo === 'fora_da_area' && !motivo.trim();
+  const aviso = rota && rota.tipo !== 'rota' ? avisoDaTaxa(rota) : null;
+  const faltaMotivo = !!aviso?.exigeMotivo && !motivo.trim();
   const mudou = endereco.trim() && endereco.trim() !== entrega.endereco;
   return (
     <Modal
@@ -672,13 +685,14 @@ function EnderecoModal({ entrega, onClose, onConfirm }: { entrega: EntregaResumo
           variant="primary"
           className="h-12 w-full"
           disabled={!mudou || !rota || (manual && !taxa.trim()) || faltaMotivo}
-          onClick={() => void onConfirm({ endereco: endereco.trim(), ...(manual && { taxa: centavos(taxa), motivo: motivo.trim() }) })}
+          onClick={() => void onConfirm({ endereco, ...(campos.cidade.trim() && { cidade: campos.cidade.trim() }), ...(manual && { taxa: centavos(taxa), motivo: motivo.trim() }) })}
         >
           Mudar endereço
         </Button>
       }
     >
-      <TextField label="Endereço novo" value={endereco} onChange={(e) => (setEndereco(e.target.value), setRota(null))} onBlur={(e) => consultar(e.target.value)} autoFocus />
+      <span className="text-14 text-body">Hoje: {entrega.endereco}</span>
+      <EnderecoCampos valor={campos} onChange={setCampos} />
       <div className="flex flex-col gap-1.5 text-14">
         <SummaryRow label="Taxa cobrada hoje" value={<span className="font-normal">{brlCentavos(entrega.taxaEntrega)}</span>} />
         {rota?.tipo === 'rota' && <SummaryRow label={`Taxa pela rota (${rota.km.toFixed(1).replace('.', ',')} km)`} value={brlCentavos(Math.round(rota.taxa * 100))} />}
@@ -686,10 +700,10 @@ function EnderecoModal({ entrega, onClose, onConfirm }: { entrega: EntregaResumo
       {manual && (
         <>
           <span role="note" className="text-13 font-medium text-warn-ink">
-            {rota.tipo === 'fora_da_area' ? `Fica a ${rota.km.toFixed(1).replace('.', ',')} km, fora da área. Para entregar assim mesmo, informe a taxa e o motivo.` : `${rota.motivo}. Informe a taxa; fica marcada como manual.`}
+            {aviso?.texto}
           </span>
           <MoneyField label="Taxa de entrega" value={taxa} placeholder="0,00" onChange={(e) => setTaxa(e.target.value)} />
-          <TextField label={rota.tipo === 'fora_da_area' ? 'Motivo' : 'Motivo (opcional)'} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+          <TextField label={aviso?.exigeMotivo ? 'Motivo' : 'Motivo (opcional)'} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
         </>
       )}
       <p className="m-0 rounded-12 bg-bg px-3.5 py-3 text-14 text-body">

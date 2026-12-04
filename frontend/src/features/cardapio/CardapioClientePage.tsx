@@ -9,6 +9,8 @@ import { brl, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { iniciaisDe } from '@/domain/equipe';
 import { enderecoDaFoto } from '@/lib/foto';
+import { EnderecoCampos } from '@/components/endereco/EnderecoCampos';
+import { ENDERECO_VAZIO, faltaNoEndereco, montarEndereco, type CamposEndereco } from '@/domain/endereco';
 
 type Screen = 'nome' | 'menu' | 'checkout' | 'ok';
 type Pay = 'pix' | 'dinheiro' | 'cartao';
@@ -63,8 +65,9 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const [cart, setCart] = useState<Array<{ id: string; q: number }>>(() => carrinhoInicial(produtos));
   const [mode, setMode] = useState<'entrega' | 'retirada'>('entrega');
   const [addr, setAddr] = useState(cliente.enderecos[0]?.id ?? '');
-  const [enderecoTexto, setEnderecoTexto] = useState('');
-  const [taxaDoEndereco, setTaxaDoEndereco] = useState<{ taxa: number } | { foraDaArea: true } | null>(null);
+  // CLI-004: endereço em campos, com o CEP preenchendo rua, bairro e cidade.
+  const [campos, setCampos] = useState<CamposEndereco>(ENDERECO_VAZIO);
+  const [taxaDoEndereco, setTaxaDoEndereco] = useState<{ taxa: number } | { foraDaArea: true } | { foraDaCidade: true } | null>(null);
   const [whatsapp, setWhatsapp] = useState(false);
   const [chave, setChave] = useState(novaChave);
   const [erro, setErro] = useState('');
@@ -94,8 +97,20 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const count = cart.reduce((t, c) => t + c.q, 0);
   const endereco = cliente.enderecos.find((a) => a.id === addr);
   const fee = mode === 'entrega' ? (endereco?.taxa ?? (taxaDoEndereco && 'taxa' in taxaDoEndereco ? taxaDoEndereco.taxa : (cardapio.taxaEntrega ?? 0))) : 0;
-  const foraDaArea = mode === 'entrega' && !endereco && !!taxaDoEndereco && 'foraDaArea' in taxaDoEndereco;
-  const enderecoFinal = endereco ? `${endereco.l1}, ${endereco.l2}` : enderecoTexto.trim();
+  const foraDaArea = mode === 'entrega' && !endereco && !!taxaDoEndereco && ('foraDaArea' in taxaDoEndereco || 'foraDaCidade' in taxaDoEndereco);
+  const enderecoFinal = endereco ? `${endereco.l1}, ${endereco.l2}` : faltaNoEndereco(campos) ? '' : montarEndereco(campos);
+  // A taxa é refeita quando o endereço fica completo (a prévia usa a mesma regra do pedido).
+  const textoParaTaxa = !endereco && mode === 'entrega' && !faltaNoEndereco(campos) ? montarEndereco(campos) : '';
+  useEffect(() => {
+    if (!textoParaTaxa) return;
+    const t = setTimeout(() => {
+      void services.cardapio
+        .taxaEntrega(textoParaTaxa, campos.cidade.trim() || undefined)
+        .then(setTaxaDoEndereco)
+        .catch(() => setTaxaDoEndereco(null));
+    }, 500);
+    return () => clearTimeout(t);
+  }, [textoParaTaxa, campos.cidade]);
   const total = sub + fee;
   const payWhen = mode === 'entrega' ? 'entrega' : 'retirada';
   const shown = nome.trim() || 'você';
@@ -106,6 +121,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
       setTelError('Informe o telefone com DDD para o restaurante confirmar.');
       return;
     }
+    if (mode === 'entrega' && !endereco && faltaNoEndereco(campos)) return setErro(faltaNoEndereco(campos) ?? '');
     if (mode === 'entrega' && !enderecoFinal) return setErro('Informe o endereço de entrega.');
     setEnviando(true);
     try {
@@ -115,6 +131,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
         nome: shown,
         telefone: tel,
         endereco: enderecoFinal,
+        ...(!endereco && campos.cidade.trim() && { cidade: campos.cidade.trim() }),
         pagamento: pay,
         trocoPara: pay === 'dinheiro' ? parseBRL(troco.replace(/^R\$\s?/, '')) : null,
         itens: cart.map((c) => {
@@ -384,21 +401,22 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                     </Radio>
                   ))}
                   {cliente.enderecos.length === 0 ? (
-                    <TextField
-                      label="Endereço de entrega"
-                      value={enderecoTexto}
-                      placeholder="Rua, número, bairro e complemento"
-                      autoComplete="street-address"
-                      onChange={(e) => (setEnderecoTexto(e.target.value), setTaxaDoEndereco(null))}
-                      onBlur={(e) => {
-                        if (e.target.value.trim().length >= 5)
-                          void services.cardapio
-                            .taxaEntrega(e.target.value.trim())
-                            .then(setTaxaDoEndereco)
-                            .catch(() => setTaxaDoEndereco(null));
-                      }}
-                      error={foraDaArea ? 'Este endereço fica fora da nossa área de entrega. Dá para retirar no balcão.' : undefined}
-                    />
+                    <div className="flex flex-col gap-2">
+                      <span className="text-14 font-semibold">Endereço de entrega</span>
+                      <EnderecoCampos
+                        valor={campos}
+                        avisarCidade
+                        onChange={(c) => {
+                          setCampos(c);
+                          setTaxaDoEndereco(null);
+                        }}
+                      />
+                      {foraDaArea && (
+                        <span role="alert" className="text-14 font-semibold text-bad-ink">
+                          {taxaDoEndereco && 'foraDaCidade' in taxaDoEndereco ? 'Não entregamos nessa cidade.' : 'Este endereço fica fora da nossa área de entrega.'} Dá para retirar no balcão.
+                        </span>
+                      )}
+                    </div>
                   ) : (
                     <button
                       type="button"

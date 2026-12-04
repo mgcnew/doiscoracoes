@@ -68,6 +68,7 @@ export const httpCardapio: CardapioService = {
         nome: p.nome,
         telefone: p.telefone,
         endereco: p.modo === 'delivery' ? p.endereco : null,
+        cidade: p.modo === 'delivery' ? p.cidade || null : null,
         pagamento: p.pagamento,
         trocoPara: p.trocoPara ? Math.round(p.trocoPara * 100) : null,
         whatsapp: p.whatsapp,
@@ -80,8 +81,9 @@ export const httpCardapio: CardapioService = {
     );
     return paraAcompanhamento(r);
   },
-  async taxaEntrega(endereco) {
-    const r = await api<{ taxa: number } | { foraDaArea: true }>('GET', `/publico/taxa?endereco=${encodeURIComponent(endereco)}`, undefined, null);
+  async taxaEntrega(endereco, cidade) {
+    const q = new URLSearchParams({ endereco, ...(cidade && { cidade }) });
+    const r = await api<{ taxa: number } | { foraDaArea: true } | { foraDaCidade: true }>('GET', `/publico/taxa?${q.toString()}`, undefined, null);
     return 'taxa' in r ? { taxa: r.taxa / 100 } : r;
   },
   async acompanhar(chave) {

@@ -18,6 +18,8 @@ import { brl, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { combina, lerBusca } from '@/lib/busca';
 import { enderecoDaFoto } from '@/lib/foto';
+import { EnderecoCampos } from '@/components/endereco/EnderecoCampos';
+import { ENDERECO_VAZIO, avisoDaTaxa, faltaNoEndereco, montarEndereco, type CamposEndereco } from '@/domain/endereco';
 import { temTeclado, useAtalho } from '@/lib/atalhos';
 
 interface CartLine {
@@ -75,7 +77,10 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         if (!c) return;
         const pref = c.enderecos?.find((e) => e.preferido) ?? c.enderecos?.[0];
         setCliente((x) => ({ ...x, nome: x.nome.trim() ? x.nome : c.nome, endereco: x.endereco.trim() ? x.endereco : (pref?.endereco ?? '') }));
-        if (pref && !cliente.endereco.trim()) consultarRota(pref.endereco);
+        if (pref && !cliente.endereco.trim()) {
+          setUsandoSalvo(true);
+          consultarRota(pref.endereco);
+        }
       })
       .catch(() => setAchado(undefined));
   };
@@ -91,10 +96,29 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   // EST-02, FIN-040 (INT-001): pela rota quando calcula; à mão só se falhar ou para liberar fora da área.
   const [rota, setRota] = useState<Awaited<ReturnType<typeof services.pedidos.taxaEntrega>> | null>(null);
   const [motivoTaxa, setMotivoTaxa] = useState('');
-  const consultarRota = (endereco: string) => {
+  // CLI-004: o endereço novo em campos, com o CEP; o endereço salvo do cliente entra inteiro.
+  const [campos, setCampos] = useState<CamposEndereco>(ENDERECO_VAZIO);
+  const [usandoSalvo, setUsandoSalvo] = useState(false);
+  // Com o endereço novo completo, a taxa é refeita depois de uma pausa na digitação.
+  const enderecoNovo = !usandoSalvo && !faltaNoEndereco(campos) ? montarEndereco(campos) : '';
+  const cidadeNova = campos.cidade.trim();
+  useEffect(() => {
+    if (!enderecoNovo) return;
+    const t = setTimeout(() => {
+      services.pedidos
+        .taxaEntrega(enderecoNovo, cidadeNova || undefined)
+        .then((r) => {
+          setRota(r);
+          if (r.tipo === 'rota') setTaxaTexto(brlInput(r.taxa));
+        })
+        .catch(() => setRota({ tipo: 'manual', motivo: 'Sem resposta do cálculo da rota' }));
+    }, 500);
+    return () => clearTimeout(t);
+  }, [enderecoNovo, cidadeNova]);
+  const consultarRota = (endereco: string, cidade?: string) => {
     if (endereco.trim().length < 5) return setRota(null);
     services.pedidos
-      .taxaEntrega(endereco)
+      .taxaEntrega(endereco, cidade)
       .then((r) => {
         setRota(r);
         if (r.tipo === 'rota') setTaxaTexto(brlInput(r.taxa));
@@ -196,6 +220,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
       }
       return;
     }
+    if (type === 'delivery' && !services.auth.demo && !usandoSalvo && faltaNoEndereco(campos)) return setErro(faltaNoEndereco(campos) ?? '');
     if (type === 'delivery' && (!cliente.nome.trim() || !cliente.endereco.trim())) return setErro('Informe o nome do cliente e o endereço.');
     if (descontoFrete > 0 && !descontoMotivo.trim()) return setErro('Informe o motivo do desconto na entrega.');
     if (bloqueado && !liberacao.trim()) return setErro(user.profile === 'proprietario' ? 'Cliente bloqueado: informe o motivo para liberar este pedido.' : 'Cliente bloqueado: só um proprietário libera o pedido.');
@@ -207,7 +232,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         mesa: type === 'mesa' ? mesa : undefined,
         chamarPor: type === 'balcao' ? chamarPor : undefined,
         ...(type === 'balcao' && consumoDe && { consumoFuncionarioId: consumoDe }),
-        cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), taxa: fee, motivoTaxa: motivoTaxa.trim() || undefined, ...(descontoFrete > 0 && { descontoEntrega: { valor: descontoFrete, motivo: descontoMotivo.trim() } }) } : undefined,
+        cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), ...(!usandoSalvo && campos.cidade.trim() && { cidade: campos.cidade.trim() }), taxa: fee, motivoTaxa: motivoTaxa.trim() || undefined, ...(descontoFrete > 0 && { descontoEntrega: { valor: descontoFrete, motivo: descontoMotivo.trim() } }) } : undefined,
         itens: itensDoCarrinho(),
         imprimirComanda: print,
         ...(bloqueado && liberacao.trim() && { liberarBloqueio: liberacao.trim() }),
@@ -307,10 +332,38 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           </div>
         )}
         {type === 'delivery' && !services.auth.demo && (
-          <div className="grid w-full gap-2 sm:grid-cols-[1fr_1fr_2fr_120px]">
+          <div className="grid w-full gap-2 sm:grid-cols-[1fr_1fr_1fr_140px]">
             <TextField label="Cliente" value={cliente.nome} onChange={(e) => setCliente({ ...cliente, nome: e.target.value })} />
             <TextField label="Telefone" value={cliente.tel} inputMode="tel" onChange={(e) => (setCliente({ ...cliente, tel: e.target.value }), setAchado(undefined))} onBlur={(e) => buscarTelefone(e.target.value)} />
-            <TextField label="Endereço" value={cliente.endereco} onChange={(e) => (setCliente({ ...cliente, endereco: e.target.value }), setRota(null))} onBlur={(e) => consultarRota(e.target.value)} />
+            <div className="sm:col-span-4">
+              {usandoSalvo ? (
+                <div className="flex flex-wrap items-center gap-2 rounded-12 bg-bg px-3 py-2.5 text-14">
+                  <Icon name="local" size={18} className="text-meta" />
+                  <span className="min-w-0 flex-1">
+                    Entregar em <strong className="font-semibold">{cliente.endereco}</strong>
+                  </span>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setUsandoSalvo(false);
+                      setCliente({ ...cliente, endereco: faltaNoEndereco(campos) ? '' : montarEndereco(campos) });
+                      setRota(null);
+                    }}
+                  >
+                    Outro endereço
+                  </Button>
+                </div>
+              ) : (
+                <EnderecoCampos
+                  valor={campos}
+                  onChange={(c) => {
+                    setCampos(c);
+                    setCliente((x) => ({ ...x, endereco: faltaNoEndereco(c) ? '' : montarEndereco(c) }));
+                    setRota(null);
+                  }}
+                />
+              )}
+            </div>
             <MoneyField
               label="Taxa de entrega"
               value={taxaTexto}
@@ -348,7 +401,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                             key={e.endereco}
                             type="button"
                             aria-pressed={cliente.endereco === e.endereco}
-                            onClick={() => (setCliente({ ...cliente, endereco: e.endereco }), consultarRota(e.endereco))}
+                            onClick={() => (setCliente({ ...cliente, endereco: e.endereco }), setUsandoSalvo(true), consultarRota(e.endereco))}
                             className={cx('max-w-full truncate rounded-full border px-3 py-1 text-13', cliente.endereco === e.endereco ? 'border-ink bg-ink text-surface' : 'border-line-2 bg-transparent text-ink hover:bg-hover')}
                           >
                             {e.rotulo}: {e.endereco}
@@ -381,11 +434,9 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
             {rota && rota.tipo !== 'rota' && (
               <div className="flex flex-col gap-1.5 sm:col-span-4">
                 <span role="note" className="text-13 font-medium text-warn-ink">
-                  {rota.tipo === 'fora_da_area'
-                    ? `O endereço fica a ${rota.km.toFixed(1).replace('.', ',')} km, fora da área. Para entregar assim mesmo, informe a taxa e o motivo.`
-                    : `${rota.motivo}. Informe a taxa; fica marcada como manual.`}
+                  {avisoDaTaxa(rota).texto}
                 </span>
-                <TextField label={rota.tipo === 'fora_da_area' ? 'Motivo para entregar fora da área' : 'Motivo (opcional)'} value={motivoTaxa} onChange={(e) => setMotivoTaxa(e.target.value)} />
+                <TextField label={avisoDaTaxa(rota).exigeMotivo ? 'Motivo para entregar assim mesmo' : 'Motivo (opcional)'} value={motivoTaxa} onChange={(e) => setMotivoTaxa(e.target.value)} />
               </div>
             )}
           </div>
