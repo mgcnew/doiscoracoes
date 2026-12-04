@@ -23,6 +23,7 @@ import {
 } from '../src/financeiro/financeiro.ts';
 import { dividirParcelas } from '../src/financeiro/parcelas.ts';
 import { buscarConta, converterEmFiado, receberPagamento } from '../src/pagamentos/pagamentos.ts';
+import { cadastrarCliente } from '../src/clientes/clientes.ts';
 import { criarPedido, mesas, mudarEtapa } from '../src/pedidos/pedidos.ts';
 import { limparBanco, testDatabaseUrl } from './db.ts';
 
@@ -148,8 +149,10 @@ describe('fiado (FIN-004, FIN-005, critério 9)', () => {
     await mudarEtapa(db, camila, p.id, 'pronto');
     const ref = { tipo: 'comanda' as const, id: p.comandaId! };
     await receberPagamento(db, camila, ref, { chave: chave(), meio: 'pix', valor: 3000 });
-    await expect(converterEmFiado(db, gerente, ref, { clienteNome: 'Seu Antônio' })).rejects.toMatchObject({ code: 'sem_permissao' });
-    const conta = await converterEmFiado(db, dono, ref, { clienteNome: 'Seu Antônio', clienteTelefone: '35 99999-0000', vencimento: '2026-12-10' });
+    const { id: antonio } = await cadastrarCliente(db, dono, { nome: 'Seu Antônio', telefone: '35 99999-0000' });
+    // CLI-002: quem não vê as restrições completas (o caixa) não deixa no fiado.
+    await expect(converterEmFiado(db, rafael, ref, { clienteId: antonio })).rejects.toMatchObject({ code: 'sem_permissao' });
+    const conta = await converterEmFiado(db, dono, ref, { clienteId: antonio, vencimento: '2026-12-10' });
     expect(conta).toMatchObject({ falta: 0, fiado: 8000, totalPago: 3000 });
     expect(conta.fechadaEm).not.toBeNull();
     expect(conta.pagamentos).toHaveLength(1);
@@ -162,7 +165,8 @@ describe('fiado (FIN-004, FIN-005, critério 9)', () => {
     const conta = await principal(0);
     await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 0 });
     const p = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Dona Cida', itens: [{ quantidade: 1, sabores: [prato] }] });
-    await converterEmFiado(db, dono, { tipo: 'pedido', id: p.id }, { clienteNome: 'Dona Cida' });
+    const { id: cida } = await cadastrarCliente(db, dono, { nome: 'Dona Cida' });
+    await converterEmFiado(db, dono, { tipo: 'pedido', id: p.id }, { clienteId: cida });
     const [r] = await listarContasReceber(db, gerente, agora);
     await receberContaReceber(db, rafael, r!.id, { chave: chave(), valor: 4000, meio: 'dinheiro' });
     await expect(receberContaReceber(db, rafael, r!.id, { chave: chave(), valor: 1000, meio: 'pix' })).rejects.toMatchObject({ code: 'sem_permissao' });

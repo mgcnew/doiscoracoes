@@ -613,22 +613,20 @@ export async function confirmarDevolucao(db: Db, ator: Ator, devolucaoId: string
 // ── Fiado ──────────────────────────────────────────────────────────────────
 
 export const fiadoSchema = z.object({
-  /** Cliente cadastrado: confere o limite e a restrição de crédito (C-Q06, C-Q15). */
-  clienteId: z.uuid().nullish(),
+  /** FIN-004, CLI-002: só cliente cadastrado; confere o limite e a restrição de crédito (C-Q06, C-Q15). */
+  clienteId: z.uuid(),
   /** Exceção autorizada ao limite ou à restrição, com o motivo; o cadastro não muda. */
   excecao: z.string().trim().nullish().transform((v) => v || null),
-  clienteNome: texto,
-  clienteTelefone: z.string().trim().nullish().transform((v) => v || null),
   vencimento: z.iso.date().nullish(),
   motivo: z.string().trim().nullish().transform((v) => v || null),
 });
 
 /**
- * FIN-004, FIN-005: o que falta na conta vira conta a receber do cliente, sem pagamento fictício;
- * a mesa fecha. Só com acesso total enquanto não há cadastro de clientes com limite (C-Q06).
+ * FIN-004, FIN-005: o que falta na conta vira conta a receber do cliente cadastrado, sem pagamento
+ * fictício; a mesa fecha. CLI-002: proprietários e quem vê as restrições completas.
  */
 export async function converterEmFiado(db: Db, ator: Ator, ref: RefConta, entrada: z.input<typeof fiadoSchema>, instante = new Date()): Promise<Conta> {
-  if (!temAcessoTotal(ator.perfil)) throw semPermissao('Só os proprietários deixam conta no fiado');
+  if (!temAcessoTotal(ator.perfil) && !pode(ator, 'cl_restr')) throw semPermissao('Você não tem permissão para deixar conta no fiado');
   const d = fiadoSchema.parse(entrada);
   await db.transaction().execute(async (trx) => {
     const estado = await travarConta(trx, ref);
@@ -636,9 +634,9 @@ export async function converterEmFiado(db: Db, ator: Ator, ref: RefConta, entrad
     if (estado.encerrado) throw new ErroDeRegra('conta_fechada', 'Pedido recusado ou cancelado não vai para o fiado', 409);
     const conta = await buscarConta(trx, ref);
     if (conta.falta <= 0) throw new ErroDeRegra('sem_saldo', 'Não falta nada nesta conta');
-    if (d.clienteId) {
-      const c = await trx.selectFrom('cliente').select(['nome', 'limite_credito_centavos', 'restricao_credito']).where('id', '=', d.clienteId).forUpdate().executeTakeFirst();
-      if (!c) throw naoEncontrado('Cliente');
+    const c = await trx.selectFrom('cliente').select(['nome', 'telefone', 'limite_credito_centavos', 'restricao_credito', 'ativo']).where('id', '=', d.clienteId).forUpdate().executeTakeFirst();
+    if (!c || !c.ativo) throw naoEncontrado('Cliente');
+    {
       const aberto = (await saldoDeFiado(trx, [d.clienteId])).get(d.clienteId) ?? 0;
       const passa = c.limite_credito_centavos !== null && aberto + conta.falta > c.limite_credito_centavos;
       // C-Q15: com as duas condições, a exceção precisa citar as duas.
@@ -650,23 +648,23 @@ export async function converterEmFiado(db: Db, ator: Ator, ref: RefConta, entrad
     const { id } = await trx
       .insertInto('conta_receber')
       .values({
-        cliente_nome: d.clienteNome,
-        cliente_telefone: d.clienteTelefone,
+        cliente_nome: c.nome,
+        cliente_telefone: c.telefone,
         descricao: `Fiado, ${conta.titulo} (${conta.pedidos.map((p) => `#${p.numero}`).join(', ')})`,
         valor_centavos: conta.falta,
         vencimento: d.vencimento ?? null,
         ...colunaDa(ref),
         autorizado_por: ator.id,
         motivo: d.motivo,
-        cliente_id: d.clienteId ?? null,
+        cliente_id: d.clienteId,
         excecao: d.excecao,
       })
       .returning('id')
       .executeTakeFirstOrThrow();
     for (const p of conta.pedidos) {
-      await trx.insertInto('pedido_evento').values({ pedido_id: p.id, autor_id: ator.id, evento: `Fiado para ${d.clienteNome}: ${(conta.falta / 100).toFixed(2).replace('.', ',')}` }).execute();
+      await trx.insertInto('pedido_evento').values({ pedido_id: p.id, autor_id: ator.id, evento: `Fiado para ${c.nome}: ${(conta.falta / 100).toFixed(2).replace('.', ',')}` }).execute();
     }
-    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'conta.fiado', entidade: 'conta_receber', entidade_id: id, motivo: d.motivo, depois: { conta: ref, valor: conta.falta, cliente: d.clienteNome } });
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'conta.fiado', entidade: 'conta_receber', entidade_id: id, motivo: d.motivo, depois: { conta: ref, valor: conta.falta, cliente: c.nome, clienteId: d.clienteId } });
   });
   avisarPedidos();
   return ref.tipo === 'comanda' && (await buscarConta(db, ref)).pedidos.every((p) => p.etapa !== 'aguardando' && p.etapa !== 'preparo')

@@ -1,4 +1,4 @@
-import type { Customer } from '@/domain/clientes';
+import type { AlteracaoCliente, Customer } from '@/domain/clientes';
 
 export interface NovoCliente {
   nome: string;
@@ -26,4 +26,11 @@ export interface ClientesService {
   /** Busca no servidor (nome ou telefone) e volta para a primeira página. */
   buscar(texto: string): Promise<void>;
   carregarMais(): Promise<void>;
+  /** Novo pedido (CLI-001): o cliente deste telefone, ou nada. */
+  porTelefone(telefone: string): Promise<Customer | null>;
+  /** Escolher cliente (fiado): busca no servidor sem mexer na lista da tela. */
+  procurar(texto: string): Promise<Customer[]>;
+  alterar(id: string, dados: AlteracaoCliente): Promise<void>;
+  /** C-Q06, C-Q15: limite do fiado em centavos (null = sem limite) e restrição de crédito. */
+  definirCredito(id: string, limite: number | null, restricao: boolean): Promise<void>;
 }

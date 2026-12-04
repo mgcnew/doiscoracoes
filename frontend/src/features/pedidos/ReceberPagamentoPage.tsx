@@ -10,6 +10,9 @@ import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { cupomHtml } from '@/domain/impressao';
 import { imprimirHtml } from '@/lib/imprimir';
+import { tem } from '@/domain/user';
+import type { Customer } from '@/domain/clientes';
+import { ClienteForm } from '../cadastros/ClienteForm';
 
 const METHODS: Array<{ value: PayMethod; label: string; icon: 'dinheiro' | 'pix' | 'cartao' }> = [
   { value: 'dinheiro', label: 'Dinheiro', icon: 'dinheiro' },
@@ -398,7 +401,7 @@ export function ReceberPagamentoPage() {
               </div>
             )}
 
-            {conta.falta > 0 && user.profile === 'proprietario' && (
+            {conta.falta > 0 && (user.profile === 'proprietario' || tem(user, 'cl_restr')) && (
               <button type="button" className="tap self-start border-0 bg-transparent p-0 text-14 font-semibold text-wine" onClick={() => setFiado(true)}>
                 Deixar {brlCentavos(conta.falta)} no fiado
               </button>
@@ -578,32 +581,90 @@ function DevolucaoModal({
   );
 }
 
-/** FIN-004, FIN-005: o saldo vira conta a receber do cliente; não é pagamento. */
-function FiadoModal({ open, valor, onClose, onConfirm }: { open: boolean; valor: number; onClose: () => void; onConfirm: (f: { clienteNome: string; clienteTelefone?: string; vencimento?: string }) => Promise<unknown> }) {
-  const [nome, setNome] = useState('');
-  const [tel, setTel] = useState('');
+/** FIN-004, FIN-005, CLI-002: o saldo vira conta a receber de um cliente cadastrado; não é pagamento. */
+function FiadoModal({ open, valor, onClose, onConfirm }: { open: boolean; valor: number; onClose: () => void; onConfirm: (f: { clienteId: string; clienteNome: string; vencimento?: string; excecao?: string }) => Promise<unknown> }) {
+  const user = useUser();
+  const [busca, setBusca] = useState('');
+  const [achados, setAchados] = useState<Customer[]>([]);
+  const [cliente, setCliente] = useState<Customer | null>(null);
+  const [cadastro, setCadastro] = useState(false);
   const [venc, setVenc] = useState('');
+  const [excecao, setExcecao] = useState('');
   const vencIso = /^\d{2}\/\d{2}\/\d{4}$/.test(venc) ? `${venc.slice(6)}-${venc.slice(3, 5)}-${venc.slice(0, 2)}` : undefined;
+
+  useEffect(() => {
+    if (!open || cliente) return;
+    const t = setTimeout(() => void services.clientes.procurar(busca).then(setAchados, () => setAchados([])), 250);
+    return () => clearTimeout(t);
+  }, [busca, open, cliente]);
+
+  const bloqueio = cliente?.restricaoCredito
+    ? 'Este cliente está com restrição de crédito.'
+    : cliente?.limiteCredito != null && (cliente.fiadoEmAberto ?? 0) + valor > cliente.limiteCredito
+      ? `Passa do limite de ${brlCentavos(cliente.limiteCredito)} (já deve ${brlCentavos(cliente.fiadoEmAberto ?? 0)}).`
+      : null;
+
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={`Deixar ${brlCentavos(valor)} no fiado`}
-      footer={
-        <Button variant="primary" className="h-12 w-full" disabled={!nome.trim() || (!!venc && !vencIso)} onClick={() => void onConfirm({ clienteNome: nome.trim(), clienteTelefone: tel.trim() || undefined, vencimento: vencIso })}>
-          Deixar no fiado
-        </Button>
-      }
-    >
-      <div className="flex flex-col gap-3">
-        <p className="m-0 text-body">Não é pagamento: vira conta a receber do cliente, e a conta fecha. Fica registrado que você autorizou.</p>
-        <TextField label="Nome do cliente" value={nome} onChange={(e) => setNome(e.target.value)} />
-        <div className="grid grid-cols-2 gap-2.5">
-          <TextField label="Telefone (opcional)" value={tel} inputMode="tel" onChange={(e) => setTel(e.target.value)} />
+    <>
+      <Modal
+        open={open && !cadastro}
+        onClose={onClose}
+        title={`Deixar ${brlCentavos(valor)} no fiado`}
+        footer={
+          <Button variant="primary" className="h-12 w-full" disabled={!cliente || (!!venc && !vencIso) || (!!bloqueio && !excecao.trim())} onClick={() => cliente && void onConfirm({ clienteId: cliente.id, clienteNome: cliente.nome, vencimento: vencIso, excecao: bloqueio ? excecao.trim() : undefined })}>
+            Deixar no fiado
+          </Button>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <p className="m-0 text-body">Não é pagamento: vira conta a receber do cliente, e a conta fecha. Só para cliente cadastrado. Fica registrado que você autorizou.</p>
+          {cliente ? (
+            <div className="flex items-center gap-3 rounded-12 border border-line-2 p-3">
+              <span className="flex flex-1 flex-col">
+                <strong className="font-semibold">{cliente.nome}</strong>
+                <span className="text-13 text-meta">
+                  {cliente.tel || 'Sem telefone'}
+                  {!!cliente.fiadoEmAberto && ` · deve ${brlCentavos(cliente.fiadoEmAberto)}`}
+                  {cliente.limiteCredito != null && ` · limite ${brlCentavos(cliente.limiteCredito)}`}
+                </span>
+              </span>
+              <Button variant="quiet" onClick={() => setCliente(null)}>
+                Trocar
+              </Button>
+            </div>
+          ) : (
+            <>
+              <TextField label="Cliente" placeholder="Nome ou telefone" value={busca} onChange={(e) => setBusca(e.target.value)} autoFocus />
+              <div className="flex max-h-[240px] flex-col overflow-y-auto">
+                {achados.map((c) => (
+                  <button key={c.id} type="button" onClick={() => setCliente(c)} className="flex min-h-[48px] items-center gap-2.5 rounded-10 border-0 bg-transparent px-2.5 text-left text-ink hover:bg-hover">
+                    <span className="flex flex-1 flex-col">
+                      <span className="font-semibold">{c.nome}</span>
+                      <span className="text-13 text-meta">{c.tel}</span>
+                    </span>
+                    {c.restricaoCredito && <span className="rounded-full bg-warn-bg px-2 py-0.5 text-12 font-bold text-warn-ink">Sem crédito</span>}
+                  </button>
+                ))}
+                {achados.length === 0 && <p className="m-0 py-2 text-14 text-meta">Nenhum cliente encontrado.</p>}
+              </div>
+              <Button icon="novo" variant="quiet" className="self-start" onClick={() => setCadastro(true)}>
+                Cadastrar cliente
+              </Button>
+            </>
+          )}
+          {bloqueio && (
+            <div className="flex flex-col gap-2 rounded-12 bg-warn-surface p-3">
+              <p role="alert" className="m-0 text-14 font-medium text-warn-ink">
+                {bloqueio} Só com exceção: diga o motivo. O cadastro do cliente não muda.
+              </p>
+              <TextField label="Motivo da exceção" value={excecao} placeholder="Ex.: cliente antigo, combinou pagar sexta" onChange={(e) => setExcecao(e.target.value)} />
+            </div>
+          )}
           <DateField label="Combinado para (opcional)" value={venc} onChange={(e) => setVenc(e.target.value)} />
         </div>
-      </div>
-    </Modal>
+      </Modal>
+      <ClienteForm open={open && cadastro} canSeeRestriction={tem(user, 'cl_restr')} onClose={() => setCadastro(false)} onSave={(c) => setCliente(c)} />
+    </>
   );
 }
 

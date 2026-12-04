@@ -11,6 +11,20 @@ export const mockClientes: ClientesService = {
   temMais: () => false,
   async buscar() {},
   async carregarMais() {},
+  async porTelefone(tel) {
+    const d = tel.replace(/\D/g, '');
+    return store.get().find((c) => c.tel.replace(/\D/g, '') === d) ?? null;
+  },
+  async procurar(texto) {
+    const t = texto.trim().toLowerCase();
+    return store.get().filter((c) => !t || c.nome.toLowerCase().includes(t)).slice(0, 8);
+  },
+  async alterar(id, d) {
+    store.set((l) => l.map((c) => (c.id === id ? { ...c, ...(d.nome && { nome: d.nome }), ...(d.tel !== undefined && { tel: d.tel }), ...(d.prefs && { prefs: d.prefs }), ...(d.restr !== undefined && { restr: d.restr }), ...(d.restrShort !== undefined && { restrShort: d.restrShort }) } : c)));
+  },
+  async definirCredito(id, limite, restricao) {
+    store.set((l) => l.map((c) => (c.id === id ? { ...c, limiteCredito: limite, restricaoCredito: restricao } : c)));
+  },
   snapshot: () => store.get(),
   subscribe: (l) => store.subscribe(l),
   async cadastrar(c) {

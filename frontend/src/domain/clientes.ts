@@ -14,4 +14,21 @@ export interface Customer {
   contatos: Array<{ icon: 'tel' | 'local'; v: string; label: string }>;
   prefs: string[];
   hist: Array<{ data: string; n: string; itens: string; tipo: string; v: string }>;
+  /** Com a API: o que a tela de editar e o fiado precisam (centavos). */
+  observacoes?: string;
+  enderecos?: Array<{ endereco: string; rotulo: string; preferido: boolean }>;
+  limiteCredito?: number | null;
+  restricaoCredito?: boolean;
+  fiadoEmAberto?: number;
+}
+
+export interface AlteracaoCliente {
+  nome?: string;
+  tel?: string;
+  observacoes?: string;
+  prefs?: string[];
+  /** Só quem vê as restrições completas (CLI-001). */
+  restr?: string;
+  restrShort?: string;
+  confirmarTelefone?: boolean;
 }

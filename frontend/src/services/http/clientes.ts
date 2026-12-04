@@ -44,6 +44,11 @@ function paraCustomer(c: ClienteApi): Customer {
       ...c.enderecos.map((e) => ({ icon: 'local' as const, v: e.endereco, label: `${e.rotulo}${e.preferido ? ', preferido' : ''}` })),
     ],
     prefs: c.preferencias,
+    observacoes: c.observacoes ?? '',
+    enderecos: c.enderecos,
+    limiteCredito: c.limiteCredito,
+    restricaoCredito: c.restricaoCredito,
+    fiadoEmAberto: c.fiadoEmAberto,
     hist: c.historico.map((h) => ({ data: ddmm(h.em), n: `#${h.numero}`, itens: h.itens, tipo: CANAL[h.canal] ?? h.canal, v: brlCentavos(h.total) })),
   };
 }
@@ -79,6 +84,30 @@ export const httpClientes: ClientesService = {
     };
   },
   temMais: () => temMais,
+  async porTelefone(tel) {
+    const r = await api<{ cliente: ClienteApi | null }>('GET', `/clientes/por-telefone?telefone=${encodeURIComponent(tel.replace(/\D/g, ''))}`);
+    return r.cliente ? paraCustomer(r.cliente) : null;
+  },
+  async procurar(texto) {
+    const q = new URLSearchParams({ offset: '0', limite: '8', ...(texto.trim() && { busca: texto.trim() }) });
+    return (await api<{ clientes: ClienteApi[] }>('GET', `/clientes?${q}`)).clientes.map(paraCustomer);
+  },
+  async alterar(id, d) {
+    await api('PATCH', `/clientes/${id}`, {
+      ...(d.nome !== undefined && { nome: d.nome }),
+      ...(d.tel !== undefined && { telefone: d.tel || null }),
+      ...(d.observacoes !== undefined && { observacoes: d.observacoes || null }),
+      ...(d.prefs !== undefined && { preferencias: d.prefs }),
+      ...(d.restr !== undefined && { restricao: d.restr || null }),
+      ...(d.restrShort !== undefined && { restricaoCurta: d.restrShort || null }),
+      confirmarTelefone: !!d.confirmarTelefone,
+    });
+    await recarregar();
+  },
+  async definirCredito(id, limite, restricao) {
+    await api('PUT', `/clientes/${id}/credito`, { limite, restricaoCredito: restricao });
+    await recarregar();
+  },
   async buscar(texto) {
     busca = texto.trim();
     await recarregar();

@@ -64,7 +64,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 5 | ~~Novo pedido e Mesas usam a lista antiga~~ — com a API, leem o catálogo único por um adaptador (uma linha por pizza e tamanho). O cardápio do cliente continua na lista antiga | Etapa 11 |
 | 6b | Na tela: transferir só um item para outra mesa e acrescentar itens em pedido de balcão ou delivery já enviado (o backend já faz os dois) | Quando a equipe pedir, ou na etapa 7 |
 | 6b | Desconto em bebidas e itens de preço único (hoje só no Montar pizza; o backend já aceita) | Quando a equipe pedir, ou na etapa 12 |
-| 6a | Cliente do delivery é digitado a cada pedido; o cadastro de clientes existe desde a 11a e liga o pedido pelo telefone, mas o Novo pedido ainda não busca o cliente | Quando a equipe pedir |
+| 6a | ~~Cliente do delivery é digitado a cada pedido~~ — feito em 03/12/2026: o telefone acha o cliente e os endereços; telefone novo vira cadastro (CLI-001) | — |
 | 7a | ~~Despesa paga no caixa ainda não aparece no Financeiro~~ — feito na 9a (Despesas do mês) | — |
 | 7a | ~~Lançamento posterior (FIN-067) existe no backend; falta o campo de horário real na tela~~ — feito no Receber pagamento; nos movimentos do caixa ainda falta o campo | Quando a equipe pedir |
 | 7b | ~~Dinheiro e Pix com o entregador só ficam registrados no pagamento~~ — feito na etapa 8 | — |
@@ -73,12 +73,12 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 7b | ~~Fiado e conversão do saldo da mesa em conta a receber~~ — feito na 9a | — |
 | 7b | ~~Pedido cancelado já pago não leva à devolução~~ — feito na etapa 8 | — |
 | 8 | Fundo de troco individual do entregador (FIN-049): hoje o troco que ele leva não é registrado | Quando a equipe pedir, ou na etapa 9 |
-| 8 | Desconto ou frete grátis na taxa de entrega: o backend já aceita (C-Q04, com quem autorizou); falta o campo no Novo pedido | Quando a equipe pedir |
+| 8 | ~~Desconto ou frete grátis na taxa de entrega~~ — feito em 03/12/2026 no Novo pedido (CLI-001) | — |
 | 8 | Comprovante de acerto para imprimir (FIN-046) | Etapa 11, com a impressão na Celark |
 | 8 | Mudança de endereço recalculando a taxa e a remuneração (FIN-039) | Etapa 11, com o cálculo pela rota |
 | 8 | ~~Remuneração paga no Pix ainda não aparece no Financeiro~~ — feito na 9a (sai da conta que recebe Pix) | — |
 | 9a | ~~Retirada pessoal e adiantamento pagos pelo caixa~~ — feito na 9b | — |
-| 9a | ~~Limite de crédito por cliente para o fiado~~ — feito na 11a (backend; a tela do fiado ainda não escolhe o cliente cadastrado) | Quando a equipe pedir |
+| 9a | ~~Limite de crédito por cliente para o fiado~~ — feito na 11a; a tela do fiado escolhe o cliente cadastrado desde 03/12/2026 (CLI-002) | — |
 | 9a | Anexar comprovante na despesa e na conta paga | Quando a equipe pedir |
 | 9a | ~~Telas de ajuste de saldo e de retirada pessoal~~ — feito na 9b | — |
 | 9b | Desfazer um repasse a funcionário, um adiantamento ou uma conciliação (hoje não há; a correção seria um lançamento novo) | Quando a equipe pedir |
@@ -91,7 +91,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 10 | Editar e inativar fornecedor | Quando a equipe pedir |
 | 11a | Limitar envios repetidos no cardápio público (proteção contra abuso) e HTTPS | Etapa 13 |
 | 11a | Datas especiais (feriados) e horário por produto (refeições só no almoço) pela tela; o backend já tem as datas especiais | Quando a equipe pedir |
-| 11a | Editar cliente, definir limite e restrição de crédito pela tela, escolher o cliente cadastrado no fiado (o backend já faz) | Quando a equipe pedir |
+| 11a | ~~Editar cliente, definir limite e restrição de crédito pela tela, escolher o cliente cadastrado no fiado~~ — feito em 03/12/2026 (CLI-001, CLI-002) | — |
 | 11a | Meio a meio, bordas e adicionais no cardápio do cliente (hoje um sabor por pizza) | Quando a equipe pedir |
 | 11b | Ligar o cálculo pela rota: chave do Google Maps no `.env` do servidor e o endereço do restaurante em Configurações (seção 8, item 4) | Quando a chave chegar |
 | 11b | Ligar o WhatsApp: token, id do número e os seis modelos aprovados na Meta (seção 8, item 5) | Quando a conta chegar |

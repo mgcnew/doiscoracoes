@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { acompanhar, cardapioPublico, criarPedidoDoCardapio, definirConfirmacaoAutomatica, definirHorarios, horarios } from '../cardapio/cardapio.ts';
 import { parametro } from '../pedidos/pedidos.ts';
 import { situacaoDoHorario } from '../cardapio/horarios.ts';
-import { adicionarEndereco, cadastrarCliente, definirCredito, paginaDeClientes } from '../clientes/clientes.ts';
+import { adicionarEndereco, alterarCliente, cadastrarCliente, clienteDoTelefone, definirCredito, paginaDeClientes } from '../clientes/clientes.ts';
 import type { Db } from '../db/index.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 
@@ -39,6 +39,12 @@ export function rotasCardapio(app: FastifyInstance, db: Db): void {
     return paginaDeClientes(db, ator(request), q.busca, q.offset, q.limite);
   });
   app.post('/clientes', auth, async (request, reply) => reply.code(201).send(await cadastrarCliente(db, ator(request), request.body as never)));
+  // Novo pedido (CLI-001): o cliente deste telefone, com endereços e fiado.
+  app.get('/clientes/por-telefone', auth, async (request) => ({ cliente: await clienteDoTelefone(db, ator(request), z.object({ telefone: z.string() }).parse(request.query).telefone) }));
+  app.patch('/clientes/:id', auth, async (request, reply) => {
+    await alterarCliente(db, ator(request), idSchema.parse(request.params).id, request.body);
+    return reply.code(204).send();
+  });
   app.put('/clientes/:id/credito', auth, async (request, reply) => {
     await definirCredito(db, ator(request), idSchema.parse(request.params).id, request.body as never);
     return reply.code(204).send();

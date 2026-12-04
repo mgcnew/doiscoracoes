@@ -233,6 +233,7 @@ export const httpPedidos: PedidosService = {
       endereco: input.cliente?.endereco || null,
       taxaEntregaCentavos: input.tipo === 'delivery' ? Math.round((input.cliente?.taxa ?? 0) * 100) : null,
       taxaEntregaMotivo: input.tipo === 'delivery' ? input.cliente?.motivoTaxa || null : null,
+      descontoEntrega: input.tipo === 'delivery' && input.cliente?.descontoEntrega ? { valor: Math.round(input.cliente.descontoEntrega.valor * 100), motivo: input.cliente.descontoEntrega.motivo } : null,
       itens: input.itens.map((i) => itemApi(i.ref, i.q, i.obs, i.item)),
     });
     await recarregar();

@@ -74,7 +74,8 @@ describe('faturamento (FIN-058, REL-001, REL-002)', () => {
     await cancelarPedido(db, dono, p.id, 'devolvido');
     const dia2 = await relatorioVendas(db, dono, { de: '2026-12-02', ate: '2026-12-02', agrupar: 'dia' });
     expect(dia2.faturamento).toBe(6000);
-    const hoje = new Date().toISOString().slice(0, 10);
+    // O dia do relatório é o de São Paulo; à noite, a data em UTC já é a de amanhã.
+    const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
     const depois = await relatorioVendas(db, dono, { de: hoje, ate: hoje, agrupar: 'dia' });
     expect(depois.faturamento).toBe(-6000);
   });

@@ -1,6 +1,9 @@
 import { useCallback, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Avatar, Button, ButtonLink, Card, Checkbox, ErrorState, Icon, LoadingRows, Modal, MoneyField, SearchField, Segmented, TextField } from '@/components/ui';
+import { Avatar, Button, ButtonLink, Card, Checkbox, Chips, ErrorState, Icon, LoadingRows, Modal, MoneyField, SearchField, Segmented, TextField } from '@/components/ui';
+import { useUser } from '@/app/session';
+import { tem } from '@/domain/user';
+import type { Customer } from '@/domain/clientes';
 import { Page } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
@@ -50,8 +53,28 @@ let seqMontado = 0;
 function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; contexto: ContextoNovoPedido; completo: CatalogoCompleto }) {
   const { produtos, categorias } = catalogo;
   const { mesasOcupadas, clienteDelivery } = contexto;
-  // Com a API, o cliente do delivery é digitado; o cadastro de clientes entra na etapa 11.
+  const user = useUser();
+  // CLI-001: o telefone acha o cliente e os endereços salvos; telefone novo vira cadastro ao enviar.
   const [cliente, setCliente] = useState(clienteDelivery);
+  const [achado, setAchado] = useState<Customer | null | undefined>(undefined);
+  const buscarTelefone = (tel: string) => {
+    if (tel.replace(/\D/g, '').length < 10) return setAchado(undefined);
+    services.clientes
+      .porTelefone(tel)
+      .then((c) => {
+        setAchado(c);
+        if (!c) return;
+        const pref = c.enderecos?.find((e) => e.preferido) ?? c.enderecos?.[0];
+        setCliente((x) => ({ ...x, nome: x.nome.trim() ? x.nome : c.nome, endereco: x.endereco.trim() ? x.endereco : (pref?.endereco ?? '') }));
+        if (pref && !cliente.endereco.trim()) consultarRota(pref.endereco);
+      })
+      .catch(() => setAchado(undefined));
+  };
+  // C-Q04: frete grátis ou desconto na taxa, com motivo, para quem dá desconto em pedido.
+  const podeDesconto = tem(user, 'ped_desc');
+  const [descontoModo, setDescontoModo] = useState<'nenhum' | 'gratis' | 'valor'>('nenhum');
+  const [descontoTexto, setDescontoTexto] = useState('');
+  const [descontoMotivo, setDescontoMotivo] = useState('');
   const [taxaTexto, setTaxaTexto] = useState(clienteDelivery.taxa ? brlInput(clienteDelivery.taxa) : '');
   // EST-02, FIN-040 (INT-001): pela rota quando calcula; à mão só se falhar ou para liberar fora da área.
   const [rota, setRota] = useState<Awaited<ReturnType<typeof services.pedidos.taxaEntrega>> | null>(null);
@@ -90,6 +113,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
 
   const subtotal = cart.reduce((s, c) => s + (linha(c)?.preco ?? 0) * c.q, 0);
   const fee = type === 'delivery' ? (services.auth.demo ? cliente.taxa : (parseBRL(taxaTexto) ?? 0)) : 0;
+  const descontoFrete = type !== 'delivery' || descontoModo === 'nenhum' ? 0 : descontoModo === 'gratis' ? fee : Math.min(parseBRL(descontoTexto) ?? 0, fee);
   const count = cart.reduce((s, c) => s + c.q, 0);
   const empty = cart.length === 0;
   const where = type === 'mesa' ? `Mesa ${mesa}` : type === 'balcao' ? `Balcão, ${chamarPor || 'sem nome'}` : `Delivery, ${cliente.nome}`;
@@ -97,6 +121,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const send = async () => {
     if (empty) return;
     if (type === 'delivery' && (!cliente.nome.trim() || !cliente.endereco.trim())) return setErro('Informe o nome do cliente e o endereço.');
+    if (descontoFrete > 0 && !descontoMotivo.trim()) return setErro('Informe o motivo do desconto na entrega.');
     setErro('');
     setSending(true);
     try {
@@ -104,7 +129,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         tipo: type,
         mesa: type === 'mesa' ? mesa : undefined,
         chamarPor: type === 'balcao' ? chamarPor : undefined,
-        cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), taxa: fee, motivoTaxa: motivoTaxa.trim() || undefined } : undefined,
+        cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), taxa: fee, motivoTaxa: motivoTaxa.trim() || undefined, ...(descontoFrete > 0 && { descontoEntrega: { valor: descontoFrete, motivo: descontoMotivo.trim() } }) } : undefined,
         itens: cart.map((c) => {
           const p = linha(c);
           return { q: c.q, nome: p?.nome ?? c.id, preco: p?.preco ?? 0, obs: c.obs, ref: c.id, ...(c.montado && { item: c.montado.item }) };
@@ -184,7 +209,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         {type === 'delivery' && !services.auth.demo && (
           <div className="grid w-full gap-2 sm:grid-cols-[1fr_1fr_2fr_120px]">
             <TextField label="Cliente" value={cliente.nome} onChange={(e) => setCliente({ ...cliente, nome: e.target.value })} />
-            <TextField label="Telefone" value={cliente.tel} inputMode="tel" onChange={(e) => setCliente({ ...cliente, tel: e.target.value })} />
+            <TextField label="Telefone" value={cliente.tel} inputMode="tel" onChange={(e) => (setCliente({ ...cliente, tel: e.target.value }), setAchado(undefined))} onBlur={(e) => buscarTelefone(e.target.value)} />
             <TextField label="Endereço" value={cliente.endereco} onChange={(e) => (setCliente({ ...cliente, endereco: e.target.value }), setRota(null))} onBlur={(e) => consultarRota(e.target.value)} />
             <MoneyField
               label="Taxa de entrega"
@@ -193,6 +218,51 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
               hint={rota?.tipo === 'rota' ? `${rota.km.toFixed(1).replace('.', ',')} km pela rota` : undefined}
               onChange={(e) => setTaxaTexto(e.target.value)}
             />
+            {achado !== undefined && (
+              <div className="flex flex-col gap-1.5 sm:col-span-4">
+                {achado ? (
+                  <>
+                    <span className="text-13 text-support">
+                      Cliente cadastrado: <strong className="font-semibold text-ink">{achado.nome}</strong>
+                      {achado.restrShort && <span className="ml-2 rounded-full bg-warn-bg px-2 py-0.5 text-12 font-bold text-warn-ink">{achado.restrShort}</span>}
+                    </span>
+                    {!!achado.enderecos?.length && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {achado.enderecos.map((e) => (
+                          <button
+                            key={e.endereco}
+                            type="button"
+                            aria-pressed={cliente.endereco === e.endereco}
+                            onClick={() => (setCliente({ ...cliente, endereco: e.endereco }), consultarRota(e.endereco))}
+                            className={cx('max-w-full truncate rounded-full border px-3 py-1 text-13', cliente.endereco === e.endereco ? 'border-ink bg-ink text-surface' : 'border-line-2 bg-transparent text-ink hover:bg-hover')}
+                          >
+                            {e.rotulo}: {e.endereco}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-13 text-support">Telefone sem cadastro: o cliente será cadastrado ao enviar o pedido, com este endereço.</span>
+                )}
+              </div>
+            )}
+            {podeDesconto && fee > 0 && (
+              <div className="flex flex-wrap items-end gap-2 sm:col-span-4">
+                <Chips
+                  label="Desconto na entrega"
+                  value={descontoModo}
+                  onChange={setDescontoModo}
+                  options={[
+                    { value: 'nenhum', label: 'Sem desconto' },
+                    { value: 'gratis', label: 'Frete grátis' },
+                    { value: 'valor', label: 'Desconto' },
+                  ]}
+                />
+                {descontoModo === 'valor' && <MoneyField label="Valor do desconto" value={descontoTexto} onChange={(e) => setDescontoTexto(e.target.value)} wrapperClassName="w-[140px]" />}
+                {descontoModo !== 'nenhum' && <TextField label="Motivo" value={descontoMotivo} placeholder="Ex.: cliente frequente" onChange={(e) => setDescontoMotivo(e.target.value)} wrapperClassName="min-w-[200px] flex-1" />}
+              </div>
+            )}
             {rota && rota.tipo !== 'rota' && (
               <div className="flex flex-col gap-1.5 sm:col-span-4">
                 <span role="note" className="text-13 font-medium text-warn-ink">
@@ -357,9 +427,15 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                 <span>{brl(fee)}</span>
               </div>
             )}
+            {descontoFrete > 0 && (
+              <div className="flex justify-between text-14">
+                <span className="text-body">{descontoFrete === fee ? 'Frete grátis' : 'Desconto na entrega'}</span>
+                <span>−{brl(descontoFrete)}</span>
+              </div>
+            )}
             <div className="flex items-baseline justify-between pt-1">
               <span className="font-semibold">Total</span>
-              <span className="font-display text-26 font-semibold">{brl(subtotal + fee)}</span>
+              <span className="font-display text-26 font-semibold">{brl(subtotal + fee - descontoFrete)}</span>
             </div>
             <Checkbox checked={print} onChange={setPrint} className="text-14">
               Imprimir comanda na cozinha

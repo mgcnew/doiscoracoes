@@ -143,13 +143,13 @@ describe('clientes e crédito do fiado (FIN-032, C-Q06, C-Q15)', () => {
     const { id } = await cadastrarCliente(db, dono, { nome: 'Dona Cida', telefone: '35999990000' });
     await definirCredito(db, dono, id, { limite: 3000, restricaoCredito: false });
     const a = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Dona Cida', itens: [{ quantidade: 3, sabores: [coca] }] });
-    await expect(converterEmFiado(db, dono, { tipo: 'pedido', id: a.id }, { clienteId: id, clienteNome: 'Dona Cida' })).rejects.toMatchObject({ code: 'credito_bloqueado' });
-    await converterEmFiado(db, dono, { tipo: 'pedido', id: a.id }, { clienteId: id, clienteNome: 'Dona Cida', excecao: 'cliente antiga, pagou tudo em novembro' });
+    await expect(converterEmFiado(db, dono, { tipo: 'pedido', id: a.id }, { clienteId: id })).rejects.toMatchObject({ code: 'credito_bloqueado' });
+    await converterEmFiado(db, dono, { tipo: 'pedido', id: a.id }, { clienteId: id, excecao: 'cliente antiga, pagou tudo em novembro' });
     const [c] = await listarClientes(db, dono, 'Cida');
     expect(c).toMatchObject({ limiteCredito: 3000, fiadoEmAberto: 4200 });
     await definirCredito(db, dono, id, { limite: null, restricaoCredito: true });
     const b = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Dona Cida', itens: [{ quantidade: 1, sabores: [coca] }] });
-    await expect(converterEmFiado(db, dono, { tipo: 'pedido', id: b.id }, { clienteId: id, clienteNome: 'Dona Cida' })).rejects.toThrow(/restrição de crédito/);
+    await expect(converterEmFiado(db, dono, { tipo: 'pedido', id: b.id }, { clienteId: id })).rejects.toThrow(/restrição de crédito/);
     await expect(definirCredito(db, camila, id, { limite: 1, restricaoCredito: false })).rejects.toMatchObject({ code: 'sem_permissao' });
   });
 });
@@ -165,5 +165,39 @@ describe('clientes em páginas', () => {
     expect(p2.temMais).toBe(false);
     expect(new Set([...p1.clientes, ...p2.clientes].map((c) => c.id)).size).toBe(p1.clientes.length + p2.clientes.length);
     expect((await paginaDeClientes(db, dono, 'cliente 54', 0, 50)).clientes.map((c) => c.nome)).toEqual(['Cliente 54']);
+  });
+});
+
+describe('cliente no atendimento (CLI-001, CLI-002)', () => {
+  it('delivery com telefone novo cadastra o cliente; endereço novo fica salvo; a busca pelo telefone acha', async () => {
+    const { clienteDoTelefone } = await import('../src/clientes/clientes.ts');
+    const pedido = (endereco: string) =>
+      criarPedido(db, camila, { canal: 'delivery', clienteNome: 'Luciana', clienteTelefone: '(35) 99812-4470', endereco, taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [coca] }] });
+    await pedido('Rua das Acácias, 214');
+    await pedido('rua das acácias, 214 ');
+    await pedido('Rua Nova, 10');
+    const c = await clienteDoTelefone(db, camila, '35998124470');
+    expect(c).toMatchObject({ nome: 'Luciana' });
+    expect(c?.enderecos.map((e) => e.endereco)).toEqual(['Rua das Acácias, 214', 'Rua Nova, 10']);
+    expect(await clienteDoTelefone(db, camila, '35900000000')).toBeNull();
+  });
+
+  it('editar cliente; CPF e restrição só com a permissão de restrições', async () => {
+    const { alterarCliente } = await import('../src/clientes/clientes.ts');
+    const { id } = await cadastrarCliente(db, dono, { nome: 'Seu Zé', telefone: '35 99999-1111' });
+    await alterarCliente(db, camila, id, { nome: 'Seu José' });
+    await expect(alterarCliente(db, camila, id, { restricao: 'Não aceitar fiado' })).rejects.toMatchObject({ code: 'sem_permissao' });
+    await alterarCliente(db, dono, id, { restricao: 'Não aceitar fiado', cpf: '529.982.247-25' });
+    expect((await listarClientes(db, dono, 'José'))[0]).toMatchObject({ nome: 'Seu José', restricao: 'Não aceitar fiado' });
+  });
+
+  it('gerente (vê restrições) muda o crédito e deixa no fiado; atendente não', async () => {
+    const gerente = await carregarAtor(db, (await criarPessoa(db, dono, { nome: 'Lia', cargo: 'Gerente', perfil: 'gerente' })).pessoa.id);
+    const { id } = await cadastrarCliente(db, dono, { nome: 'Dona Rosa' });
+    await definirCredito(db, gerente, id, { limite: 10000, restricaoCredito: false });
+    const p = await criarPedido(db, camila, { canal: 'balcao', itens: [{ quantidade: 1, sabores: [coca] }] });
+    await expect(converterEmFiado(db, camila, { tipo: 'pedido', id: p.id }, { clienteId: id })).rejects.toMatchObject({ code: 'sem_permissao' });
+    await converterEmFiado(db, gerente, { tipo: 'pedido', id: p.id }, { clienteId: id });
+    expect((await listarClientes(db, dono, 'Rosa'))[0]).toMatchObject({ fiadoEmAberto: 1400 });
   });
 });

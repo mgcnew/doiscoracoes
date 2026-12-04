@@ -161,9 +161,9 @@ export async function cadastrarCliente(db: Db, ator: Ator, entrada: z.input<type
 
 export const creditoSchema = z.object({ limite: z.number().int().min(0).nullable(), restricaoCredito: z.boolean() });
 
-/** C-Q06, C-Q15: limite do fiado e restrição de crédito, só proprietários. */
+/** C-Q06, C-Q15, CLI-001: limite do fiado e restrição de crédito; proprietários e quem vê as restrições completas. */
 export async function definirCredito(db: Db, ator: Ator, clienteId: string, entrada: z.input<typeof creditoSchema>): Promise<void> {
-  if (!temAcessoTotal(ator.perfil)) throw semPermissao('Só os proprietários definem o crédito do cliente');
+  if (!temAcessoTotal(ator.perfil) && !pode(ator, 'cl_restr')) throw semPermissao('Você não tem permissão para mudar o crédito do cliente');
   const d = creditoSchema.parse(entrada);
   await db.transaction().execute(async (trx) => {
     const antes = await trx.selectFrom('cliente').select(['limite_credito_centavos', 'restricao_credito']).where('id', '=', clienteId).forUpdate().executeTakeFirst();
@@ -171,6 +171,40 @@ export async function definirCredito(db: Db, ator: Ator, clienteId: string, entr
     await trx.updateTable('cliente').set({ limite_credito_centavos: d.limite, restricao_credito: d.restricaoCredito }).where('id', '=', clienteId).execute();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'cliente.credito', entidade: 'cliente', entidade_id: clienteId, antes, depois: d });
   });
+}
+
+export const alteracaoClienteSchema = clienteSchema.omit({ endereco: true }).partial().extend({ confirmarTelefone: z.boolean().default(false) });
+
+/** CLI-001: corrigir o cadastro. CPF e restrição, só quem vê as restrições completas (como no cadastro). */
+export async function alterarCliente(db: Db, ator: Ator, clienteId: string, entrada: unknown): Promise<void> {
+  exigirAtendimento(ator);
+  const d = alteracaoClienteSchema.parse(entrada);
+  if ((d.restricao !== undefined || d.restricaoCurta !== undefined || d.cpf !== undefined) && !pode(ator, 'cl_restr')) throw semPermissao('Só quem vê as restrições completas muda restrição e CPF');
+  await db.transaction().execute(async (trx) => {
+    const antes = await trx.selectFrom('cliente').selectAll().where('id', '=', clienteId).forUpdate().executeTakeFirst();
+    if (!antes) throw naoEncontrado('Cliente');
+    if (d.cpf && (await trx.selectFrom('cliente').select('id').where('cpf', '=', d.cpf).where('id', '!=', clienteId).executeTakeFirst())) throw new ErroDeRegra('cpf_repetido', 'Já há um cliente com este CPF', 409);
+    if (d.telefone && d.telefone !== antes.telefone && !d.confirmarTelefone) {
+      const outro = await trx.selectFrom('cliente').select('nome').where('telefone', '=', d.telefone).where('ativo', '=', true).where('id', '!=', clienteId).executeTakeFirst();
+      if (outro) throw new ErroDeRegra('telefone_repetido', `Este telefone já é de ${outro.nome}. É outra pessoa?`, 409);
+    }
+    const { confirmarTelefone, restricaoCurta, ...resto } = d;
+    void confirmarTelefone;
+    await trx
+      .updateTable('cliente')
+      .set({ ...resto, ...(restricaoCurta !== undefined && { restricao_curta: restricaoCurta }) })
+      .where('id', '=', clienteId)
+      .execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'cliente.alterar', entidade: 'cliente', entidade_id: clienteId, antes: { ...antes, cpf: antes.cpf ? '***' : null }, depois: { ...d, cpf: d.cpf ? '***' : d.cpf } });
+  });
+}
+
+/** Novo pedido (CLI-001): o cliente com este telefone, com endereços e fiado, ou nada. */
+export async function clienteDoTelefone(db: Kysely<Database>, ator: Ator, telefone: string): Promise<Cliente | null> {
+  const t = soDigitos(telefone);
+  if (!t || t.length < 10) return null;
+  const achados = await listarClientes(db, ator, t, { limite: 5 });
+  return achados.find((c) => c.telefone === t) ?? null;
 }
 
 export async function adicionarEndereco(db: Db, ator: Ator, clienteId: string, entrada: { rotulo: string; endereco: string; preferido?: boolean }): Promise<void> {

@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, ButtonLink, Card, Icon, SearchField } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
-import { usePending } from '@/hooks/usePending';
 import { services } from '@/services';
 import { cx } from '@/lib/cx';
 import { ClienteForm } from '../cadastros/ClienteForm';
 import { useCarregando, useLive } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
+import { tem } from '@/domain/user';
+import { ClienteEditar } from './ClienteEditar';
 
 /** Clientes (artboard desktop 1440). A restrição completa só aparece para proprietários e gerentes. */
 /** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
@@ -18,13 +19,14 @@ export function ClientesPage() {
 
 function ClientesPageConteudo() {
   const user = useUser();
-  const privileged = user.profile === 'proprietario' || user.profile === 'gerente';
+  // Proprietários têm todas as permissões; "Ver restrições completas" também libera o crédito (CLI-001).
+  const privileged = tem(user, 'cl_restr');
   const list = useLive(services.clientes);
   const [cur, setCur] = useState('luciana');
   const [q, setQ] = useState('');
   const [form, setForm] = useState(false);
   const [maisCarregando, setMaisCarregando] = useState(false);
-  const pending = usePending();
+  const [editar, setEditar] = useState(false);
 
   // A busca vai ao servidor depois de uma pausa na digitação (os clientes vêm em páginas de 50).
   const buscado = useRef('');
@@ -106,7 +108,7 @@ function ClientesPageConteudo() {
                 </span>
               </div>
               <div className="flex items-start gap-2.5">
-                <Button onClick={() => pending('Editar cliente')}>Editar</Button>
+                <Button onClick={() => setEditar(true)}>Editar</Button>
                 <ButtonLink to={`/pedidos/novo`} variant="primary">
                   Novo pedido
                 </ButtonLink>
@@ -171,6 +173,7 @@ function ClientesPageConteudo() {
           </section>
         )}
       </div>
+      {editar && c && <ClienteEditar key={c.id} cliente={c} podeRestricao={privileged} podeCredito={privileged} onClose={() => setEditar(false)} />}
       <ClienteForm
         open={form}
         canSeeRestriction={privileged}
