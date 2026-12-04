@@ -79,3 +79,17 @@ describe('comida por peso (decisões de 04/12/2026)', () => {
     expect(catalogo.categorias.flatMap((c) => c.produtos).map((p) => p.nome)).toEqual(['Coca lata']);
   });
 });
+
+describe('trocar unidade por peso no cadastro', () => {
+  it('produto de preço único passa a ser por peso, e o preço vira o do quilo; pizza não troca', async () => {
+    const { alterarProduto } = await import('../src/catalogo/catalogo.ts');
+    await alterarProduto(db, dono, coca, { tipo: 'peso' });
+    const p = await criarPedido(db, paulo, { canal: 'balcao', itens: [{ quantidade: 1, sabores: [coca], pesoGramas: 500 }] }, almoco);
+    expect(p.itens[0]!.total).toBe(300);
+    const pizzas = await criarCategoria(db, dono, { nome: 'Pizzas' });
+    const { criarTamanho } = await import('../src/catalogo/catalogo.ts');
+    const g = (await criarTamanho(db, dono, { nome: 'Grande' })).id;
+    const pizza = (await criarProduto(db, dono, { categoriaId: pizzas.id, nome: 'Calabresa', tipo: 'pizza', precos: [{ tamanhoId: g, centavos: 6490 }] })).id;
+    await expect(alterarProduto(db, dono, pizza, { tipo: 'peso' })).rejects.toMatchObject({ code: 'tipo_invalido' });
+  });
+});

@@ -105,9 +105,11 @@ export interface DadosProduto {
   estoqueItemId?: string | null;
   /** Milésimos: 1000 = uma unidade do item por venda. */
   estoqueQuantidade?: number;
+  /** Ao editar: preço único ou por peso (pizza não troca). */
+  tipo?: 'item' | 'peso';
 }
 
-export interface NovoProduto extends DadosProduto {
+export interface NovoProduto extends Omit<DadosProduto, 'tipo'> {
   categoriaId: string;
   tipo: 'pizza' | 'item' | 'peso';
   precos: PrecoDe[];

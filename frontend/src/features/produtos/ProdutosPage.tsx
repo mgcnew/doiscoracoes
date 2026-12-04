@@ -304,6 +304,7 @@ function EditPanel({
       controlaEstoque: estoque,
       estoqueItemId: estoque ? estoqueItem || null : null,
       estoqueQuantidade: Math.round((estoque && estoqueItem ? (qtd ?? 1) : 1) * 1000),
+      ...(tipo !== 'pizza' && { tipo }),
     };
     try {
       if (produto) await services.produtos.salvar(produto.id, dados, lista);
@@ -360,6 +361,24 @@ function EditPanel({
             />
           </div>
         </>
+      )}
+      {/* Ao editar, preço único e por peso trocam entre si (o preço passa a ser o do quilo, ou o contrário). */}
+      {!novo && tipo !== 'pizza' && (
+        <div className="flex flex-col gap-1.5">
+          <span className="text-14 font-semibold">Como é vendido</span>
+          <Segmented<'pizza' | 'item' | 'peso'>
+            label="Como é vendido"
+            value={tipo}
+            onChange={setTipo}
+            options={[
+              { value: 'item', label: 'Preço único' },
+              { value: 'peso', label: 'Por peso (kg)' },
+            ]}
+          />
+          {tipo !== produto.tipo && (
+            <span className="text-13 text-warn-ink">{tipo === 'peso' ? 'O preço abaixo passa a ser o do quilo.' : 'O preço abaixo passa a ser o de cada unidade.'}</span>
+          )}
+        </div>
       )}
       <TextField label="Nome" value={nome} onChange={(ev) => setNome(ev.target.value)} />
       <TextField label="Descrição" value={descricao} onChange={(ev) => setDescricao(ev.target.value)} placeholder="Opcional, aparece no cardápio" />

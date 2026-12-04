@@ -298,6 +298,8 @@ export const alteracaoProdutoSchema = z
     estoqueQuantidade: z.number().int().positive(),
     turnos: z.array(z.enum(['almoco', 'noite'])).min(1),
     ordem: z.number().int(),
+    /** Preço único ↔ por peso: os dois têm um preço só, sem tamanho. Pizza não troca. */
+    tipo: z.enum(['item', 'peso']),
   })
   .partial();
 
@@ -307,9 +309,11 @@ export async function alterarProduto(db: Db, ator: Ator, produtoId: string, entr
   return db.transaction().execute(async (trx) => {
     const antes = await trx.selectFrom('produto').selectAll().where('id', '=', produtoId).forUpdate().executeTakeFirst();
     if (!antes) throw naoEncontrado('Produto');
+    if (d.tipo && d.tipo !== antes.tipo && antes.tipo === 'pizza') throw new ErroDeRegra('tipo_invalido', 'Pizza tem preço por tamanho: cadastre outro produto para vender por unidade ou por peso');
     const depois = await trx
       .updateTable('produto')
       .set({
+        ...(d.tipo && antes.tipo !== 'pizza' && { tipo: d.tipo }),
         ...(d.categoriaId && { categoria_id: d.categoriaId }),
         ...(d.nome && { nome: d.nome }),
         ...(d.descricao !== undefined && { descricao: d.descricao }),
