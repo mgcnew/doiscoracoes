@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { Button, Modal, TextField } from '@/components/ui';
 import { brl } from '@/lib/format';
-import { gramasDe, textoKg, valorDoPeso } from '@/domain/peso';
+import { gramasDigitadas, pesoNoCampo, textoKg, valorDoPeso } from '@/domain/peso';
 
 /**
  * Comida por peso: quem pesou digita o peso que a balança mostra (a tara do prato é da balança).
  * Cada pesagem entra como um item; não vai para a cozinha.
  */
 export function PesoModal({ nome, precoKg, onClose, onConfirm }: { nome: string; precoKg: number; onClose: () => void; onConfirm: (gramas: number) => void }) {
-  const [texto, setTexto] = useState('');
-  const gramas = gramasDe(texto);
+  // A vírgula entra sozinha: digitar 5, 3 e 2 mostra 0,532.
+  const [gramas, setGramas] = useState(0);
   return (
     <Modal
       open
@@ -26,12 +26,15 @@ export function PesoModal({ nome, precoKg, onClose, onConfirm }: { nome: string;
     >
       <TextField
         label="Peso na balança (kg)"
-        value={texto}
-        inputMode="decimal"
-        placeholder="0,532"
+        value={pesoNoCampo(gramas)}
+        inputMode="numeric"
+        placeholder="0,000"
         autoFocus
-        onChange={(e) => setTexto(e.target.value)}
-        hint={texto && !gramas ? 'Use quilos com vírgula, como 0,532 para 532 g.' : 'O peso que a balança mostra, já sem o prato.'}
+        onChange={(e) => setGramas(gramasDigitadas(e.target.value))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && gramas) onConfirm(gramas);
+        }}
+        hint="Digite só os números que a balança mostra, já sem o prato: a vírgula entra sozinha."
         className="h-14 text-center text-26 font-semibold tabular-nums"
       />
     </Modal>

@@ -1,5 +1,6 @@
 /** Pedidos: tipos e regras puras (etapas do quadro, totais, filtros). */
 import type { Tone } from '@/components/ui';
+import { combina } from '@/lib/busca';
 
 export type OrderStage = 'aguardando' | 'preparo' | 'pronto' | 'entrega' | 'concluido' | 'recusado' | 'cancelado';
 export type OrderType = 'mesa' | 'balcao' | 'delivery';
@@ -83,7 +84,7 @@ export const matchesType = (o: Order, f: TypeFilter) => f === 'todos' || o.tipo 
 export function matchesSearch(o: Order, q: string): boolean {
   const t = q.trim().toLowerCase();
   if (!t) return true;
-  return [String(o.id), '#' + o.id, o.onde, o.quem, o.cliente ?? '', o.tel ?? ''].some((v) => v.toLowerCase().includes(t));
+  return [String(o.id), o.onde, o.quem, o.cliente ?? '', o.tel ?? ''].some((v) => combina(v, t));
 }
 
 export interface NextStep {

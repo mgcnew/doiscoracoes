@@ -1,9 +1,9 @@
 import { useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
+import { chaveDeBusca, combina } from '@/lib/busca';
 import { cx } from '@/lib/cx';
 import { FieldShell } from './Field';
 import { Flutuante } from './Flutuante';
 
-const semAcento = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 interface ComboFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'list'> {
   label: ReactNode;
@@ -28,8 +28,8 @@ export function ComboField({ label, hint, error, id, value, sugestoes, onChange,
   const [aberta, setAberta] = useState(false);
   const [ativo, setAtivo] = useState(-1);
 
-  const alvo = semAcento(value.trim());
-  const filtradas = sugestoes.filter((s) => semAcento(s).includes(alvo) && semAcento(s) !== alvo).slice(0, 8);
+  // Sem acento, maiúsculas e pontuação: "agua" acha "Água".
+  const filtradas = sugestoes.filter((s) => combina(s, value) && chaveDeBusca(s) !== chaveDeBusca(value)).slice(0, 8);
   const mostrar = aberta && filtradas.length > 0;
 
   const escolher = (s: string) => {

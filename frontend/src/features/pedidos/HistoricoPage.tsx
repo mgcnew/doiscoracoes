@@ -9,6 +9,7 @@ import { services } from '@/services';
 import type { HistoryEntry, TypeFilter } from '@/domain/pedidos';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { combina } from '@/lib/busca';
 
 const SIT_LABEL = { concluido: 'Concluído', recusado: 'Recusado', cancelado: 'Cancelado', mesa_aberta: 'Mesa aberta' } as const;
 const SIT_CLS = { concluido: 'bg-ok-bg text-ok-ink', recusado: 'bg-bad-bg text-bad-ink', cancelado: 'bg-bad-bg text-bad-ink', mesa_aberta: 'bg-info-bg text-info-ink' } as const;
@@ -54,7 +55,7 @@ export function HistoricoPage() {
   if (res.status === 'error') return <Page><ErrorState title="O histórico não carregou" onRetry={res.reload} /></Page>;
 
   const t = q.trim().toLowerCase();
-  const list = all.filter((o) => (f === 'todos' || o.tipo === f) && (!t || [String(o.id), o.quem, o.onde].some((v) => v.toLowerCase().includes(t))));
+  const list = all.filter((o) => (f === 'todos' || o.tipo === f) && (!t || [String(o.id), o.quem, o.onde].some((v) => combina(v, t))));
   const d = all.find((o) => o.id === sel) ?? list[0];
 
   return (

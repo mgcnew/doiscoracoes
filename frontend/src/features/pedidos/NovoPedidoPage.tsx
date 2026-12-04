@@ -16,6 +16,7 @@ import type { ContextoNovoPedido } from '@/services/contracts/pedidos';
 import type { Order, OrderType } from '@/domain/pedidos';
 import { brl, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { combina } from '@/lib/busca';
 
 interface CartLine {
   id: string;
@@ -121,7 +122,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const qtyOf = (id: string) => cart.find((x) => x.id === id)?.q ?? 0;
   const add = (id: string) =>
     setCart((c) => (c.some((x) => x.id === id) ? c.map((x) => (x.id === id ? { ...x, q: x.q + 1 } : x)) : [...c, { id, q: 1, obs: '' }]));
-  const products = produtos.filter((p) => (q.trim() ? p.nome.toLowerCase().includes(q.trim().toLowerCase()) : p.cat === cat));
+  const products = produtos.filter((p) => (q.trim() ? combina(p.nome, q) : p.cat === cat));
 
   const subtotal = cart.reduce((s, c) => s + (linha(c)?.preco ?? 0) * c.q, 0);
   const fee = type === 'delivery' ? (services.auth.demo ? cliente.taxa : (parseBRL(taxaTexto) ?? 0)) : 0;

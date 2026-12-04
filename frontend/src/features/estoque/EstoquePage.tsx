@@ -10,6 +10,7 @@ import { brl, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
+import { combina } from '@/lib/busca';
 
 function useStock() {
   return useSyncExternalStore(services.estoque.subscribe, services.estoque.snapshot);
@@ -232,7 +233,7 @@ function EstoqueLista({ items }: { items: StockItem[] }) {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
   const t = q.trim().toLowerCase();
-  const visible = items.filter((i) => !t || i.nome.toLowerCase().includes(t));
+  const visible = items.filter((i) => !t || combina(i.nome, t));
   const low = visible.filter(abaixoDoMinimo);
   const rest = visible.filter((i) => !abaixoDoMinimo(i));
   return (

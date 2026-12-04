@@ -11,6 +11,7 @@ import { tem } from '@/domain/user';
 import { ClienteEditar } from './ClienteEditar';
 import type { Customer } from '@/domain/clientes';
 import { brlCentavos } from '@/lib/format';
+import { combina } from '@/lib/busca';
 
 /** Clientes (artboard desktop 1440). A restrição completa só aparece para proprietários e gerentes. */
 /** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
@@ -46,7 +47,7 @@ function ClientesPageConteudo() {
 
   const t = q.trim().toLowerCase();
   const digits = q.replace(/\D/g, '');
-  const visible = list.filter((c) => !t || c.nome.toLowerCase().includes(t) || (digits.length > 2 && c.tel.replace(/\D/g, '').includes(digits)));
+  const visible = list.filter((c) => !t || combina(c.nome, t) || (digits.length > 2 && c.tel.replace(/\D/g, '').includes(digits)));
   const c = list.find((x) => x.id === cur) ?? list[0];
   const aberto = ficha ? list.find((x) => x.id === ficha) : undefined;
   const carregarMais = async () => {
