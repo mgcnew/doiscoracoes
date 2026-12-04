@@ -1,3 +1,4 @@
+import { comFotos } from './fotos';
 import type { ProdutosService } from '../contracts/produtos';
 import type { Catalogo, EstruturaCatalogo, Produto } from '@/domain/produtos';
 import { CATALOGO } from '@/mocks/produtos';
@@ -52,7 +53,7 @@ export const mockProdutos: ProdutosService = {
     mudarEstrutura((e) => ({ ...e, complementos: e.complementos.map((c) => (c.id === id ? { ...c, disponivel } : c)) }));
   },
   async catalogo() {
-    return structuredClone(catalogo);
+    return comFotos(structuredClone(catalogo));
   },
   async definirDisponivel(id, disponivel) {
     mudar(id, (p) => ({ ...p, disponivel }));

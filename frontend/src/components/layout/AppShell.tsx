@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Avatar, Icon, IconButton, Modal, Tooltip } from "@/components/ui";
+import { Avatar, EscolherFoto, Icon, IconButton, Modal, Tooltip } from "@/components/ui";
 import { BOTTOM_TABS } from "@/domain/access";
 import { moduloDoCaminho, podeVer } from "@/domain/user";
 import { useUser, useSession } from "@/app/session";
@@ -12,6 +12,13 @@ import { AlertsDialog } from "./AlertsDialog";
 import { Atalhos } from "./Atalhos";
 import { useMenuRecolhido } from "./useMenuRecolhido";
 import { useScrollFades } from "@/hooks/useScrollFades";
+import { guardarLembrado, lerLembrado } from "@/features/acesso/lembrado";
+
+/** Se esta pessoa está lembrada no aparelho, a tela de entrada passa a mostrar a foto nova. */
+function lembrarFoto(nome: string, foto: string | undefined) {
+  const l = lerLembrado();
+  if (l?.nome === nome) guardarLembrado({ nome: l.nome, initials: l.initials, avatar: l.avatar, ...(foto && { foto }) });
+}
 
 /**
  * Parte do menu que rola quando a tela é baixa: sem barra visível, com um esmaecido
@@ -66,7 +73,8 @@ function isActive(pathname: string, path: string) {
  */
 export function AppShell() {
   const user = useUser();
-  const { signOut } = useSession();
+  const { signOut, atualizar } = useSession();
+  const [trocandoFoto, setTrocandoFoto] = useState(false);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const groups = navFor(user);
@@ -122,7 +130,7 @@ export function AppShell() {
             onClick={() => setProfileOpen(true)}
             className="flex items-center gap-2.5 rounded-12 border border-line bg-surface p-2 text-left text-ink hover:bg-hover"
           >
-            <Avatar initials={user.initials} tone={user.avatar} size={34} />
+            <Avatar initials={user.initials} tone={user.avatar} foto={user.foto} size={34} />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-14 font-semibold">
                 {user.name}
@@ -216,7 +224,7 @@ export function AppShell() {
               onClick={() => setProfileOpen(true)}
               className="rounded-full border-0 bg-transparent p-0"
             >
-              <Avatar initials={user.initials} tone={user.avatar} size={42} />
+              <Avatar initials={user.initials} tone={user.avatar} foto={user.foto} size={42} />
             </button>
           </Tooltip>
         </div>
@@ -313,7 +321,7 @@ export function AppShell() {
                 onClick={() => setProfileOpen(true)}
                 className="rounded-full border-0 bg-transparent p-0"
               >
-                <Avatar initials={user.initials} tone={user.avatar} size={44} />
+                <Avatar initials={user.initials} tone={user.avatar} foto={user.foto} size={44} />
               </button>
             </div>
           </header>
@@ -441,6 +449,21 @@ export function AppShell() {
         subtitle={user.roleLabel}
         width={380}
       >
+        {/* FOT-001: cada pessoa troca a própria foto. */}
+        <button
+          type="button"
+          onClick={() => {
+            setProfileOpen(false);
+            setTrocandoFoto(true);
+          }}
+          className="flex items-center gap-3 rounded-12 border border-line bg-surface p-2.5 text-left text-ink hover:bg-hover"
+        >
+          <Avatar initials={user.initials} tone={user.avatar} foto={user.foto} size={48} />
+          <span className="flex flex-col">
+            <span className="font-semibold">{user.foto ? "Trocar minha foto" : "Pôr minha foto"}</span>
+            <span className="text-13 text-meta">Aparece no menu e para quem trabalha com você.</span>
+          </span>
+        </button>
         <p className="m-0 text-14 text-body">
           {services.auth.demo
             ? "Protótipo com dados de demonstração. O acesso é simulado: o perfil escolhido só muda o menu e a tela inicial."
@@ -467,6 +490,23 @@ export function AppShell() {
       </Modal>
 
       <AlertsDialog open={alertsOpen} onClose={() => setAlertsOpen(false)} />
+      <EscolherFoto
+        aberto={trocandoFoto}
+        titulo="Minha foto"
+        formato="pessoa"
+        atual={user.foto}
+        onClose={() => setTrocandoFoto(false)}
+        onEscolher={async (base64, dataUrl) => {
+          const foto = (await services.fotos.daPessoa(user.id, { base64, dataUrl })) ?? undefined;
+          atualizar({ foto });
+          lembrarFoto(user.name, foto);
+        }}
+        onTirar={async () => {
+          await services.fotos.daPessoa(user.id, null);
+          atualizar({ foto: undefined });
+          lembrarFoto(user.name, undefined);
+        }}
+      />
       <Atalhos ajuda={atalhosOpen} setAjuda={setAtalhosOpen} />
     </div>
   );

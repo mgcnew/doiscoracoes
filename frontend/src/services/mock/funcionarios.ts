@@ -1,3 +1,4 @@
+import { fotosDemo } from './fotos';
 import type { FuncionariosService } from '../contracts/funcionarios';
 import type { Documento, FichaCompleta, FuncionarioResumo } from '@/domain/funcionarios';
 import { FUNCIONARIOS, FUNCOES, fichaDemo } from '@/mocks/funcionarios';
@@ -19,7 +20,7 @@ export const mockFuncionarios: FuncionariosService = {
   demo: true,
   funcoes: FUNCOES,
   async listar() {
-    return structuredClone(lista).map((f) => ({ ...f, documentos: docs.get(f.id)?.length ?? 0 }));
+    return structuredClone(lista).map((f) => ({ ...f, documentos: docs.get(f.id)?.length ?? 0, foto: fotosDemo.get(f.id) ?? null }));
   },
   async ficha(id) {
     return structuredClone(fichaDe(id));

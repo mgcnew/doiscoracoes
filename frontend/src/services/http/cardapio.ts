@@ -16,6 +16,7 @@ interface AcompanhamentoApi {
   situacao: string;
   total: number;
   modo: 'delivery' | 'retirada';
+  entregador?: { nome: string; foto: string | null } | null;
 }
 
 /** Pizza por tamanho e item de preço único viram linhas do cardápio, como no simulado. */
@@ -32,6 +33,7 @@ function produtos(c: Catalogo): MenuProduct[] {
           preco: v.preco / 100,
           ...(v.preco < v.base && { old: v.base / 100, tag: 'Promoção' }),
           ...(!p.disponivel && { off: 'Indisponível agora' }),
+          ...(p.foto && { foto: p.foto }),
         });
       }
     }

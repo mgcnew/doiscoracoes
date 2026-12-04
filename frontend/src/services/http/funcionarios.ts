@@ -25,6 +25,7 @@ interface ResumoApi {
   pagamento?: PagamentoApi | null;
   documentos?: number;
   adiantamento?: number;
+  foto?: string | null;
 }
 interface FichaApi {
   pessoa: FichaCompleta['pessoa'];

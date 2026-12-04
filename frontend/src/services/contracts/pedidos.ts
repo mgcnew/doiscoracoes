@@ -66,7 +66,7 @@ export interface PedidosService {
   /** PED-002 (c): nome, telefone e pagamento combinado. */
   alterarCliente(id: number, dados: { nome?: string; tel?: string; pagamentoCombinado?: string }): Promise<void>;
   /** Entregadores ativos, para escolher quem leva o delivery (C-07). */
-  entregadores(): Promise<Array<{ id: string; nome: string }>>;
+  entregadores(): Promise<Array<{ id: string; nome: string; foto?: string | null }>>;
   /** C-Q14: quem pode ter consumo lançado (para quem dá desconto em pedido). */
   funcionariosParaConsumo(): Promise<Array<{ id: string; nome: string }>>;
   contextoNovoPedido(): Promise<ContextoNovoPedido>;

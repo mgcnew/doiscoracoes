@@ -13,6 +13,8 @@ export interface MenuProduct {
   tag?: string;
   off?: string;
   hour?: string;
+  /** FOT-001: foto do produto no cartão e ao abrir. */
+  foto?: string;
 }
 
 export interface EnderecoCliente {
@@ -61,4 +63,6 @@ export interface Acompanhamento {
   /** Reais. */
   total: number;
   modo: 'delivery' | 'retirada';
+  /** FOT-001: com o pedido na rua, quem vai entregar. */
+  entregador?: { nome: string; foto: string | null } | null;
 }

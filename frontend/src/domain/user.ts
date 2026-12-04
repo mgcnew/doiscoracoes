@@ -16,6 +16,8 @@ export interface StaffUser {
   homePath?: string;
   /** Permissões da pessoa, vindas do backend. Sem elas (demonstração), vale o padrão do perfil. */
   permissoes?: PermissaoId[];
+  /** FOT-001: foto da pessoa (endereço na API, ou data: na demonstração). */
+  foto?: string;
 }
 
 export const homePathOf = (u: StaffUser) => u.homePath ?? HOME_BY_PROFILE[u.profile].path;

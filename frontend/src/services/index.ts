@@ -4,6 +4,7 @@
  * simulado em memória (dados do Claude Design) e muda para HTTP módulo a módulo.
  */
 import { httpAuth } from './http/auth';
+import { httpFotos } from './http/fotos';
 import { httpEquipe } from './http/equipe';
 import { httpCaixa } from './http/caixa';
 import { httpContas } from './http/contas';
@@ -23,6 +24,7 @@ import { httpFornecedores } from './http/fornecedores';
 import { httpCatalogo, httpPedidos } from './http/pedidos';
 import { httpProdutos, httpPromocoes } from './http/produtos';
 import { mockAuth } from './mock/auth';
+import { mockFotos } from './mock/fotos';
 import { mockPainel } from './mock/painel';
 import { mockPedidos } from './mock/pedidos';
 import { mockCaixa } from './mock/caixa';
@@ -66,6 +68,7 @@ export const services = {
   compras: import.meta.env.VITE_API_URL ? httpCompras : mockCompras,
   impressao: import.meta.env.VITE_API_URL ? httpImpressao : mockImpressao,
   rede: import.meta.env.VITE_API_URL ? httpRede : mockRede,
+  fotos: import.meta.env.VITE_API_URL ? httpFotos : mockFotos,
 };
 
 export type Services = typeof services;

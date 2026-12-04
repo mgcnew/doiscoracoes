@@ -1,8 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
-import { Button, ButtonLink, Card, ErrorState, FiltroResponsivo, Icon, LoadingRows, Modal, MoneyField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
+import { Button, ButtonLink, Card, ErrorState, EscolherFoto, FiltroResponsivo, Icon, LoadingRows, Modal, MoneyField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
-import { usePending } from '@/hooks/usePending';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
 import { TURNO_LABEL, type Catalogo, type PrecoDe, type Produto, type Turno } from '@/domain/produtos';
@@ -10,9 +9,23 @@ import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { EstruturaCatalogoAba } from './EstruturaCatalogo';
 import { useLive } from '@/hooks/useLive';
+import { enderecoDaFoto } from '@/lib/foto';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível salvar. Tente de novo.');
 const TURNOS: Turno[] = ['almoco', 'noite'];
+
+/** FOT-001: miniatura do produto; sem foto, um quadro neutro com o ícone, para ver o que ainda falta. */
+function Miniatura({ foto, tamanho = 44 }: { foto?: string | null; tamanho?: number }) {
+  const src = enderecoDaFoto(foto);
+  const estilo = { width: tamanho, height: Math.round((tamanho * 3) / 4) };
+  return src ? (
+    <img src={src} alt="" aria-hidden style={estilo} className="flex-none rounded-8 bg-chip object-cover" />
+  ) : (
+    <span aria-hidden style={estilo} className="flex flex-none items-center justify-center rounded-8 bg-chip text-meta">
+      <Icon name="camera" size={Math.round(tamanho / 3)} />
+    </span>
+  );
+}
 
 /**
  * Produtos e cardápio (artboard desktop 1440): o catálogo único (D-02). Pizza tem preço
@@ -134,6 +147,7 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
           <ul className="m-0 list-none p-0 md:hidden">
             {rows.map((p) => (
               <li key={p.id} className={cx('flex items-center gap-3 border-b border-line-3 py-3 last:border-b-0', !p.disponivel && 'text-meta')}>
+                <Miniatura foto={p.foto} tamanho={52} />
                 <button type="button" onClick={() => setSel({ tipo: 'editar', id: p.id })} className="flex min-w-0 flex-1 flex-col items-start gap-0.5 border-0 bg-transparent p-0 text-left text-ink">
                   <span className="font-semibold">{p.nome}</span>
                   <span className="text-14 text-body tabular-nums">
@@ -172,10 +186,13 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
                     <button
                       type="button"
                       onClick={() => setSel({ tipo: 'editar', id: p.id })}
-                      className="flex min-h-11 flex-col items-start justify-center border-0 bg-transparent p-0 text-left text-ink hover:text-wine focus-visible:text-wine"
+                      className="flex min-h-11 items-center gap-3 border-0 bg-transparent p-0 text-left text-ink hover:text-wine focus-visible:text-wine"
                     >
-                      <span className="font-semibold">{p.nome}</span>
-                      {p.descricao && <span className="text-13 text-meta">{p.descricao}</span>}
+                      <Miniatura foto={p.foto} />
+                      <span className="flex flex-col items-start">
+                        <span className="font-semibold">{p.nome}</span>
+                        {p.descricao && <span className="text-13 text-meta">{p.descricao}</span>}
+                      </span>
                     </button>
                   </td>
                   <td className="border-b border-line-3 px-3 py-2.5 text-right whitespace-nowrap tabular-nums">
@@ -233,6 +250,7 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
           key={editando.id}
           catalogo={catalogo}
           produto={editando}
+          onFotoMudou={recarregar}
           onClose={() => setSel(null)}
           onSalvo={async (nome) => {
             await recarregar();
@@ -252,15 +270,18 @@ function EditPanel({
   categoriaInicial,
   onClose,
   onSalvo,
+  onFotoMudou,
 }: {
   catalogo: Catalogo;
   produto?: Produto;
   categoriaInicial?: string;
   onClose: () => void;
   onSalvo: (nome: string) => Promise<void>;
+  /** A foto salva na hora, sem esperar o "Salvar alterações". */
+  onFotoMudou?: () => Promise<void>;
 }) {
   const toast = useToast();
-  const pending = usePending();
+  const [foto, setFoto] = useState(false);
   const novo = !produto;
   const [categoriaId, setCategoriaId] = useState(categoriaInicial ?? catalogo.categorias[0]?.id ?? '');
   const [tipo, setTipo] = useState<'pizza' | 'item' | 'peso'>(produto?.tipo ?? 'item');
@@ -331,18 +352,35 @@ function EditPanel({
         </Button>
       }
     >
-      {!novo && (
-        <div className="flex items-center gap-3">
-          <span aria-hidden className="flex size-16 items-center justify-center rounded-14 bg-gold-50 text-focus">
-            <svg viewBox="0 0 40 40" width="44" height="44" fill="none" stroke="currentColor">
-              <circle cx="20" cy="20" r="15" strokeWidth="2.5" />
-              <path d="M20 20V5M20 20l13 7.5M20 20L7 27.5" strokeWidth="2" />
-            </svg>
-          </span>
-          <Button size="sm" onClick={() => pending('Trocar foto do produto')}>
-            Trocar foto
-          </Button>
+      {!novo ? (
+        <div className="flex items-center gap-3.5">
+          <Miniatura foto={produto.foto} tamanho={96} />
+          <div className="flex flex-col items-start gap-1">
+            <Button size="sm" icon="camera" onClick={() => setFoto(true)}>
+              {produto.foto ? 'Trocar foto' : 'Pôr foto'}
+            </Button>
+            <span className="text-13 text-meta">Aparece no cardápio do cliente e no Novo pedido.</span>
+          </div>
+          <EscolherFoto
+            aberto={foto}
+            titulo={`Foto de ${produto.nome}`}
+            formato="produto"
+            atual={produto.foto}
+            onClose={() => setFoto(false)}
+            onEscolher={async (base64, dataUrl) => {
+              await services.fotos.doProduto(produto.id, { base64, dataUrl });
+              await onFotoMudou?.();
+              toast.show({ message: `Foto de ${produto.nome} salva.` });
+            }}
+            onTirar={async () => {
+              await services.fotos.doProduto(produto.id, null);
+              await onFotoMudou?.();
+              toast.show({ message: `Foto de ${produto.nome} retirada.` });
+            }}
+          />
         </div>
+      ) : (
+        <span className="text-13 text-meta">Depois de cadastrar, abra o produto para pôr a foto.</span>
       )}
       {novo && (
         <>

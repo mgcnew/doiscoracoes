@@ -1,5 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
+import { urlDaFoto } from '../arquivos/fotos.ts';
 import { pode, type Ator } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
 import { montarCatalogo } from '../catalogo/catalogo.ts';
@@ -215,8 +216,13 @@ const ETAPA_CLIENTE: Record<EtapaPedido, string> = {
 };
 
 /** Acompanhamento pelo cliente: só número, etapa e total, pela chave que só o aparelho dele tem. */
+async function entregadorParaOCliente(db: Kysely<Database>, id: string) {
+  const e = await db.selectFrom('pessoa').select(['nome', 'apelido', 'foto']).where('id', '=', id).executeTakeFirst();
+  return e ? { nome: e.apelido ?? e.nome, foto: urlDaFoto(e.foto) } : null;
+}
+
 export async function acompanhar(db: Kysely<Database>, chave: string) {
-  const p = await db.selectFrom('pedido').select(['id', 'numero', 'etapa', 'canal', 'taxa_entrega_centavos', 'motivo_recusa']).where('chave_publica', '=', chave).executeTakeFirst();
+  const p = await db.selectFrom('pedido').select(['id', 'numero', 'etapa', 'canal', 'taxa_entrega_centavos', 'motivo_recusa', 'entregador_id']).where('chave_publica', '=', chave).executeTakeFirst();
   if (!p) throw naoEncontrado('Pedido');
   const itens = await db.selectFrom('pedido_item').select(['quantidade', 'quantidade_cancelada', 'unitario_centavos', 'desconto_centavos']).where('pedido_id', '=', p.id).execute();
   const produtos = itens.reduce((t, i) => t + (i.quantidade - i.quantidade_cancelada) * (i.unitario_centavos - i.desconto_centavos), 0);
@@ -227,5 +233,7 @@ export async function acompanhar(db: Kysely<Database>, chave: string) {
     modo: p.canal === 'delivery' ? 'delivery' : 'retirada',
     total: produtos + p.taxa_entrega_centavos,
     motivoRecusa: p.motivo_recusa,
+    // FOT-001: com o pedido na rua, o cliente vê quem vai chegar.
+    entregador: p.etapa === 'entrega' && p.entregador_id ? await entregadorParaOCliente(db, p.entregador_id) : null,
   };
 }

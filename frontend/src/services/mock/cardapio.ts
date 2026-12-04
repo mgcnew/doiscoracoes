@@ -1,3 +1,4 @@
+import { fotosDemo } from './fotos';
 import type { CardapioService } from '../contracts/cardapio';
 import { MENU, MENU_CATS, MENU_CLIENTE, RESTAURANTE_TEL } from '@/mocks/cardapio';
 import { mockPedidos } from './pedidos';
@@ -8,7 +9,12 @@ const enviados = new Map<string, { numero: number; total: number; modo: 'deliver
 /** Demonstração: a Luciana é sempre reconhecida e o pedido entra no quadro simulado. */
 export const mockCardapio: CardapioService = {
   async getCardapio() {
-    return { produtos: MENU, categorias: MENU_CATS, cliente: MENU_CLIENTE, telefoneRestaurante: RESTAURANTE_TEL, aberto: true, ateHora: '23:30', taxaEntrega: null };
+    // A foto posta no cadastro da demonstração aparece no cardápio (o id da pizza leva o tamanho depois do "|").
+    const produtos = MENU.map((p) => {
+      const foto = fotosDemo.get(p.id.split('|')[0] ?? p.id);
+      return foto ? { ...p, foto } : p;
+    });
+    return { produtos, categorias: MENU_CATS, cliente: MENU_CLIENTE, telefoneRestaurante: RESTAURANTE_TEL, aberto: true, ateHora: '23:30', taxaEntrega: null };
   },
   async enviarPedido(p) {
     const ja = enviados.get(p.chave);

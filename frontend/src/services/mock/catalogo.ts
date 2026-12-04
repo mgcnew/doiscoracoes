@@ -1,3 +1,4 @@
+import { comFotos } from './fotos';
 import type { CatalogoService } from '../contracts/catalogo';
 import { catalogoPlano } from '@/domain/catalogo';
 import { precoDoComplemento } from '@/domain/produtos';
@@ -6,7 +7,7 @@ import { CATALOGO } from '@/mocks/produtos';
 /** SIMULADO: o mesmo catálogo de `mocks/produtos`, sem promoções no cálculo. */
 export const mockCatalogo: CatalogoService = {
   async getCatalogo() {
-    return catalogoPlano(CATALOGO);
+    return catalogoPlano(comFotos(CATALOGO));
   },
   async completo() {
     return structuredClone(CATALOGO);

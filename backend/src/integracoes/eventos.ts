@@ -69,15 +69,15 @@ export async function registrarAviso(trx: Kysely<Database>, pedidoId: string, ev
 
 // ── WhatsApp ───────────────────────────────────────────────────────────────
 
-/** Envia um modelo aprovado na Meta. Devolve o id da mensagem. */
-export type EnviaWhatsapp = (telefone: string, modelo: string, parametros: string[]) => Promise<string>;
+/** Envia um modelo aprovado na Meta, com imagem no cabeçalho quando houver. Devolve o id da mensagem. */
+export type EnviaWhatsapp = (telefone: string, modelo: string, parametros: string[], imagem?: string) => Promise<string>;
 
 /**
  * WhatsApp Cloud API. Token e id do número ficam no ambiente do servidor (WHATSAPP_TOKEN,
  * WHATSAPP_NUMERO_ID). Os modelos se chamam `dc_<evento>` e precisam estar aprovados na Meta.
  */
 export function whatsappCloud(token: string, numeroId: string, fetcher: typeof fetch = fetch): EnviaWhatsapp {
-  return async (telefone, modelo, parametros) => {
+  return async (telefone, modelo, parametros, imagem) => {
     const res = await fetcher(`https://graph.facebook.com/v21.0/${numeroId}/messages`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
@@ -85,7 +85,15 @@ export function whatsappCloud(token: string, numeroId: string, fetcher: typeof f
         messaging_product: 'whatsapp',
         to: `55${telefone}`,
         type: 'template',
-        template: { name: modelo, language: { code: 'pt_BR' }, components: [{ type: 'body', parameters: parametros.map((text) => ({ type: 'text', text })) }] },
+        template: {
+          name: modelo,
+          language: { code: 'pt_BR' },
+          components: [
+            // FOT-001: a foto do entregador no aviso de saída; o modelo precisa ter cabeçalho de imagem na Meta.
+            ...(imagem ? [{ type: 'header', parameters: [{ type: 'image', image: { link: imagem } }] }] : []),
+            { type: 'body', parameters: parametros.map((text) => ({ type: 'text', text })) },
+          ],
+        },
       }),
       signal: AbortSignal.timeout(8000),
     });
@@ -106,14 +114,15 @@ let enviando = false;
  * Envia os avisos pendentes (D-13: histórico e registro de falhas). Sem a integração ligada, o aviso
  * fica como "desligada"; falha conta tentativa e, na terceira, fica "falhou". Nunca derruba a operação.
  */
-export async function enviarAvisosPendentes(db: Kysely<Database>, enviar: EnviaWhatsapp | null = whatsappDoAmbiente()): Promise<void> {
+export async function enviarAvisosPendentes(db: Kysely<Database>, enviar: EnviaWhatsapp | null = whatsappDoAmbiente(), urlPublica = process.env.URL_PUBLICA): Promise<void> {
   if (enviando) return;
   enviando = true;
   try {
     const pendentes = await db
       .selectFrom('notificacao as n')
       .innerJoin('pedido as p', 'p.id', 'n.pedido_id')
-      .select(['n.id', 'n.evento', 'n.telefone', 'n.tentativas', 'p.numero', 'p.motivo_recusa', 'p.motivo_cancelamento'])
+      .leftJoin('pessoa as e', 'e.id', 'p.entregador_id')
+      .select(['n.id', 'n.evento', 'n.telefone', 'n.tentativas', 'p.numero', 'p.motivo_recusa', 'p.motivo_cancelamento', 'e.foto as fotoEntregador'])
       .where('n.situacao', '=', 'pendente')
       .orderBy('n.criada_em')
       .limit(20)
@@ -125,7 +134,9 @@ export async function enviarAvisosPendentes(db: Kysely<Database>, enviar: EnviaW
       }
       try {
         const extra = n.evento === 'recusado' ? (n.motivo_recusa ?? '') : n.evento === 'cancelado' ? (n.motivo_cancelamento ?? '') : '';
-        const id = await enviar(n.telefone, `dc_${n.evento}`, [String(n.numero), ...(extra ? [extra] : [])]);
+        // A Meta busca a imagem pela internet: só com o endereço público do servidor (URL_PUBLICA).
+        const imagem = n.evento === 'saiu' && n.fotoEntregador && urlPublica ? `${urlPublica.replace(/\/$/, '')}/fotos/${n.fotoEntregador}` : undefined;
+        const id = await enviar(n.telefone, `dc_${n.evento}`, [String(n.numero), ...(extra ? [extra] : [])], imagem);
         await db.updateTable('notificacao').set({ situacao: 'enviada', mensagem_id: id, tentativas: n.tentativas + 1, erro: null, atualizada_em: new Date() }).where('id', '=', n.id).execute();
       } catch (e) {
         const tentativas = n.tentativas + 1;

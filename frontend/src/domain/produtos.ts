@@ -45,6 +45,8 @@ export interface Produto {
   estoqueQuantidade?: number;
   turnos: Turno[];
   variacoes: Variacao[];
+  /** FOT-001: foto do produto (endereço na API, ou data: na demonstração). */
+  foto?: string | null;
 }
 
 export interface CategoriaCatalogo {

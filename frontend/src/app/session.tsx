@@ -12,6 +12,8 @@ interface SessionApi {
   user: StaffUser | null;
   signIn: (user: StaffUser) => void;
   signOut: () => void;
+  /** Muda dados da pessoa que já entrou (ex.: a foto nova), sem abrir outra sessão. */
+  atualizar: (mudanca: Partial<StaffUser>) => void;
   /** Por que a sessão caiu sozinha (ex.: fora da rede do restaurante); a tela de entrada mostra. */
   aviso: string | null;
 }
@@ -74,7 +76,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void services.auth.endSession();
   }, []);
 
-  const api = useMemo(() => ({ user, signIn, signOut, aviso }), [user, signIn, signOut, aviso]);
+  const atualizar = useCallback((m: Partial<StaffUser>) => setUser((u) => (u ? { ...u, ...m } : u)), []);
+
+  const api = useMemo(() => ({ user, signIn, signOut, atualizar, aviso }), [user, signIn, signOut, atualizar, aviso]);
   // Até saber se há sessão, não desenha as rotas: evita mandar para /entrar quem já entrou.
   if (!restored) return null;
   return <SessionContext.Provider value={api}>{children}</SessionContext.Provider>;

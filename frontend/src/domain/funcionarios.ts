@@ -25,6 +25,8 @@ export interface FuncionarioResumo {
   /** Usa o sistema (tem perfil e PIN)? */
   acesso: boolean;
   perfil: ProfileId | null;
+  /** FOT-001: foto da pessoa, quando tem. */
+  foto?: string | null;
   /** "dd/mm/aaaa" ou vazio. */
   admissao: string;
   desligamento: string;

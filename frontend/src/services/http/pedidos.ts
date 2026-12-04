@@ -330,8 +330,8 @@ export const httpPedidos: PedidosService = {
     await recarregar();
   },
   async entregadores() {
-    const { entregadores } = await api<{ entregadores: Array<{ id: string; nome: string; apelido: string | null }> }>('GET', '/entregadores');
-    return entregadores.map((e) => ({ id: e.id, nome: e.apelido ?? e.nome }));
+    const { entregadores } = await api<{ entregadores: Array<{ id: string; nome: string; apelido: string | null; foto?: string | null }> }>('GET', '/entregadores');
+    return entregadores.map((e) => ({ id: e.id, nome: e.apelido ?? e.nome, foto: e.foto ?? null }));
   },
   async funcionariosParaConsumo() {
     return (await api<{ funcionarios: Array<{ id: string; nome: string }> }>('GET', '/consumo/funcionarios')).funcionarios;

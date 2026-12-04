@@ -57,7 +57,7 @@ export function LoginPage() {
         setEntered(r.user);
         preCarregar(r.user.profile);
         // Quem já estava lembrado continua; quem digitou escolhe pela caixa.
-        if (lembrado || lembrar) guardarLembrado({ nome: r.user.name, initials: r.user.initials, avatar: r.user.avatar });
+        if (lembrado || lembrar) guardarLembrado({ nome: r.user.name, initials: r.user.initials, avatar: r.user.avatar, ...(r.user.foto && { foto: r.user.foto }) });
         else guardarLembrado(null);
         if (r.mustChangePin) {
           setAtual(code);
@@ -221,7 +221,7 @@ export function LoginPage() {
               <Icon name="chevronEsquerda" size={20} />
               {lembrado && step === 'pin' ? `Não é ${lembrado.nome}?` : 'Voltar'}
             </button>
-            <Avatar initials={who.initials} tone={who.avatar} size={72} />
+            <Avatar initials={who.initials} tone={who.avatar} foto={who.foto} size={72} />
             <h1 className="m-0 font-display text-24 font-semibold">{pinTitle}</h1>
             <p className="m-0 max-w-[320px] text-center text-body">{pinHelp}</p>
             <div role="img" aria-label={`${pin.length} de 4 números digitados`} className="flex gap-3.5">

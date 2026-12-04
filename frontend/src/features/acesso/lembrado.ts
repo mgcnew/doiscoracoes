@@ -5,6 +5,8 @@ export interface Lembrado {
   nome: string;
   initials: string;
   avatar: AvatarTone;
+  /** FOT-001: a foto da pessoa, para a tela do código. */
+  foto?: string;
 }
 
 const KEY = 'dc.login.lembrado';
@@ -12,7 +14,7 @@ const KEY = 'dc.login.lembrado';
 export function lerLembrado(): Lembrado | null {
   try {
     const v = JSON.parse(window.localStorage.getItem(KEY) ?? 'null') as Partial<Lembrado> | null;
-    return v && typeof v.nome === 'string' && v.nome ? { nome: v.nome, initials: v.initials ?? '', avatar: v.avatar ?? 'neutral' } : null;
+    return v && typeof v.nome === 'string' && v.nome ? { nome: v.nome, initials: v.initials ?? '', avatar: v.avatar ?? 'neutral', ...(typeof v.foto === 'string' && { foto: v.foto }) } : null;
   } catch {
     return null;
   }

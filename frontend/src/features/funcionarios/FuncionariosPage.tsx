@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Avatar, Banner, Button, Card, EmptyState, ErrorState, FiltroResponsivo, Icon, LoadingRows, Segmented, TextField, useToast } from '@/components/ui';
+import { Avatar, Banner, Button, Card, EmptyState, ErrorState, EscolherFoto, FiltroResponsivo, Icon, LoadingRows, Segmented, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { useResource } from '@/hooks/useResource';
@@ -117,7 +117,7 @@ function ItemLista({ f, ativo, dono, onClick }: { f: FuncionarioResumo; ativo: b
       onClick={onClick}
       className={cx('flex min-h-[58px] w-full items-center gap-3 rounded-12 border-0 px-2.5 py-2 text-left text-ink', ativo ? 'bg-wine-50' : 'bg-transparent hover:bg-hover', !f.ativo && 'opacity-70')}
     >
-      <Avatar initials={iniciais(f.nome)} tone="neutral" size={36} className="bg-chip" />
+      <Avatar initials={iniciais(f.nome)} tone="neutral" foto={f.foto} size={36} className="bg-chip" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-semibold">{f.apelido ?? f.nome}</span>
         <span className="truncate text-13 text-meta">
@@ -169,6 +169,7 @@ function Detalhe({ resumo, onMudou, onPin }: { resumo: FuncionarioResumo; onMudo
   const [aba, setAba] = useState<Aba>('ficha');
   const [editando, setEditando] = useState<false | 'ficha' | 'salario'>(false);
   const [dialogo, setDialogo] = useState<null | 'acesso' | 'desligar' | 'adiantamento' | 'acerto'>(null);
+  const [foto, setFoto] = useState(false);
 
   if (res.status === 'loading')
     return (
@@ -196,7 +197,28 @@ function Detalhe({ resumo, onMudou, onPin }: { resumo: FuncionarioResumo; onMudo
       <Card radius={18} className="flex flex-col gap-4 p-5 md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-center gap-3.5">
-            <Avatar initials={iniciais(p.nome)} tone="neutral" size={52} className="bg-chip" />
+            {/* FOT-001: os proprietários põem, trocam ou tiram a foto de qualquer pessoa. */}
+            <button type="button" aria-label={resumo.foto ? `Trocar a foto de ${p.nome}` : `Pôr foto de ${p.nome}`} onClick={() => setFoto(true)} className="group relative flex-none rounded-full border-0 bg-transparent p-0">
+              <Avatar initials={iniciais(p.nome)} tone="neutral" foto={resumo.foto} size={56} className="bg-chip" />
+              <span aria-hidden className="absolute -right-0.5 -bottom-0.5 flex size-6 items-center justify-center rounded-full border-2 border-surface bg-ink text-white group-hover:bg-wine">
+                <Icon name="camera" size={13} />
+              </span>
+            </button>
+            <EscolherFoto
+              aberto={foto}
+              titulo={`Foto de ${nome}`}
+              formato="pessoa"
+              atual={resumo.foto}
+              onClose={() => setFoto(false)}
+              onEscolher={async (base64, dataUrl) => {
+                await services.fotos.daPessoa(resumo.id, { base64, dataUrl });
+                onMudou();
+              }}
+              onTirar={async () => {
+                await services.fotos.daPessoa(resumo.id, null);
+                onMudou();
+              }}
+            />
             <div className="flex min-w-0 flex-col gap-0.5">
               <h2 className="m-0 font-display text-24 font-semibold">{p.nome}</h2>
               <span className="text-14 text-support">

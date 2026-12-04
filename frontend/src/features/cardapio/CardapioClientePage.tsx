@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { Button, Checkbox, ErrorState, Icon, LoadingRows, Radio, Segmented, TextField } from '@/components/ui';
+import { Avatar, Button, Checkbox, ErrorState, Icon, LoadingRows, Modal, Radio, Segmented, TextField } from '@/components/ui';
 import { Logo } from '@/components/layout/Logo';
 import { services } from '@/services';
 import { useResource } from '@/hooks/useResource';
 import type { Acompanhamento, Cardapio, MenuCat } from '@/domain/cardapio';
 import { brl, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { iniciaisDe } from '@/domain/equipe';
+import { enderecoDaFoto } from '@/lib/foto';
 
 type Screen = 'nome' | 'menu' | 'checkout' | 'ok';
 type Pay = 'pix' | 'dinheiro' | 'cartao';
@@ -16,7 +18,10 @@ const PAY_LABEL: Record<Pay, string> = {
   cartao: 'Cartão',
 };
 
-function PizzaThumb({ off }: { off: boolean }) {
+function PizzaThumb({ off, foto }: { off: boolean; foto?: string }) {
+  // FOT-001: com foto, ela no lugar do desenho; cinza quando o produto não está à venda agora.
+  const src = enderecoDaFoto(foto);
+  if (src) return <img src={src} alt="" aria-hidden loading="lazy" className={cx('size-20 flex-none rounded-14 bg-chip object-cover', off && 'opacity-50 grayscale')} />;
   return (
     <span aria-hidden className={cx('flex size-16 flex-none items-center justify-center rounded-14', off ? 'bg-chip text-dash' : 'bg-gold-50 text-focus')}>
       <svg viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="currentColor">
@@ -69,6 +74,8 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const [troco, setTroco] = useState('R$ 100,00');
   const [telError, setTelError] = useState('');
   const [order, setOrder] = useState<Acompanhamento | null>(null);
+  // FOT-001: a foto ampliada, ao tocar nela.
+  const [vendo, setVendo] = useState<(typeof produtos)[number] | null>(null);
 
   // Acompanhamento: relê a etapa a cada 15 s enquanto a tela de confirmação está aberta.
   useEffect(() => {
@@ -225,7 +232,13 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                   const tag = p.off ?? p.hour ?? p.tag;
                   return (
                     <div key={p.id} className="flex gap-3 border-b border-line-2 py-3.5">
-                      <PizzaThumb off={blocked} />
+                      {p.foto ? (
+                        <button type="button" aria-label={`Ver a foto de ${p.nome}`} onClick={() => setVendo(p)} className="flex-none self-start rounded-14 border-0 bg-transparent p-0">
+                          <PizzaThumb off={blocked} foto={p.foto} />
+                        </button>
+                      ) : (
+                        <PizzaThumb off={blocked} />
+                      )}
                       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                         <span className={cx('text-16 font-semibold', blocked ? 'text-meta' : 'text-ink')}>{p.nome}</span>
                         <span className="text-13 text-support">{p.desc}</span>
@@ -510,6 +523,15 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 );
               })}
             </ol>
+            {order.entregador && (
+              <div className="flex items-center gap-3 rounded-14 border border-line bg-surface p-3">
+                <Avatar initials={iniciaisDe(order.entregador.nome)} tone="neutral" foto={order.entregador.foto} size={56} />
+                <span className="flex flex-col">
+                  <span className="text-13 text-support">Quem vai entregar</span>
+                  <strong className="text-17 font-semibold">{order.entregador.nome}</strong>
+                </span>
+              </div>
+            )}
             <p className="m-0 text-12 text-meta">Esta tela se atualiza sozinha. Não precisa recarregar.</p>
             <a href={`tel:${telefoneRestaurante.replace(/\D/g, '')}`} className="font-semibold no-underline">
               Ligar para o restaurante, {telefoneRestaurante}
@@ -533,6 +555,24 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
           </div>
         )}
       </div>
+      {vendo && (
+        <Modal open onClose={() => setVendo(null)} variant="sheet" title={vendo.nome} subtitle={brl(vendo.preco)}>
+          <img src={enderecoDaFoto(vendo.foto)} alt={vendo.nome} className="aspect-[4/3] w-full rounded-14 bg-chip object-cover" />
+          {vendo.desc && <p className="m-0 text-body">{vendo.desc}</p>}
+          {!(vendo.off || vendo.hour) && (
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => {
+                add(vendo.id);
+                setVendo(null);
+              }}
+            >
+              Adicionar, {brl(vendo.preco)}
+            </Button>
+          )}
+        </Modal>
+      )}
     </div>
   );
 }

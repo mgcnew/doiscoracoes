@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Button, ButtonLink, Dot, FiltroResponsivo, Icon, Modal, SearchField, SelectField, TextField, Tooltip, useToast, type IconName } from '@/components/ui';
+import { Avatar, Button, ButtonLink, Dot, FiltroResponsivo, Icon, Modal, SearchField, SelectField, TextField, Tooltip, useToast, type IconName } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useOrders } from '@/hooks/useOrders';
 import { diaEHora, useAgora } from '@/hooks/useAgora';
@@ -16,6 +16,7 @@ import { cx } from '@/lib/cx';
 import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { AlterarPedido } from './AlterarPedido';
+import { iniciaisDe } from '@/domain/equipe';
 
 const FILTERS: Array<{ value: TypeFilter; label: string }> = [
   { value: 'todos', label: 'Todos' },
@@ -257,7 +258,8 @@ function PedidosPageConteudo() {
         ) : (
           <div className="flex flex-col gap-2">
             {entregadores.map((e) => (
-              <Button key={e.id} className="h-12 justify-start" onClick={() => despachando && void despachar(despachando, e)}>
+              <Button key={e.id} className="h-14 justify-start gap-3" onClick={() => despachando && void despachar(despachando, e)}>
+                <Avatar initials={iniciaisDe(e.nome)} tone="neutral" foto={e.foto} size={36} />
                 {e.nome}
               </Button>
             ))}

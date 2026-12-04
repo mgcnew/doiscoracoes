@@ -16,6 +16,7 @@ interface PessoaApi {
   telaInicial?: 'mesas' | 'pedidos' | null;
   /** Só vem depois de entrar. */
   permissoes?: PermissaoId[];
+  foto?: string | null;
 }
 
 const TOM: Record<ProfileId, AvatarTone> = {
@@ -44,6 +45,7 @@ export function toStaffUser(p: PessoaApi): StaffUser {
     homeLabel: tela.label,
     homePath: tela.path,
     ...(p.permissoes && { permissoes: p.permissoes }),
+    ...(p.foto && { foto: p.foto }),
   };
 }
 

@@ -1,0 +1,155 @@
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { CENTRO, carregarImagem, enderecoDaFoto, posicionar, recortar, type Enquadramento } from '@/lib/foto';
+import { cx } from '@/lib/cx';
+import { Button } from './Button';
+import { Icon } from './Icon';
+import { Modal } from './Modal';
+
+interface Props {
+  aberto: boolean;
+  titulo: string;
+  /** "pessoa": quadrado, mostrado em círculo; "produto": 4:3. */
+  formato: 'pessoa' | 'produto';
+  /** Foto atual, para mostrar e poder tirar. */
+  atual?: string | null;
+  onClose: () => void;
+  /** Recebe a foto pronta em base64 e a prévia (data:). */
+  onEscolher: (base64: string, dataUrl: string) => Promise<void>;
+  onTirar?: () => Promise<void>;
+}
+
+const FORMATOS = {
+  // Prévia que cabe na janela até no celular estreito.
+  pessoa: { previa: [256, 256], saida: [512, 512] },
+  produto: { previa: [296, 222], saida: [1200, 900] },
+} as const;
+
+/**
+ * FOT-001: escolher uma foto (arquivo ou câmera do celular), enquadrar arrastando e com o zoom,
+ * e enviar já reduzida. A foto atual pode ser tirada.
+ */
+export function EscolherFoto({ aberto, titulo, formato, atual, onClose, onEscolher, onTirar }: Props) {
+  const [img, setImg] = useState<HTMLImageElement | null>(null);
+  const [enq, setEnq] = useState<Enquadramento>(CENTRO);
+  const [erro, setErro] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const arrasto = useRef<{ x: number; y: number; dx: number; dy: number } | null>(null);
+  const [lw, lh] = FORMATOS[formato].previa;
+  const [sw, sh] = FORMATOS[formato].saida;
+
+  // A imagem carregada vira um endereço temporário; solta ao trocar ou fechar.
+  useEffect(() => () => {
+    if (img) URL.revokeObjectURL(img.src);
+  }, [img]);
+
+  const fechar = () => {
+    setImg(null);
+    setEnq(CENTRO);
+    setErro('');
+    onClose();
+  };
+
+  const abrirArquivo = async (arquivo: File | undefined) => {
+    if (!arquivo) return;
+    setErro('');
+    try {
+      setImg(await carregarImagem(arquivo));
+      setEnq(CENTRO);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não deu para abrir essa imagem.');
+    }
+  };
+
+  const acao = async (f: () => Promise<void>) => {
+    setEnviando(true);
+    setErro('');
+    try {
+      await f();
+      fechar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível salvar a foto.');
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  const p = img ? posicionar(img, lw, lh, enq) : null;
+  const mover = (e: PointerEvent<HTMLDivElement>) => {
+    const a = arrasto.current;
+    if (!a) return;
+    setEnq((v) => ({ ...v, dx: a.dx + (e.clientX - a.x) / lw, dy: a.dy + (e.clientY - a.y) / lh }));
+  };
+
+  return (
+    <Modal
+      open={aberto}
+      onClose={fechar}
+      title={titulo}
+      width={420}
+      variant="dialog"
+      footer={
+        img ? (
+          <>
+            <Button onClick={() => setImg(null)}>Escolher outra</Button>
+            <Button variant="primary" loading={enviando} onClick={() => void acao(() => { const r = recortar(img, sw, sh, enq); return onEscolher(r.base64, r.dataUrl); })}>
+              Usar esta foto
+            </Button>
+          </>
+        ) : undefined
+      }
+    >
+      {img && p ? (
+        <div className="flex flex-col items-center gap-3">
+          <div
+            role="img"
+            aria-label="Enquadramento da foto: arraste para ajustar"
+            style={{ width: lw, height: lh }}
+            className={cx('relative max-w-full cursor-grab touch-none overflow-hidden bg-chip select-none active:cursor-grabbing', formato === 'pessoa' ? 'rounded-full' : 'rounded-14')}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              arrasto.current = { x: e.clientX, y: e.clientY, dx: p.dx, dy: p.dy };
+            }}
+            onPointerMove={mover}
+            onPointerUp={() => (arrasto.current = null)}
+            onPointerCancel={() => (arrasto.current = null)}
+          >
+            <img src={img.src} alt="" draggable={false} style={{ position: 'absolute', left: p.x, top: p.y, width: p.w, height: p.h, maxWidth: 'none' }} />
+          </div>
+          <label className="flex w-full max-w-[320px] items-center gap-3 text-13 font-semibold text-support">
+            Zoom
+            <input type="range" min={1} max={3} step={0.01} value={enq.zoom} onChange={(e) => setEnq((v) => ({ ...v, zoom: Number(e.target.value) }))} className="flex-1 accent-wine" />
+          </label>
+          <span className="text-13 text-meta">Arraste a foto para enquadrar.</span>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center gap-4">
+          {atual ? (
+            <img src={enderecoDaFoto(atual)} alt="Foto atual" style={{ width: formato === 'pessoa' ? 160 : 240, aspectRatio: formato === 'pessoa' ? '1' : '4 / 3' }} className={cx('object-cover', formato === 'pessoa' ? 'rounded-full' : 'rounded-14')} />
+          ) : (
+            <span className={cx('flex items-center justify-center bg-chip text-meta', formato === 'pessoa' ? 'size-40 rounded-full' : 'h-[180px] w-[240px] rounded-14')}>
+              <Icon name="camera" size={36} />
+            </span>
+          )}
+          <div className="flex w-full flex-col gap-2">
+            <label className="tap flex h-12 cursor-pointer items-center justify-center gap-2 rounded-12 bg-wine font-semibold text-white hover:bg-wine-700">
+              <Icon name="camera" size={18} />
+              {atual ? 'Trocar a foto' : 'Escolher uma foto'}
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/*" className="sr-only" onChange={(e) => void abrirArquivo(e.target.files?.[0])} />
+            </label>
+            {atual && onTirar && (
+              <Button variant="danger" loading={enviando} onClick={() => void acao(onTirar)}>
+                Tirar a foto
+              </Button>
+            )}
+          </div>
+          <span className="text-center text-13 text-meta">No celular, dá para tirar a foto na hora pela câmera. Ela é reduzida antes de enviar.</span>
+        </div>
+      )}
+      {erro && (
+        <span role="alert" className="text-14 font-semibold text-bad-ink">
+          {erro}
+        </span>
+      )}
+    </Modal>
+  );
+}

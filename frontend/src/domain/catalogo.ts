@@ -14,6 +14,8 @@ export interface CatalogProduct {
   soNo?: 'almoco' | 'noite';
   /** Comida por peso: `preco` é o do quilo e o peso é digitado ao lançar. */
   porPeso?: boolean;
+  /** FOT-001: miniatura no botão do produto. */
+  foto?: string;
 }
 
 export interface Catalogo {
@@ -40,6 +42,7 @@ export function catalogoPlano(c: CatalogoCompleto, turnoAgora: 'almoco' | 'noite
           flag: !p.disponivel ? 'indisp' : turnoAgora && !p.turnos.includes(turnoAgora) ? 'horario' : '',
           ...(p.turnos.length === 1 && { soNo: p.turnos[0] }),
           ...(p.tipo === 'peso' && { porPeso: true }),
+          ...(p.foto && { foto: p.foto }),
         });
       }
     }

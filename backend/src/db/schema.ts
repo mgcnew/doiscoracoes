@@ -39,6 +39,8 @@ export interface PessoaTable {
   bloqueado_ate: Date | null;
   /** FUN-001: false para quem é funcionário mas não usa o sistema (sem PIN). */
   acesso: Generated<boolean>;
+  /** FOT-001: nome do arquivo da foto, na pasta de fotos. */
+  foto: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface SessaoTable {
@@ -86,6 +88,8 @@ export interface ProdutoTable {
   estoque_item_id: ColumnType<string | null, string | null | undefined, string | null>;
   estoque_quantidade_mil: Generated<number>;
   turnos: ColumnType<TurnoVenda[], TurnoVenda[] | undefined, TurnoVenda[]>;
+  /** FOT-001: nome do arquivo da foto, na pasta de fotos. */
+  foto: ColumnType<string | null, string | null | undefined, string | null>;
   ordem: Generated<number>;
   ativo: Generated<boolean>;
   criado_em: ColumnType<Date, never, never>;

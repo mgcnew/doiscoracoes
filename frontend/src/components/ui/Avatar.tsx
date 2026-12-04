@@ -1,4 +1,5 @@
 import { cx } from '@/lib/cx';
+import { enderecoDaFoto } from '@/lib/foto';
 
 export type AvatarTone = 'wine' | 'gold' | 'green' | 'blue' | 'neutral';
 
@@ -10,7 +11,10 @@ const TONES: Record<AvatarTone, string> = {
   neutral: 'bg-chip text-body',
 };
 
-export function Avatar({ initials, tone = 'wine', size = 36, className }: { initials: string; tone?: AvatarTone; size?: number; className?: string }) {
+/** Iniciais num círculo colorido; com foto (FOT-001), a foto no lugar delas. */
+export function Avatar({ initials, tone = 'wine', size = 36, className, foto }: { initials: string; tone?: AvatarTone; size?: number; className?: string; foto?: string | null }) {
+  const src = enderecoDaFoto(foto);
+  if (src) return <img src={src} alt="" aria-hidden style={{ width: size, height: size }} className={cx('flex-none rounded-full bg-chip object-cover', className)} />;
   return (
     <span
       aria-hidden

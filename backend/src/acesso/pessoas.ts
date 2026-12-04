@@ -5,6 +5,7 @@ import type { Db } from '../db/index.ts';
 import type { Database, Pessoa } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { definirPinInicial, encerrarSessoes, semAcento } from './sessao.ts';
+import { urlDaFoto } from '../arquivos/fotos.ts';
 import {
   PADRAO_DO_PERFIL,
   PERFIS,
@@ -33,6 +34,8 @@ export interface PessoaComPermissoes {
   acesso: boolean;
   acessoTotal: boolean;
   permissoes: Permissao[];
+  /** FOT-001: endereço da foto na API, ou null. */
+  foto: string | null;
 }
 
 export interface PessoaCriada {
@@ -363,5 +366,6 @@ function apresentar(p: Pessoa, permissoes: Permissao[]): PessoaComPermissoes {
     acesso: p.acesso,
     acessoTotal,
     permissoes: acessoTotal ? [...PERMISSOES] : PERMISSOES.filter((x) => permissoes.includes(x)),
+    foto: urlDaFoto(p.foto),
   };
 }

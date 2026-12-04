@@ -17,6 +17,7 @@ import type { Order, OrderType } from '@/domain/pedidos';
 import { brl, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { combina, lerBusca } from '@/lib/busca';
+import { enderecoDaFoto } from '@/lib/foto';
 import { temTeclado, useAtalho } from '@/lib/atalhos';
 
 interface CartLine {
@@ -447,7 +448,11 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                     f.off ? 'border border-dashed border-field bg-bg text-meta' : qty ? 'border-2 border-wine bg-surface text-ink' : 'border border-line bg-surface text-ink hover:bg-subtle',
                   )}
                 >
-                  <span className="text-15 leading-[1.3] font-semibold">{p.nome}</span>
+                  <span className="flex w-full items-start gap-2.5">
+                    {/* FOT-001: a foto ajuda a achar o produto de olho. */}
+                    {p.foto && <img src={enderecoDaFoto(p.foto)} alt="" aria-hidden loading="lazy" className={cx('h-[42px] w-14 flex-none rounded-8 bg-chip object-cover', f.off && 'opacity-50 grayscale')} />}
+                    <span className="text-15 leading-[1.3] font-semibold">{p.nome}</span>
+                  </span>
                   <span className="flex w-full items-center justify-between gap-1.5">
                     <span className="font-bold">
                       {brl(p.preco)}

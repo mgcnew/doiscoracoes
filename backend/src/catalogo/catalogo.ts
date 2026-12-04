@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { urlDaFoto } from '../arquivos/fotos.ts';
 import type { Kysely } from 'kysely';
 import { pode, type Ator, type Permissao } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
@@ -50,6 +51,8 @@ export interface ProdutoCatalogo {
   estoqueItemId: string | null;
   estoqueQuantidade: number;
   turnos: string[];
+  /** FOT-001: endereço da foto na API, ou null. */
+  foto: string | null;
   variacoes: Array<{ id: string; tamanho: { id: string; nome: string; fatias: number | null } | null } & PrecoEfetivo>;
 }
 
@@ -103,6 +106,7 @@ export async function montarCatalogo(db: Kysely<Database>, ctx: Contexto): Promi
           estoqueItemId: p.estoque_item_id,
           estoqueQuantidade: p.estoque_quantidade_mil,
           turnos: p.turnos,
+          foto: urlDaFoto(p.foto),
           variacoes: variacoes
             .filter((v) => v.produto_id === p.id && (v.tamanho_id === null || tamanhoDe.has(v.tamanho_id)))
             .sort((a, b) => (ordemTamanho.get(a.tamanho_id ?? '') ?? 0) - (ordemTamanho.get(b.tamanho_id ?? '') ?? 0))

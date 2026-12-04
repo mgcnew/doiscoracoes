@@ -1,3 +1,4 @@
+import { urlDaFoto } from '../arquivos/fotos.ts';
 import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
 import { buscarPessoa, cadastrarSemAcesso, criarPessoa, desativarPessoa, exigirGestaoDaEquipe, type PessoaCadastrada } from '../acesso/pessoas.ts';
@@ -91,6 +92,7 @@ export async function listarFuncionarios(db: Kysely<Database>, ator: Ator) {
       'p.ativo',
       'p.acesso',
       'p.perfil',
+      'p.foto',
       'f.admissao',
       'f.desligamento',
       'f.salario_centavos',
@@ -111,6 +113,7 @@ export async function listarFuncionarios(db: Kysely<Database>, ator: Ator) {
     ativo: p.ativo,
     acesso: p.acesso,
     perfil: p.acesso ? p.perfil : null,
+    foto: urlDaFoto(p.foto),
     admissao: p.admissao,
     desligamento: p.desligamento,
     // FUN-003: salário e documentos só para os proprietários.
