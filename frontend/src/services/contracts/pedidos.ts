@@ -18,6 +18,8 @@ export interface NewOrderInput {
   tipo: OrderType;
   mesa?: number;
   chamarPor?: string;
+  /** C-Q14: balcão que o funcionário leva; vira débito dele, sem taxa de serviço. */
+  consumoFuncionarioId?: string;
   cliente?: { nome: string; tel: string; endereco: string; taxa: number; motivoTaxa?: string; /** C-Q04: frete grátis ou desconto na taxa, com motivo (CLI-001: quem dá desconto). */ descontoEntrega?: { valor: number; motivo: string } };
   itens: Array<Required<Pick<OrderItem, 'q' | 'nome' | 'preco'>> & { obs?: string; ref?: string; item?: ItemMontado }>;
   imprimirComanda: boolean;
@@ -53,6 +55,8 @@ export interface PedidosService {
   transferirMesa(de: number, para: number, motivo: string): Promise<void>;
   /** Entregadores ativos, para escolher quem leva o delivery (C-07). */
   entregadores(): Promise<Array<{ id: string; nome: string }>>;
+  /** C-Q14: quem pode ter consumo lançado (para quem dá desconto em pedido). */
+  funcionariosParaConsumo(): Promise<Array<{ id: string; nome: string }>>;
   contextoNovoPedido(): Promise<ContextoNovoPedido>;
   /** EST-02: prévia da taxa pela rota; sem cálculo, diz por quê (FIN-040). Taxa em reais. */
   taxaEntrega(endereco: string): Promise<{ tipo: 'rota'; taxa: number; km: number } | { tipo: 'fora_da_area'; km: number } | { tipo: 'manual'; motivo: string }>;

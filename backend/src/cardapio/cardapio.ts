@@ -10,6 +10,7 @@ import { avisarPedidos } from '../pedidos/avisos.ts';
 import { calcularLinhas, clientePeloTelefone, parametro, servicoDoCanal, soDigitos } from '../pedidos/pedidos.ts';
 import { registrarAviso, registrarComanda } from '../integracoes/eventos.ts';
 import { calcularTaxaEntrega, regraDeEntrega, rotaDoAmbiente, type CalculaRota } from '../integracoes/rota.ts';
+import { conferirSaldoDoCardapio, produtosSemSaldo, sincronizarPedido } from '../estoque/vendas.ts';
 import { horariosSchema, situacaoDoHorario, type Horarios } from './horarios.ts';
 
 const HORARIOS_PADRAO: Horarios = { turnos: [{ id: 'noite', nome: 'Noite', inicio: '18:00', fim: '23:30' }], dias: {}, especiais: [] };
@@ -55,7 +56,9 @@ export async function definirConfirmacaoAutomatica(db: Db, ator: Ator, ligada: b
 
 /** Cardápio público (sem login, FIN-034): o catálogo do canal, se está aberto e o que o cliente precisa saber. */
 export async function cardapioPublico(db: Kysely<Database>, canal: 'retirada' | 'delivery', instante = new Date()) {
-  const catalogo = await montarCatalogo(db, { canal, instante });
+  const [base, semSaldo] = await Promise.all([montarCatalogo(db, { canal, instante }), produtosSemSaldo(db)]);
+  // C-Q11: produto controlado sem saldo aparece como indisponível para o cliente.
+  const catalogo = { ...base, categorias: base.categorias.map((c) => ({ ...c, produtos: c.produtos.map((p) => (semSaldo.has(p.id) ? { ...p, disponivel: false } : p)) })) };
   return {
     catalogo,
     horario: situacaoDoHorario(await horarios(db), instante),
@@ -123,6 +126,7 @@ export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedi
   const intencao = `${PAGAMENTO[d.pagamento]} na ${d.modo === 'delivery' ? 'entrega' : 'retirada'}${d.pagamento === 'dinheiro' && d.trocoPara ? `, troco para ${(d.trocoPara / 100).toFixed(2).replace('.', ',')}` : ''}`;
   const etapa: EtapaPedido = automatica ? 'preparo' : 'aguardando';
   await db.transaction().execute(async (trx) => {
+    await conferirSaldoDoCardapio(trx, linhas.map((l) => ({ produtoId: l.produto_id ?? null, quantidade: l.quantidade })));
     const { valor: numero } = await trx.updateTable('contador').set((eb) => ({ valor: eb('valor', '+', 1) })).where('nome', '=', 'pedido').returning('valor').executeTakeFirstOrThrow();
     // FIN-032, FIN-034: o pedido entra no histórico do cliente pelo telefone; nada do cadastro é mostrado a quem pede.
     let clienteId = await clientePeloTelefone(trx, telefone);
@@ -170,6 +174,7 @@ export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedi
       ])
       .execute();
     if (automatica) {
+      await sincronizarPedido(trx, id, null);
       await registrarComanda(trx, id, 'novo', {}, instante);
       await registrarAviso(trx, id, 'confirmado');
     }

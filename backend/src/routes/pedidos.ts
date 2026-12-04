@@ -19,6 +19,8 @@ import {
   transferirMesa,
 } from '../pedidos/pedidos.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
+import { pode } from '../acesso/permissoes.ts';
+import { semPermissao } from '../erros.ts';
 
 const idSchema = z.object({ id: z.uuid() });
 const etapaSchema = z.object({
@@ -101,4 +103,13 @@ export function rotasPedidos(app: FastifyInstance, db: Db): void {
   app.get('/entregadores', auth, async () => ({
     entregadores: await db.selectFrom('pessoa').select(['id', 'nome', 'apelido']).where('perfil', '=', 'entregador').where('ativo', '=', true).orderBy('nome').execute(),
   }));
+
+  // C-Q14: para quem lança consumo de funcionário, só os nomes de quem trabalha (sem os proprietários e sem quem lança).
+  app.get('/consumo/funcionarios', auth, async (request) => {
+    const a = sessaoDe(request).ator;
+    if (!pode(a, 'ped_desc')) throw semPermissao('Você não tem permissão para lançar consumo de funcionário');
+    return {
+      funcionarios: await db.selectFrom('pessoa').select(['id', 'nome']).where('ativo', '=', true).where('perfil', '!=', 'proprietario').where('id', '!=', a.id).orderBy('nome').execute(),
+    };
+  });
 }

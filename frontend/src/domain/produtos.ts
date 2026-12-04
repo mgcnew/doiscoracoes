@@ -40,6 +40,9 @@ export interface Produto {
   tipo: 'pizza' | 'item';
   disponivel: boolean;
   controlaEstoque: boolean;
+  /** C-12: item de estoque que a venda baixa e quantas unidades (milésimos) por unidade vendida. */
+  estoqueItemId?: string | null;
+  estoqueQuantidade?: number;
   turnos: Turno[];
   variacoes: Variacao[];
 }
@@ -99,6 +102,9 @@ export interface DadosProduto {
   descricao: string | null;
   turnos: Turno[];
   controlaEstoque: boolean;
+  estoqueItemId?: string | null;
+  /** Milésimos: 1000 = uma unidade do item por venda. */
+  estoqueQuantidade?: number;
 }
 
 export interface NovoProduto extends DadosProduto {

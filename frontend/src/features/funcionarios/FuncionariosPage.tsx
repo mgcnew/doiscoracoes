@@ -528,8 +528,8 @@ function Adiantamentos({ d, onNovo }: { d: FichaCompleta; onNovo: (t: 'adiantame
         {d.adiantamentos.map((a) => (
           <div key={a.id} className="flex flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-line-3 py-2.5">
             <span className="w-12 flex-none text-13 text-meta tabular-nums">{a.em}</span>
-            <span className={cx('w-[96px] flex-none rounded-full px-2 py-0.5 text-center text-12 font-bold', a.tipo === 'adiantamento' ? 'bg-warn-bg text-warn-ink' : 'bg-ok-bg text-ok-ink')}>
-              {a.tipo === 'adiantamento' ? 'Adiantamento' : 'Acerto'}
+            <span className={cx('w-[96px] flex-none rounded-full px-2 py-0.5 text-center text-12 font-bold', a.tipo === 'acerto' ? 'bg-ok-bg text-ok-ink' : 'bg-warn-bg text-warn-ink')}>
+              {a.tipo === 'adiantamento' ? 'Adiantamento' : a.tipo === 'consumo' ? 'Consumo' : 'Acerto'}
             </span>
             <span className="min-w-[160px] flex-1 text-14 text-body">
               {a.motivo} <span className="text-meta">({a.autor})</span>

@@ -13,12 +13,15 @@ interface ItemApi {
   minimo: number;
   custoMedio: number;
   ultimaContagem: { em: string; por: string } | null;
-  movimentos: Array<{ tipo: 'entrada_compra' | 'contagem' | 'perda' | 'ajuste'; quantidade: number; descricao: string; em: string; autor: string }>;
+  movimentos: Array<{ tipo: 'entrada_compra' | 'contagem' | 'perda' | 'ajuste' | 'venda'; quantidade: number; descricao: string; em: string; autor: string }>;
+  validade: string | null;
+  validadeSituacao: StockItem['validadeSituacao'];
+  produtos: Array<{ id: string; nome: string; quantidade: number }>;
 }
 
 const CAT: Record<ItemApi['categoria'], StockCat> = { bebida: 'Bebida', ingrediente: 'Ingrediente', embalagem: 'Embalagem', limpeza: 'Limpeza', outro: 'Outro' };
 const CAT_API = Object.fromEntries(Object.entries(CAT).map(([k, v]) => [v, k])) as Record<StockCat, ItemApi['categoria']>;
-const TIPO = { entrada_compra: 'Entrada', contagem: 'Contagem', perda: 'Perda', ajuste: 'Ajuste' } as const;
+const TIPO = { entrada_compra: 'Entrada', contagem: 'Contagem', perda: 'Perda', ajuste: 'Ajuste', venda: 'Venda' } as const;
 const quando = (iso: string) =>
   new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)).replace(', ', ' ').replace(':', 'h');
 
@@ -32,8 +35,11 @@ export function paraStock(i: ItemApi): StockItem {
     min: i.minimo / 1000,
     contagem: i.ultimaContagem ? `${quando(i.ultimaContagem.em)}, ${i.ultimaContagem.por}` : 'Nunca contado',
     contadoCurto: i.ultimaContagem ? quando(i.ultimaContagem.em).slice(0, 5) : 'nunca',
-    // A baixa pela venda ainda não existe: tudo é ajustado por contagem.
-    autoBaixa: false,
+    // C-12: baixa na venda quando há produto do cardápio ligado a este item.
+    autoBaixa: i.produtos.length > 0,
+    validade: i.validade,
+    validadeSituacao: i.validadeSituacao,
+    produtos: i.produtos.map((p) => ({ nome: p.nome, quantidade: p.quantidade / 1000 })),
     noCardapio: null,
     custoMedio: i.custoMedio / 100,
     movs: i.movimentos.map((m) => ({ tipo: TIPO[m.tipo], onde: `${quando(m.em)}, ${m.descricao ? `${m.descricao}, ` : ''}${m.autor}`, valor: m.quantidade / 1000 })),
@@ -70,6 +76,10 @@ export const httpEstoque: EstoqueService = {
     const item = await api<ItemApi>('POST', '/estoque', { nome: i.nome, categoria: CAT_API[i.cat], unidade: i.u, minimo: Math.round(i.min * 1000) });
     await recarregar();
     return paraStock(item);
+  },
+  async definirValidade(id, validade) {
+    await api('PUT', `/estoque/${id}/validade`, { validade });
+    await recarregar();
   },
   async registrarPerda(id, quantidade, motivo) {
     await api('POST', `/estoque/${id}/perdas`, { quantidade: Math.round(quantidade * 1000), motivo });

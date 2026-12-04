@@ -9,7 +9,8 @@ import { ErroDeRegra, semPermissao } from '../erros.ts';
 import { despesasEntre, listarContasFinanceiras, listarContasPagar } from '../financeiro/financeiro.ts';
 import { recebiveis } from '../financeiro/maquininha.ts';
 import { disponivelParaRepasse } from '../financeiro/repasses.ts';
-import { pedidosEmAndamento } from '../pedidos/pedidos.ts';
+import { situacaoDaValidade } from '../compras/compras.ts';
+import { parametro, pedidosEmAndamento } from '../pedidos/pedidos.ts';
 import { inicioDoDia, maisVendidos, recebimentosEntre, resumir, somarDias, vendasEntre, type Venda } from './vendas.ts';
 
 const veFinanceiro = (ator: Ator) => pode(ator, 'fin_ver');
@@ -128,7 +129,7 @@ function barras(chave: ChavePeriodo, j: Janela, vendas: Venda[], instante: Date)
  * contas e saldos só com "Ver financeiro e relatórios" (e a API não manda sem a permissão).
  */
 export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePeriodo, instante = new Date(), livre?: { de: string; ate: string }) {
-  const [h, emAndamento, caixa, naRua, baixoEstoque] = await Promise.all([
+  const [h, emAndamento, caixa, naRua, baixoEstoque, avisoDias] = await Promise.all([
     horarios(db),
     pedidosEmAndamento(db),
     db.selectFrom('turno_caixa as t').innerJoin('pessoa', 'pessoa.id', 't.aberto_por').select(['t.aberto_em', 't.periodo', 'pessoa.nome']).where('t.fechado_em', 'is', null).executeTakeFirst(),
@@ -136,16 +137,28 @@ export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePerio
     db
       .selectFrom('item_estoque as i')
       .leftJoin('movimento_estoque as m', 'm.item_id', 'i.id')
-      .select(['i.nome', 'i.minimo_mil', sql<number>`coalesce(sum(m.quantidade_mil), 0)::int`.as('saldo')])
+      .select(['i.nome', 'i.minimo_mil', 'i.validade', sql<number>`coalesce(sum(m.quantidade_mil), 0)::int`.as('saldo')])
       .where('i.ativo', '=', true)
       .groupBy('i.id')
       .execute(),
+    parametro(db, 'validade_aviso_dias', 3),
   ]);
   const ativos = emAndamento.filter((p) => ['aguardando', 'preparo', 'pronto', 'entrega'].includes(p.etapa));
   const abaixo = baixoEstoque.filter((i) => i.minimo_mil > 0 && i.saldo < i.minimo_mil);
   const alertas: Array<{ tipo: string; titulo: string; texto: string; para: string }> = [];
   const aguardando = ativos.filter((p) => p.etapa === 'aguardando');
   if (aguardando.length) alertas.push({ tipo: 'pedidos', titulo: `${aguardando.length} ${aguardando.length === 1 ? 'pedido espera' : 'pedidos esperam'} confirmação`, texto: 'Do cardápio digital.', para: '/pedidos' });
+  // FIN-024: aviso de validade, sem bloquear a venda (decisão de 03/12/2026).
+  const validade = baixoEstoque.map((i) => ({ ...i, situacao: situacaoDaValidade(i.validade, horaLocal(instante).data, avisoDias) })).filter((i) => i.situacao === 'perto' || i.situacao === 'vencida');
+  if (validade.length) {
+    const vencidos = validade.filter((i) => i.situacao === 'vencida').length;
+    alertas.push({
+      tipo: 'validade',
+      titulo: vencidos ? `${vencidos} ${vencidos === 1 ? 'item vencido' : 'itens vencidos'} no estoque` : `${validade.length} ${validade.length === 1 ? 'item vence' : 'itens vencem'} em breve`,
+      texto: validade.slice(0, 3).map((i) => i.nome).join(', '),
+      para: '/estoque',
+    });
+  }
   if (abaixo.length) alertas.push({ tipo: 'estoque', titulo: `${abaixo.length} ${abaixo.length === 1 ? 'item abaixo' : 'itens abaixo'} do mínimo`, texto: abaixo.slice(0, 3).map((i) => i.nome).join(', '), para: '/estoque' });
 
   const operacional = {

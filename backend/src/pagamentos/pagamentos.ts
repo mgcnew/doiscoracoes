@@ -186,7 +186,9 @@ export async function buscarConta(db: Kysely<Database>, ref: RefConta): Promise<
   const fiado = Number(
     (await db.selectFrom('conta_receber').select((eb) => eb.fn.sum<number>('valor_centavos').as('v')).where(filtro, '=', ref.id).executeTakeFirst())?.v ?? 0,
   );
-  const liquido = totalPago - devolvido + fiado - total;
+  // C-Q14: o consumo do funcionário quita a conta, como débito dele.
+  const consumo = ref.tipo === 'pedido' ? Number((await db.selectFrom('adiantamento').select('valor_centavos').where('pedido_id', '=', ref.id).executeTakeFirst())?.valor_centavos ?? 0) : 0;
+  const liquido = totalPago - devolvido + fiado + consumo - total;
 
   return {
     ref,

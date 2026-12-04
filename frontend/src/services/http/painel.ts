@@ -59,6 +59,7 @@ const ETAPA: Record<string, { texto: string; tone: LiveOrder['tone'] }> = {
 const ALERTA: Record<string, Pick<Alert, 'icon' | 'tone'>> = {
   pedidos: { icon: 'pedidos', tone: 'warning' },
   estoque: { icon: 'estoque', tone: 'warning' },
+  validade: { icon: 'estoque', tone: 'danger' },
   contas: { icon: 'alerta', tone: 'danger' },
   caixa: { icon: 'caixa', tone: 'warning' },
   maquininha: { icon: 'cartao', tone: 'warning' },

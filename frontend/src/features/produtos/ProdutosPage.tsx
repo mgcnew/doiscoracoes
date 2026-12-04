@@ -9,6 +9,7 @@ import { TURNO_LABEL, type Catalogo, type PrecoDe, type Produto, type Turno } fr
 import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { EstruturaCatalogoAba } from './EstruturaCatalogo';
+import { useLive } from '@/hooks/useLive';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível salvar. Tente de novo.');
 const TURNOS: Turno[] = ['almoco', 'noite'];
@@ -222,6 +223,10 @@ function EditPanel({
   );
   const [turnos, setTurnos] = useState<Turno[]>(produto?.turnos ?? ['almoco', 'noite']);
   const [estoque, setEstoque] = useState(produto?.controlaEstoque ?? false);
+  // C-12: a venda baixa N unidades de um item do estoque (decisão de 03/12/2026).
+  const itensEstoque = useLive(services.estoque);
+  const [estoqueItem, setEstoqueItem] = useState(produto?.estoqueItemId ?? '');
+  const [estoqueQtd, setEstoqueQtd] = useState(String((produto?.estoqueQuantidade ?? 1000) / 1000).replace('.', ','));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -239,9 +244,18 @@ function EditPanel({
     }
     if (lista.length === 0) return setError(tipo === 'pizza' ? 'Informe o preço de pelo menos um tamanho.' : 'Informe o preço.');
     if (turnos.length === 0) return setError('Escolha pelo menos um horário de venda.');
+    const qtd = parseBRL(estoqueQtd);
+    if (estoque && estoqueItem && (qtd === null || qtd <= 0)) return setError('Informe quantas unidades do estoque cada venda tira.');
     setError('');
     setBusy(true);
-    const dados = { nome: nome.trim(), descricao: descricao.trim() || null, turnos, controlaEstoque: estoque };
+    const dados = {
+      nome: nome.trim(),
+      descricao: descricao.trim() || null,
+      turnos,
+      controlaEstoque: estoque,
+      estoqueItemId: estoque ? estoqueItem || null : null,
+      estoqueQuantidade: Math.round((estoque && estoqueItem ? (qtd ?? 1) : 1) * 1000),
+    };
     try {
       if (produto) await services.produtos.salvar(produto.id, dados, lista);
       else await services.produtos.criar({ ...dados, categoriaId, tipo, precos: lista });
@@ -325,10 +339,24 @@ function EditPanel({
       <div className="flex items-center justify-between gap-2.5 border-t border-line-2 py-3">
         <span className="flex flex-col">
           <span className="text-14 font-semibold">Baixa automática no estoque</span>
-          <span className="text-13 text-support">{estoque ? 'Cada venda tira 1 un do estoque' : 'Desligado: produto feito na cozinha'}</span>
+          <span className="text-13 text-support">{estoque ? 'Cada venda tira do item escolhido abaixo' : 'Desligado: produto feito na cozinha'}</span>
         </span>
         <Switch checked={estoque} onChange={setEstoque} label="Baixa automática no estoque" />
       </div>
+      {estoque && (
+        <div className="-mt-2 grid grid-cols-[1fr_96px] gap-2.5">
+          <SelectField
+            label="Item do estoque"
+            value={estoqueItem}
+            onChange={(e) => setEstoqueItem(e.target.value)}
+            options={[{ value: '', label: itensEstoque.length ? 'Escolha o item' : 'Sem itens no estoque' }, ...itensEstoque.map((i) => ({ value: i.id, label: `${i.nome} (${i.u})` }))]}
+          />
+          <TextField label="Por venda" value={estoqueQtd} inputMode="decimal" onChange={(e) => setEstoqueQtd(e.target.value)} />
+          <span className="col-span-2 text-13 text-support">
+            {estoqueItem ? 'Baixa quando o pedido vai para preparo; cancelar devolve. Sem saldo, some do cardápio do cliente.' : 'Sem item escolhido, a venda não mexe no estoque.'}
+          </span>
+        </div>
+      )}
       {error && <span className="text-13 font-medium text-bad-ink">{error}</span>}
       <Button variant="primary" className="h-12" disabled={busy} onClick={() => void save()}>
         {novo ? 'Cadastrar produto' : 'Salvar alterações'}

@@ -31,7 +31,7 @@ import { cx } from '@/lib/cx';
 import { AcessoRede } from './AcessoRede';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
-const EDITAVEIS: readonly SecaoId[] = ['restaurante', 'horarios', 'entrega', 'servico', 'cardapio', 'salao', 'caixa', 'pagamento'];
+const EDITAVEIS: readonly SecaoId[] = ['restaurante', 'horarios', 'entrega', 'servico', 'cardapio', 'salao', 'caixa', 'pagamento', 'estoque'];
 const ehEditavel = (s: SecaoId): s is SecaoEditavel => EDITAVEIS.includes(s);
 
 /**
@@ -66,6 +66,7 @@ const SALVAR: { [K in SecaoEditavel]: (v: never) => Promise<void> } = {
   salao: (v) => services.configuracoes.salvarSalao(v),
   caixa: (v) => services.configuracoes.salvarCaixa(v),
   pagamento: (v) => services.configuracoes.salvarPagamento(v),
+  estoque: (v) => services.configuracoes.salvarEstoque(v),
 };
 
 function Configuracoes({ inicial }: { inicial: Configuracoes }) {
@@ -575,6 +576,18 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
           />
           <ListaEditavel rotulo="Categorias de despesa" itens={v.categorias} exemplo="Gás de cozinha" onChange={(l) => editar('caixa', { ...v, categorias: l })} />
           <p className="m-0 text-13 text-meta">O fundo de troco não é fixo: quem abre o turno conta o dinheiro da gaveta.</p>
+        </>
+      );
+    }
+
+    case 'estoque': {
+      const v = r.estoque;
+      return (
+        <>
+          <Opcao titulo="Esconder do cardápio digital o que acabou" texto="Produto com baixa automática e sem saldo aparece como indisponível para o cliente, e o pedido dele é recusado. A equipe continua vendendo, com aviso.">
+            <Switch checked={v.protecaoCardapio} onChange={(on) => editar('estoque', { ...v, protecaoCardapio: on })} label="Esconder do cardápio digital o que acabou" />
+          </Opcao>
+          <TextField label="Avisar da validade com quantos dias de antecedência" value={v.avisoValidade} inputMode="numeric" onChange={(e) => editar('estoque', { ...v, avisoValidade: e.target.value })} hint="O aviso aparece no Início e no Estoque. A venda não é bloqueada." wrapperClassName="max-w-[320px]" />
         </>
       );
     }

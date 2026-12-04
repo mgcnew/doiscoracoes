@@ -46,6 +46,9 @@ export interface ProdutoCatalogo {
   tipo: 'pizza' | 'item';
   disponivel: boolean;
   controlaEstoque: boolean;
+  /** C-12: item de estoque que a venda baixa e quantas unidades (milésimos) por unidade vendida. */
+  estoqueItemId: string | null;
+  estoqueQuantidade: number;
   turnos: string[];
   variacoes: Array<{ id: string; tamanho: { id: string; nome: string; fatias: number | null } | null } & PrecoEfetivo>;
 }
@@ -97,6 +100,8 @@ export async function montarCatalogo(db: Kysely<Database>, ctx: Contexto): Promi
           tipo: p.tipo,
           disponivel: p.disponivel,
           controlaEstoque: p.controla_estoque,
+          estoqueItemId: p.estoque_item_id,
+          estoqueQuantidade: p.estoque_quantidade_mil,
           turnos: p.turnos,
           variacoes: variacoes
             .filter((v) => v.produto_id === p.id && (v.tamanho_id === null || tamanhoDe.has(v.tamanho_id)))
@@ -242,6 +247,9 @@ export const produtoSchema = z.object({
   descricao: opcional,
   tipo: z.enum(['pizza', 'item']),
   controlaEstoque: z.boolean().default(false),
+  estoqueItemId: id.nullish(),
+  /** Milésimos: 1000 = uma unidade do item por unidade vendida. */
+  estoqueQuantidade: z.number().int().positive().default(1000),
   turnos: z.array(z.enum(['almoco', 'noite'])).min(1).default(['almoco', 'noite']),
   ordem: z.number().int().default(0),
   precos: precosSchema,
@@ -256,12 +264,12 @@ function conferirPrecos(tipo: 'pizza' | 'item', precos: Array<{ tamanhoId: strin
 
 export async function criarProduto(db: Db, ator: Ator, entrada: z.input<typeof produtoSchema>) {
   exigir(ator, 'pr_preco');
-  const { precos, categoriaId, controlaEstoque, ...d } = produtoSchema.parse(entrada);
+  const { precos, categoriaId, controlaEstoque, estoqueItemId, estoqueQuantidade, ...d } = produtoSchema.parse(entrada);
   conferirPrecos(d.tipo, precos);
   return db.transaction().execute(async (trx) => {
     const p = await trx
       .insertInto('produto')
-      .values({ ...d, categoria_id: categoriaId, controla_estoque: controlaEstoque })
+      .values({ ...d, categoria_id: categoriaId, controla_estoque: controlaEstoque, estoque_item_id: estoqueItemId ?? null, estoque_quantidade_mil: estoqueQuantidade })
       .returning('id')
       .executeTakeFirstOrThrow();
     await trx
@@ -273,7 +281,19 @@ export async function criarProduto(db: Db, ator: Ator, entrada: z.input<typeof p
   });
 }
 
-export const alteracaoProdutoSchema = produtoSchema.omit({ precos: true, tipo: true }).partial();
+/** Sem os padrões do cadastro: o que não vier fica como está. */
+export const alteracaoProdutoSchema = z
+  .object({
+    categoriaId: id,
+    nome: texto,
+    descricao: opcional,
+    controlaEstoque: z.boolean(),
+    estoqueItemId: id.nullable(),
+    estoqueQuantidade: z.number().int().positive(),
+    turnos: z.array(z.enum(['almoco', 'noite'])).min(1),
+    ordem: z.number().int(),
+  })
+  .partial();
 
 export async function alterarProduto(db: Db, ator: Ator, produtoId: string, entrada: z.input<typeof alteracaoProdutoSchema>) {
   exigir(ator, 'pr_preco');
@@ -288,6 +308,8 @@ export async function alterarProduto(db: Db, ator: Ator, produtoId: string, entr
         ...(d.nome && { nome: d.nome }),
         ...(d.descricao !== undefined && { descricao: d.descricao }),
         ...(d.controlaEstoque !== undefined && { controla_estoque: d.controlaEstoque }),
+        ...(d.estoqueItemId !== undefined && { estoque_item_id: d.estoqueItemId }),
+        ...(d.estoqueQuantidade !== undefined && { estoque_quantidade_mil: d.estoqueQuantidade }),
         ...(d.turnos && { turnos: d.turnos }),
         ...(d.ordem !== undefined && { ordem: d.ordem }),
         atualizado_em: new Date(),

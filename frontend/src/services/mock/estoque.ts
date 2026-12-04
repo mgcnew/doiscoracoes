@@ -22,6 +22,9 @@ export const mockEstoque: EstoqueService = {
     store.set((list) => [...list, item]);
     return item;
   },
+  async definirValidade(id, validade) {
+    store.set((l) => l.map((i) => (i.id === id ? { ...i, validade, validadeSituacao: validade ? 'ok' : null } : i)));
+  },
   async registrarPerda(id, quantidade, motivo) {
     store.set((list) => list.map((i) => (i.id === id ? { ...i, q: ajuste(i.q - quantidade, 0), movs: [{ tipo: 'Perda', onde: `Agora, ${motivo}`, valor: -quantidade }, ...i.movs] } : i)));
   },

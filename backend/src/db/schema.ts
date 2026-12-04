@@ -81,6 +81,9 @@ export interface ProdutoTable {
   tipo: 'pizza' | 'item';
   disponivel: Generated<boolean>;
   controla_estoque: Generated<boolean>;
+  /** C-12: item de estoque que a venda baixa, e quantas unidades (milésimos) por unidade vendida. */
+  estoque_item_id: ColumnType<string | null, string | null | undefined, string | null>;
+  estoque_quantidade_mil: Generated<number>;
   turnos: ColumnType<TurnoVenda[], TurnoVenda[] | undefined, TurnoVenda[]>;
   ordem: Generated<number>;
   ativo: Generated<boolean>;
@@ -182,6 +185,8 @@ export interface PedidoTable {
   motivo_recusa: string | null;
   motivo_cancelamento: string | null;
   alterado_em: Date | null;
+  /** C-Q14: pedido de consumo deste funcionário (balcão, vira débito dele). */
+  consumo_funcionario_id: ColumnType<string | null, string | null | undefined, string | null>;
   criado_por: string | null;
   criado_em: ColumnType<Date, Date | undefined, never>;
   preparo_em: Date | null;
@@ -220,6 +225,8 @@ export interface PedidoItemTable {
   desconto_por: string | null;
   observacao: string | null;
   quantidade_cancelada: Generated<number>;
+  /** Produto de um sabor só (item ou pizza inteira): liga a venda ao estoque (C-12). */
+  produto_id: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface PedidoEventoTable {
@@ -506,7 +513,7 @@ export interface AdiantamentoTable {
   id: Generated<string>;
   chave: string;
   pessoa_id: string;
-  tipo: 'adiantamento' | 'acerto';
+  tipo: 'adiantamento' | 'acerto' | 'consumo';
   valor_centavos: number;
   motivo: string;
   origem: 'caixa' | 'conta' | null;
@@ -514,6 +521,8 @@ export interface AdiantamentoTable {
   movimento_caixa_id: string | null;
   autor_id: string;
   lancado_em: ColumnType<Date, never, never>;
+  /** C-Q14: o pedido de consumo do funcionário. */
+  pedido_id: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface FornecedorTable {
@@ -538,6 +547,8 @@ export interface ItemEstoqueTable {
   unidade: UnidadeEstoque;
   minimo_mil: Generated<number>;
   custo_medio: Generated<number>;
+  /** FIN-024: validade de referência, manual, sem lotes. */
+  validade: ColumnType<string | null, string | null | undefined, string | null>;
   ativo: Generated<boolean>;
   criado_por: string;
   criado_em: ColumnType<Date, never, never>;
@@ -575,14 +586,15 @@ export interface CompraItemTable {
 export interface MovimentoEstoqueTable {
   id: Generated<string>;
   item_id: string;
-  tipo: 'entrada_compra' | 'contagem' | 'perda' | 'ajuste';
+  tipo: 'entrada_compra' | 'contagem' | 'perda' | 'ajuste' | 'venda';
   quantidade_mil: number;
   compra_item_id: string | null;
   esperado_mil: number | null;
   contado_mil: number | null;
   motivo: string | null;
-  autor_id: string;
+  autor_id: string | null;
   ocorrido_em: ColumnType<Date, Date | undefined, never>;
+  pedido_item_id: ColumnType<string | null, string | null | undefined, never>;
 }
 
 export interface PendenciaFornecedorTable {

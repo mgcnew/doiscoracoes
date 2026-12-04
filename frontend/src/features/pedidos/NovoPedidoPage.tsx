@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Avatar, Button, ButtonLink, Card, Checkbox, Chips, ErrorState, Icon, LoadingRows, Modal, MoneyField, SearchField, Segmented, TextField } from '@/components/ui';
+import { Avatar, Button, ButtonLink, Card, Checkbox, Chips, ErrorState, Icon, LoadingRows, Modal, MoneyField, SearchField, Segmented, TextField, SelectField } from '@/components/ui';
 import { useUser } from '@/app/session';
 import { tem } from '@/domain/user';
 import type { Customer } from '@/domain/clientes';
@@ -75,6 +75,9 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const [descontoModo, setDescontoModo] = useState<'nenhum' | 'gratis' | 'valor'>('nenhum');
   const [descontoTexto, setDescontoTexto] = useState('');
   const [descontoMotivo, setDescontoMotivo] = useState('');
+  // C-Q14: consumo de funcionário é balcão para ele, lançado por quem dá desconto (decisão de 03/12/2026).
+  const [funcionarios, setFuncionarios] = useState<Array<{ id: string; nome: string }> | null>(null);
+  const [consumoDe, setConsumoDe] = useState('');
   const [taxaTexto, setTaxaTexto] = useState(clienteDelivery.taxa ? brlInput(clienteDelivery.taxa) : '');
   // EST-02, FIN-040 (INT-001): pela rota quando calcula; à mão só se falhar ou para liberar fora da área.
   const [rota, setRota] = useState<Awaited<ReturnType<typeof services.pedidos.taxaEntrega>> | null>(null);
@@ -96,6 +99,10 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [type, setType] = useState<OrderType>('mesa');
+  const querFuncionarios = podeDesconto && type === 'balcao' && !funcionarios;
+  useEffect(() => {
+    if (querFuncionarios) services.pedidos.funcionariosParaConsumo().then(setFuncionarios, () => setFuncionarios([]));
+  }, [querFuncionarios]);
   const [mesa, setMesa] = useState(() => Number(params.get('mesa')) || 5);
   const [chamarPor, setChamarPor] = useState(services.auth.demo ? 'Rodrigo' : '');
   const [cat, setCat] = useState<CatalogCat>('G');
@@ -129,6 +136,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         tipo: type,
         mesa: type === 'mesa' ? mesa : undefined,
         chamarPor: type === 'balcao' ? chamarPor : undefined,
+        ...(type === 'balcao' && consumoDe && { consumoFuncionarioId: consumoDe }),
         cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), taxa: fee, motivoTaxa: motivoTaxa.trim() || undefined, ...(descontoFrete > 0 && { descontoEntrega: { valor: descontoFrete, motivo: descontoMotivo.trim() } }) } : undefined,
         itens: cart.map((c) => {
           const p = linha(c);
@@ -196,15 +204,32 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           </div>
         )}
         {type === 'balcao' && (
-          <label className="flex w-full items-center gap-3 text-14 font-semibold">
-            Chamar por
-            <input
-              type="text"
-              value={chamarPor}
-              onChange={(e) => setChamarPor(e.target.value)}
-              className="h-11 min-w-0 flex-1 rounded-12 border-[1.5px] border-field px-3.5 text-16 font-normal outline-none focus:border-ink"
-            />
-          </label>
+          <div className="flex w-full flex-wrap items-center gap-3">
+            <label className="flex min-w-[220px] flex-1 items-center gap-3 text-14 font-semibold">
+              Chamar por
+              <input
+                type="text"
+                value={chamarPor}
+                onChange={(e) => setChamarPor(e.target.value)}
+                className="h-11 min-w-0 flex-1 rounded-12 border-[1.5px] border-field px-3.5 text-16 font-normal outline-none focus:border-ink"
+              />
+            </label>
+            {podeDesconto && (
+              <div className="min-w-[220px] flex-1">
+                <SelectField
+                  label="Consumo de funcionário"
+                  value={consumoDe}
+                  onChange={(e) => {
+                    setConsumoDe(e.target.value);
+                    const f = funcionarios?.find((x) => x.id === e.target.value);
+                    if (f) setChamarPor(f.nome);
+                  }}
+                  options={[{ value: '', label: 'Não, é de cliente' }, ...(funcionarios ?? []).map((f) => ({ value: f.id, label: f.nome }))]}
+                />
+              </div>
+            )}
+            {consumoDe && <span className="w-full text-13 text-support">Preço do cardápio, sem taxa de serviço. Vai para o saldo do funcionário e é descontado no acerto dele; não passa pelo caixa.</span>}
+          </div>
         )}
         {type === 'delivery' && !services.auth.demo && (
           <div className="grid w-full gap-2 sm:grid-cols-[1fr_1fr_2fr_120px]">

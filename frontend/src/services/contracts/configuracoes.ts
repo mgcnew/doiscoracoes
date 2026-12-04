@@ -11,6 +11,7 @@ export interface ConfiguracoesService {
   salvarSalao(s: Configuracoes['salao']): Promise<void>;
   salvarCaixa(c: Configuracoes['caixa']): Promise<void>;
   salvarPagamento(p: Configuracoes['pagamento']): Promise<void>;
+  salvarEstoque(e: Configuracoes['estoque']): Promise<void>;
   /** Para o Receber pagamento (PAG-002): as bandeiras de vale aceitas. */
   bandeirasVale(): Promise<string[]>;
   /** Para a cozinha: minutos em preparo a partir dos quais o pedido fica destacado. */

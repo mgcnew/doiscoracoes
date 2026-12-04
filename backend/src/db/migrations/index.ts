@@ -20,6 +20,7 @@ import * as m0018 from './0018_funcionarios.ts';
 import * as m0019 from './0019_indices.ts';
 import * as m0020 from './0020_bandeira_vale.ts';
 import * as m0021 from './0021_fundo_entregador.ts';
+import * as m0022 from './0022_estoque_venda.ts';
 
 /** Lista explícita, em ordem. Uma migração nova entra aqui com o próximo número. */
 export const migrations: Record<string, Migration> = {
@@ -44,4 +45,5 @@ export const migrations: Record<string, Migration> = {
   '0019_indices': m0019,
   '0020_bandeira_vale': m0020,
   '0021_fundo_entregador': m0021,
+  '0022_estoque_venda': m0022,
 };

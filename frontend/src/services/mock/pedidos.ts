@@ -82,6 +82,12 @@ export const mockPedidos: PedidosService = {
   async entregadores() {
     return RIDERS.map((r) => ({ id: r.id, nome: r.nome }));
   },
+  async funcionariosParaConsumo() {
+    return [
+      { id: 'camila', nome: 'Camila' },
+      { id: 'joao', nome: 'João' },
+    ];
+  },
   // As mesas ocupadas do "Novo pedido" (2, 3 e 7) diferem do mapa do garçom (D-14).
   async contextoNovoPedido() {
     return { mesasOcupadas: MESAS_OCUPADAS, clienteDelivery: DELIVERY_CLIENTE };

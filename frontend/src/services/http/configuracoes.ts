@@ -22,6 +22,7 @@ interface ParametrosApi {
   caixa: { limiteDespesaCentavos: number; categorias: string[] };
   salao: { mesas: number; motivosRecusa: string[]; atrasoCozinhaMinutos: number };
   pagamento: { bandeirasVale: string[] };
+  estoque: { protecaoCardapio: boolean; avisoValidadeDias: number };
 }
 
 const INDICE: Record<Dia, string> = {
@@ -65,6 +66,7 @@ export const httpConfiguracoes: ConfiguracoesService = {
       caixa: { limiteDespesa: p.caixa.limiteDespesaCentavos / 100, categorias: p.caixa.categorias },
       salao: { mesas: p.salao.mesas, motivosRecusa: p.salao.motivosRecusa, atrasoCozinha: p.salao.atrasoCozinhaMinutos },
       pagamento: p.pagamento,
+      estoque: { protecaoCardapio: p.estoque.protecaoCardapio, avisoValidade: p.estoque.avisoValidadeDias },
     };
   },
   async salvarRestaurante(r) {
@@ -89,6 +91,9 @@ export const httpConfiguracoes: ConfiguracoesService = {
   },
   async salvarPagamento(p) {
     await api('PUT', '/configuracoes/pagamento', p);
+  },
+  async salvarEstoque(e) {
+    await api('PUT', '/configuracoes/estoque', { protecaoCardapio: e.protecaoCardapio, avisoValidadeDias: e.avisoValidade });
   },
   async bandeirasVale() {
     return (await api<ParametrosApi>('GET', '/configuracoes/parametros')).pagamento.bandeirasVale;

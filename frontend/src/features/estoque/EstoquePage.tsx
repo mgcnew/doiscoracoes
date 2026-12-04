@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { Button, ButtonLink, Card, Icon, IconButton, Modal, SearchField, SelectField, Switch, TextField, buttonClasses, useToast } from '@/components/ui';
+import { Button, ButtonLink, Card, DateField, Icon, IconButton, Modal, SearchField, SelectField, Switch, TextField, buttonClasses, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { usePending } from '@/hooks/usePending';
@@ -116,7 +116,10 @@ function EstoqueDesktop({ items }: { items: StockItem[] }) {
                       className="flex min-h-11 flex-col items-start justify-center border-0 bg-transparent p-0 text-left text-ink"
                     >
                       <span className="font-semibold">{i.nome}</span>
-                      <span className="text-13 text-meta">{i.cat}</span>
+                      <span className="flex items-center gap-1.5 text-13 text-meta">
+                        {i.cat}
+                        <SeloValidade item={i} />
+                      </span>
                     </button>
                   </td>
                   <td className="border-b border-line-3 px-2 py-2.5 text-right">
@@ -412,6 +415,12 @@ export function ContagemPage() {
               : `Ajuste de ${diff > 0 ? '+' : '−'}${fmtQtd(Math.abs(diff), it.u)} será registrado no histórico`}
         </span>
       </Card>
+      <ValidadeCard item={it} />
+      {!!it.produtos?.length && (
+        <p className="m-0 rounded-12 bg-bg px-3.5 py-3 text-14 text-body">
+          Baixa sozinha na venda: {it.produtos.map((p) => `${p.nome} (${fmtQtd(p.quantidade, it.u)})`).join(', ')}. O ajuste de produto e quantidade fica em Produtos e cardápio.
+        </p>
+      )}
       {hasMenu && (
         <Card as="section" radius={18} className="flex flex-col gap-1.5 px-[18px] py-4">
           <div className="flex min-h-11 items-center justify-between gap-3">
@@ -475,5 +484,53 @@ function PerdaDialog({ item, onClose }: { item: StockItem; onClose: () => void }
       <TextField label={`Quantidade (${item.u})`} value={q} inputMode="decimal" onChange={(e) => setQ(e.target.value)} />
       <TextField label="Motivo" value={motivo} placeholder="Ex.: garrafa quebrou, venceu" onChange={(e) => setMotivo(e.target.value)} error={error || undefined} />
     </Modal>
+  );
+}
+
+const dataBR = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+/** FIN-024: aviso perto do vencimento e depois dele; a venda não é bloqueada. */
+function SeloValidade({ item }: { item: StockItem }) {
+  if (!item.validade || (item.validadeSituacao !== 'perto' && item.validadeSituacao !== 'vencida')) return null;
+  const vencida = item.validadeSituacao === 'vencida';
+  return (
+    <span className={cx('rounded-full px-2 py-0.5 text-12 font-bold', vencida ? 'bg-bad-bg text-bad-ink' : 'bg-warn-bg text-warn-ink')}>
+      {vencida ? 'Vencido' : 'Vence'} {dataBR(item.validade).slice(0, 5)}
+    </span>
+  );
+}
+
+/** Uma data de validade de referência por item, sem lotes (FIN-023, FIN-024). */
+function ValidadeCard({ item }: { item: StockItem }) {
+  const toast = useToast();
+  const [texto, setTexto] = useState(item.validade ? dataBR(item.validade) : '');
+  const [salvando, setSalvando] = useState(false);
+  const iso = /^\d{2}\/\d{2}\/\d{4}$/.test(texto) ? `${texto.slice(6)}-${texto.slice(3, 5)}-${texto.slice(0, 2)}` : null;
+  const mudou = (iso ?? null) !== (item.validade ?? null) && (iso !== null || texto === '');
+  const salvar = async () => {
+    setSalvando(true);
+    try {
+      await services.estoque.definirValidade(item.id, iso);
+      toast.show({ message: iso ? `Validade de ${item.nome}: ${texto}.` : `Validade de ${item.nome} retirada.` });
+    } catch (e) {
+      toast.show({ message: e instanceof Error ? e.message : 'Não foi possível salvar a validade.' });
+    } finally {
+      setSalvando(false);
+    }
+  };
+  return (
+    <Card as="section" radius={18} className="flex flex-col gap-2 px-[18px] py-4">
+      <div className="flex items-end gap-2.5">
+        <DateField label="Validade de referência" value={texto} onChange={(e) => setTexto(e.target.value)} wrapperClassName="flex-1" />
+        <Button loading={salvando} disabled={!mudou} onClick={() => void salvar()}>
+          Salvar
+        </Button>
+      </div>
+      <span className="text-13 text-support">
+        {item.validadeSituacao === 'vencida'
+          ? 'Passou da validade: confira e registre a perda se for o caso. A venda não é bloqueada.'
+          : 'Uma data só, a do mais próximo de vencer. Avisa no Início alguns dias antes; não bloqueia a venda.'}
+      </span>
+    </Card>
   );
 }

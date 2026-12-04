@@ -11,4 +11,6 @@ export interface EstoqueService {
   criarItem(i: { nome: string; cat: StockCat; u: StockUnit; min: number }): Promise<StockItem>;
   /** FIN-020: perda, quebra ou vencimento, com motivo. */
   registrarPerda(id: string, quantidade: number, motivo: string): Promise<void>;
+  /** FIN-024: data de validade de referência (aaaa-mm-dd), ou null para tirar. */
+  definirValidade(id: string, validade: string | null): Promise<void>;
 }

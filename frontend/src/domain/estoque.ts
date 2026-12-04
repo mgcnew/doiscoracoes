@@ -25,6 +25,11 @@ export interface StockItem {
   /** null = não aparece no cardápio digital (ingrediente). */
   noCardapio: boolean | null;
   movs: StockMove[];
+  /** FIN-024: validade de referência (aaaa-mm-dd), com aviso; não bloqueia a venda. */
+  validade?: string | null;
+  validadeSituacao?: 'ok' | 'perto' | 'vencida' | null;
+  /** C-12: produtos do cardápio que baixam este item, com quantas unidades por venda. */
+  produtos?: Array<{ nome: string; quantidade: number }>;
 }
 
 export const fmtQtd = (v: number, u: StockUnit) =>

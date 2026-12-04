@@ -34,7 +34,7 @@ export async function gravarParametro(trx: Kysely<Database>, ator: Ator, chave: 
 }
 
 export async function parametrosGerais(db: Kysely<Database>) {
-  const [percentual, canais, limite, categorias, mesas, motivos, bandeiras, atraso] = await Promise.all([
+  const [percentual, canais, limite, categorias, mesas, motivos, bandeiras, atraso, protecao, aviso] = await Promise.all([
     parametro(db, 'servico_percentual_centesimos', 1000),
     parametro<string[]>(db, 'servico_canais', ['salao']),
     parametro(db, 'despesa_limite_aviso_centavos', 15_000),
@@ -43,12 +43,15 @@ export async function parametrosGerais(db: Kysely<Database>) {
     parametro<string[]>(db, 'motivos_recusa', []),
     parametro<string[]>(db, 'vale_bandeiras', []),
     parametro(db, 'cozinha_atraso_minutos', 12),
+    parametro(db, 'estoque_protecao_cardapio', true),
+    parametro(db, 'validade_aviso_dias', 3),
   ]);
   return {
     servico: { percentualCentesimos: percentual, canais },
     caixa: { limiteDespesaCentavos: limite, categorias },
     salao: { mesas, motivosRecusa: motivos, atrasoCozinhaMinutos: atraso },
     pagamento: { bandeirasVale: bandeiras },
+    estoque: { protecaoCardapio: protecao, avisoValidadeDias: aviso },
   };
 }
 
@@ -97,4 +100,14 @@ export async function definirPagamento(db: Db, ator: Ator, entrada: unknown): Pr
   exigirProprietario(ator, 'Só os proprietários mudam as formas de pagamento');
   const d = z.object({ bandeirasVale: z.array(z.string().trim().min(1).max(40).regex(/^[^:]+$/, 'Bandeira sem dois-pontos')).transform((l) => [...new Set(l)]) }).parse(entrada);
   await db.transaction().execute(async (trx) => gravarParametro(trx, ator, 'vale_bandeiras', d.bandeirasVale));
+}
+
+/** C-Q11, FIN-024: proteção do cardápio público e antecedência do aviso de validade. Só os proprietários. */
+export async function definirEstoque(db: Db, ator: Ator, entrada: unknown): Promise<void> {
+  exigirProprietario(ator, 'Só os proprietários mudam as regras do estoque');
+  const d = z.object({ protecaoCardapio: z.boolean(), avisoValidadeDias: z.number().int().min(0).max(60) }).parse(entrada);
+  await db.transaction().execute(async (trx) => {
+    await gravarParametro(trx, ator, 'estoque_protecao_cardapio', d.protecaoCardapio);
+    await gravarParametro(trx, ator, 'validade_aviso_dias', d.avisoValidadeDias);
+  });
 }

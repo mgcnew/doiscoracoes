@@ -173,7 +173,11 @@ export async function definirCredito(db: Db, ator: Ator, clienteId: string, entr
   });
 }
 
-export const alteracaoClienteSchema = clienteSchema.omit({ endereco: true }).partial().extend({ confirmarTelefone: z.boolean().default(false) });
+// As preferências não ganham o padrão do cadastro: sem elas na alteração, ficam como estão.
+export const alteracaoClienteSchema = clienteSchema
+  .omit({ endereco: true })
+  .partial()
+  .extend({ preferencias: z.array(z.string().trim().min(1)).max(20).optional(), confirmarTelefone: z.boolean().default(false) });
 
 /** CLI-001: corrigir o cadastro. CPF e restrição, só quem vê as restrições completas (como no cadastro). */
 export async function alterarCliente(db: Db, ator: Ator, clienteId: string, entrada: unknown): Promise<void> {

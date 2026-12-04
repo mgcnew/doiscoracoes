@@ -9,6 +9,7 @@ import type { Canal, Database, EtapaPedido, PedidoItemTable } from '../db/schema
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { periodoParaDespacho } from '../entregas/pendencias.ts';
 import { registrarAviso, registrarComanda } from '../integracoes/eventos.ts';
+import { sincronizarPedido } from '../estoque/vendas.ts';
 import { calcularTaxaEntrega, rotaDoAmbiente, type CalculaRota } from '../integracoes/rota.ts';
 import { taxaDeServico } from '../pagamentos/alocacao.ts';
 import { avisarPedidos } from './avisos.ts';
@@ -47,10 +48,13 @@ export const novoPedidoSchema = z
     /** C-Q04: desconto ou frete grátis na taxa cobrada; a remuneração continua pela taxa calculada. */
     descontoEntrega: z.object({ valor: z.number().int().positive(), motivo: texto }).nullish(),
     observacao: opcional,
+    /** C-Q14: pedido de balcão que o funcionário leva; vira débito dele pelo preço do cardápio. */
+    consumoFuncionarioId: z.uuid().nullish(),
     itens: z.array(itemSchema).min(1).max(60),
   })
   .refine((p) => (p.canal === 'salao') === (p.mesa != null), { message: 'Pedido do salão tem mesa; os outros não', path: ['mesa'] })
   .refine((p) => p.canal !== 'delivery' || (p.clienteNome && p.endereco), { message: 'Delivery precisa do nome do cliente e do endereço', path: ['endereco'] })
+  .refine((p) => !p.consumoFuncionarioId || p.canal === 'balcao', { message: 'Consumo de funcionário é pedido de balcão', path: ['consumoFuncionarioId'] })
   .refine((p) => p.canal === 'delivery' || !p.taxaEntregaCentavos, { message: 'Só delivery tem taxa de entrega', path: ['taxaEntregaCentavos'] });
 export type NovoPedido = z.input<typeof novoPedidoSchema>;
 
@@ -102,6 +106,8 @@ export interface PedidoDetalhe {
   alteradoEm: Date | null;
   /** FIN-035: como o cliente do cardápio disse que vai pagar (não é pagamento). */
   pagamentoIntencao: string | null;
+  /** C-Q14: consumo deste funcionário; o valor vai para o saldo dele e conta como pago. */
+  consumoDe: string | null;
   criadoEm: Date;
   preparoEm: Date | null;
   prontoEm: Date | null;
@@ -118,6 +124,9 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
   if (pedidos.length === 0) return [];
   const ids = pedidos.map((p) => p.id);
   const comandas = [...new Set(pedidos.map((p) => p.comanda_id).filter((c): c is string => !!c))];
+  const consumos = pedidos.some((p) => p.consumo_funcionario_id)
+    ? await db.selectFrom('adiantamento').select(['pedido_id', 'valor_centavos']).where('pedido_id', 'in', ids).execute()
+    : [];
   const [itens, eventos, pagos] = await Promise.all([
     db.selectFrom('pedido_item').selectAll().where('pedido_id', 'in', ids).orderBy('ordem').execute(),
     db
@@ -171,13 +180,14 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       subtotal,
       servico,
       total: subtotal + p.taxa_entrega_centavos + servico,
-      pago: pagoEm.get(p.comanda_id ?? p.id) ?? 0,
+      pago: (pagoEm.get(p.comanda_id ?? p.id) ?? 0) + (consumos.find((c) => c.pedido_id === p.id)?.valor_centavos ?? 0),
       entregador: p.entregador_id && p.entregador_nome ? { id: p.entregador_id, nome: p.entregador_nome } : null,
       criadoPor: p.criado_por_nome,
       motivoRecusa: p.motivo_recusa,
       motivoCancelamento: p.motivo_cancelamento,
       alteradoEm: p.alterado_em,
       pagamentoIntencao: p.pagamento_intencao,
+      consumoDe: p.consumo_de,
       criadoEm: p.criado_em,
       preparoEm: p.preparo_em,
       prontoEm: p.pronto_em,
@@ -195,8 +205,9 @@ function base(db: Kysely<Database>) {
     .leftJoin('pessoa as entregador', 'entregador.id', 'pedido.entregador_id')
     .leftJoin('pessoa as criador', 'criador.id', 'pedido.criado_por')
     .leftJoin('comanda', 'comanda.id', 'pedido.comanda_id')
+    .leftJoin('pessoa as consumidor', 'consumidor.id', 'pedido.consumo_funcionario_id')
     .selectAll('pedido')
-    .select(['entregador.nome as entregador_nome', 'criador.nome as criado_por_nome']);
+    .select(['entregador.nome as entregador_nome', 'criador.nome as criado_por_nome', 'consumidor.nome as consumo_de']);
 }
 
 export async function listarPedidos(db: Kysely<Database>, ids: string[]): Promise<PedidoDetalhe[]> {
@@ -267,6 +278,14 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
   }
   const temDesconto = d.itens.some((i) => i.desconto);
   if (temDesconto && !pode(ator, 'ped_desc')) throw semPermissao('Você não tem permissão para dar desconto');
+  // C-Q14 (decisão de 03/12/2026): lança quem dá desconto em pedido; ninguém lança o próprio consumo.
+  let funcionario: { id: string; nome: string } | null = null;
+  if (d.consumoFuncionarioId) {
+    if (!pode(ator, 'ped_desc')) throw semPermissao('Você não tem permissão para lançar consumo de funcionário');
+    if (d.consumoFuncionarioId === ator.id) throw new ErroDeRegra('consumo_proprio', 'O consumo é lançado por outra pessoa, não por quem consome');
+    funcionario = (await db.selectFrom('pessoa').select(['id', 'nome']).where('id', '=', d.consumoFuncionarioId).where('ativo', '=', true).executeTakeFirst()) ?? null;
+    if (!funcionario) throw new ErroDeRegra('funcionario_invalido', 'Funcionário não encontrado ou desligado');
+  }
 
   const itens = (await calcularLinhas(db, ator, d.canal, d.itens, instante)).map((l, ordem) => ({ ...l, ordem }));
 
@@ -305,14 +324,16 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
         criado_por: ator.id,
         criado_em: instante,
         preparo_em: instante,
-        // Na mesa, a taxa de serviço é da comanda.
-        servico_centesimos: d.canal === 'salao' ? 0 : await servicoDoCanal(trx, d.canal),
+        // Na mesa, a taxa de serviço é da comanda; o consumo do funcionário não tem serviço.
+        servico_centesimos: d.canal === 'salao' || funcionario ? 0 : await servicoDoCanal(trx, d.canal),
+        consumo_funcionario_id: funcionario?.id ?? null,
         cliente_id: clienteId,
       })
       .returning('id')
       .executeTakeFirstOrThrow();
     await trx.insertInto('pedido_item').values(itens.map((i) => ({ ...i, pedido_id: id }))).execute();
     await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: 'Recebido e enviado para preparo' }).execute();
+    if (funcionario) await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: `Consumo de ${funcionario.nome}: vai para o saldo dele, descontado no acerto` }).execute();
     if (d.canal === 'delivery') {
       await trx
         .insertInto('pedido_evento')
@@ -323,6 +344,7 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
       }
     }
     await registrarComanda(trx, id, 'novo', {}, instante);
+    await sincronizarPedido(trx, id, ator.id);
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.criar', entidade: 'pedido', entidade_id: id, depois: { numero, ...d } });
     return id;
   });
@@ -414,6 +436,7 @@ export async function mudarEtapa(
     }
     if (para === 'pronto' && p.etapa === 'preparo' && p.canal === 'retirada') await registrarAviso(trx, pedidoId, 'pronto');
     if (para === 'entrega') await registrarAviso(trx, pedidoId, 'saiu');
+    await sincronizarPedido(trx, pedidoId, ator.id);
     await registrarAuditoria(trx, {
       autor_id: ator.id,
       acao: 'pedido.etapa',
@@ -438,6 +461,7 @@ export async function recusarPedido(db: Db, ator: Ator, pedidoId: string, motivo
     await trx.updateTable('pedido').set({ etapa: 'recusado', motivo_recusa: m, encerrado_em: new Date() }).where('id', '=', pedidoId).execute();
     await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Recusado: ${m}` }).execute();
     await registrarAviso(trx, pedidoId, 'recusado');
+    await sincronizarPedido(trx, pedidoId, ator.id);
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.recusar', entidade: 'pedido', entidade_id: pedidoId, motivo: m, antes: { etapa: p.etapa }, depois: { etapa: 'recusado' } });
   });
   avisarPedidos();
@@ -507,6 +531,7 @@ export async function cancelarItem(db: Db, ator: Ator, pedidoId: string, itemId:
       await registrarComanda(trx, pedidoId, 'cancelamento', { itens: [{ quantidade: qtd, descricao: item.descricao, observacao: null }], aviso: `Cancelado: ${m}` });
     }
     await registrarAviso(trx, pedidoId, Number(ativos.n) === 0 ? 'cancelado' : 'alterado');
+    await sincronizarPedido(trx, pedidoId, ator.id);
     await registrarAuditoria(trx, {
       autor_id: ator.id,
       acao: 'pedido.cancelar_item',
@@ -541,6 +566,7 @@ export async function cancelarPedido(db: Db, ator: Ator, pedidoId: string, motiv
       await registrarComanda(trx, pedidoId, 'cancelamento', { itens: itens.map((i) => ({ quantidade: i.quantidade, descricao: i.descricao, observacao: null })), aviso: `Pedido inteiro cancelado: ${m}` });
     }
     await registrarAviso(trx, pedidoId, 'cancelado');
+    await sincronizarPedido(trx, pedidoId, ator.id);
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.cancelar', entidade: 'pedido', entidade_id: pedidoId, motivo: m, antes: { etapa: p.etapa }, depois: { etapa: 'cancelado' } });
   });
   avisarPedidos();
@@ -576,6 +602,7 @@ export async function acrescentarItens(db: Db, ator: Ator, pedidoId: string, ite
       await registrarComanda(trx, pedidoId, 'acrescimo', { itens: linhas.map((l) => ({ quantidade: l.quantidade, descricao: l.descricao, observacao: l.observacao ?? null })), aviso: 'Acréscimo ao pedido' }, instante);
     }
     await registrarAviso(trx, pedidoId, 'alterado');
+    await sincronizarPedido(trx, pedidoId, ator.id);
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.acrescentar', entidade: 'pedido', entidade_id: pedidoId, antes: { etapa: p.etapa }, depois: { itens: validados } });
   });
   avisarPedidos();
@@ -676,6 +703,8 @@ export async function calcularLinhas(db: Db, ator: Ator | null, canal: Canal, it
       desconto_motivo: i.desconto?.motivo ?? null,
       desconto_por: i.desconto && ator ? ator.id : null,
       observacao: i.observacao,
+      // C-12: o produto de um sabor só liga a venda ao estoque.
+      produto_id: i.sabores.length === 1 ? (i.sabores[0] ?? null) : null,
     });
   }
   return linhas;
@@ -815,6 +844,7 @@ export async function transferirItem(db: Db, ator: Ator, pedidoId: string, itemI
         desconto_motivo: item.desconto_motivo,
         desconto_por: item.desconto_por,
         observacao: item.observacao,
+        produto_id: item.produto_id,
       })
       .execute();
     await trx.updateTable('pedido_item').set({ quantidade_cancelada: item.quantidade_cancelada + qtd }).where('id', '=', itemId).execute();
@@ -826,6 +856,8 @@ export async function transferirItem(db: Db, ator: Ator, pedidoId: string, itemI
     if (p.etapa === 'preparo' || p.etapa === 'pronto') {
       await registrarComanda(trx, id, 'mudanca_mesa', { itens: [{ quantidade: qtd, descricao: item.descricao, observacao: item.observacao }], aviso: `Da mesa ${p.mesa} (#${p.numero}) para a mesa ${paraMesa}` });
     }
+    await sincronizarPedido(trx, pedidoId, ator.id);
+    await sincronizarPedido(trx, id, ator.id);
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.transferir_item', entidade: 'pedido', entidade_id: pedidoId, depois: { item: itemId, quantidade: qtd, paraMesa, novoPedido: id } });
     return id;
   });

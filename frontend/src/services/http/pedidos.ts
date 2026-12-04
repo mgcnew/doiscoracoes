@@ -229,6 +229,7 @@ export const httpPedidos: PedidosService = {
       canal,
       mesa: input.tipo === 'mesa' ? input.mesa : null,
       clienteNome: input.tipo === 'balcao' ? input.chamarPor || null : (input.cliente?.nome ?? null),
+      consumoFuncionarioId: input.tipo === 'balcao' ? (input.consumoFuncionarioId ?? null) : null,
       clienteTelefone: input.cliente?.tel || null,
       endereco: input.cliente?.endereco || null,
       taxaEntregaCentavos: input.tipo === 'delivery' ? Math.round((input.cliente?.taxa ?? 0) * 100) : null,
@@ -290,6 +291,9 @@ export const httpPedidos: PedidosService = {
   async entregadores() {
     const { entregadores } = await api<{ entregadores: Array<{ id: string; nome: string; apelido: string | null }> }>('GET', '/entregadores');
     return entregadores.map((e) => ({ id: e.id, nome: e.apelido ?? e.nome }));
+  },
+  async funcionariosParaConsumo() {
+    return (await api<{ funcionarios: Array<{ id: string; nome: string }> }>('GET', '/consumo/funcionarios')).funcionarios;
   },
   async contextoNovoPedido() {
     const mesas = await this.mesas();

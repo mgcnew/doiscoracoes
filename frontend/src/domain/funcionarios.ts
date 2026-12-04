@@ -53,7 +53,7 @@ export interface FichaCompleta {
   ficha: Ficha;
   desligamento: { data: string; motivo: string } | null;
   contasDeSalario: Array<{ id: string; vencimento: string; descricao: string; valor: number; pago: number }>;
-  adiantamentos: Array<{ id: string; tipo: 'adiantamento' | 'acerto'; valor: number; motivo: string; em: string; autor: string }>;
+  adiantamentos: Array<{ id: string; tipo: 'adiantamento' | 'acerto' | 'consumo'; valor: number; motivo: string; em: string; autor: string }>;
   saldoAdiantamento: number;
 }
 

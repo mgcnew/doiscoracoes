@@ -6,6 +6,7 @@ import {
   criarFornecedor,
   criarItemEstoque,
   definirMinimo,
+  definirValidade,
   detalharCompra,
   listarEstoque,
   listarFornecedores,
@@ -42,6 +43,7 @@ export function rotasCompras(app: FastifyInstance, db: Db): void {
 
   app.get('/estoque', auth, async (request) => ({ itens: await listarEstoque(db, ator(request)) }));
   app.post('/estoque', auth, async (request, reply) => reply.code(201).send(await criarItemEstoque(db, ator(request), request.body as never)));
+  app.put('/estoque/:id/validade', auth, async (request) => definirValidade(db, ator(request), id(request), z.object({ validade: z.string().nullable() }).parse(request.body).validade));
   app.put('/estoque/:id/minimo', auth, async (request) => definirMinimo(db, ator(request), id(request), z.object({ minimo: z.number() }).parse(request.body).minimo));
   app.post('/estoque/:id/contagens', auth, async (request) => {
     const b = z.object({ contado: z.number(), observacao: z.string().nullish() }).parse(request.body);

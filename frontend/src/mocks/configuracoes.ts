@@ -14,5 +14,6 @@ export const CONFIGURACOES: Configuracoes = {
   caixa: { limiteDespesa: 150, categorias: ['Gelo', 'Gás de cozinha', 'Hortifrúti', 'Embalagens', 'Limpeza'] },
   salao: { mesas: 12, motivosRecusa: ['Endereço fora da área de entrega', 'Item indisponível', 'Restaurante fechando'], atrasoCozinha: 12 },
   pagamento: { bandeirasVale: ['Alelo', 'Pluxee', 'Ticket', 'VR'] },
+  estoque: { protecaoCardapio: true, avisoValidade: 3 },
   cardapio: { confirmarPedidos: true },
 };

@@ -64,7 +64,7 @@ export async function situacaoDosRepasses(db: Kysely<Database>, ator: Ator) {
   const adiantamentos = await db
     .selectFrom('adiantamento as ad')
     .innerJoin('pessoa as p', 'p.id', 'ad.pessoa_id')
-    .select(['ad.pessoa_id', 'p.nome', sql<number>`sum(case when ad.tipo = 'adiantamento' then ad.valor_centavos else -ad.valor_centavos end)::int`.as('saldo')])
+    .select(['ad.pessoa_id', 'p.nome', sql<number>`sum(case when ad.tipo in ('adiantamento', 'consumo') then ad.valor_centavos else -ad.valor_centavos end)::int`.as('saldo')])
     .groupBy(['ad.pessoa_id', 'p.nome'])
     .execute();
   return {
@@ -157,7 +157,7 @@ export async function acertarAdiantamento(db: Db, ator: Ator, entrada: z.input<t
     await trx.selectFrom('pessoa').select('id').where('id', '=', d.pessoaId).forUpdate().executeTakeFirst();
     const { saldo } = await trx
       .selectFrom('adiantamento')
-      .select(sql<number>`coalesce(sum(case when tipo = 'adiantamento' then valor_centavos else -valor_centavos end), 0)::int`.as('saldo'))
+      .select(sql<number>`coalesce(sum(case when tipo in ('adiantamento', 'consumo') then valor_centavos else -valor_centavos end), 0)::int`.as('saldo'))
       .where('pessoa_id', '=', d.pessoaId)
       .executeTakeFirstOrThrow();
     if (d.valor > saldo) throw new ErroDeRegra('maior_que_saldo', saldo ? `O saldo de adiantamento é ${reais(saldo)}` : 'Não há adiantamento em aberto', 409);

@@ -6,6 +6,7 @@ import { horaLocal } from '../catalogo/preco.ts';
 import type { Db } from '../db/index.ts';
 import type { CategoriaEstoque, Database, UnidadeEstoque } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
+import { parametro } from '../pedidos/pedidos.ts';
 
 const texto = z.string().trim().min(1);
 const opcional = z.string().trim().nullish().transform((v) => v || null);
@@ -182,24 +183,38 @@ export interface ItemEstoque {
   /** Custo médio por unidade, em centavos (com fração). */
   custoMedio: number;
   ultimaContagem: { em: Date; por: string } | null;
+  /** FIN-024: validade de referência (aaaa-mm-dd) e se está perto ou passou (aviso, sem bloqueio). */
+  validade: string | null;
+  validadeSituacao: 'ok' | 'perto' | 'vencida' | null;
+  /** C-12: produtos do cardápio que baixam este item na venda. */
+  produtos: Array<{ id: string; nome: string; quantidade: number }>;
   movimentos: Array<{ tipo: string; quantidade: number; descricao: string; em: Date; autor: string }>;
 }
 
-export async function listarEstoque(db: Kysely<Database>, ator: Ator, ids?: string[]): Promise<ItemEstoque[]> {
+export async function listarEstoque(db: Kysely<Database>, ator: Ator, ids?: string[], instante = new Date()): Promise<ItemEstoque[]> {
   exigirGestao(ator);
+  const avisoDias = await parametro(db, 'validade_aviso_dias', 3);
+  const hoje = horaLocal(instante).data;
   let q = db.selectFrom('item_estoque').selectAll().where('ativo', '=', true).orderBy('nome');
   if (ids) q = q.where('id', 'in', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']);
   const itens = await q.execute();
   if (!itens.length) return [];
   const movs = await db
     .selectFrom('movimento_estoque as m')
-    .innerJoin('pessoa', 'pessoa.id', 'm.autor_id')
+    .leftJoin('pessoa', 'pessoa.id', 'm.autor_id')
     .leftJoin('compra_item as ci', 'ci.id', 'm.compra_item_id')
     .leftJoin('compra as c', 'c.id', 'ci.compra_id')
     .leftJoin('fornecedor as f', 'f.id', 'c.fornecedor_id')
     .select(['m.item_id', 'm.tipo', 'm.quantidade_mil', 'm.motivo', 'm.esperado_mil', 'm.ocorrido_em', 'pessoa.nome as autor', 'c.numero_nota', 'f.nome as fornecedor'])
     .where('m.item_id', 'in', itens.map((i) => i.id))
     .orderBy('m.ocorrido_em', 'desc')
+    .execute();
+  const ligados = await db
+    .selectFrom('produto')
+    .select(['id', 'nome', 'estoque_item_id', 'estoque_quantidade_mil'])
+    .where('estoque_item_id', 'in', itens.map((i) => i.id))
+    .where('controla_estoque', '=', true)
+    .where('ativo', '=', true)
     .execute();
   return itens.map((i) => {
     const meus = movs.filter((m) => m.item_id === i.id);
@@ -214,7 +229,10 @@ export async function listarEstoque(db: Kysely<Database>, ator: Ator, ids?: stri
       minimo: i.minimo_mil,
       abaixoDoMinimo: saldo < i.minimo_mil,
       custoMedio: Number(i.custo_medio) / 100,
-      ultimaContagem: contagem ? { em: contagem.ocorrido_em, por: contagem.autor } : null,
+      ultimaContagem: contagem ? { em: contagem.ocorrido_em, por: contagem.autor ?? 'Cardápio digital' } : null,
+      validade: i.validade,
+      validadeSituacao: situacaoDaValidade(i.validade, hoje, avisoDias),
+      produtos: ligados.filter((p) => p.estoque_item_id === i.id).map((p) => ({ id: p.id, nome: p.nome, quantidade: p.estoque_quantidade_mil })),
       movimentos: meus.slice(0, 12).map((m) => ({
         tipo: m.tipo,
         quantidade: m.quantidade_mil,
@@ -225,7 +243,7 @@ export async function listarEstoque(db: Kysely<Database>, ator: Ator, ids?: stri
               ? `Contagem, eram ${fmt(m.esperado_mil ?? 0, i.unidade)} no sistema`
               : (m.motivo ?? ''),
         em: m.ocorrido_em,
-        autor: m.autor,
+        autor: m.autor ?? 'Cardápio digital',
       })),
     };
   });
@@ -266,6 +284,27 @@ export async function definirMinimo(db: Db, ator: Ator, itemId: string, minimo: 
     if (!antes) throw naoEncontrado('Item');
     await trx.updateTable('item_estoque').set({ minimo_mil: m }).where('id', '=', itemId).execute();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'estoque.minimo', entidade: 'item_estoque', entidade_id: itemId, antes, depois: { minimo_mil: m } });
+  });
+  return (await listarEstoque(db, ator, [itemId]))[0]!;
+}
+
+/** FIN-024: perto quando faltam `avisoDias` dias ou menos; vencida depois do dia. */
+export function situacaoDaValidade(validade: string | null, hoje: string, avisoDias: number): ItemEstoque['validadeSituacao'] {
+  if (!validade) return null;
+  if (validade < hoje) return 'vencida';
+  const dias = Math.round((Date.parse(`${validade}T00:00:00Z`) - Date.parse(`${hoje}T00:00:00Z`)) / 86_400_000);
+  return dias <= avisoDias ? 'perto' : 'ok';
+}
+
+/** FIN-024: a data de validade de referência do item, manual (nula tira). */
+export async function definirValidade(db: Db, ator: Ator, itemId: string, validade: string | null): Promise<ItemEstoque> {
+  exigirGestao(ator);
+  const v = z.iso.date().nullable().parse(validade);
+  await db.transaction().execute(async (trx) => {
+    const antes = await trx.selectFrom('item_estoque').select('validade').where('id', '=', itemId).executeTakeFirst();
+    if (!antes) throw naoEncontrado('Item');
+    await trx.updateTable('item_estoque').set({ validade: v }).where('id', '=', itemId).execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'estoque.validade', entidade: 'item_estoque', entidade_id: itemId, antes, depois: { validade: v } });
   });
   return (await listarEstoque(db, ator, [itemId]))[0]!;
 }

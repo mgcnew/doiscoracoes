@@ -55,6 +55,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 03/12/2026 | — | Formas de pagamento (PAG-002): bandeiras de vale (Alelo, Pluxee, Ticket, VR) nas Configurações, obrigatória no Receber pagamento, opcional para o entregador; taxa e prazo por bandeira na maquininha, com a do vale geral de reserva; "para onde vai cada meio"; atraso da cozinha configurável |
 | 03/12/2026 | — | Atendimento (CLI-001, CLI-002): o telefone acha o cliente no Novo pedido e telefone novo vira cadastro; frete grátis e desconto na entrega; editar cliente, limite e restrição de crédito pela tela; fiado só para cliente cadastrado, com motivo na exceção (`9e250ed`) |
 | 03/12/2026 | — | Entregadores (ENT-002): fundo de troco pela gaveta, devolvido no acerto; mudar o endereço recalcula a taxa e a remuneração; comprovante de acerto na tela e na bobina; Caixa passa a mostrar todos os tipos de movimento |
+| 03/12/2026 | — | Estoque ligado à venda (EST-001): baixa automática ao ir para preparo e devolução no cancelamento; cardápio público esconde o que acabou; validade com aviso no Início e no Estoque; consumo de funcionário no Novo pedido, como débito dele; Configurações → Estoque e validade |
 
 ## Pendências deixadas pelas etapas
 
@@ -86,7 +87,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 9b | Desfazer um repasse a funcionário, um adiantamento ou uma conciliação (hoje não há; a correção seria um lançamento novo) | Quando a equipe pedir |
 | 9b | Uma venda da maquininha que a operadora repassa em duas vezes (parcelado no crédito) | Quando a equipe pedir |
 | 9b | Faturamento gerencial principal (FIN-058) e relatórios | Etapa 12 |
-| 10 | Baixa automática do estoque pela venda (bebidas), ligando o item de estoque ao produto do cardápio | Quando a equipe pedir, ou na etapa 11 |
+| 10 | ~~Baixa automática do estoque pela venda~~ — feito em 03/12/2026: produto ligado a um item do estoque, N unidades por venda, ao ir para preparo (EST-001) | — |
 | 10 | Devolução a fornecedor, cancelamento de compra e correção de compra recebida (FIN-019, FIN-028, FIN-029) | Quando a equipe pedir |
 | 10 | Conferência em mais de uma etapa (parte hoje, parte amanhã) | Quando a equipe pedir |
 | 10 | Leitor de código de barras na contagem e histórico de preço por fornecedor (FIN-031) | Quando a equipe pedir |
@@ -104,9 +105,9 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 13 | Acesso pela rede (EST-10): testar na VPS com o endereço real (`CONFIAR_PROXY=true`), marcar o computador do caixa, conferir o Wi-Fi do salão e só então ligar a regra (seção 8, item 19). Localmente todos os aparelhos chegam com o mesmo endereço, então a tela de entrada "fora do restaurante" só foi testada pelos testes automáticos | Etapa 13 |
 | CFG | QR code do cardápio para imprimir, nas Configurações | Etapa 13, com o domínio definitivo |
 | CFG | Feriados e datas especiais pela tela (o backend já guarda; a tela de horários avisa que falta) | Quando a equipe pedir |
-| CFG | ~~Bandeiras de vale, conta de destino de cada meio e atraso na cozinha~~ — feito em 03/12/2026 (PAG-002). Validade dos produtos (FIN-024) fica na fase do estoque | — |
+| CFG | ~~Bandeiras de vale, conta de destino de cada meio e atraso na cozinha~~ — feito em 03/12/2026 (PAG-002). Validade dos produtos (FIN-024) feita em 03/12/2026 (EST-001) | — |
 | FUN | ~~Funcionários (FUN-001 a FUN-003)~~ — feito em 03/12/2026 | — |
-| FUN | Consumo de funcionário (C-Q14: venda pelo preço do cardápio, débito do funcionário, baixa de estoque) ainda não tem backend; a tela de Funcionários mostra só adiantamentos e acertos | Quando a equipe pedir, ou antes da virada |
+| FUN | ~~Consumo de funcionário (C-Q14)~~ — feito em 03/12/2026: balcão para o funcionário no Novo pedido, débito no saldo dele (EST-001) | — |
 | FUN | Backup diário da pasta de documentos (volume `arquivos`) junto com o banco, no Google Drive (EST-07); "anexar comprovante" de despesa (9a) pode usar o mesmo armazenamento | Etapa 13 |
 | FUN | Editar nome, função e celular pela tela de Funcionários (hoje pela tela de Usuários e permissões, só para quem tem acesso) e reativar desligado | Quando a equipe pedir |
 | DES | Saldo das contas financeiras somado no banco (hoje o extrato inteiro é lido e somado na API, em paralelo); só pesa com muito histórico | Quando a equipe sentir lentidão no Financeiro |

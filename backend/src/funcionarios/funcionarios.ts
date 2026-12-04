@@ -97,7 +97,7 @@ export async function listarFuncionarios(db: Kysely<Database>, ator: Ator) {
       'f.periodicidade',
       'f.dias',
       sql<number>`(select count(*) from funcionario_documento d where d.pessoa_id = p.id and d.arquivado_em is null)::int`.as('documentos'),
-      sql<number>`coalesce((select sum(case when a.tipo = 'adiantamento' then a.valor_centavos else -a.valor_centavos end) from adiantamento a where a.pessoa_id = p.id), 0)::int`.as('adiantamento'),
+      sql<number>`coalesce((select sum(case when a.tipo in ('adiantamento', 'consumo') then a.valor_centavos else -a.valor_centavos end) from adiantamento a where a.pessoa_id = p.id), 0)::int`.as('adiantamento'),
     ])
     .orderBy('p.ativo', 'desc')
     .orderBy('p.nome')
@@ -157,7 +157,7 @@ export async function buscarFicha(db: Kysely<Database>, ator: Ator, pessoaId: st
     },
     contasDeSalario: contas.map((c) => ({ id: c.id, vencimento: c.vencimento, descricao: c.descricao, valor: c.valor_centavos, pago: c.pago })),
     adiantamentos: adiantamentos.map((a) => ({ id: a.id, tipo: a.tipo, valor: a.valor_centavos, motivo: a.motivo, origem: a.origem, em: a.lancado_em, autor: a.autor })),
-    saldoAdiantamento: adiantamentos.length ? (await db.selectFrom('adiantamento').select(sql<number>`coalesce(sum(case when tipo = 'adiantamento' then valor_centavos else -valor_centavos end), 0)::int`.as('s')).where('pessoa_id', '=', pessoaId).executeTakeFirstOrThrow()).s : 0,
+    saldoAdiantamento: adiantamentos.length ? (await db.selectFrom('adiantamento').select(sql<number>`coalesce(sum(case when tipo in ('adiantamento', 'consumo') then valor_centavos else -valor_centavos end), 0)::int`.as('s')).where('pessoa_id', '=', pessoaId).executeTakeFirstOrThrow()).s : 0,
   };
 }
 
