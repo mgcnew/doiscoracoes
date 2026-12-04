@@ -55,9 +55,22 @@ describe('PIN gerado (D-11)', () => {
 });
 
 describe('entrar', () => {
-  it('a tela de entrada lista só nome e cargo das pessoas ativas', async () => {
-    const res = await get('/acesso/pessoas');
-    expect(res.json().pessoas).toEqual([{ id: valdeciId, nome: 'Valdeci', apelido: null, cargo: 'Proprietário', perfil: 'proprietario' }]);
+  it('a tela de entrada não recebe a lista de nomes (EST-11)', async () => {
+    expect((await get('/acesso/tela')).json()).toEqual({ foraDaRede: false, semCadastro: false });
+    expect((await get('/acesso/pessoas')).statusCode).toBe(404);
+  });
+
+  it('nome inexistente e código errado dão a mesma resposta', async () => {
+    const errado = pinValdeci === '1357' ? '2468' : '1357';
+    for (const body of [
+      { nome: 'valdeci', pin: errado },
+      { nome: 'Fulano', pin: pinValdeci },
+    ]) {
+      const res = await post('/acesso/entrar', body);
+      expect(res.statusCode).toBe(401);
+      expect(res.json().erro.codigo).toBe('codigo_errado');
+    }
+    expect((await post('/acesso/entrar', { nome: ' VALDECI ', pin: pinValdeci })).statusCode).toBe(200);
   });
 
   it('código errado, pessoa inexistente ou id inválido dão a mesma resposta', async () => {

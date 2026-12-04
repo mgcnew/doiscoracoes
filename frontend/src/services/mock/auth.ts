@@ -1,5 +1,6 @@
 import type { AuthService } from '../contracts/auth';
 import { STAFF } from '@/mocks/staff';
+import { chaveDeBusca } from '@/lib/busca';
 
 const KEY = 'dc.demo.userId';
 
@@ -10,12 +11,12 @@ const KEY = 'dc.demo.userId';
  */
 export const mockAuth: AuthService = {
   demo: true,
-  async listStaff() {
-    return { staff: STAFF, foraDaRede: false };
+  async telaDeEntrada() {
+    return { foraDaRede: false, semCadastro: false };
   },
-  async verifyPin(quem, pin) {
-    const user = STAFF.find((s) => ('id' in quem ? s.id === quem.id : s.name.toLowerCase() === quem.nome.trim().toLowerCase()));
-    if (!user || pin.length !== 4 || pin === '0000') return { ok: false, reason: 'codigo_errado', message: 'Código errado. Tente de novo.' };
+  async verifyPin(nome, pin) {
+    const user = STAFF.find((s) => chaveDeBusca(s.name) === chaveDeBusca(nome));
+    if (!user || pin.length !== 4 || pin === '0000') return { ok: false, reason: 'codigo_errado', message: 'Nome ou código incorreto. Confira e tente de novo.' };
     return { ok: true, user, mustChangePin: false };
   },
   async changePin() {

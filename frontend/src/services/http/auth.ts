@@ -14,7 +14,7 @@ interface PessoaApi {
   cargo: string;
   perfil: ProfileId;
   telaInicial?: 'mesas' | 'pedidos' | null;
-  /** Só vem depois de entrar; a lista da tela de entrada não traz. */
+  /** Só vem depois de entrar. */
   permissoes?: PermissaoId[];
 }
 
@@ -47,6 +47,8 @@ export function toStaffUser(p: PessoaApi): StaffUser {
   };
 }
 
+const NOME_OU_CODIGO = 'Nome ou código incorreto. Confira e tente de novo.';
+
 const semConexao = (e: unknown) => (e instanceof ApiError ? e.message : 'Não foi possível falar com o servidor.');
 
 /** Token da entrada recém-conferida; vira a sessão do aparelho em startSession. */
@@ -54,16 +56,15 @@ let pendente: string | null = null;
 
 export const httpAuth: AuthService = {
   demo: false,
-  async listStaff() {
-    const r = await api<{ pessoas: PessoaApi[]; foraDaRede?: boolean }>('GET', '/acesso/pessoas', undefined, null);
-    return { staff: r.pessoas.map(toStaffUser), foraDaRede: !!r.foraDaRede };
+  async telaDeEntrada() {
+    return api<{ foraDaRede: boolean; semCadastro: boolean }>('GET', '/acesso/tela', undefined, null);
   },
-  async verifyPin(quem, pin): Promise<PinResult> {
+  async verifyPin(nome, pin): Promise<PinResult> {
     try {
       const r = await api<{ token: string; pessoa: PessoaApi; trocaPinObrigatoria: boolean }>(
         'POST',
         '/acesso/entrar',
-        'id' in quem ? { pessoaId: quem.id, pin } : { nome: quem.nome, pin },
+        { nome, pin },
         null,
       );
       pendente = r.token;
@@ -71,7 +72,7 @@ export const httpAuth: AuthService = {
     } catch (e) {
       if (e instanceof ApiError && e.codigo === 'bloqueado') return { ok: false, reason: 'bloqueado', message: e.message };
       if (e instanceof ApiError && e.codigo === 'fora_do_restaurante') return { ok: false, reason: 'fora_do_restaurante', message: e.message };
-      if (e instanceof ApiError && e.codigo === 'codigo_errado') return { ok: false, reason: 'codigo_errado', message: 'Código errado. Tente de novo.' };
+      if (e instanceof ApiError && e.codigo === 'codigo_errado') return { ok: false, reason: 'codigo_errado', message: NOME_OU_CODIGO };
       return { ok: false, reason: 'indisponivel', message: semConexao(e) };
     }
   },

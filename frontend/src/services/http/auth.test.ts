@@ -39,7 +39,7 @@ describe('httpAuth', () => {
       { status: 200, body: { token: 'tok', pessoa, trocaPinObrigatoria: true } },
       { status: 204 },
     );
-    const r = await httpAuth.verifyPin({ id: 'p1' }, '4821');
+    const r = await httpAuth.verifyPin('Paulo', '4821');
     expect(r).toMatchObject({ ok: true, mustChangePin: true });
     expect(await httpAuth.changePin('4821', '2580')).toEqual({ ok: true });
     expect(chamadas[1]!.url).toBe('/acesso/trocar-pin');
@@ -51,8 +51,8 @@ describe('httpAuth', () => {
       { status: 401, body: { erro: { codigo: 'codigo_errado', mensagem: 'Código errado' } } },
       { status: 423, body: { erro: { codigo: 'bloqueado', mensagem: 'Muitos códigos errados. Tente de novo às 21:05' } } },
     );
-    expect(await httpAuth.verifyPin({ id: 'p1' }, '0000')).toMatchObject({ ok: false, reason: 'codigo_errado' });
-    expect(await httpAuth.verifyPin({ id: 'p1' }, '0000')).toEqual({
+    expect(await httpAuth.verifyPin('Paulo', '0000')).toMatchObject({ ok: false, reason: 'codigo_errado' });
+    expect(await httpAuth.verifyPin('Paulo', '0000')).toEqual({
       ok: false,
       reason: 'bloqueado',
       message: 'Muitos códigos errados. Tente de novo às 21:05',
@@ -61,7 +61,7 @@ describe('httpAuth', () => {
 
   it('sem servidor, avisa que não há conexão', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('offline'))));
-    expect(await httpAuth.verifyPin({ id: 'p1' }, '1357')).toMatchObject({ ok: false, reason: 'indisponivel', message: expect.stringMatching(/conexão/) });
+    expect(await httpAuth.verifyPin('Paulo', '1357')).toMatchObject({ ok: false, reason: 'indisponivel', message: expect.stringMatching(/conexão/) });
   });
 
   it('PIN fraco na troca volta com a mensagem do servidor', async () => {
@@ -82,13 +82,13 @@ describe('acesso pela rede do restaurante (EST-10)', () => {
     tokenStore.set(null);
   });
 
-  it('fora da rede a lista vem vazia e a entrada vai pelo nome digitado', async () => {
+  it('a tela de entrada só sabe se está fora da rede, e a entrada vai pelo nome digitado', async () => {
     const chamadas = fakeFetch(
-      { status: 200, body: { pessoas: [], foraDaRede: true } },
+      { status: 200, body: { foraDaRede: true, semCadastro: false } },
       { status: 403, body: { erro: { codigo: 'fora_do_restaurante', mensagem: 'Você só pode usar o sistema conectado ao Wi-Fi do restaurante' } } },
     );
-    expect(await httpAuth.listStaff()).toEqual({ staff: [], foraDaRede: true });
-    expect(await httpAuth.verifyPin({ nome: 'Paulo' }, '3691')).toMatchObject({ ok: false, reason: 'fora_do_restaurante' });
+    expect(await httpAuth.telaDeEntrada()).toEqual({ foraDaRede: true, semCadastro: false });
+    expect(await httpAuth.verifyPin('Paulo', '3691')).toMatchObject({ ok: false, reason: 'fora_do_restaurante' });
     expect(JSON.parse(chamadas[1]!.init.body as string)).toEqual({ nome: 'Paulo', pin: '3691' });
   });
 

@@ -155,6 +155,22 @@ describe('última conta com acesso total (EST-06, critério 30)', () => {
   });
 });
 
+describe('nome de entrada único (EST-11)', () => {
+  it('nome ou apelido de quem já entra no sistema não se repete, sem diferença de acento e maiúscula', async () => {
+    const ana = await cadastrar(valdeci, { nome: 'Ana Paula', apelido: 'Aninha', cargo: 'Garçom', perfil: 'atendente' });
+    await expect(cadastrar(valdeci, { nome: 'ANA PAULA', cargo: 'Caixa', perfil: 'caixa' })).rejects.toMatchObject({ code: 'nome_de_entrada_repetido' });
+    await expect(cadastrar(valdeci, { nome: 'Ana Souza', apelido: 'aninha', cargo: 'Caixa', perfil: 'caixa' })).rejects.toMatchObject({ code: 'nome_de_entrada_repetido' });
+    const souza = await cadastrar(valdeci, { nome: 'Ana Souza', cargo: 'Caixa', perfil: 'caixa' });
+    await expect(alterarPessoa(db, valdeci, souza.id, { apelido: 'Aninha' })).rejects.toMatchObject({ code: 'nome_de_entrada_repetido' });
+    // A própria pessoa pode ter apelido igual ao nome, e quem saiu libera o nome.
+    expect(await alterarPessoa(db, valdeci, ana.id, { apelido: 'Ana Paula' })).toMatchObject({ apelido: 'Ana Paula' });
+    await desativarPessoa(db, valdeci, ana.id, 'Saiu');
+    const outra = await cadastrar(valdeci, { nome: 'Ana Paula', cargo: 'Garçom', perfil: 'atendente' });
+    await expect(reativarPessoa(db, valdeci, ana.id)).rejects.toMatchObject({ code: 'nome_de_entrada_repetido' });
+    expect(outra.nome).toBe('Ana Paula');
+  });
+});
+
 describe('auditoria das mudanças', () => {
   it('registra autor, motivo, antes e depois', async () => {
     const at = await cadastrar(valdeci, { nome: 'Camila', cargo: 'Atendente', perfil: 'atendente' });

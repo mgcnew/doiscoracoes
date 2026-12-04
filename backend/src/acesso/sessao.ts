@@ -36,7 +36,7 @@ const pinSchema = z.string().regex(formatoPin, 'O código tem 4 números');
 
 const codigoErrado = () => new ErroDeRegra('codigo_errado', 'Código errado', 401);
 
-/** Pessoas que aparecem na tela de entrada: só nome e cargo, e só as ativas. */
+/** Pessoas que podem entrar: ativas e com acesso. A lista não sai do servidor (EST-11). */
 export async function pessoasParaEntrar(db: Kysely<Database>) {
   return db
     .selectFrom('pessoa')
@@ -47,11 +47,11 @@ export async function pessoasParaEntrar(db: Kysely<Database>) {
     .execute();
 }
 
-const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+export const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 /**
- * Entrada pelo nome digitado, fora da rede do restaurante (EST-10): vale o nome ou o apelido,
- * sem diferença de acento e maiúscula. Nome que serve para mais de uma pessoa não entra.
+ * Entrada pelo nome digitado (EST-11): vale o nome ou o apelido, sem diferença de acento e
+ * maiúscula. O cadastro não deixa repetir; se ainda assim servir para duas pessoas, não entra.
  */
 export async function pessoaPeloNome(db: Kysely<Database>, nome: string): Promise<string | null> {
   const alvo = semAcento(nome);

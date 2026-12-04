@@ -4,7 +4,7 @@ import { registrarAuditoria } from '../auditoria.ts';
 import type { Db } from '../db/index.ts';
 import type { Database, Pessoa } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
-import { definirPinInicial, encerrarSessoes } from './sessao.ts';
+import { definirPinInicial, encerrarSessoes, semAcento } from './sessao.ts';
 import {
   PADRAO_DO_PERFIL,
   PERFIS,
@@ -156,11 +156,15 @@ export async function alterarPessoa(db: Db, ator: Ator, id: string, entrada: Alt
       throw new ErroDeRegra('tela_inicial_invalida', 'Só atendentes e garçons escolhem a tela inicial');
     }
 
+    const nome = mudancas.nome ?? antes.nome;
+    const apelido = mudancas.apelido === undefined ? antes.apelido : mudancas.apelido;
+    if (antes.acesso && antes.ativo) await exigirNomeDeEntradaLivre(trx, id, nome, apelido);
+
     await trx
       .updateTable('pessoa')
       .set({
-        nome: mudancas.nome ?? antes.nome,
-        apelido: mudancas.apelido === undefined ? antes.apelido : mudancas.apelido,
+        nome,
+        apelido,
         cargo: mudancas.cargo ?? antes.cargo,
         celular: mudancas.celular === undefined ? antes.celular : mudancas.celular,
         perfil,
@@ -209,6 +213,7 @@ export async function reativarPessoa(db: Db, ator: Ator, id: string): Promise<Pe
   return db.transaction().execute(async (trx) => {
     const antes = await buscarPessoa(trx, id);
     if (antes.ativo) return antes;
+    if (antes.acesso) await exigirNomeDeEntradaLivre(trx, id, antes.nome, antes.apelido);
     await trx.updateTable('pessoa').set({ ativo: true, atualizado_em: new Date() }).where('id', '=', id).execute();
     const depois = await buscarPessoa(trx, id);
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pessoa.reativar', entidade: 'pessoa', entidade_id: id, antes, depois });
@@ -237,6 +242,7 @@ export async function darAcesso(db: Db, ator: Ator, id: string, entrada: { perfi
     const antes = await buscarPessoa(trx, id);
     if (antes.acesso) throw new ErroDeRegra('ja_tem_acesso', `${antes.nome} já usa o sistema`, 409);
     if (!antes.ativo) throw new ErroDeRegra('desligado', `${antes.nome} está desligado`, 409);
+    await exigirNomeDeEntradaLivre(trx, id, antes.nome, antes.apelido);
     await trx
       .updateTable('pessoa')
       .set({ acesso: true, perfil: d.perfil, tela_inicial: d.perfil === 'atendente' ? (d.telaInicial ?? 'mesas') : null, atualizado_em: new Date() })
@@ -270,6 +276,22 @@ export async function tirarAcesso(db: Db, ator: Ator, id: string): Promise<Pesso
   });
 }
 
+/**
+ * EST-11: a pessoa entra digitando o nome ou o apelido, então nenhum dos dois pode ser igual
+ * (sem diferença de acento e maiúscula) ao nome ou apelido de outra pessoa ativa com acesso.
+ */
+async function exigirNomeDeEntradaLivre(trx: Transaction<Database>, id: string | null, nome: string, apelido: string | null): Promise<void> {
+  const meus = new Set([nome, apelido].filter((t): t is string => !!t).map(semAcento));
+  let consulta = trx.selectFrom('pessoa').select(['nome', 'apelido']).where('ativo', '=', true).where('acesso', '=', true);
+  if (id) consulta = consulta.where('id', '!=', id);
+  for (const outra of await consulta.execute()) {
+    const igual = [outra.nome, outra.apelido].find((t) => t && meus.has(semAcento(t)));
+    if (igual) {
+      throw new ErroDeRegra('nome_de_entrada_repetido', `"${igual}" já é o nome de entrada de ${outra.nome}. Use outro nome ou um apelido diferente.`, 409);
+    }
+  }
+}
+
 export function exigirGestaoDaEquipe(ator: Ator): void {
   if (!pode(ator, 'gerir_equipe')) throw semPermissao('Só os proprietários cadastram a equipe e alteram permissões');
 }
@@ -278,6 +300,7 @@ async function inserir(trx: Transaction<Database>, dados: z.output<typeof novaPe
   if (dados.perfil !== 'atendente' && dados.telaInicial) {
     throw new ErroDeRegra('tela_inicial_invalida', 'Só atendentes e garçons escolhem a tela inicial');
   }
+  await exigirNomeDeEntradaLivre(trx, null, dados.nome, dados.apelido);
   const { id } = await trx
     .insertInto('pessoa')
     .values({

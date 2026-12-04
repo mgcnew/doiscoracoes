@@ -7,15 +7,16 @@ import { entrar, pessoaPeloNome, pessoasParaEntrar, sair, trocarPin, type Parame
 import type { Db } from '../db/index.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 
-// Na rede do restaurante a pessoa toca no nome (pessoaId); fora dela, digita o nome (EST-10).
+// A pessoa digita o nome ou o apelido (EST-11); pessoaId fica para os testes e ferramentas internas.
 const entrarSchema = z.union([z.object({ pessoaId: z.string(), pin: z.string() }), z.object({ nome: z.string().max(80), pin: z.string() })]);
 const trocarPinSchema = z.object({ pinAtual: z.string(), pinNovo: z.string() });
 
 export function rotasAcesso(app: FastifyInstance, db: Db, params: ParametrosAcesso): void {
-  // Fora da rede do restaurante a lista de nomes não aparece (EST-10).
-  app.get('/acesso/pessoas', async (request) =>
-    (await foraDaRede(db, request.ip)) ? { pessoas: [], foraDaRede: true } : { pessoas: await pessoasParaEntrar(db), foraDaRede: false },
-  );
+  // A tela de entrada não recebe nomes (EST-11): só se o aparelho está fora da rede (EST-10) e se a instalação já tem alguém.
+  app.get('/acesso/tela', async (request) => ({
+    foraDaRede: await foraDaRede(db, request.ip),
+    semCadastro: (await pessoasParaEntrar(db)).length === 0,
+  }));
 
   app.post('/acesso/entrar', async (request) => {
     const d = entrarSchema.parse(request.body);

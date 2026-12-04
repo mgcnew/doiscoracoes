@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Link, Navigate } from 'react-router';
-import { Avatar, Banner, Button, EmptyState, ErrorState, Icon, LoadingRows, TextField, buttonClasses } from '@/components/ui';
+import { Avatar, Banner, Button, Checkbox, EmptyState, Icon, TextField, buttonClasses } from '@/components/ui';
 import { Logo } from '@/components/layout/Logo';
 import { useSession } from '@/app/session';
 import { useResource } from '@/hooks/useResource';
@@ -9,23 +9,25 @@ import { homePathOf, type StaffUser } from '@/domain/user';
 import { iniciaisDe } from '@/domain/equipe';
 import { cx } from '@/lib/cx';
 import { preCarregar } from '@/app/preCarga';
+import { guardarLembrado, lerLembrado, type Lembrado } from './lembrado';
 
-/** pin → (novo → confirma, se o PIN for provisório) → in */
-type Step = 'pick' | 'pin' | 'novo' | 'confirma' | 'in';
+/** nome → pin → (novo → confirma, se o PIN for provisório) → in */
+type Step = 'nome' | 'pin' | 'novo' | 'confirma' | 'in';
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '<'] as const;
 
 /**
- * "Acesso ao sistema": toque no nome, código de 4 números.
- * Com a API, o código é conferido no backend; no primeiro acesso ou depois de uma
- * redefinição, a pessoa escolhe um código novo antes de continuar (D-11).
- * Fora da rede do restaurante (EST-10) a lista não aparece: quem tem a permissão digita o nome.
+ * "Acesso ao sistema" (EST-11): a pessoa digita o nome ou o apelido e o código de 4 números;
+ * a tela não mostra quem tem acesso. Com "lembrar", o aparelho guarda só o nome e a próxima
+ * entrada já abre no código. Com a API, o código é conferido no backend; no primeiro acesso ou
+ * depois de uma redefinição, a pessoa escolhe um código novo antes de continuar (D-11).
  */
 export function LoginPage() {
   const { user: signed, signIn, aviso } = useSession();
-  const load = useCallback(() => services.auth.listStaff(), []);
-  const staff = useResource(load);
-  const [step, setStep] = useState<Step>('pick');
-  const [who, setWho] = useState<StaffUser | null>(null);
+  const load = useCallback(() => services.auth.telaDeEntrada(), []);
+  const tela = useResource(load);
+  const [lembrado, setLembrado] = useState(lerLembrado);
+  const [step, setStep] = useState<Step>(lembrado ? 'pin' : 'nome');
+  const [who, setWho] = useState<Lembrado | null>(lembrado);
   const [pin, setPin] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [entered, setEntered] = useState<StaffUser | null>(null);
@@ -33,9 +35,8 @@ export function LoginPage() {
   const [atual, setAtual] = useState('');
   const [novo, setNovo] = useState('');
   const [busy, setBusy] = useState(false);
-  // Fora da rede: o nome digitado no lugar do toque na lista.
   const [nomeDigitado, setNomeDigitado] = useState('');
-  const [porNome, setPorNome] = useState(false);
+  const [lembrar, setLembrar] = useState(true);
 
   if (signed && step !== 'in') return <Navigate to={homePathOf(signed)} replace />;
 
@@ -44,10 +45,13 @@ export function LoginPage() {
     setBusy(true);
     try {
       if (step === 'pin') {
-        const r = await services.auth.verifyPin(porNome ? { nome: who.name } : { id: who.id }, code);
+        const r = await services.auth.verifyPin(who.nome, code);
         if (!r.ok) return setErr(r.message);
         setEntered(r.user);
         preCarregar(r.user.profile);
+        // Quem já estava lembrado continua; quem digitou escolhe pela caixa.
+        if (lembrado || lembrar) guardarLembrado({ nome: r.user.name, initials: r.user.initials, avatar: r.user.avatar });
+        else guardarLembrado(null);
         if (r.mustChangePin) {
           setAtual(code);
           setStep('novo');
@@ -81,30 +85,35 @@ export function LoginPage() {
     if (np.length === 4) void complete(np);
   };
 
-  const restart = () => {
+  /** Recomeça: no código de quem está lembrado ou no nome. `esquecer` tira o nome lembrado do aparelho. */
+  const restart = (esquecer = false) => {
     if (entered) void services.auth.endSession();
-    setStep('pick');
+    const fica = esquecer ? null : lembrado;
+    if (esquecer) {
+      guardarLembrado(null);
+      setLembrado(null);
+      setNomeDigitado('');
+    }
+    setStep(fica ? 'pin' : 'nome');
     setPin('');
-    setWho(null);
+    setWho(fica);
     setEntered(null);
     setErr(null);
     setAtual('');
     setNovo('');
-    setPorNome(false);
   };
 
-  const entrarPeloNome = () => {
+  const continuar = () => {
     const nome = nomeDigitado.trim();
-    if (!nome) return setErr('Digite seu nome.');
+    if (!nome) return setErr('Digite seu nome ou apelido.');
     // Só para mostrar na tela do código; quem confere o nome é o servidor.
-    setWho({ id: '', initials: iniciaisDe(nome), name: nome, roleLabel: '', profile: 'atendente', avatar: 'neutral', homeLabel: '', homePath: '/' });
-    setPorNome(true);
+    setWho({ nome, initials: iniciaisDe(nome), avatar: 'neutral' });
     setStep('pin');
     setPin('');
     setErr(null);
   };
 
-  const pinTitle = step === 'novo' ? 'Escolha seu código' : step === 'confirma' ? 'Confirme o código' : `Olá, ${who?.name ?? ''}`;
+  const pinTitle = step === 'novo' ? 'Escolha seu código' : step === 'confirma' ? 'Confirme o código' : `Olá, ${who?.nome ?? ''}`;
   const pinHelp =
     step === 'novo'
       ? 'Este é seu primeiro acesso. Escolha 4 números só seus, sem repetir nem seguir em sequência.'
@@ -115,32 +124,50 @@ export function LoginPage() {
   return (
     <div className="flex min-h-dvh justify-center bg-login md:items-center md:py-10">
       <div className="flex w-full max-w-[440px] flex-col md:min-h-[760px] md:rounded-22 md:border md:border-line md:bg-login md:shadow-pop">
-        {step === 'pick' && (
+        {step === 'nome' && (
           <div className="flex flex-1 flex-col gap-[18px] px-5 pt-9 pb-6">
             <Logo width={220} className="self-center" />
             <div className="flex flex-col gap-0.5 text-center">
-              <h1 className="m-0 font-display text-26 font-semibold">Quem está entrando?</h1>
-              <p className="m-0 text-body">Toque no seu nome.</p>
+              <h1 className="m-0 font-display text-26 font-semibold">Acesso ao sistema</h1>
+              <p className="m-0 text-body">Entre com seu nome e seu código.</p>
             </div>
             {aviso && (
               <Banner tone="warning" title="Sua sessão foi encerrada">
                 {aviso}
               </Banner>
             )}
-            {staff.status === 'loading' && <LoadingRows label="Carregando equipe" />}
-            {staff.status === 'error' && <ErrorState title="Não foi possível carregar a equipe" onRetry={staff.reload} />}
-            {staff.status === 'ready' && staff.data.foraDaRede && (
+            {tela.status === 'ready' && tela.data.semCadastro ? (
+              <EmptyState icon="funcionarios" title="Ninguém cadastrado ainda">
+                Na instalação, crie a conta do proprietário pelo comando <code>instalar</code> (veja o README).
+              </EmptyState>
+            ) : (
               <form
                 className="flex flex-col gap-3"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  entrarPeloNome();
+                  continuar();
                 }}
               >
-                <Banner tone="info" title="Você está fora do restaurante">
-                  Só entra daqui quem tem a permissão de entrar fora do restaurante. Digite seu nome como está no cadastro.
-                </Banner>
-                <TextField label="Seu nome" value={nomeDigitado} onChange={(e) => setNomeDigitado(e.target.value)} autoComplete="username" autoFocus />
+                {tela.status === 'ready' && tela.data.foraDaRede && (
+                  <Banner tone="info" title="Você está fora do restaurante">
+                    Só entra daqui quem tem a permissão de entrar fora do restaurante.
+                  </Banner>
+                )}
+                <TextField
+                  label="Nome ou apelido"
+                  hint="Como está no seu cadastro."
+                  value={nomeDigitado}
+                  onChange={(e) => {
+                    setNomeDigitado(e.target.value);
+                    setErr(null);
+                  }}
+                  autoComplete="username"
+                  autoCapitalize="words"
+                  autoFocus
+                />
+                <Checkbox checked={lembrar} onChange={setLembrar}>
+                  Lembrar meu nome neste aparelho
+                </Checkbox>
                 {err && (
                   <span role="alert" className="text-14 font-semibold text-bad-ink">
                     {err}
@@ -150,34 +177,6 @@ export function LoginPage() {
                   Continuar
                 </Button>
               </form>
-            )}
-            {staff.status === 'ready' && !staff.data.foraDaRede && staff.data.staff.length === 0 && (
-              <EmptyState icon="funcionarios" title="Ninguém cadastrado ainda">
-                Na instalação, crie a conta do proprietário pelo comando <code>instalar</code> (veja o README).
-              </EmptyState>
-            )}
-            {staff.status === 'ready' && staff.data.staff.length > 0 && (
-              <div className="grid grid-cols-2 gap-2.5">
-                {staff.data.staff.map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => {
-                      setWho(p);
-                      setStep('pin');
-                      setPin('');
-                      setErr(null);
-                    }}
-                    className="flex min-h-16 items-center gap-2.5 rounded-14 border border-line bg-surface px-3 py-2 text-left text-ink hover:bg-hover"
-                  >
-                    <Avatar initials={p.initials} tone={p.avatar} size={40} />
-                    <span className="flex min-w-0 flex-col">
-                      <span className="font-semibold">{p.name}</span>
-                      <span className="text-12 text-meta">{p.roleLabel}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
             )}
             <Link to="/cardapio" className="tap mt-auto self-center text-14 font-semibold no-underline">
               Abrir o cardápio do cliente
@@ -189,11 +188,11 @@ export function LoginPage() {
           <div className="flex flex-1 flex-col items-center gap-4 px-6 pt-4 pb-7">
             <button
               type="button"
-              onClick={restart}
+              onClick={() => restart(!!lembrado && step === 'pin')}
               className="flex min-h-11 items-center gap-1 self-start border-0 bg-transparent p-0 font-semibold text-ink"
             >
               <Icon name="chevronEsquerda" size={20} />
-              {porNome ? 'Voltar' : `Não sou ${who.name}`}
+              {lembrado && step === 'pin' ? `Não é ${lembrado.nome}?` : 'Voltar'}
             </button>
             <Avatar initials={who.initials} tone={who.avatar} size={72} />
             <h1 className="m-0 font-display text-24 font-semibold">{pinTitle}</h1>
@@ -256,7 +255,7 @@ export function LoginPage() {
             >
               Continuar
             </Link>
-            <button type="button" onClick={restart} className="h-12 rounded-12 border border-field bg-surface font-semibold text-ink hover:bg-hover">
+            <button type="button" onClick={() => restart(true)} className="h-12 rounded-12 border border-field bg-surface font-semibold text-ink hover:bg-hover">
               Trocar de pessoa
             </button>
           </div>

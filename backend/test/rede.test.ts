@@ -73,9 +73,7 @@ describe('endereços da rede (EST-10)', () => {
 
 describe('acesso só pela rede do restaurante (EST-10)', () => {
   it('com a regra desligada, qualquer um entra de qualquer lugar', async () => {
-    const lista = (await chamar('GET', '/acesso/pessoas', undefined, { ip: CASA })).json();
-    expect(lista.foraDaRede).toBe(false);
-    expect(lista.pessoas).toHaveLength(3);
+    expect((await chamar('GET', '/acesso/tela', undefined, { ip: CASA })).json().foraDaRede).toBe(false);
     expect((await chamar('POST', '/acesso/entrar', { pessoaId: garcom.id, pin: garcom.pin }, { ip: CASA })).statusCode).toBe(200);
   });
 
@@ -90,8 +88,8 @@ describe('acesso só pela rede do restaurante (EST-10)', () => {
 
   it('fora da rede, a lista de nomes some e o garçom não entra, nem com o código certo', async () => {
     await ligarRegra();
-    expect((await chamar('GET', '/acesso/pessoas', undefined, { ip: CASA })).json()).toEqual({ pessoas: [], foraDaRede: true });
-    expect((await chamar('GET', '/acesso/pessoas', undefined)).json().pessoas).toHaveLength(3);
+    expect((await chamar('GET', '/acesso/tela', undefined, { ip: CASA })).json()).toEqual({ foraDaRede: true, semCadastro: false });
+    expect((await chamar('GET', '/acesso/tela', undefined)).json().foraDaRede).toBe(false);
 
     const deCasa = await chamar('POST', '/acesso/entrar', { pessoaId: garcom.id, pin: garcom.pin }, { ip: CASA });
     expect(deCasa.statusCode).toBe(403);
@@ -136,8 +134,8 @@ describe('acesso só pela rede do restaurante (EST-10)', () => {
     expect((await chamar('POST', '/acesso/entrar', { pessoaId: garcom.id, pin: garcom.pin }, { ip: NOVO })).statusCode).toBe(200);
     expect((await chamar('POST', '/acesso/entrar', { pessoaId: garcom.id, pin: garcom.pin }, { ip: RESTAURANTE })).statusCode).toBe(403);
     // Código inventado não muda nada.
-    await chamar('GET', '/acesso/pessoas', undefined, { ip: CASA, aparelho: 'inventado' });
-    expect((await chamar('GET', '/acesso/pessoas', undefined, { ip: CASA })).json().foraDaRede).toBe(true);
+    await chamar('GET', '/acesso/tela', undefined, { ip: CASA, aparelho: 'inventado' });
+    expect((await chamar('GET', '/acesso/tela', undefined, { ip: CASA })).json().foraDaRede).toBe(true);
   });
 
   it('não remove o último aparelho com a regra ligada; só proprietário mexe', async () => {
