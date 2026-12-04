@@ -322,7 +322,8 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         <section aria-label="Produtos" className="flex min-w-0 flex-1 flex-col gap-3 px-4 py-4 md:pr-4 md:pl-5">
           <SearchField label="Buscar produto" placeholder="Buscar produto" value={q} onChange={(e) => setQ(e.target.value)} wrapperClassName="border-[1.5px] border-field" />
           {!q.trim() && (
-            <div role="group" aria-label="Categoria" className="flex flex-wrap gap-1.5">
+            // No celular as categorias ficam numa faixa só, que rola: trocar é um toque, sem abrir lista.
+            <div role="group" aria-label="Categoria" className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
               {categorias.map((c) => (
                 <button
                   key={c.id}
@@ -330,7 +331,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                   aria-pressed={c.id === cat}
                   onClick={() => setCat(c.id)}
                   className={cx(
-                    'h-10 rounded-full border px-3.5 text-14',
+                    'h-10 flex-none rounded-full border px-3.5 text-14 whitespace-nowrap',
                     c.id === cat ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink',
                   )}
                 >

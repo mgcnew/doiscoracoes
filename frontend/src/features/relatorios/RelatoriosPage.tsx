@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Button, Card, ErrorState, Segmented } from '@/components/ui';
+import { Button, Card, ErrorState, Segmented, SelectField } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
@@ -80,25 +80,28 @@ function Relatorio({ reports, periodo: key, onPeriodo: setKey }: { reports: Reco
       />
       {p.extras && (
         <div className="print:hidden">
-          <Segmented label="Relatório" value={aba} onChange={setAba} options={ABAS} />
+          <div className="max-md:hidden">
+            <Segmented label="Relatório" value={aba} onChange={setAba} options={ABAS} />
+          </div>
+          <SelectField label="Relatório" value={aba} onChange={(e) => setAba(e.target.value as Aba)} options={ABAS.map((a) => ({ value: a.value, label: String(a.label) }))} wrapperClassName="md:hidden" />
         </div>
       )}
       {aba !== 'vendas' && p.extras ? (
         <Extras aba={aba} x={p.extras} />
       ) : (
         <>
-          <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))' }}>
+          <div className="grid grid-cols-2 gap-2.5 md:gap-3 md:[grid-template-columns:repeat(auto-fit,minmax(220px,1fr))]">
             {cards.map((c) => (
-              <Card key={c.label} className="flex flex-col gap-1 px-[18px] py-4">
-                <span className="text-14 font-semibold text-body">{c.label}</span>
-                <strong className="font-display text-30 leading-[1.1] font-semibold">{c.value}</strong>
-                <span className="text-13 text-support">{c.help}</span>
+              <Card key={c.label} className="flex flex-col gap-1 px-3.5 py-3 md:px-[18px] md:py-4">
+                <span className="text-13 font-semibold text-body md:text-14">{c.label}</span>
+                <strong className="font-display text-20 leading-[1.1] font-semibold tabular-nums md:text-30">{c.value}</strong>
+                <span className="text-13 text-support max-md:hidden">{c.help}</span>
               </Card>
             ))}
-            <div className="flex flex-col gap-1 rounded-16 border-[1.5px] border-dashed border-est-line bg-est-bg px-[18px] py-4">
-              <span className="text-14 font-semibold text-body">Resultado gerencial</span>
-              <strong className="font-display text-30 leading-[1.1] font-semibold">{brl(p.fat - p.desp)}</strong>
-              <span className="text-13 text-support">Faturamento menos despesas registradas. Não é lucro nem saldo.</span>
+            <div className="flex flex-col gap-1 rounded-16 border-[1.5px] border-dashed border-est-line bg-est-bg px-3.5 py-3 md:px-[18px] md:py-4">
+              <span className="text-13 font-semibold text-body md:text-14">Resultado gerencial</span>
+              <strong className="font-display text-20 leading-[1.1] font-semibold tabular-nums md:text-30">{brl(p.fat - p.desp)}</strong>
+              <span className="text-13 text-support max-md:hidden">Faturamento menos despesas registradas. Não é lucro nem saldo.</span>
             </div>
           </div>
           <div className="flex flex-wrap items-start gap-5">
@@ -106,7 +109,28 @@ function Relatorio({ reports, periodo: key, onPeriodo: setKey }: { reports: Reco
               <h2 id="tb-t" className="m-0 text-16 font-semibold">
                 {p.tableTitle}
               </h2>
-              <div className="overflow-x-auto">
+              {/* Celular: uma linha por dia (ou mês), com pedidos, faturamento e a barra de comparação. */}
+              <ul className="m-0 list-none p-0 md:hidden">
+                {p.rows.map(([label, ped, , tot]) => (
+                  <li key={label} className="flex flex-col gap-1.5 border-t border-line-3 py-2.5">
+                    <span className="flex items-baseline justify-between gap-2 text-14">
+                      <span className="font-semibold">{label}</span>
+                      <strong className="font-bold tabular-nums">{brl(tot)}</strong>
+                    </span>
+                    <span className="flex items-center gap-3">
+                      <span className="h-1.5 flex-1 rounded-[3px] bg-bar-bg">
+                        <span className="block h-1.5 rounded-[3px] bg-wine" style={{ width: `${max > 0 ? ((tot / max) * 100).toFixed(1) : 0}%` }} />
+                      </span>
+                      <span className="w-[84px] text-right text-13 text-meta tabular-nums">{int(ped)} pedidos</span>
+                    </span>
+                  </li>
+                ))}
+                <li className="flex items-baseline justify-between gap-2 border-t border-line-2 pt-3 text-14">
+                  <span className="font-bold">Total, {int(p.pedidos)} pedidos</span>
+                  <strong className="font-bold tabular-nums">{brl(p.fat)}</strong>
+                </li>
+              </ul>
+              <div className="overflow-x-auto max-md:hidden">
                 <table className="w-full min-w-[560px] border-collapse text-14">
                   <thead>
                     <tr>
@@ -201,7 +225,30 @@ const td = 'border-b border-line-3 px-2 py-2.5';
 function Extras({ aba, x }: { aba: Exclude<Aba, 'vendas'>; x: RelatoriosExtras }) {
   if (aba === 'caixa') {
     return (
-      <Card className="overflow-x-auto px-4 py-2">
+      <>
+      <Card className="px-4 py-1 md:hidden">
+        {x.caixa.length === 0 && <p className="m-0 py-6 text-center text-meta">Nenhum turno no período.</p>}
+        {x.caixa.map((t, i) => (
+          <div key={i} className="flex flex-col gap-1 border-b border-line-3 py-3 text-14 last:border-b-0">
+            <span className="flex items-baseline justify-between gap-2">
+              <strong className="font-semibold">{t.quando}</strong>
+              <span className={cx('font-semibold', t.diferenca ? 'text-bad-ink' : 'text-ok-ink')}>
+                {t.diferenca === null ? (t.esperado === null ? 'Aberto' : '—') : t.diferenca === 0 ? 'Bateu' : `${brl(t.diferenca)}${t.reconhecido ? '' : ', sem ciência'}`}
+              </span>
+            </span>
+            <span className="text-13 text-meta">{t.operador}</span>
+            <span className="text-13 text-body tabular-nums">
+              Vendas {brl(t.vendas)} · sangrias {brl(t.sangrias)} · despesas {brl(t.despesas)}
+            </span>
+            {t.esperado !== null && (
+              <span className="text-13 text-body tabular-nums">
+                Esperado {brl(t.esperado)} · contado {t.contado === null ? '—' : brl(t.contado)}
+              </span>
+            )}
+          </div>
+        ))}
+      </Card>
+      <Card className="overflow-x-auto px-4 py-2 max-md:hidden">
         <table className="w-full min-w-[820px] border-collapse text-14">
           <thead>
             <tr>
@@ -237,12 +284,27 @@ function Extras({ aba, x }: { aba: Exclude<Aba, 'vendas'>; x: RelatoriosExtras }
           </tbody>
         </table>
       </Card>
+      </>
     );
   }
   if (aba === 'entregadores') {
     return (
       <Card className="overflow-x-auto px-4 py-2">
-        <table className="w-full min-w-[640px] border-collapse text-14">
+        <ul className="m-0 list-none p-0 md:hidden">
+          {x.entregadores.map((e) => (
+            <li key={e.nome} className="flex flex-col gap-1 border-b border-line-3 py-3 text-14">
+              <span className="flex items-baseline justify-between gap-2">
+                <strong className="font-semibold">{e.nome}</strong>
+                <span className="text-13 text-meta">{int(e.entregas)} entregas</span>
+              </span>
+              <span className="text-13 text-body tabular-nums">
+                Remuneração {brl(e.remuneracao)} · pago {brl(e.pago)}
+              </span>
+              {e.deve > 0 && <span className="text-13 font-semibold text-warn-ink">Deve {brl(e.deve)} ao restaurante</span>}
+            </li>
+          ))}
+        </ul>
+        <table className="w-full min-w-[640px] border-collapse text-14 max-md:hidden">
           <thead>
             <tr>
               {['Entregador', 'Entregas', 'Remuneração', 'Pago', 'Deve ao restaurante hoje'].map((h, i) => (

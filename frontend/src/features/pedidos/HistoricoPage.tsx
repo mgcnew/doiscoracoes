@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { Card, Chips, ErrorState, Icon, LoadingRows, SearchField } from '@/components/ui';
+import { Card, Chips, ErrorState, FiltroResponsivo, Icon, LoadingRows, Modal, SearchField } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { useOrders } from '@/hooks/useOrders';
@@ -13,6 +13,13 @@ import { cx } from '@/lib/cx';
 const SIT_LABEL = { concluido: 'Concluído', recusado: 'Recusado', cancelado: 'Cancelado', mesa_aberta: 'Mesa aberta' } as const;
 const SIT_CLS = { concluido: 'bg-ok-bg text-ok-ink', recusado: 'bg-bad-bg text-bad-ink', cancelado: 'bg-bad-bg text-bad-ink', mesa_aberta: 'bg-info-bg text-info-ink' } as const;
 
+const TIPOS: Array<{ value: TypeFilter; label: string }> = [
+  { value: 'todos', label: 'Todos' },
+  { value: 'mesa', label: 'Mesa' },
+  { value: 'balcao', label: 'Balcão' },
+  { value: 'delivery', label: 'Delivery' },
+];
+
 export function HistoricoPage() {
   const load = useCallback(() => services.pedidos.history(), []);
   const res = useResource(load);
@@ -21,6 +28,8 @@ export function HistoricoPage() {
   const [f, setF] = useState<TypeFilter>('todos');
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(1041);
+  // Celular: o detalhe abre numa folha ao tocar no pedido.
+  const [aberto, setAberto] = useState(false);
 
   // Pedidos encerrados nesta sessão (concluídos/recusados no quadro) entram no topo.
   const all = useMemo<HistoryEntry[]>(() => {
@@ -68,23 +77,51 @@ export function HistoricoPage() {
           <Icon name="calendario" size={16} />
           Hoje, 28/11
         </button>
-        <Chips
-          label="Tipo"
-          size="md"
-          value={f}
-          onChange={setF}
-          options={[
-            { value: 'todos', label: 'Todos' },
-            { value: 'mesa', label: 'Mesa' },
-            { value: 'balcao', label: 'Balcão' },
-            { value: 'delivery', label: 'Delivery' },
-          ]}
-        />
+        <FiltroResponsivo label="Tipo" value={f} onChange={setF} options={TIPOS} className="flex-1">
+          <Chips label="Tipo" size="md" value={f} onChange={setF} options={TIPOS} />
+        </FiltroResponsivo>
         <span className="text-14 text-body">
           {list.length} pedidos mostrados de {res.data.totalNoDia} no dia
         </span>
       </div>
-      <div className="flex flex-wrap items-start gap-5">
+      {/* Celular: um cartão por pedido; o detalhe abre por cima. */}
+      <Card as="section" aria-label="Pedidos do dia" className="px-4 py-1 md:hidden">
+        {list.length === 0 && <p className="m-0 py-8 text-center text-meta">Nenhum pedido encontrado.</p>}
+        <ul className="m-0 list-none p-0">
+          {list.map((o) => (
+            <li key={o.id} className="border-b border-line-3 last:border-b-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setSel(o.id);
+                  setAberto(true);
+                }}
+                className="flex w-full items-center gap-3 border-0 bg-transparent py-3 text-left text-ink"
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex items-baseline gap-2">
+                    <strong className="font-bold">#{o.id}</strong>
+                    <span className="truncate font-medium">{o.onde}</span>
+                  </span>
+                  <span className="truncate text-13 text-meta">
+                    {o.hora} · {o.quem} · {o.pag}
+                  </span>
+                </span>
+                <span className="flex flex-none flex-col items-end gap-1">
+                  <strong className="font-bold tabular-nums">{brl(o.total)}</strong>
+                  <span className={cx('rounded-full px-2 py-0.5 text-12 font-semibold whitespace-nowrap', SIT_CLS[o.situacao])}>{SIT_LABEL[o.situacao]}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {d && aberto && (
+        <Modal open onClose={() => setAberto(false)} title={`Pedido #${d.id}`} subtitle={`${d.onde}, ${d.quem}`} variant="sheet">
+          <DetalheHistorico d={d} onReimprimir={() => pending('Reimprimir comanda')} />
+        </Modal>
+      )}
+      <div className="flex flex-wrap items-start gap-5 max-md:hidden">
         <Card as="section" className="min-w-0 flex-[2_1_560px] overflow-x-auto px-3 py-1.5">
           <table className="w-full min-w-[620px] border-collapse text-14">
             <thead>
@@ -144,6 +181,18 @@ export function HistoricoPage() {
             <span className="text-14 text-body">
               {d.onde}, {d.quem}
             </span>
+            <DetalheHistorico d={d} onReimprimir={() => pending('Reimprimir comanda')} />
+          </Card>
+        )}
+      </div>
+    </Page>
+  );
+}
+
+/** Itens, total, linha do tempo e reimpressão: o mesmo no painel do desktop e na folha do celular. */
+function DetalheHistorico({ d, onReimprimir }: { d: HistoryEntry; onReimprimir: () => void }) {
+  return (
+    <>
             <div className="flex flex-col border-t border-line-2">
               {d.itens.map((i, k) => (
                 <div key={k} className="flex justify-between gap-2 border-b border-hover py-1.5 text-14">
@@ -165,12 +214,9 @@ export function HistoricoPage() {
                 </li>
               ))}
             </ol>
-            <button type="button" onClick={() => pending('Reimprimir comanda')} className="h-11 rounded-12 border border-field bg-surface font-semibold text-ink hover:bg-hover">
+            <button type="button" onClick={onReimprimir} className="h-11 rounded-12 border border-field bg-surface font-semibold text-ink hover:bg-hover">
               Reimprimir comanda
             </button>
-          </Card>
-        )}
-      </div>
-    </Page>
+    </>
   );
 }

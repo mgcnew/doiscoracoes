@@ -4,7 +4,7 @@ import {
   Button,
   ButtonLink,
   Card,
-  Chips,
+  SelectField,
   EstimateCard,
   ErrorState,
   Icon,
@@ -651,27 +651,15 @@ function MobilePainel({ data, p, period, setPeriod, onOutrasDatas, buscando }: P
 
       {fin && (
         <>
-      <Chips
+      {/* Celular: período numa lista suspensa; "Outras datas" abre o calendário. */}
+      <SelectField
         label="Período"
-        size="md"
-        scroll
         value={period}
-        onChange={setPeriod}
-        options={PERIOD_ORDER.map((k) => ({ value: k, label: PERIOD_LABEL[k] }))}
-        trailing={
-          <button
-            type="button"
-            onClick={onOutrasDatas}
-            aria-pressed={period === 'outro'}
-            className={cx(
-              'flex h-10 flex-none items-center gap-1.5 rounded-full border px-3.5 text-14 font-medium',
-              period === 'outro' ? 'border-wine bg-wine-50 text-wine' : 'border-line bg-surface text-ink',
-            )}
-          >
-            <Icon name="calendario" size={16} />
-            {period === 'outro' ? rotuloDatas(p) : 'Datas'}
-          </button>
-        }
+        onChange={(e) => (e.target.value === 'outro' ? onOutrasDatas() : setPeriod(e.target.value as Periodo))}
+        options={[
+          ...PERIOD_ORDER.map((k) => ({ value: k, label: PERIOD_LABEL[k] })),
+          { value: 'outro', label: period === 'outro' ? rotuloDatas(p) : 'Outras datas…' },
+        ]}
       />
 
       <Card as="section" radius={18} aria-labelledby="m-fat" aria-busy={buscando} className={cx('flex flex-col gap-4 px-[18px] py-5 transition-opacity', buscando && 'opacity-60')}>

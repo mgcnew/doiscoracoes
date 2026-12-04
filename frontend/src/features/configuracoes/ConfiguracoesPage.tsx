@@ -403,7 +403,7 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
           <div className="flex flex-col gap-2">
             <h3 className="m-0 text-16 font-semibold">Dias da semana</h3>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[360px] border-collapse text-14">
+              <table className="w-full border-collapse text-14 md:min-w-[360px]">
                 <thead>
                   <tr>
                     {['Dia', 'Almoço', 'Noite'].map((h) => (

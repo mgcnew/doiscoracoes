@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { Button, ButtonLink, Dot, Modal, SearchField, SelectField, TextField, useToast } from '@/components/ui';
+import { Button, ButtonLink, Dot, FiltroResponsivo, Modal, SearchField, SelectField, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useOrders } from '@/hooks/useOrders';
 import { diaEHora, useAgora } from '@/hooks/useAgora';
@@ -118,6 +118,7 @@ function PedidosPageConteudo() {
         }
       />
 
+      <FiltroResponsivo label="Tipo de pedido" value={filter} onChange={setFilter} options={FILTERS.map((f) => ({ ...f, count: live.filter((o) => matchesType(o, f.value)).length }))}>
       <div role="group" aria-label="Filtrar por tipo" className="flex flex-wrap gap-2">
         {FILTERS.map((f) => {
           const on = f.value === filter;
@@ -139,6 +140,7 @@ function PedidosPageConteudo() {
           );
         })}
       </div>
+      </FiltroResponsivo>
 
       <div className="grid items-start gap-3.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(250px, 100%), 1fr))' }}>
         {LIVE_STAGES.map((s) => {

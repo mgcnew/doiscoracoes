@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
-import { Button, ButtonLink, Card, ErrorState, Icon, LoadingRows, Modal, MoneyField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
+import { Button, ButtonLink, Card, ErrorState, FiltroResponsivo, Icon, LoadingRows, Modal, MoneyField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { usePending } from '@/hooks/usePending';
 import { useResource } from '@/hooks/useResource';
@@ -100,6 +100,7 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
           </>
         }
       />
+      <FiltroResponsivo label="Categoria" value={cat} onChange={setCat} options={catalogo.categorias.map((c) => ({ value: c.id, label: c.nome, count: c.produtos.length }))}>
       <div role="tablist" aria-label="Categorias" className="flex flex-wrap gap-2">
         {catalogo.categorias.map((c) => {
           const on = c.id === cat;
@@ -118,6 +119,7 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
           );
         })}
       </div>
+      </FiltroResponsivo>
       <Card as="section" aria-label={`Produtos de ${categoria?.nome ?? 'categoria'}`} className="min-w-0 overflow-x-auto px-3 py-1.5 md:px-4">
         {rows.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
@@ -127,7 +129,30 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
             </Button>
           </div>
         ) : (
-          <table className="w-full min-w-[680px] border-collapse text-14">
+          <>
+          {/* Celular: um cartão por produto, com o liga e desliga à mão. */}
+          <ul className="m-0 list-none p-0 md:hidden">
+            {rows.map((p) => (
+              <li key={p.id} className={cx('flex items-center gap-3 border-b border-line-3 py-3 last:border-b-0', !p.disponivel && 'text-meta')}>
+                <button type="button" onClick={() => setSel({ tipo: 'editar', id: p.id })} className="flex min-w-0 flex-1 flex-col items-start gap-0.5 border-0 bg-transparent p-0 text-left text-ink">
+                  <span className="font-semibold">{p.nome}</span>
+                  <span className="text-14 text-body tabular-nums">
+                    {p.variacoes.map((v) => `${v.tamanho ? `${v.tamanho.nome} ` : ''}${brlCentavos(v.preco)}`).join(' · ')}
+                  </span>
+                  <span className="text-13 text-meta">
+                    {p.turnos.length === TURNOS.length ? 'Almoço e noite' : `Só ${TURNO_LABEL[p.turnos[0] ?? 'almoco'].toLowerCase()}`}
+                    {p.controlaEstoque ? ' · baixa no estoque' : ''}
+                    {p.variacoes.some((v) => v.promocao) ? ' · em promoção' : ''}
+                  </span>
+                </button>
+                <span className="flex flex-none flex-col items-center gap-0.5">
+                  <Switch checked={p.disponivel} onChange={() => void toggle(p)} label={`Disponível no cardápio: ${p.nome}`} />
+                  <span className={cx('text-12 font-semibold', p.disponivel ? 'text-ok-ink' : 'text-bad-ink')}>{p.disponivel ? 'Disponível' : 'Pausado'}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <table className="w-full min-w-[680px] border-collapse text-14 max-md:hidden">
             <thead>
               <tr>
                 {['Produto', 'Preço', 'Vende em', 'Estoque', 'No cardápio'].map((h) => (
@@ -186,6 +211,7 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
               ))}
             </tbody>
           </table>
+          </>
         )}
       </Card>
       {sel?.tipo === 'novo' && (

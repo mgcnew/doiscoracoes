@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Button, Card, Checkbox, DateField, EstimateCard, Icon, IconButton, Modal, MoneyField, SelectField, StatusPill, TextField, useToast } from '@/components/ui';
+import { Button, Card, Checkbox, DateField, EstimateCard, FiltroResponsivo, Icon, IconButton, Modal, MoneyField, SelectField, StatusPill, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { services } from '@/services';
@@ -73,7 +73,9 @@ function FinanceiroPageConteudo() {
           </>
         }
       />
-      <div role="tablist" aria-label="Seções do financeiro" className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 md:mx-0 md:px-0">
+      {/* Celular: as seis seções numa lista suspensa; no desktop, as abas. */}
+      <SelectField label="Seção" value={tab} onChange={(e) => setTab(e.target.value as Tab)} options={TABS.map((t) => ({ value: t.id, label: t.label }))} wrapperClassName="md:hidden" />
+      <div role="tablist" aria-label="Seções do financeiro" className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto border-b border-line px-4 max-md:hidden md:mx-0 md:px-0">
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -93,18 +95,19 @@ function FinanceiroPageConteudo() {
 
       {tab === 'pagar' && (
         <div role="tabpanel" className="flex flex-col gap-4">
-          <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))' }}>
-            <Card radius={14} className="flex flex-col border-bad-line px-4 py-3.5">
+          <div className="grid grid-cols-2 gap-2.5 md:gap-3 md:[grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]">
+            <Card radius={14} className="flex flex-col border-bad-line px-3.5 py-3 md:px-4 md:py-3.5">
               <span className="flex items-center gap-1.5 text-13 font-semibold text-bad-ink">
                 <Icon name="alerta" size={14} />
                 Vencido
               </span>
-              <strong className="text-22 font-semibold">{brl(soma(vencidas(bills)))}</strong>
+              <strong className="text-18 font-semibold tabular-nums md:text-22">{brl(soma(vencidas(bills)))}</strong>
             </Card>
             <Summary label="A pagar nos próximos 7 dias" value={brl(soma(proximos7(bills)))} />
             <Summary label="Total pendente" value={brl(soma(pendentes(bills)))} />
             <Summary label={`Pago em ${despesasMes.mes}`} value={brl(pagoNoMes)} />
           </div>
+          <FiltroResponsivo label="Mostrar" value={filter} onChange={setFilter} options={FILTERS.map((f) => ({ value: f.id, label: f.label, count: bills.filter((b) => matchesBill(b, f.id)).length }))}>
           <div role="group" aria-label="Filtrar contas" className="flex flex-wrap gap-2">
             {FILTERS.map((f) => {
               const on = f.id === filter;
@@ -122,7 +125,43 @@ function FinanceiroPageConteudo() {
               );
             })}
           </div>
-          <Card className="overflow-x-auto px-4 py-1.5">
+          </FiltroResponsivo>
+          {/* Celular: uma conta por cartão, com o valor e a ação à mão. */}
+          <Card className="px-4 py-1 md:hidden">
+            {shown.length === 0 && <p className="m-0 py-8 text-center text-meta">{filter === 'pagas' ? 'Nenhuma conta marcada como paga agora.' : 'Nenhuma conta neste filtro.'}</p>}
+            <ul className="m-0 list-none p-0">
+              {shown.map((b) => {
+                const st = billStatus(b);
+                return (
+                  <li key={b.id} className="flex flex-col gap-2 border-b border-line-3 py-3 last:border-b-0">
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate font-semibold">{b.fornecedor}</span>
+                        <span className="truncate text-13 text-meta">
+                          {b.data} · {b.categoria}
+                          {b.descricao ? ` · ${b.descricao}` : ''}
+                        </span>
+                      </span>
+                      <span className="flex flex-none flex-col items-end gap-1">
+                        <strong className="font-bold tabular-nums">{brl(b.valor)}</strong>
+                        <StatusPill tone={st.tone}>{st.label}</StatusPill>
+                      </span>
+                    </div>
+                    {!isPaid(b) && b.pago ? <span className="text-13 text-meta">De {brl(b.total ?? b.valor)}, já pago {brl(b.pago)}</span> : null}
+                    {!isPaid(b) && (
+                      <span className="flex gap-2">
+                        <Button size="sm" className="flex-1 rounded-10" onClick={() => setPaying(b)}>
+                          Marcar como paga
+                        </Button>
+                        {b.boleto && <IconButton icon="copiar" size={40} iconSize={16} className="rounded-10 text-body" label="Copiar linha digitável" onClick={() => void copy(b)} />}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+          <Card className="overflow-x-auto px-4 py-1.5 max-md:hidden">
             <table className="w-full min-w-[820px] border-collapse text-14">
               <thead>
                 <tr>
@@ -362,9 +401,9 @@ function FinanceiroPageConteudo() {
 
 function Summary({ label, value }: { label: string; value: string }) {
   return (
-    <Card radius={14} className="flex flex-col px-4 py-3.5">
+    <Card radius={14} className="flex flex-col px-3.5 py-3 md:px-4 md:py-3.5">
       <span className="text-13 text-support">{label}</span>
-      <strong className="text-22 font-semibold">{value}</strong>
+      <strong className="text-18 font-semibold tabular-nums md:text-22">{value}</strong>
     </Card>
   );
 }

@@ -111,16 +111,11 @@ function FornecedoresPageConteudo() {
               <h2 className="m-0 font-display text-24 font-semibold">{c.nome}</h2>
               <span className="text-14 text-body">{c.dados}</span>
             </Card>
-            <div
-              className="grid gap-3"
-              style={{
-                gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))',
-              }}
-            >
+            <div className="grid grid-cols-3 gap-2 md:gap-3 md:[grid-template-columns:repeat(auto-fit,minmax(180px,1fr))]">
               {c.cards.map(([l, v]) => (
-                <Card key={l} radius={14} className="flex flex-col px-4 py-3.5">
-                  <span className="text-13 text-support">{l}</span>
-                  <strong className="text-22 font-semibold">{v}</strong>
+                <Card key={l} radius={14} className="flex min-w-0 flex-col px-3 py-2.5 md:px-4 md:py-3.5">
+                  <span className="text-12 text-support md:text-13">{l}</span>
+                  <strong className="truncate text-15 font-semibold tabular-nums md:text-22">{v}</strong>
                 </Card>
               ))}
             </div>

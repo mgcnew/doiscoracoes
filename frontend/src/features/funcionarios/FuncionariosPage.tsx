@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Avatar, Banner, Button, Card, EmptyState, ErrorState, Icon, LoadingRows, Segmented, TextField, useToast } from '@/components/ui';
+import { Avatar, Banner, Button, Card, EmptyState, ErrorState, FiltroResponsivo, Icon, LoadingRows, Segmented, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { useResource } from '@/hooks/useResource';
@@ -15,6 +15,13 @@ import { AcessoDialog, AdiantamentoDialog, DesligarDialog, PinDialog } from './D
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
 type Aba = 'ficha' | 'salario' | 'documentos' | 'adiantamentos';
+
+const ABAS_FICHA = (documentos?: number): Array<{ value: Aba; label: string }> => [
+  { value: 'ficha', label: 'Dados' },
+  { value: 'salario', label: 'Salário' },
+  { value: 'documentos', label: `Documentos${documentos ? ` (${documentos})` : ''}` },
+  { value: 'adiantamentos', label: 'Adiantamentos' },
+];
 
 /**
  * Funcionários (FUN-001 a FUN-003): a equipe, com ou sem acesso ao sistema. A ficha (dados pessoais,
@@ -238,18 +245,10 @@ function Detalhe({ resumo, onMudou, onPin }: { resumo: FuncionarioResumo; onMudo
             </div>
           )}
         </div>
-        <Segmented
-          label="Seções da ficha"
-          value={aba}
-          onChange={setAba}
-          options={[
-            { value: 'ficha', label: 'Dados' },
-            { value: 'salario', label: 'Salário' },
-            { value: 'documentos', label: `Documentos${resumo.documentos ? ` (${resumo.documentos})` : ''}` },
-            { value: 'adiantamentos', label: 'Adiantamentos' },
-          ]}
-          className="self-start"
-        />
+        {/* Celular: as quatro partes da ficha numa lista suspensa; no desktop, as abas. */}
+        <FiltroResponsivo label="Parte da ficha" value={aba} onChange={setAba} options={ABAS_FICHA(resumo.documentos)}>
+          <Segmented label="Seções da ficha" value={aba} onChange={setAba} options={ABAS_FICHA(resumo.documentos)} className="self-start" />
+        </FiltroResponsivo>
       </Card>
 
       {aba === 'ficha' && (

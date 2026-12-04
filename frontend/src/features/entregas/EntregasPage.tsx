@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Avatar, Button, Card, Dot, LoadingRows, Modal, MoneyField, Radio, Segmented, SummaryRow, TextField, useToast, type AvatarTone } from '@/components/ui';
+import { Avatar, Button, Card, Dot, Icon, LoadingRows, Modal, MoneyField, Radio, Segmented, SummaryRow, TextField, useToast, type AvatarTone } from '@/components/ui';
 import { ComprovanteModal } from './Comprovante';
 import { useUser } from '@/app/session';
 import { tem } from '@/domain/user';
@@ -219,7 +219,30 @@ function EntregasPageConteudo() {
           </h2>
           <span className="text-13 text-support">Encerrar o período não quita o que ficou pendente.</span>
         </div>
-        <div className="overflow-x-auto">
+        <ul className="m-0 list-none p-0 md:hidden">
+          {entregadores.map((r) => {
+            const st = situacao(r);
+            const rem = r.periodo?.remuneracao;
+            return (
+              <li key={r.id}>
+                <button type="button" onClick={() => abrir(r)} className="flex w-full items-center gap-3 border-0 border-t border-line-3 bg-transparent py-3 text-left text-ink">
+                  <Avatar initials={iniciais(r.nome)} tone={TOM[st]} size={40} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="font-semibold">{r.nome}</span>
+                    <span className="text-13 text-meta tabular-nums">
+                      {r.periodo?.quantidadeEntregas ?? 0} entregas
+                      {rem?.aPagar ? ` · a pagar ${brlCentavos(rem.aPagar)}` : ''}
+                      {r.pendenteTotal ? ` · deve ${brlCentavos(r.pendenteTotal)}` : ''}
+                    </span>
+                  </span>
+                  <span className={cx('rounded-full px-2 py-0.5 text-12 font-semibold whitespace-nowrap', SITUACAO_LABEL[st].cls)}>{CURTO[st]}</span>
+                  <Icon name="chevronDireita" size={18} className="text-meta" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="overflow-x-auto max-md:hidden">
           <table className="w-full min-w-[760px] border-collapse text-14">
             <thead>
               <tr>

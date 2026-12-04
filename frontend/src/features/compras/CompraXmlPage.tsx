@@ -162,6 +162,101 @@ function CompraXml({ inicial }: { inicial: NotaFiscal | null }) {
     setResultado(null);
   };
 
+  // Cada célula da conferência; a tabela (desktop) e os cartões (celular) usam as mesmas peças.
+  const celulas = (i: (typeof itensVinculados)[number]) => {
+    const r = rec[i.id] ?? i.qNota;
+    const diff = Math.round((r - i.qNota) * 1000) / 1000;
+    const linked = !!i.vinculo || !!criados[i.id];
+    return {
+      nome: (
+        <>
+          <span className="flex flex-col">
+            <span className="font-semibold">{i.nome}</span>
+            <span className="text-13 text-meta">{i.unidade}</span>
+          </span>
+        </>
+      ),
+      vinculo: (
+        <>
+          {linked ? (
+            <span className="flex flex-col">
+              <span>{i.vinculo || `${i.nome} (criado agora)`}</span>
+              <span className="text-13 text-meta">{i.vinculo ? `Hoje: ${i.estoqueAtual} un, ficará ${i.estoqueAtual + r} un` : 'Novo item, unidade'}</span>
+            </span>
+          ) : (
+            <span className="flex flex-col gap-1.5">
+              {estoque.length > 0 && i.quantidadeNota !== undefined && (
+                <ListaSuspensa
+                  compacta
+                  aria-label={`Produto do estoque para ${i.nome}`}
+                  placeholder="Ligar a um item do estoque"
+                  value=""
+                  options={estoque.map((x) => ({ value: x.id, label: x.nome }))}
+                  onChange={(v) => setVinculos({ ...vinculos, [i.id]: v })}
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => (i.quantidadeNota !== undefined ? void criarNoEstoque(i) : setCriados({ ...criados, [i.id]: true }))}
+                className="h-10 rounded-10 border-[1.5px] border-dashed border-warn bg-warn-surface px-3 text-14 font-semibold text-warn-ink"
+              >
+                Novo: criar no estoque
+              </button>
+            </span>
+          )}
+        </>
+      ),
+      fator: (
+        <>
+          {i.quantidadeNota !== undefined && i.unidadeNota !== 'UN' ? (
+            <input
+              aria-label={`Unidades por embalagem de ${i.nome}`}
+              inputMode="numeric"
+              value={String(fatores[i.id] ?? 1)}
+              onChange={(e) => {
+                const f = Math.max(1, Number(e.target.value.replace(',', '.')) || 1);
+                setFatores({ ...fatores, [i.id]: f });
+                setRec({
+                  ...rec,
+                  [i.id]: Math.round((i.quantidadeNota ?? 0) * f * 1000) / 1000,
+                });
+              }}
+              className="h-10 w-16 rounded-10 border border-field text-center text-14"
+            />
+          ) : (
+            <span className="text-meta">1</span>
+          )}
+        </>
+      ),
+      nota: (
+        <>
+          {i.qNota} un
+        </>
+      ),
+      recebido: (
+        <>
+          <Stepper value={r} onChange={(q) => setRec({ ...rec, [i.id]: q })} label={`recebido de ${i.nome}`} size="sm" />
+        </>
+      ),
+      valor: (
+        <>
+          {brl(i.totalNota ?? i.qNota * i.preco)}
+        </>
+      ),
+      conf: (
+        <>
+          <span
+            className={cx(
+              'inline-flex rounded-full px-2.5 py-[3px] text-13 font-semibold whitespace-nowrap',
+              diff === 0 ? 'bg-ok-bg text-ok-ink' : 'bg-warn-bg text-warn-ink',
+            )}
+          >
+            {diff === 0 ? 'Confere' : diff < 0 ? `Faltam ${-diff}` : `Sobram ${diff}`}
+          </span>
+        </>
+      ),
+    };
+  };
   return (
     <Page className="xl:px-9 xl:pb-10">
       <Cabecalho step={step} />
@@ -223,7 +318,42 @@ function CompraXml({ inicial }: { inicial: NotaFiscal | null }) {
               Total da nota <strong className="text-18 text-ink">{brl(total)}</strong>
             </span>
           </Card>
-          <Card className="overflow-x-auto px-4 py-1.5">
+          {/* Celular: um cartão por item da nota, com o vínculo e o recebido à mão. */}
+          <div className="flex flex-col gap-2.5 md:hidden">
+            {itensVinculados.map((i) => {
+              const c = celulas(i);
+              return (
+                <Card key={i.id} className="flex flex-col gap-3 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">{c.nome}</span>
+                    <span className="flex-none">{c.conf}</span>
+                  </div>
+                  <div className="text-14">{c.vinculo}</div>
+                  <div className="flex flex-wrap items-end justify-between gap-3 text-14">
+                    <span className="flex flex-col">
+                      <span className="text-13 text-meta">Na nota</span>
+                      {c.nota}
+                    </span>
+                    <span className="flex flex-col items-center gap-1">
+                      <span className="text-13 text-meta">Recebido</span>
+                      {c.recebido}
+                    </span>
+                    <span className="flex flex-col items-end">
+                      <span className="text-13 text-meta">Valor</span>
+                      <strong>{c.valor}</strong>
+                    </span>
+                  </div>
+                  {i.quantidadeNota !== undefined && i.unidadeNota !== 'UN' && (
+                    <div className="flex items-center justify-between gap-3 text-14">
+                      <span className="text-body">Unidades por embalagem</span>
+                      {c.fator}
+                    </div>
+                  )}
+                </Card>
+              );
+            })}
+          </div>
+          <Card className="overflow-x-auto px-4 py-1.5 max-md:hidden">
             <table className="w-full min-w-[1000px] border-collapse text-14">
               <thead>
                 <tr>
@@ -243,80 +373,16 @@ function CompraXml({ inicial }: { inicial: NotaFiscal | null }) {
               </thead>
               <tbody>
                 {itensVinculados.map((i) => {
-                  const r = rec[i.id] ?? i.qNota;
-                  const diff = Math.round((r - i.qNota) * 1000) / 1000;
-                  const linked = !!i.vinculo || !!criados[i.id];
+                  const c = celulas(i);
                   return (
                     <tr key={i.id}>
-                      <td className="border-b border-line-3 px-2 py-2.5">
-                        <span className="flex flex-col">
-                          <span className="font-semibold">{i.nome}</span>
-                          <span className="text-13 text-meta">{i.unidade}</span>
-                        </span>
-                      </td>
-                      <td className="border-b border-line-3 px-2 py-2.5">
-                        {linked ? (
-                          <span className="flex flex-col">
-                            <span>{i.vinculo || `${i.nome} (criado agora)`}</span>
-                            <span className="text-13 text-meta">{i.vinculo ? `Hoje: ${i.estoqueAtual} un, ficará ${i.estoqueAtual + r} un` : 'Novo item, unidade'}</span>
-                          </span>
-                        ) : (
-                          <span className="flex flex-col gap-1.5">
-                            {estoque.length > 0 && i.quantidadeNota !== undefined && (
-                              <ListaSuspensa
-                                compacta
-                                aria-label={`Produto do estoque para ${i.nome}`}
-                                placeholder="Ligar a um item do estoque"
-                                value=""
-                                options={estoque.map((x) => ({ value: x.id, label: x.nome }))}
-                                onChange={(v) => setVinculos({ ...vinculos, [i.id]: v })}
-                              />
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => (i.quantidadeNota !== undefined ? void criarNoEstoque(i) : setCriados({ ...criados, [i.id]: true }))}
-                              className="h-10 rounded-10 border-[1.5px] border-dashed border-warn bg-warn-surface px-3 text-14 font-semibold text-warn-ink"
-                            >
-                              Novo: criar no estoque
-                            </button>
-                          </span>
-                        )}
-                      </td>
-                      <td className="border-b border-line-3 px-2 py-2.5 text-center">
-                        {i.quantidadeNota !== undefined && i.unidadeNota !== 'UN' ? (
-                          <input
-                            aria-label={`Unidades por embalagem de ${i.nome}`}
-                            inputMode="numeric"
-                            value={String(fatores[i.id] ?? 1)}
-                            onChange={(e) => {
-                              const f = Math.max(1, Number(e.target.value.replace(',', '.')) || 1);
-                              setFatores({ ...fatores, [i.id]: f });
-                              setRec({
-                                ...rec,
-                                [i.id]: Math.round((i.quantidadeNota ?? 0) * f * 1000) / 1000,
-                              });
-                            }}
-                            className="h-10 w-16 rounded-10 border border-field text-center text-14"
-                          />
-                        ) : (
-                          <span className="text-meta">1</span>
-                        )}
-                      </td>
-                      <td className="border-b border-line-3 px-2 py-2.5 text-right">{i.qNota} un</td>
-                      <td className="border-b border-line-3 px-2 py-1.5 text-center">
-                        <Stepper value={r} onChange={(q) => setRec({ ...rec, [i.id]: q })} label={`recebido de ${i.nome}`} size="sm" />
-                      </td>
-                      <td className="border-b border-line-3 px-2 py-2.5 text-right font-semibold">{brl(i.totalNota ?? i.qNota * i.preco)}</td>
-                      <td className="border-b border-line-3 px-2 py-2.5">
-                        <span
-                          className={cx(
-                            'inline-flex rounded-full px-2.5 py-[3px] text-13 font-semibold whitespace-nowrap',
-                            diff === 0 ? 'bg-ok-bg text-ok-ink' : 'bg-warn-bg text-warn-ink',
-                          )}
-                        >
-                          {diff === 0 ? 'Confere' : diff < 0 ? `Faltam ${-diff}` : `Sobram ${diff}`}
-                        </span>
-                      </td>
+                      <td className="border-b border-line-3 px-2 py-2.5">{c.nome}</td>
+                      <td className="border-b border-line-3 px-2 py-2.5">{c.vinculo}</td>
+                      <td className="border-b border-line-3 px-2 py-2.5 text-center">{c.fator}</td>
+                      <td className="border-b border-line-3 px-2 py-2.5 text-right">{c.nota}</td>
+                      <td className="border-b border-line-3 px-2 py-1.5 text-center">{c.recebido}</td>
+                      <td className="border-b border-line-3 px-2 py-2.5 text-right font-semibold">{c.valor}</td>
+                      <td className="border-b border-line-3 px-2 py-2.5">{c.conf}</td>
                     </tr>
                   );
                 })}
