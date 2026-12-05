@@ -148,6 +148,8 @@ export interface NovaPromocao {
   /** hh:mm */
   horaInicio: string | null;
   horaFim: string | null;
+  /** 0 = domingo … 6 = sábado. Com dias, a promoção vale toda semana nesses dias e não usa datas (PRC-004). */
+  diasSemana: number[];
   canais: Canal[];
   estado: 'ativa' | 'rascunho';
   alvos: Array<{ produtoId: string; variacaoId: string | null }>;
@@ -171,10 +173,27 @@ export function dataCurta(iso: string): string {
 }
 
 /** Resumo da vigência: "De 23/11 a 29/11, das 18h00 às 23h30". */
-export function vigencia(p: Pick<Promocao, 'inicio' | 'fim' | 'horaInicio' | 'horaFim'>): string {
-  const datas = `De ${dataCurta(p.inicio)}${p.fim ? ` a ${dataCurta(p.fim)}` : ', sem data final'}`;
+export const DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'] as const;
+
+/** "Toda terça", "Terça e sexta", "Segunda a sexta". */
+export function diasDaSemana(dias: number[]): string {
+  const d = [...new Set(dias)].sort((a, b) => a - b);
+  const nomes = d.map((i) => DIAS_SEMANA[i] ?? '');
+  const [primeiro = '', ultimo = ''] = [nomes[0], nomes[nomes.length - 1]];
+  if (d.length === 7) return 'Todos os dias';
+  if (d.length === 1) return `${d[0] === 0 || d[0] === 6 ? 'Todo' : 'Toda'} ${primeiro.toLowerCase()}`;
+  const seguidos = d.length > 2 && d.every((x, i) => i === 0 || x === (d[i - 1] ?? -9) + 1);
+  if (seguidos) return `${primeiro} a ${ultimo.toLowerCase()}`;
+  return `${nomes.slice(0, -1).map((n, i) => (i === 0 ? n : n.toLowerCase())).join(', ')} e ${ultimo.toLowerCase()}`;
+}
+
+export function vigencia(p: Pick<Promocao, 'inicio' | 'fim' | 'horaInicio' | 'horaFim' | 'diasSemana'>): string {
+  const quando =
+    p.diasSemana.length > 0
+      ? `${diasDaSemana(p.diasSemana)}${p.fim ? `, até ${dataCurta(p.fim)}` : ''}`
+      : `De ${dataCurta(p.inicio)}${p.fim ? ` a ${dataCurta(p.fim)}` : ', sem data final'}`;
   const h = (x: string) => x.slice(0, 5).replace(':', 'h');
-  return p.horaInicio && p.horaFim ? `${datas}, das ${h(p.horaInicio)} às ${h(p.horaFim)}` : datas;
+  return p.horaInicio && p.horaFim ? `${quando}, das ${h(p.horaInicio)} às ${h(p.horaFim)}` : quando;
 }
 
 /**

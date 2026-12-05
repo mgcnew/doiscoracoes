@@ -14,6 +14,16 @@ export const mockPromocoes: PromocoesService = {
     promocoes = promocoes.map((p) => (p.id === id ? { ...p, estado, situacao: estado } : p));
   },
   async criar(n) {
-    promocoes = [{ ...n, id: `nova-${++seq}`, diasSemana: [], situacao: n.estado }, ...promocoes];
+    promocoes = [{ ...n, id: `nova-${++seq}`, situacao: n.estado }, ...promocoes];
+  },
+  async alterar(id, n) {
+    promocoes = promocoes.map((p) => (p.id === id ? { ...n, id, estado: p.estado === 'pausada' ? 'pausada' : n.estado, situacao: p.estado === 'pausada' ? 'pausada' : n.estado } : p));
+  },
+  async encerrar(id) {
+    const ontem = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    promocoes = promocoes.map((p) => (p.id === id ? { ...p, fim: ontem, inicio: p.inicio > ontem ? ontem : p.inicio, situacao: 'encerrada' } : p));
+  },
+  async excluir(id) {
+    promocoes = promocoes.filter((p) => p.id !== id);
   },
 };

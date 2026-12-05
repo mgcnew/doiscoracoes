@@ -49,6 +49,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.32 | 05/12/2026 | Caixa: contagem às cegas, devoluções no turno e comprovante do fechamento (CX-001) |
 | 1.33 | 05/12/2026 | Produtos no estoque com um toque e "Acabou" no lançamento (EST-002) |
 | 1.34 | 05/12/2026 | Backup e restauração em Configurações, com senha, e backup automático diário (EST-07a) |
+| 1.35 | 05/12/2026 | Promoções por dia da semana, editar, duplicar, encerrar e excluir (PRC-004) |
 
 ### Limites de integridade desta versão
 
@@ -224,6 +225,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 | C-Q13 | Pizza meio a meio custa o **maior dos preços efetivamente elegíveis** dos dois sabores no tamanho escolhido, incluindo promoções válidas para aquele canal, horário e produto, sem aplicar a mesma promoção duas vezes. Desconto manual posterior é separado, autorizado, com motivo e auditoria. | [PD] | aprovada |
 | PRC-001 | Aplica-se primeiro a promoção elegível e depois o desconto manual autorizado (em R$ ou %) sobre o preço promocional efetivamente aplicado, com motivo e auditoria, sem total negativo nem dupla aplicação. Exemplo: preço R$ 60, promoção R$ 50, desconto manual de 10% → R$ 45. | [PD] (REG-DESC-01) | aprovada |
 | PRC-002 | Quando duas ou mais promoções automáticas valem para o mesmo item, aplica-se **só a que der o menor preço ao cliente**. Promoções automáticas nunca se somam. | [R01] (P5) | aprovada |
+| PRC-004 | **Promoções: quando valem, editar e manter** (decisões do proprietário em 05/12/2026). (a) **Quando vale:** ou **um período de datas** (início e fim opcional), ou **dias da semana** (ex.: toda terça), sem combinar os dois; o horário (ex.: só à noite) continua opcional nos dois casos. (b) **Editar:** quem altera preços muda tudo (nome, desconto, produtos, quando vale, horário, canais), inclusive com a promoção valendo; vale para os itens lançados dali em diante e os pedidos já feitos ficam com o preço de quando foram lançados; a mudança fica na auditoria. (c) **Duplicar** abre o formulário com uma cópia para ajustar. (d) **Encerrar agora** termina a promoção, que fica no histórico; **Excluir** só para rascunho ou promoção que nunca entrou em pedido. (e) No **cardápio digital**, o selo da oferta mostra o **nome da promoção** em vez de só "Promoção". | [R03] (pedido do proprietário em 05/12/2026) | aprovada |
 | PRC-003 | **Detalhes do cálculo de preço** (interpretação da implementação, a confirmar): uma promoção de preço fixo **nunca sobe** o preço (se o fixo for maior que o normal, vale o normal); o percentual é arredondado ao centavo mais próximo; bordas e adicionais **não entram** em promoção e somam por fora; cada pizza leva **no máximo uma borda**; as promoções valem por canal entre salão, balcão, retirada e delivery, e o pedido do cardápio do cliente usa o canal de retirada ou delivery. | [IMPL] (v1.4) | aprovada pelo desenvolvimento; confirmar com o proprietário |
 | C-Q16.5 | Sem fidelidade, cashback, pontos ou carteira de créditos promocionais na V1. Mantêm-se o histórico do cliente e as promoções comuns. | [PD] | aprovada |
 

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { urlDaFoto } from '../arquivos/fotos.ts';
 import { itemDoProduto } from '../estoque/itens.ts';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import { pode, type Ator, type Permissao } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
 import type { Db } from '../db/index.ts';
@@ -463,6 +463,65 @@ export async function definirEstadoPromocao(db: Db, ator: Ator, promocaoId: stri
     await trx.updateTable('promocao').set({ estado }).where('id', '=', promocaoId).execute();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'promocao.estado', entidade: 'promocao', entidade_id: promocaoId, antes, depois: { estado } });
     return { id: promocaoId, estado };
+  });
+}
+
+/**
+ * PRC-004 (b): editar tudo, inclusive valendo. Vale para os itens lançados dali em diante; os
+ * pedidos já feitos guardam o preço de quando foram lançados.
+ */
+export async function alterarPromocao(db: Db, ator: Ator, promocaoId: string, entrada: z.input<typeof promocaoSchema>) {
+  exigir(ator, 'pr_preco');
+  const { alvos, diasSemana, horaInicio, horaFim, fim, estado, ...d } = promocaoSchema.parse(entrada);
+  return db.transaction().execute(async (trx) => {
+    const antes = await trx.selectFrom('promocao').selectAll().where('id', '=', promocaoId).forUpdate().executeTakeFirst();
+    if (!antes) throw naoEncontrado('Promoção');
+    // Pausada continua pausada; rascunho pode virar ativa ao salvar.
+    const novoEstado = antes.estado === 'pausada' ? 'pausada' : estado;
+    await trx
+      .updateTable('promocao')
+      .set({ ...d, estado: novoEstado, fim: fim ?? null, dias_semana: diasSemana, hora_inicio: horaInicio ?? null, hora_fim: horaFim ?? null })
+      .where('id', '=', promocaoId)
+      .execute();
+    await trx.deleteFrom('promocao_alvo').where('promocao_id', '=', promocaoId).execute();
+    await trx.insertInto('promocao_alvo').values(alvos.map((a) => ({ promocao_id: promocaoId, produto_id: a.produtoId, variacao_id: a.variacaoId }))).execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'promocao.alterar', entidade: 'promocao', entidade_id: promocaoId, antes, depois: entrada });
+    return { id: promocaoId };
+  });
+}
+
+const diaEmSaoPaulo = (instante: Date, deslocamentoDias = 0) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(instante.getTime() + deslocamentoDias * 86_400_000));
+
+/** PRC-004 (d): encerrar agora; termina ontem para já não valer hoje, e fica no histórico. */
+export async function encerrarPromocao(db: Db, ator: Ator, promocaoId: string, instante = new Date()) {
+  exigir(ator, 'pr_preco');
+  return db.transaction().execute(async (trx) => {
+    const antes = await trx.selectFrom('promocao').select(['inicio', 'fim']).where('id', '=', promocaoId).forUpdate().executeTakeFirst();
+    if (!antes) throw naoEncontrado('Promoção');
+    const ontem = diaEmSaoPaulo(instante, -1);
+    // Agendada para depois: o início também recua, para a data final não ficar antes dele.
+    await trx.updateTable('promocao').set({ fim: ontem, ...(antes.inicio > ontem && { inicio: ontem }) }).where('id', '=', promocaoId).execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'promocao.encerrar', entidade: 'promocao', entidade_id: promocaoId, antes, depois: { fim: ontem } });
+    return { id: promocaoId };
+  });
+}
+
+/** PRC-004 (d): excluir só rascunho ou promoção que nunca entrou em pedido (o histórico dos pedidos cita a promoção). */
+export async function excluirPromocao(db: Db, ator: Ator, promocaoId: string) {
+  exigir(ator, 'pr_preco');
+  return db.transaction().execute(async (trx) => {
+    const antes = await trx.selectFrom('promocao').selectAll().where('id', '=', promocaoId).forUpdate().executeTakeFirst();
+    if (!antes) throw naoEncontrado('Promoção');
+    const usada = await trx
+      .selectFrom('pedido_item')
+      .select('id')
+      .where(sql<boolean>`promocoes @> ${JSON.stringify([{ id: promocaoId }])}::jsonb`)
+      .executeTakeFirst();
+    if (usada && antes.estado !== 'rascunho') throw new ErroDeRegra('promocao_usada', 'Esta promoção já entrou em pedidos: encerre em vez de excluir, para o histórico continuar certo', 409);
+    await trx.deleteFrom('promocao_alvo').where('promocao_id', '=', promocaoId).execute();
+    await trx.deleteFrom('promocao').where('id', '=', promocaoId).execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'promocao.excluir', entidade: 'promocao', entidade_id: promocaoId, antes });
   });
 }
 

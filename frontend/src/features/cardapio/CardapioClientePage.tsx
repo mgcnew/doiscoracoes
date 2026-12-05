@@ -273,8 +273,9 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                           {p.old && <span className="text-13 text-meta line-through">{brl(p.old)}</span>}
                           {tag && (
                             <span
+                              title={tag}
                               className={cx(
-                                'rounded-full px-2 py-0.5 text-12 font-bold',
+                                'max-w-[20ch] truncate rounded-full px-2 py-0.5 text-12 font-bold',
                                 p.off ? 'bg-bad-bg text-bad-ink' : p.hour ? 'bg-chip text-body' : 'bg-gold-50 text-gold-ink',
                               )}
                             >

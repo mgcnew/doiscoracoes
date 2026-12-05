@@ -13,8 +13,7 @@ import {
   definirEstadoPromocao,
   definirPrecos,
   listarPromocoes,
-  montarCatalogo,
-} from '../catalogo/catalogo.ts';
+  montarCatalogo, alterarPromocao, encerrarPromocao, excluirPromocao } from '../catalogo/catalogo.ts';
 import type { Db } from '../db/index.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 import { alterarCategoria, alterarComplemento, alterarTamanho, definirDisponivelComplemento, estruturaDoCatalogo } from '../catalogo/estrutura.ts';
@@ -65,6 +64,13 @@ export function rotasCatalogo(app: FastifyInstance, db: Db): void {
 
   app.get('/promocoes', auth, async () => ({ promocoes: await listarPromocoes(db) }));
   app.post('/promocoes', auth, async (request, reply) => reply.code(201).send(await criarPromocao(db, ator(request), request.body as never)));
+  // PRC-004: editar, encerrar agora e excluir (só rascunho ou nunca usada em pedido).
+  app.put('/promocoes/:id', auth, async (request) => alterarPromocao(db, ator(request), idSchema.parse(request.params).id, request.body as never));
+  app.post('/promocoes/:id/encerrar', auth, async (request) => encerrarPromocao(db, ator(request), idSchema.parse(request.params).id));
+  app.delete('/promocoes/:id', auth, async (request, reply) => {
+    await excluirPromocao(db, ator(request), idSchema.parse(request.params).id);
+    return reply.code(204).send();
+  });
   app.post('/promocoes/:id/estado', auth, async (request) => {
     const { estado } = z.object({ estado: z.enum(['ativa', 'pausada']) }).parse(request.body);
     return definirEstadoPromocao(db, ator(request), idSchema.parse(request.params).id, estado);

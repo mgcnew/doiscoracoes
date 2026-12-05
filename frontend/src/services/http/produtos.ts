@@ -51,4 +51,13 @@ export const httpPromocoes: PromocoesService = {
   async criar(p) {
     await api('POST', '/promocoes', { ...p, horaInicio: p.horaInicio ?? undefined, horaFim: p.horaFim ?? undefined });
   },
+  async alterar(id, p) {
+    await api('PUT', `/promocoes/${id}`, { ...p, horaInicio: p.horaInicio ?? undefined, horaFim: p.horaFim ?? undefined });
+  },
+  async encerrar(id) {
+    await api('POST', `/promocoes/${id}/encerrar`);
+  },
+  async excluir(id) {
+    await api('DELETE', `/promocoes/${id}`);
+  },
 };

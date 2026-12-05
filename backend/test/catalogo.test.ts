@@ -9,13 +9,17 @@ import {
   criarCategoria,
   criarComplemento,
   criarProduto,
+  alterarPromocao,
   criarPromocao,
   criarTamanho,
+  encerrarPromocao,
+  excluirPromocao,
   definirDisponivel,
   definirPrecos,
   montarCatalogo,
 } from '../src/catalogo/catalogo.ts';
 import { createDb } from '../src/db/index.ts';
+import { criarPedido } from '../src/pedidos/pedidos.ts';
 import { acessoTeste, limparBanco, testDatabaseUrl } from './db.ts';
 
 const db = createDb(testDatabaseUrl());
@@ -250,3 +254,32 @@ describe('estrutura do catálogo pela tela (pendência da etapa 5)', () => {
     await expect(alterarCategoria(db, camila, ids.bebidas, { nome: 'X' })).rejects.toMatchObject({ code: 'sem_permissao' });
   });
 });
+
+describe('promoções: dias da semana, editar e manter (PRC-004)', () => {
+  // noite = sexta 27/11/2026; sábado seguinte para comparar.
+  const sabado = new Date('2026-11-28T23:30:00Z');
+  const coca = (instante: Date) => calcularItem(db, { canal: 'balcao', sabores: [ids.coca] }, instante).then((r) => r.unitario);
+  // Função: os ids só existem depois do beforeEach.
+  const sexta = () => ({ nome: 'Sexta da Coca', tipo: 'preco_fixo' as const, valor: 1000, inicio: '2026-11-01', diasSemana: [5], canais: ['balcao' as const], alvos: [{ produtoId: ids.coca }] });
+
+  it('vale só no dia da semana; editar muda dali em diante; encerrar para na hora', async () => {
+    const { id } = await criarPromocao(db, dono, { ...sexta(), alvos: [{ produtoId: ids.coca }] });
+    expect(await coca(noite)).toBe(1000);
+    expect(await coca(sabado)).toBe(1400);
+    await alterarPromocao(db, dono, id, { ...sexta(), valor: 900, diasSemana: [5, 6], alvos: [{ produtoId: ids.coca }] });
+    expect(await coca(noite)).toBe(900);
+    expect(await coca(sabado)).toBe(900);
+    await encerrarPromocao(db, dono, id, sabado);
+    expect(await coca(sabado)).toBe(1400);
+  });
+
+  it('excluir só rascunho ou promoção que nunca entrou em pedido', async () => {
+    const usada = await criarPromocao(db, dono, { ...sexta(), alvos: [{ produtoId: ids.coca }] });
+    await criarPedido(db, dono, { canal: 'balcao', itens: [{ quantidade: 1, sabores: [ids.coca] }] }, noite);
+    await expect(excluirPromocao(db, dono, usada.id)).rejects.toMatchObject({ code: 'promocao_usada' });
+    const nova = await criarPromocao(db, dono, { ...sexta(), nome: 'Outra', alvos: [{ produtoId: ids.calabresa }] });
+    await excluirPromocao(db, dono, nova.id);
+    expect((await db.selectFrom('promocao').select('nome').execute()).map((p) => p.nome)).toEqual(['Sexta da Coca']);
+  });
+});
+

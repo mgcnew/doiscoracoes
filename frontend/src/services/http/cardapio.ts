@@ -31,7 +31,7 @@ function produtos(c: Catalogo): MenuProduct[] {
           nome: v.tamanho ? `Pizza ${v.tamanho.nome.toLowerCase()} ${p.nome.toLowerCase()}` : p.nome,
           desc: p.descricao ?? '',
           preco: v.preco / 100,
-          ...(v.preco < v.base && { old: v.base / 100, tag: 'Promoção' }),
+          ...(v.preco < v.base && { old: v.base / 100, tag: v.promocao?.nome ?? 'Promoção' }),
           ...(!p.disponivel && { off: 'Indisponível agora' }),
           ...(p.foto && { foto: p.foto }),
         });

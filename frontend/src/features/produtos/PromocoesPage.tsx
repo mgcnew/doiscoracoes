@@ -4,7 +4,7 @@ import { Logo } from '@/components/layout/Logo';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import { CANAIS, dataCurta, dataISO, nomeDaVariacao, vigencia, type Canal, type Catalogo, type Promocao, type SituacaoPromocao } from '@/domain/produtos';
+import { CANAIS, DIAS_SEMANA, dataCurta, dataISO, diasDaSemana, nomeDaVariacao, vigencia, type Canal, type Catalogo, type Promocao, type SituacaoPromocao } from '@/domain/produtos';
 import { brlCentavos, parseBRL } from '@/lib/format';
 import { isValidDate } from '@/lib/date';
 import { cx } from '@/lib/cx';
@@ -19,6 +19,10 @@ const PILL: Record<SituacaoPromocao, { label: string; cls: string }> = {
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível salvar. Tente de novo.');
 const hojeBR = () => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const isoParaBR = (iso: string) => iso.split('-').reverse().join('/');
+
+/** O que abre o formulário: nova, editar uma existente ou duplicar (nova a partir de outra). */
+type Abrir = { modo: 'nova' } | { modo: 'editar' | 'duplicar'; promo: Promocao };
 
 /**
  * Promoções (artboard desktop 1440): campanhas + nova promoção com prévia (C-11).
@@ -27,7 +31,7 @@ const hojeBR = () => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_P
 export function PromocoesPage() {
   const load = useCallback(() => Promise.all([services.promocoes.listar(), services.produtos.catalogo()]), []);
   const dados = useResource(load);
-  const [nova, setNova] = useState(false);
+  const [abrir, setAbrir] = useState<Abrir | null>(null);
   return (
     <Page className="xl:px-9 xl:pb-10">
       <PageHeader
@@ -35,7 +39,7 @@ export function PromocoesPage() {
         description="A oferta vale só dentro das datas, no horário e nos canais escolhidos, e enquanto o produto estiver disponível."
         actions={
           dados.status === 'ready' && (
-            <Button variant="primary" icon="novo" onClick={() => setNova(true)}>
+            <Button variant="primary" icon="novo" onClick={() => setAbrir({ modo: 'nova' })}>
               Nova promoção
             </Button>
           )
@@ -43,15 +47,26 @@ export function PromocoesPage() {
       />
       {dados.status === 'loading' && <LoadingRows label="Carregando promoções" />}
       {dados.status === 'error' && <ErrorState title="Não foi possível carregar as promoções" onRetry={dados.reload} />}
-      {dados.status === 'ready' && <Promocoes inicial={dados.data[0]} catalogo={dados.data[1]} nova={nova} onNova={setNova} />}
+      {dados.status === 'ready' && <Promocoes inicial={dados.data[0]} catalogo={dados.data[1]} abrir={abrir} onAbrir={setAbrir} />}
     </Page>
   );
 }
 
-function Promocoes({ inicial, catalogo, nova, onNova }: { inicial: Promocao[]; catalogo: Catalogo; nova: boolean; onNova: (aberta: boolean) => void }) {
+function Promocoes({ inicial, catalogo, abrir, onAbrir }: { inicial: Promocao[]; catalogo: Catalogo; abrir: Abrir | null; onAbrir: (a: Abrir | null) => void }) {
   const toast = useToast();
   const [promos, setPromos] = useState(inicial);
+  const [excluindo, setExcluindo] = useState<Promocao | null>(null);
   const recarregar = async () => setPromos(await services.promocoes.listar());
+
+  const agir = async (f: () => Promise<void>, mensagem: string) => {
+    try {
+      await f();
+      await recarregar();
+      toast.show({ message: mensagem });
+    } catch (e) {
+      toast.show({ message: msg(e) });
+    }
+  };
 
   const alternar = async (p: Promocao, ativa: boolean) => {
     try {
@@ -81,7 +96,7 @@ function Promocoes({ inicial, catalogo, nova, onNova }: { inicial: Promocao[]; c
         {lista.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
             <p className="m-0 max-w-[46ch] text-15 text-body">Nenhuma promoção ainda. Crie uma oferta com preço fixo ou desconto, por datas, horário e canal.</p>
-            <Button icon="novo" onClick={() => onNova(true)}>
+            <Button icon="novo" onClick={() => onAbrir({ modo: 'nova' })}>
               Nova promoção
             </Button>
           </div>
@@ -121,6 +136,22 @@ function Promocoes({ inicial, catalogo, nova, onNova }: { inicial: Promocao[]; c
                     <span className="col-start-2 row-span-3 row-start-1 flex items-center justify-end md:col-start-auto md:row-span-1 md:row-start-auto">
                       {podeAlternar ? <Switch checked={p.estado === 'ativa'} label={`Promoção ativa: ${p.nome}`} onChange={(v) => void alternar(p, v)} /> : <span className="text-13 text-meta">—</span>}
                     </span>
+                    <span className="col-span-full -ml-2 flex flex-wrap gap-1 pt-1">
+                      <Button size="sm" variant="ghost" className="h-8 px-2.5" onClick={() => onAbrir({ modo: 'editar', promo: p })}>
+                        Editar
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-8 px-2.5" icon="copiar" onClick={() => onAbrir({ modo: 'duplicar', promo: p })}>
+                        Duplicar
+                      </Button>
+                      {!encerrada && p.situacao !== 'rascunho' && (
+                        <Button size="sm" variant="ghost" className="h-8 px-2.5" onClick={() => void agir(() => services.promocoes.encerrar(p.id), `"${p.nome}" encerrada. Fica no histórico.`)}>
+                          Encerrar agora
+                        </Button>
+                      )}
+                      <Button size="sm" variant="ghost" className="h-8 px-2.5 text-bad-ink hover:bg-bad-bg" icon="lixeira" onClick={() => setExcluindo(p)}>
+                        Excluir
+                      </Button>
+                    </span>
                   </li>
                 );
               })}
@@ -128,32 +159,72 @@ function Promocoes({ inicial, catalogo, nova, onNova }: { inicial: Promocao[]; c
           </>
         )}
       </Card>
-      {nova && (
-        <NovaPromocaoForm
+      {abrir && (
+        <PromocaoForm
+          key={abrir.modo === 'nova' ? 'nova' : `${abrir.modo}-${abrir.promo.id}`}
+          abrir={abrir}
           catalogo={catalogo}
-          onClose={() => onNova(false)}
-          onCriada={async (mensagem) => {
+          onClose={() => onAbrir(null)}
+          onSalva={async (mensagem) => {
             await recarregar();
-            onNova(false);
+            onAbrir(null);
             toast.show({ message: mensagem });
           }}
         />
+      )}
+      {excluindo && (
+        <Modal
+          open
+          onClose={() => setExcluindo(null)}
+          variant="dialog"
+          width={440}
+          title="Excluir promoção?"
+          footer={
+            <>
+              <Button onClick={() => setExcluindo(null)}>Voltar</Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  const p = excluindo;
+                  setExcluindo(null);
+                  void agir(() => services.promocoes.excluir(p.id), `"${p.nome}" excluída.`);
+                }}
+              >
+                Excluir
+              </Button>
+            </>
+          }
+        >
+          <p className="m-0 text-15 text-body">
+            <strong className="text-ink">{excluindo.nome}</strong> sai da lista e não volta. Se ela já foi usada em algum pedido, o sistema não exclui: use <strong className="text-ink">Encerrar agora</strong>, que tira do preço e guarda no histórico.
+          </p>
+        </Modal>
       )}
     </>
   );
 }
 
-function NovaPromocaoForm({ catalogo, onClose, onCriada }: { catalogo: Catalogo; onClose: () => void; onCriada: (mensagem: string) => Promise<void> }) {
+/** Criar, editar ou duplicar. Editar muda na hora, só para o que for lançado depois (PRC-004). */
+function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; catalogo: Catalogo; onClose: () => void; onSalva: (mensagem: string) => Promise<void> }) {
+  const de = abrir.modo === 'nova' ? null : abrir.promo;
+  const editando = abrir.modo === 'editar' ? abrir.promo : null;
   const opcoes = catalogo.categorias.flatMap((c) => c.produtos.flatMap((p) => p.variacoes.map((v) => ({ value: `${p.id}|${v.id}`, label: nomeDaVariacao(p, v), base: v.base }))));
-  const [alvo, setAlvo] = useState(opcoes[0]?.value ?? '');
-  const [titulo, setTitulo] = useState('');
-  const [tipo, setTipo] = useState<'preco_fixo' | 'percentual'>('preco_fixo');
-  const [valor, setValor] = useState('');
-  const [inicio, setInicio] = useState(hojeBR());
-  const [fim, setFim] = useState('');
-  const [horaInicio, setHoraInicio] = useState('');
-  const [horaFim, setHoraFim] = useState('');
-  const [canais, setCanais] = useState<Canal[]>(CANAIS.map((c) => c.id));
+  // Promoção antiga de produto inteiro (sem tamanho) ou de vários: o formulário escolhe um só; o primeiro tamanho serve de referência.
+  const primeiro = de?.alvos[0];
+  const alvoInicial = primeiro ? (opcoes.find((o) => o.value === `${primeiro.produtoId}|${primeiro.variacaoId}`) ?? opcoes.find((o) => o.value.startsWith(`${primeiro.produtoId}|`))) : undefined;
+  const [alvo, setAlvo] = useState(alvoInicial?.value ?? opcoes[0]?.value ?? '');
+  const manterAlvos = de !== null && (de.alvos.length > 1 || de.alvos.some((a) => a.variacaoId === null));
+  const [alvoMudou, setAlvoMudou] = useState(false);
+  const [titulo, setTitulo] = useState(de ? (abrir.modo === 'duplicar' ? `${de.nome} (cópia)` : de.nome) : '');
+  const [tipo, setTipo] = useState<'preco_fixo' | 'percentual'>(de?.tipo ?? 'preco_fixo');
+  const [valor, setValor] = useState(de ? (de.tipo === 'preco_fixo' ? brlCentavos(de.valor).replace('R$', '').trim() : String(de.valor / 100).replace('.', ',')) : '');
+  const [quando, setQuando] = useState<'datas' | 'dias'>(de && de.diasSemana.length > 0 ? 'dias' : 'datas');
+  const [dias, setDias] = useState<number[]>(de?.diasSemana ?? []);
+  const [inicio, setInicio] = useState(de && de.diasSemana.length === 0 && abrir.modo === 'editar' ? isoParaBR(de.inicio) : hojeBR());
+  const [fim, setFim] = useState(de && de.diasSemana.length === 0 && abrir.modo === 'editar' && de.fim ? isoParaBR(de.fim) : '');
+  const [horaInicio, setHoraInicio] = useState(de?.horaInicio?.slice(0, 5) ?? '');
+  const [horaFim, setHoraFim] = useState(de?.horaFim?.slice(0, 5) ?? '');
+  const [canais, setCanais] = useState<Canal[]>(de?.canais ?? CANAIS.map((c) => c.id));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -161,7 +232,9 @@ function NovaPromocaoForm({ catalogo, onClose, onCriada }: { catalogo: Catalogo;
   const base = escolhido?.base ?? 0;
   const numero = tipo === 'preco_fixo' ? parseBRL(valor) : Number(valor.replace(',', '.'));
   const precoPromo = !numero || numero <= 0 ? null : tipo === 'preco_fixo' ? Math.round(numero * 100) : Math.max(0, base - Math.round((base * numero) / 100));
-  const futura = isValidDate(inicio) && dataISO(inicio) > dataISO(hojeBR());
+  const porDias = quando === 'dias';
+  const futura = !porDias && isValidDate(inicio) && dataISO(inicio) > dataISO(hojeBR());
+  const continuaRascunho = editando?.estado === 'rascunho';
 
   const save = async (estado: 'ativa' | 'rascunho') => {
     const hora = /^\d{2}:\d{2}$/;
@@ -170,30 +243,43 @@ function NovaPromocaoForm({ catalogo, onClose, onCriada }: { catalogo: Catalogo;
     if (precoPromo === null) return setError(tipo === 'preco_fixo' ? 'Informe o preço da promoção.' : 'Informe o percentual de desconto.');
     if (tipo === 'percentual' && (numero ?? 0) > 100) return setError('O desconto vai até 100%.');
     if (precoPromo >= base) return setError('O preço da promoção precisa ser menor que o preço normal.');
-    if (!isValidDate(inicio)) return setError('Data de início no formato dd/mm/aaaa.');
-    if (fim && !isValidDate(fim)) return setError('Data final no formato dd/mm/aaaa, ou deixe em branco.');
-    if (fim && dataISO(fim) < dataISO(inicio)) return setError('A data final vem depois do início.');
+    if (porDias && dias.length === 0) return setError('Escolha pelo menos um dia da semana.');
+    if (!porDias && !isValidDate(inicio)) return setError('Data de início no formato dd/mm/aaaa.');
+    if (!porDias && fim && !isValidDate(fim)) return setError('Data final no formato dd/mm/aaaa, ou deixe em branco.');
+    if (!porDias && fim && dataISO(fim) < dataISO(inicio)) return setError('A data final vem depois do início.');
     if ((horaInicio || horaFim) && !(hora.test(horaInicio) && hora.test(horaFim))) return setError('Horário no formato hh:mm, com início e fim, ou deixe os dois em branco.');
     if (canais.length === 0) return setError('Escolha pelo menos um canal.');
     setError('');
     setBusy(true);
     const [produtoId = '', variacaoId = ''] = alvo.split('|');
+    // Por dias: vale desde hoje (ou desde quando já valia), sem data final.
+    const inicioDias = editando && editando.diasSemana.length > 0 && editando.inicio <= dataISO(hojeBR()) ? editando.inicio : dataISO(hojeBR());
+    const dados = {
+      nome: titulo.trim(),
+      tipo,
+      valor: tipo === 'preco_fixo' ? precoPromo : Math.round((numero ?? 0) * 100),
+      inicio: porDias ? inicioDias : dataISO(inicio),
+      fim: porDias || !fim ? null : dataISO(fim),
+      diasSemana: porDias ? [...dias].sort((a, b) => a - b) : [],
+      horaInicio: horaInicio || null,
+      horaFim: horaFim || null,
+      canais,
+      estado,
+      alvos: manterAlvos && !alvoMudou && de ? de.alvos : [{ produtoId, variacaoId }],
+    };
     try {
-      await services.promocoes.criar({
-        nome: titulo.trim(),
-        tipo,
-        valor: tipo === 'preco_fixo' ? precoPromo : Math.round((numero ?? 0) * 100),
-        inicio: dataISO(inicio),
-        fim: fim ? dataISO(fim) : null,
-        horaInicio: horaInicio || null,
-        horaFim: horaFim || null,
-        canais,
-        estado,
-        alvos: [{ produtoId, variacaoId }],
-      });
-      setTitulo('');
-      setValor('');
-      await onCriada(estado === 'rascunho' ? 'Rascunho salvo.' : futura ? `Promoção agendada para ${inicio.slice(0, 5)}.` : 'Promoção ativa.');
+      if (editando) await services.promocoes.alterar(editando.id, dados);
+      else await services.promocoes.criar(dados);
+      const quandoTexto = porDias ? `, ${diasDaSemana(dados.diasSemana).toLowerCase()}` : '';
+      await onSalva(
+        estado === 'rascunho'
+          ? 'Rascunho salvo.'
+          : editando && !continuaRascunho
+            ? 'Promoção alterada. Vale para o que for lançado daqui em diante.'
+            : futura
+              ? `Promoção agendada para ${inicio.slice(0, 5)}.`
+              : `Promoção ativa${quandoTexto}.`,
+      );
     } catch (e) {
       setError(msg(e));
     } finally {
@@ -207,23 +293,42 @@ function NovaPromocaoForm({ catalogo, onClose, onCriada }: { catalogo: Catalogo;
       onClose={onClose}
       variant="drawer"
       width={760}
-      title="Nova promoção"
-      subtitle="O preço com promoção aparece igual no salão, no balcão e no cardápio digital."
+      title={editando ? 'Editar promoção' : abrir.modo === 'duplicar' ? 'Duplicar promoção' : 'Nova promoção'}
+      subtitle={
+        editando
+          ? 'A mudança vale na hora para o que for lançado daqui em diante. Pedidos já feitos não mudam.'
+          : 'O preço com promoção aparece igual no salão, no balcão e no cardápio digital.'
+      }
       footer={
-        <>
-          <Button disabled={busy} onClick={() => void save('rascunho')}>
-            Salvar rascunho
-          </Button>
+        editando && !continuaRascunho ? (
           <Button variant="primary" className="px-5" loading={busy} onClick={() => void save('ativa')}>
-            {futura ? `Agendar para ${inicio.slice(0, 5)}` : 'Ativar promoção'}
+            Salvar alterações
           </Button>
-        </>
+        ) : (
+          <>
+            <Button disabled={busy} onClick={() => void save('rascunho')}>
+              Salvar rascunho
+            </Button>
+            <Button variant="primary" className="px-5" loading={busy} onClick={() => void save('ativa')}>
+              {futura ? `Agendar para ${inicio.slice(0, 5)}` : 'Ativar promoção'}
+            </Button>
+          </>
+        )
       }
     >
       <div className="flex flex-wrap gap-6">
       <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-3.5">
         <TextField label="Texto do destaque" value={titulo} placeholder="Ex.: Marguerita média por R$ 44,90" onChange={(e) => setTitulo(e.target.value)} />
-        <SelectField label="Produto" value={alvo} onChange={(e) => setAlvo(e.target.value)} options={opcoes} />
+        <SelectField
+          label="Produto"
+          value={alvo}
+          onChange={(e) => {
+            setAlvo(e.target.value);
+            setAlvoMudou(true);
+          }}
+          options={opcoes}
+          hint={manterAlvos && !alvoMudou ? 'Esta promoção vale para mais de um tamanho ou produto. Escolher aqui deixa só este.' : undefined}
+        />
         <div className="flex flex-col gap-1.5">
           <span className="text-14 font-semibold">Tipo</span>
           <Segmented<'preco_fixo' | 'percentual'>
@@ -246,17 +351,59 @@ function NovaPromocaoForm({ catalogo, onClose, onCriada }: { catalogo: Catalogo;
           ) : (
             <TextField label="Desconto (%)" value={valor} inputMode="decimal" onChange={(e) => setValor(e.target.value)} />
           )}
-          <DateField label="Começa em" value={inicio} onChange={(e) => setInicio(e.target.value)} />
-          <DateField
-            label={
-              <>
-                Termina em <span className="font-normal text-meta">(opcional)</span>
-              </>
-            }
-            value={fim}
-            hint="Em branco, sem data final."
-            onChange={(e) => setFim(e.target.value)}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-14 font-semibold">Quando vale</span>
+          <Segmented<'datas' | 'dias'>
+            label="Quando vale"
+            value={quando}
+            onChange={setQuando}
+            options={[
+              { value: 'datas', label: 'Por datas' },
+              { value: 'dias', label: 'Dias da semana' },
+            ]}
           />
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          {porDias ? (
+            <div role="group" aria-label="Dias da semana" className="col-span-2 flex flex-col gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
+                {DIAS_SEMANA.map((nome, i) => {
+                  const on = dias.includes(i);
+                  return (
+                    <button
+                      key={nome}
+                      type="button"
+                      aria-pressed={on}
+                      title={nome}
+                      onClick={() => setDias(on ? dias.filter((d) => d !== i) : [...dias, i])}
+                      className={cx(
+                        'h-10 min-w-[52px] rounded-full border px-3 text-14',
+                        on ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink hover:bg-hover',
+                      )}
+                    >
+                      {nome.slice(0, 3)}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="text-13 text-support">{dias.length > 0 ? `${diasDaSemana(dias)}, toda semana, sem data final. Para parar, pause ou encerre.` : 'Toque nos dias em que a promoção vale.'}</span>
+            </div>
+          ) : (
+            <>
+              <DateField label="Começa em" value={inicio} onChange={(e) => setInicio(e.target.value)} />
+              <DateField
+                label={
+                  <>
+                    Termina em <span className="font-normal text-meta">(opcional)</span>
+                  </>
+                }
+                value={fim}
+                hint="Em branco, sem data final."
+                onChange={(e) => setFim(e.target.value)}
+              />
+            </>
+          )}
           <TextField label={<>Das <span className="font-normal text-meta">(opcional)</span></>} value={horaInicio} placeholder="18:00" onChange={(e) => setHoraInicio(e.target.value)} inputMode="numeric" />
           <TextField label="Até" value={horaFim} placeholder="23:30" onChange={(e) => setHoraFim(e.target.value)} inputMode="numeric" />
         </div>
@@ -282,7 +429,7 @@ function NovaPromocaoForm({ catalogo, onClose, onCriada }: { catalogo: Catalogo;
         <div aria-hidden className="flex flex-col gap-2 rounded-[28px] border-[6px] border-ink bg-bg p-3">
           <Logo width={96} />
           <div className="flex flex-col gap-[3px] rounded-14 bg-wine p-3 text-white">
-            <span className="text-11 font-semibold text-gold-light">{isValidDate(inicio) ? `A partir de ${dataCurta(dataISO(inicio))}` : 'Promoção'}</span>
+            <span className="text-11 font-semibold text-gold-light">{porDias ? (dias.length > 0 ? diasDaSemana(dias) : 'Promoção') : isValidDate(inicio) ? `A partir de ${dataCurta(dataISO(inicio))}` : 'Promoção'}</span>
             <strong className="font-display text-16 leading-[1.2] font-semibold">{titulo || 'Texto do destaque'}</strong>
             <span className="text-11 text-[#F3D9DB]">Antes {brlCentavos(base)}</span>
           </div>
@@ -294,7 +441,7 @@ function NovaPromocaoForm({ catalogo, onClose, onCriada }: { catalogo: Catalogo;
                 <strong>{brlCentavos(precoPromo ?? base)}</strong> <span className="text-meta line-through">{brlCentavos(base)}</span>
               </span>
             </span>
-            <span className="rounded-full bg-gold-50 px-1.5 py-0.5 text-[10px] font-bold text-gold-ink">Promoção</span>
+            <span className="max-w-[90px] truncate rounded-full bg-gold-50 px-1.5 py-0.5 text-[10px] font-bold text-gold-ink">{titulo || 'Promoção'}</span>
           </div>
         </div>
       </div>

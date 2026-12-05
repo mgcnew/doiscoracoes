@@ -5,4 +5,10 @@ export interface PromocoesService {
   listar(): Promise<Promocao[]>;
   definirEstado(id: string, estado: 'ativa' | 'pausada'): Promise<void>;
   criar(p: NovaPromocao): Promise<void>;
+  /** Muda na hora, valendo só para o que for lançado depois (PRC-004). */
+  alterar(id: string, p: NovaPromocao): Promise<void>;
+  /** Termina ontem: sai do preço de hoje e fica no histórico. */
+  encerrar(id: string): Promise<void>;
+  /** Só a que nunca foi usada em pedido; a usada se encerra. */
+  excluir(id: string): Promise<void>;
 }
