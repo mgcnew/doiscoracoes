@@ -476,11 +476,17 @@ export async function relatorioServico(db: Kysely<Database>, ator: Ator, entrada
   const { de, ate } = periodoSchema.parse(entrada);
   const inicio = inicioDoDia(de);
   const fim = inicioDoDia(somarDias(ate, 1));
+  // O serviço de conta com a taxa removida não conta como recebido (FIN-063), como no repasse.
   const recebido = await db
-    .selectFrom('pagamento')
-    .select([sql<number>`coalesce(sum(servico_centavos), 0)::int`.as('servico'), sql<number>`coalesce(sum(gorjeta_centavos), 0)::int`.as('gorjeta')])
-    .where('ocorrido_em', '>=', inicio)
-    .where('ocorrido_em', '<', fim)
+    .selectFrom('pagamento as pg')
+    .leftJoin('comanda as c', 'c.id', 'pg.comanda_id')
+    .leftJoin('pedido as pe', 'pe.id', 'pg.pedido_id')
+    .select([
+      sql<number>`coalesce(sum(pg.servico_centavos) filter (where coalesce(c.servico_removido_em, pe.servico_removido_em) is null), 0)::int`.as('servico'),
+      sql<number>`coalesce(sum(pg.gorjeta_centavos), 0)::int`.as('gorjeta'),
+    ])
+    .where('pg.ocorrido_em', '>=', inicio)
+    .where('pg.ocorrido_em', '<', fim)
     .executeTakeFirstOrThrow();
   const repassado = await db
     .selectFrom('repasse_funcionario as r')

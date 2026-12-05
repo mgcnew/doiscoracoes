@@ -75,7 +75,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 7a | ~~Lançamento posterior (FIN-067) existe no backend; falta o campo de horário real na tela~~ — feito no Receber pagamento; nos movimentos do caixa ainda falta o campo | Quando a equipe pedir |
 | 7b | ~~Dinheiro e Pix com o entregador só ficam registrados no pagamento~~ — feito na etapa 8 | — |
 | 7b | Dividir a conta por itens e editar a distribuição entre produtos, serviço e entrega na tela (o backend já aceita a distribuição editada) | Quando a equipe pedir |
-| 7b | Tirar a taxa de serviço depois de paga deixa o serviço pago a mais e os produtos a menos na conta, sem ajuste entre eles; o repasse de serviço e gorjeta usa isso. Continua assim depois da etapa 9; a regra já está definida (FIN-063: o serviço já pago passa a cobrir o restante da conta e o excesso vira valor a devolver; a disponibilidade de repasse é recalculada, I-7) | Antes da homologação |
+| 7b | ~~Tirar a taxa de serviço depois de paga deixava o serviço pago a mais e os produtos a menos na conta~~ — feito em 05/12/2026 (FIN-063): o serviço já pago passa a cobrir produtos e entrega, o excesso fica a devolver e o relatório de serviço deixa de contar essa taxa como recebida | — |
 | 7b | ~~Fiado e conversão do saldo da mesa em conta a receber~~ — feito na 9a | — |
 | 7b | ~~Pedido cancelado já pago não leva à devolução~~ — feito na etapa 8 | — |
 | 8 | ~~Fundo de troco individual do entregador (FIN-049)~~ — feito em 03/12/2026: sai da gaveta e volta no acerto (ENT-002) | — |

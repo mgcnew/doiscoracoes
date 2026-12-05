@@ -56,6 +56,8 @@ export interface Conta {
   /** Percentual da taxa de serviço (0 quando o canal não cobra); removida a pedido do cliente. */
   servico: { percentual: number; removido: { por: string | null; motivo: string } | null };
   devido: Componentes;
+  /** FIN-063: serviço já pago, com a taxa depois removida, que passou a cobrir os produtos e a entrega. */
+  ajusteServico: number;
   total: number;
   totalPago: number;
   falta: number;

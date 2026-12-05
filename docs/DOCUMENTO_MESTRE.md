@@ -51,6 +51,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.34 | 05/12/2026 | Backup e restauração em Configurações, com senha, e backup automático diário (EST-07a) |
 | 1.35 | 05/12/2026 | Promoções por dia da semana, editar, duplicar, encerrar e excluir (PRC-004) |
 | 1.36 | 05/12/2026 | QR Code na mesa: pedir, chamar o garçom, ver e pedir a conta, simular a divisão, com avisos e som para a equipe (MES-001) |
+| 1.37 | 05/12/2026 | Taxa de serviço removida depois de paga (FIN-063): o serviço já pago passa a cobrir produtos e entrega na conta; o relatório de serviço e gorjeta deixa de contá-lo como recebido |
 
 ### Limites de integridade desta versão
 

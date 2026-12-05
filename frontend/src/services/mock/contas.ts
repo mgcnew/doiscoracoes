@@ -53,6 +53,7 @@ function montar(numero: number): Conta {
     entregador: o.entregador ?? null,
     servico: { percentual, removido: e.servicoRemovido },
     devido: { produtos, entrega: 0, servico, gorjeta: pago.gorjeta },
+    ajusteServico: e.servicoRemovido ? Math.min(pago.servico, Math.max(0, produtos - pago.produtos)) : 0,
     total,
     totalPago,
     falta: Math.max(0, -liquido),

@@ -12,6 +12,7 @@ interface ContaApi {
   entregador: { nome: string } | null;
   servico: { centesimos: number; removido: { por: string | null; motivo: string } | null };
   devido: Conta['devido'];
+  ajusteServico: number;
   total: number;
   totalPago: number;
   falta: number;
@@ -34,6 +35,7 @@ function paraConta(c: ContaApi): Conta {
     entregador: c.entregador?.nome ?? null,
     servico: { percentual: c.servico.centesimos / 100, removido: c.servico.removido },
     devido: c.devido,
+    ajusteServico: c.ajusteServico,
     total: c.total,
     totalPago: c.totalPago,
     falta: c.falta,

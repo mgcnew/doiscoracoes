@@ -233,7 +233,10 @@ export function ReceberPagamentoPage() {
                 <span className="flex flex-col">
                   <span>Taxa de serviço ({conta.servico.percentual}%)</span>
                   {conta.servico.removido ? (
-                    <span className="text-13 text-support">Removida a pedido do cliente: {conta.servico.removido.motivo}</span>
+                    <>
+                      <span className="text-13 text-support">Removida a pedido do cliente: {conta.servico.removido.motivo}</span>
+                      {conta.ajusteServico > 0 && <span className="text-13 text-support">{brlCentavos(conta.ajusteServico)} já pagos de serviço passaram para os produtos.</span>}
+                    </>
                   ) : (
                     <button type="button" className="tap self-start border-0 bg-transparent p-0 text-13 font-semibold text-wine" onClick={() => setTirarServico(true)}>
                       Remover a pedido do cliente

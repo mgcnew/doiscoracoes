@@ -5,7 +5,7 @@ import { definirHorarios } from '../src/cardapio/cardapio.ts';
 import { criarCategoria, criarProduto } from '../src/catalogo/catalogo.ts';
 import { createDb } from '../src/db/index.ts';
 import { criarContaPagar } from '../src/financeiro/financeiro.ts';
-import { fecharComanda, receberPagamento } from '../src/pagamentos/pagamentos.ts';
+import { fecharComanda, receberPagamento, removerServico } from '../src/pagamentos/pagamentos.ts';
 import { cancelarItem, cancelarPedido, criarPedido, mudarEtapa } from '../src/pedidos/pedidos.ts';
 import { janela, painel, relatorioCaixa, relatorioServico, relatorioVendas } from '../src/relatorios/relatorios.ts';
 import { abrirCaixa, fecharCaixa } from '../src/caixa/caixa.ts';
@@ -116,6 +116,10 @@ describe('relatórios de caixa e serviço (REL-005)', () => {
     expect(c.turnos[0]).toMatchObject({ operador: 'Rafael', vendasDinheiro: 3300, esperado: 13300, contado: 13000, diferenca: -300, reconhecido: false });
     const s = await relatorioServico(db, dono, { de: '2026-12-02', ate: '2026-12-02' });
     expect(s.servico).toMatchObject({ recebidoNoPeriodo: 300, repassadoNoPeriodo: 0, disponivelHoje: 300 });
+    // FIN-063: tirada a taxa, o serviço daquela conta deixa de contar como recebido, como no repasse.
+    await removerServico(db, rafael, { tipo: 'comanda', id: m.comandaId! }, 'cliente pediu', as('20:30'));
+    const sem = await relatorioServico(db, dono, { de: '2026-12-02', ate: '2026-12-02' });
+    expect(sem.servico).toMatchObject({ recebidoNoPeriodo: 0, disponivelHoje: 0 });
     await expect(relatorioCaixa(db, gerente, { de: '2026-12-02', ate: '2026-12-02' })).rejects.toMatchObject({ code: 'sem_permissao' });
   });
 });

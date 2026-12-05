@@ -225,6 +225,27 @@ describe('remover a taxa de serviço (FIN-003, FIN-063)', () => {
     expect(conta.pagamentos[0]!.componentes.servico).toBe(1000);
     await expect(fecharComanda(db, rafael, ref.id)).rejects.toMatchObject({ code: 'devolucao_pendente' });
   });
+
+  it('pago em parte: o serviço já pago passa a cobrir os produtos, sem mudar o pagamento original', async () => {
+    await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 0 });
+    const ref = await mesaDeCem();
+    // R$ 55 de R$ 110: R$ 50 de produtos e R$ 5 de serviço (FIN-064).
+    await receberPagamento(db, rafael, ref, { chave: chave(), meio: 'pix', valor: 5500 });
+    const conta = await removerServico(db, rafael, ref, 'cliente pediu');
+    expect(conta).toMatchObject({ total: 10000, falta: 4500, aDevolver: 0, ajusteServico: 500, pago: { produtos: 5500, servico: 0 }, saldo: { produtos: 4500, servico: 0 } });
+    expect(conta.pagamentos[0]!.componentes).toMatchObject({ produtos: 5000, servico: 500 });
+    // O resto vai todo para os produtos e a conta fecha sem nada a devolver.
+    const quitada = await receberPagamento(db, rafael, ref, { chave: chave(), meio: 'pix', valor: 4500 });
+    expect(quitada).toMatchObject({ falta: 0, aDevolver: 0, pago: { produtos: 10000, servico: 0 } });
+  });
+
+  it('pago a mais: cobre os produtos e só o que sobra fica como serviço a devolver', async () => {
+    await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 0 });
+    const ref = await mesaDeCem();
+    await receberPagamento(db, rafael, ref, { chave: chave(), meio: 'dinheiro', valor: 11000 });
+    const conta = await removerServico(db, rafael, ref, 'cliente reclamou');
+    expect(conta).toMatchObject({ ajusteServico: 0, aDevolver: 1000, pago: { produtos: 10000, servico: 1000 }, saldo: { servico: -1000 } });
+  });
 });
 
 describe('devolução (FIN-016, critério 7)', () => {

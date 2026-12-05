@@ -68,7 +68,13 @@ export interface Conta {
   servico: { centesimos: number; removido: { em: Date; por: string | null; motivo: string } | null };
   /** O que a conta cobra por componente; a gorjeta é o que já foi pago como gorjeta. */
   devido: Componentes;
+  /** O pago por componente, já com o ajuste da taxa de serviço removida (FIN-063). */
   pago: Componentes;
+  /**
+   * FIN-063: serviço já pago numa conta cuja taxa foi removida, que passou a cobrir produtos e
+   * entrega. Os pagamentos guardam a composição original; o ajuste só existe na conta.
+   */
+  ajusteServico: number;
   /** Devido − pago por componente; negativo quando pago a mais (FIN-063). */
   saldo: Record<ComponenteComSaldo, number>;
   total: number;
@@ -168,6 +174,17 @@ export async function buscarConta(db: Kysely<Database>, ref: RefConta): Promise<
   const pago = zerados();
   for (const p of pagamentos) for (const k of Object.keys(pago) as Array<keyof Componentes>) pago[k] += p.componentes[k];
   const devido: Componentes = { produtos, entrega, servico, gorjeta: pago.gorjeta };
+  // FIN-063: com a taxa removida, o serviço já pago cobre o que falta de produtos e entrega; o que
+  // sobrar continua como serviço pago a mais e vira valor a devolver.
+  let ajusteServico = 0;
+  if (removido && pago.servico > 0) {
+    for (const k of ['produtos', 'entrega'] as const) {
+      const m = Math.min(pago.servico, Math.max(0, devido[k] - pago[k]));
+      pago[k] += m;
+      pago.servico -= m;
+      ajusteServico += m;
+    }
+  }
   const saldo = { produtos: produtos - pago.produtos, entrega: entrega - pago.entrega, servico: servico - pago.servico };
 
   const devolucoes: DevolucaoDaConta[] = devs.map((d) => ({
@@ -204,6 +221,7 @@ export async function buscarConta(db: Kysely<Database>, ref: RefConta): Promise<
     servico: { centesimos: h.linha.servico_centesimos, removido },
     devido,
     pago,
+    ajusteServico,
     saldo,
     total,
     totalPago,
