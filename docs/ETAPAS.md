@@ -66,16 +66,16 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 |-------|-----------|----------|
 | 5 | ~~Esconder o produto fora do turno de venda~~ — feito em 03/12/2026: some do cardápio digital; a equipe vende com aviso (HOR-001) | — |
 | 5 | ~~Cadastrar bordas, adicionais, categorias e tamanhos pela tela~~ — feito em 03/12/2026 (Produtos e cardápio, abas "Categorias e tamanhos" e "Bordas e adicionais") | — |
-| 5 | "Onde aparece" da promoção (banner, etiqueta ou aviso ao abrir o cardápio) saiu da tela: não há regra nem lugar para guardar | Etapa 11 (cardápio do cliente) |
+| 5 | ~~"Onde aparece" da promoção (banner, etiqueta ou aviso ao abrir o cardápio)~~ — decidido em 05/12/2026 (PRC-004 e): o selo da oferta no cardápio digital mostra o nome da promoção | — |
 | 5 | ~~Novo pedido e Mesas usam a lista antiga~~ — com a API, leem o catálogo único por um adaptador (uma linha por pizza e tamanho). O cardápio do cliente continua na lista antiga | Etapa 11 |
-| 6b | Na tela: transferir só um item para outra mesa e acrescentar itens em pedido de balcão ou delivery já enviado (o backend já faz os dois) | Quando a equipe pedir, ou na etapa 7 |
+| 6b | ~~Na tela: transferir só um item para outra mesa e acrescentar itens em pedido de balcão ou delivery já enviado~~ — feito em 04/12/2026 (PED-002, `30f649c`): "Levar para outra mesa" em cada item da mesa e "Acrescentar itens" no quadro | — |
 | 6b | Desconto em bebidas e itens de preço único (hoje só no Montar pizza; o backend já aceita) | Quando a equipe pedir, ou na etapa 12 |
 | 6a | ~~Cliente do delivery é digitado a cada pedido~~ — feito em 03/12/2026: o telefone acha o cliente e os endereços; telefone novo vira cadastro (CLI-001) | — |
 | 7a | ~~Despesa paga no caixa ainda não aparece no Financeiro~~ — feito na 9a (Despesas do mês) | — |
 | 7a | ~~Lançamento posterior (FIN-067) existe no backend; falta o campo de horário real na tela~~ — feito no Receber pagamento; nos movimentos do caixa ainda falta o campo | Quando a equipe pedir |
 | 7b | ~~Dinheiro e Pix com o entregador só ficam registrados no pagamento~~ — feito na etapa 8 | — |
 | 7b | Dividir a conta por itens e editar a distribuição entre produtos, serviço e entrega na tela (o backend já aceita a distribuição editada) | Quando a equipe pedir |
-| 7b | Tirar a taxa de serviço depois de paga deixa o serviço pago a mais e os produtos a menos na conta, sem ajuste entre eles; o repasse de serviço e gorjeta usa isso | Etapa 9 |
+| 7b | Tirar a taxa de serviço depois de paga deixa o serviço pago a mais e os produtos a menos na conta, sem ajuste entre eles; o repasse de serviço e gorjeta usa isso. Continua assim depois da etapa 9; a regra já está definida (FIN-063: o serviço já pago passa a cobrir o restante da conta e o excesso vira valor a devolver; a disponibilidade de repasse é recalculada, I-7) | Antes da homologação |
 | 7b | ~~Fiado e conversão do saldo da mesa em conta a receber~~ — feito na 9a | — |
 | 7b | ~~Pedido cancelado já pago não leva à devolução~~ — feito na etapa 8 | — |
 | 8 | ~~Fundo de troco individual do entregador (FIN-049)~~ — feito em 03/12/2026: sai da gaveta e volta no acerto (ENT-002) | — |
@@ -89,13 +89,13 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 9a | ~~Telas de ajuste de saldo e de retirada pessoal~~ — feito na 9b | — |
 | 9b | Desfazer um repasse a funcionário, um adiantamento ou uma conciliação (hoje não há; a correção seria um lançamento novo) | Quando a equipe pedir |
 | 9b | Uma venda da maquininha que a operadora repassa em duas vezes (parcelado no crédito) | Quando a equipe pedir |
-| 9b | Faturamento gerencial principal (FIN-058) e relatórios | Etapa 12 |
+| 9b | ~~Faturamento gerencial principal (FIN-058) e relatórios~~ — feito na etapa 12 | — |
 | 10 | ~~Baixa automática do estoque pela venda~~ — feito em 03/12/2026: produto ligado a um item do estoque, N unidades por venda, ao ir para preparo (EST-001) | — |
 | 10 | Devolução a fornecedor, cancelamento de compra e correção de compra recebida (FIN-019, FIN-028, FIN-029) | Quando a equipe pedir |
 | 10 | Conferência em mais de uma etapa (parte hoje, parte amanhã) | Quando a equipe pedir |
 | 10 | Leitor de código de barras na contagem e histórico de preço por fornecedor (FIN-031) | Quando a equipe pedir |
 | 10 | Editar e inativar fornecedor | Quando a equipe pedir |
-| 11a | Limitar envios repetidos no cardápio público (proteção contra abuso) e HTTPS | Etapa 13 |
+| 11a | Limitar envios repetidos no cardápio público e nas rotas do QR da mesa (proteção contra abuso) e HTTPS | Etapa 13 |
 | 11a | ~~Datas especiais (feriados) e horário por produto pela tela~~ — feito em 03/12/2026 (HOR-001) | — |
 | 11a | ~~Editar cliente, definir limite e restrição de crédito pela tela, escolher o cliente cadastrado no fiado~~ — feito em 03/12/2026 (CLI-001, CLI-002) | — |
 | 11a | Meio a meio, bordas e adicionais no cardápio do cliente (hoje um sabor por pizza) | Quando a equipe pedir |
@@ -111,7 +111,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | CFG | ~~Bandeiras de vale, conta de destino de cada meio e atraso na cozinha~~ — feito em 03/12/2026 (PAG-002). Validade dos produtos (FIN-024) feita em 03/12/2026 (EST-001) | — |
 | FUN | ~~Funcionários (FUN-001 a FUN-003)~~ — feito em 03/12/2026 | — |
 | FUN | ~~Consumo de funcionário (C-Q14)~~ — feito em 03/12/2026: balcão para o funcionário no Novo pedido, débito no saldo dele (EST-001) | — |
-| FUN | Backup diário da pasta de documentos (volume `arquivos`) junto com o banco, no Google Drive (EST-07); "anexar comprovante" de despesa (9a) pode usar o mesmo armazenamento | Etapa 13 |
+| FUN | ~~Backup da pasta de documentos (volume `arquivos`) junto com o banco~~ — feito em 05/12/2026 (EST-07a: o backup leva o banco, as fotos e os documentos). Falta o envio diário ao Google Drive (EST-07); "anexar comprovante" de despesa (9a) pode usar o mesmo armazenamento | Etapa 13 |
 | FUN | Editar nome, função e celular pela tela de Funcionários (hoje pela tela de Usuários e permissões, só para quem tem acesso) e reativar desligado | Quando a equipe pedir |
 | DES | Saldo das contas financeiras somado no banco (hoje o extrato inteiro é lido e somado na API, em paralelo); só pesa com muito histórico | Quando a equipe sentir lentidão no Financeiro |
 | DES | Relatórios de período longo (até um ano) somados no banco em vez de levar os pedidos à memória | Quando a equipe sentir lentidão nos Relatórios |
