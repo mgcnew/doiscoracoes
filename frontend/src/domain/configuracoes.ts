@@ -42,7 +42,7 @@ export interface Configuracoes {
  * Seções da tela e quem altera cada uma (D-06, CFG-001): as sensíveis só os proprietários;
  * as do dia a dia também quem tem "Alterar configurações do dia a dia".
  */
-export type SecaoId = 'restaurante' | 'horarios' | 'entrega' | 'servico' | 'cardapio' | 'salao' | 'caixa' | 'pagamento' | 'estoque' | 'usuarios' | 'impressao' | 'acesso';
+export type SecaoId = 'restaurante' | 'horarios' | 'entrega' | 'servico' | 'cardapio' | 'salao' | 'caixa' | 'pagamento' | 'estoque' | 'usuarios' | 'impressao' | 'acesso' | 'backup';
 export type QuemAltera = 'proprietarios' | 'dia_a_dia' | 'ninguem';
 
 export interface Secao {
@@ -87,6 +87,10 @@ export const GRUPOS_SECOES: Array<{ nome: string; secoes: Secao[] }> = [
   {
     nome: 'Equipamentos',
     secoes: [{ id: 'impressao', titulo: 'Impressão', resumo: 'Como as comandas e o cupom saem na Celark do caixa.', quem: 'ninguem' }],
+  },
+  {
+    nome: 'Dados',
+    secoes: [{ id: 'backup', titulo: 'Backup e restauração', resumo: 'Baixar uma cópia de tudo, com senha, e voltar a partir dela.', quem: 'proprietarios' }],
   },
 ];
 

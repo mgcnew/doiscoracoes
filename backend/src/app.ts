@@ -16,6 +16,8 @@ import { rotasRelatorios } from './routes/relatorios.ts';
 import { rotasConfiguracoes } from './routes/configuracoes.ts';
 import { rotasFuncionarios } from './routes/funcionarios.ts';
 import { rotasFotos } from './routes/fotos.ts';
+import { rotasBackup } from './routes/backup.ts';
+import { backupAutomatico } from './backup/backup.ts';
 import { gerarContasDeSalario } from './funcionarios/salarios.ts';
 import { enviarAvisosPendentes } from './integracoes/eventos.ts';
 import { ouvirPedidos } from './pedidos/avisos.ts';
@@ -90,6 +92,7 @@ export function buildApp({ db, acesso, logger = false, confiarProxy = false, arq
   rotasConfiguracoes(app, db);
   rotasFuncionarios(app, db, arquivosDir);
   rotasFotos(app, db, arquivosDir);
+  rotasBackup(app, db, arquivosDir);
 
   // D-13: toda mudança de pedido pode ter gerado aviso ao cliente; o envio é depois do commit.
   const pararAvisos = ouvirPedidos(() => void enviarAvisosPendentes(db).catch((e: unknown) => app.log.error(e, 'falha ao enviar avisos')));
@@ -102,6 +105,12 @@ export function buildApp({ db, acesso, logger = false, confiarProxy = false, arq
     const timer = setInterval(salarios, 6 * 60 * 60 * 1000);
     timer.unref();
     app.addHook('onClose', async () => clearInterval(timer));
+    // EST-07a: um backup por dia, de madrugada, guardando os 7 últimos; confere de hora em hora.
+    const backup = () => void backupAutomatico(db, arquivosDir).catch((e: unknown) => app.log.error(e, 'falha no backup automático'));
+    app.addHook('onReady', async () => backup());
+    const timerBackup = setInterval(backup, 60 * 60 * 1000);
+    timerBackup.unref();
+    app.addHook('onClose', async () => clearInterval(timerBackup));
   }
   return app;
 }

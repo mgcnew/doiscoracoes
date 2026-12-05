@@ -105,3 +105,28 @@ export async function apiArquivo(path: string): Promise<Blob> {
   }
   return res.blob();
 }
+
+/**
+ * Chamada que manda ou recebe arquivo (EST-07a: backup), com a sessão e o aparelho da aba. Devolve
+ * a resposta já conferida; erros da API viram ApiError, como em `api`.
+ */
+export async function apiBinario(method: string, path: string, init: { json?: unknown; arquivo?: Blob; headers?: Record<string, string> } = {}): Promise<Response> {
+  const headers: Record<string, string> = { ...init.headers };
+  const token = tokenStore.get();
+  if (token) headers.authorization = `Bearer ${token}`;
+  const aparelho = aparelhoStore.get();
+  if (aparelho) headers['x-aparelho'] = aparelho;
+  if (init.json !== undefined) headers['content-type'] = 'application/json';
+  if (init.arquivo) headers['content-type'] = 'application/octet-stream';
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, { method, headers, body: init.arquivo ?? (init.json === undefined ? undefined : JSON.stringify(init.json)) });
+  } catch {
+    throw new ApiError(0, 'sem_conexao', 'Sem conexão com o servidor. Confira a internet e tente de novo.');
+  }
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as { erro?: { codigo?: string; mensagem?: string } } | null;
+    throw new ApiError(res.status, data?.erro?.codigo ?? 'erro', data?.erro?.mensagem ?? 'Não foi possível concluir. Tente de novo.');
+  }
+  return res;
+}

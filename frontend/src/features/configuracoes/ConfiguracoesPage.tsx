@@ -31,6 +31,7 @@ import { cx } from '@/lib/cx';
 import { AcessoRede } from './AcessoRede';
 import { UsuariosEPermissoes } from '../permissoes/PermissoesPage';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
+import { BackupSecao } from './BackupSecao';
 
 const EDITAVEIS: readonly SecaoId[] = ['restaurante', 'horarios', 'entrega', 'servico', 'cardapio', 'salao', 'caixa', 'pagamento', 'estoque'];
 const ehEditavel = (s: SecaoId): s is SecaoEditavel => EDITAVEIS.includes(s);
@@ -652,6 +653,9 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
 
     case 'acesso':
       return pode ? <AcessoRede /> : <p className="m-0 text-14 text-body">Os aparelhos do restaurante e a regra da rede ficam com os proprietários.</p>;
+
+    case 'backup':
+      return pode ? <BackupSecao /> : <p className="m-0 text-14 text-body">Backup e restauração ficam com os proprietários.</p>;
   }
 }
 
