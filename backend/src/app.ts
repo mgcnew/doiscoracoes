@@ -11,6 +11,7 @@ import { rotasEntregas } from './routes/entregas.ts';
 import { rotasFinanceiro } from './routes/financeiro.ts';
 import { rotasCompras } from './routes/compras.ts';
 import { rotasCardapio } from './routes/cardapio.ts';
+import { rotasMesas } from './routes/mesas.ts';
 import { rotasIntegracoes } from './routes/integracoes.ts';
 import { rotasRelatorios } from './routes/relatorios.ts';
 import { rotasConfiguracoes } from './routes/configuracoes.ts';
@@ -87,6 +88,7 @@ export function buildApp({ db, acesso, logger = false, confiarProxy = false, arq
   rotasFinanceiro(app, db);
   rotasCompras(app, db);
   rotasCardapio(app, db);
+  rotasMesas(app, db);
   rotasIntegracoes(app, db);
   rotasRelatorios(app, db);
   rotasConfiguracoes(app, db);

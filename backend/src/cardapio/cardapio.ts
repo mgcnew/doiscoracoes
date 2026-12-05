@@ -56,7 +56,7 @@ export async function definirConfirmacaoAutomatica(db: Db, ator: Ator, ligada: b
 }
 
 /** Cardápio público (sem login, FIN-034): o catálogo do canal, se está aberto e o que o cliente precisa saber. */
-export async function cardapioPublico(db: Kysely<Database>, canal: 'retirada' | 'delivery', instante = new Date()) {
+export async function cardapioPublico(db: Kysely<Database>, canal: 'retirada' | 'delivery' | 'salao', instante = new Date()) {
   const [base, semSaldo, h] = await Promise.all([montarCatalogo(db, { canal, instante }), produtosSemSaldo(db), horarios(db)]);
   const horario = situacaoDoHorario(h, instante);
   // Horário por produto (decisão de 03/12/2026): aberto, o produto de outro turno some do cardápio.
@@ -82,7 +82,7 @@ export async function cardapioPublico(db: Kysely<Database>, canal: 'retirada' | 
 }
 
 /** Os produtos marcam almoço e noite; um turno com outro nome não esconde nada. */
-const turnoDeVenda = (id: string | undefined) => (id === 'almoco' || id === 'noite' ? id : null);
+export const turnoDeVenda = (id: string | undefined) => (id === 'almoco' || id === 'noite' ? id : null);
 
 const texto = z.string().trim().min(1).max(200);
 

@@ -152,7 +152,7 @@ describe('etapas (D-08)', () => {
 
   it('recusar: só aguardando, com motivo e permissão; o número fica (C-Q10)', async () => {
     const p = await criarPedido(db, camila, { canal: 'balcao', itens: [coca()] }, noite);
-    await expect(recusarPedido(db, dono, p.id, 'teste')).rejects.toMatchObject({ code: 'etapa_invalida' });
+    await expect(recusarPedido(db, dono, p.id, 'teste')).rejects.toMatchObject({ code: 'ja_decidido' });
     // Pedido do cardápio (etapa 11) chega aguardando; aqui, simulado direto no banco.
     await db.updateTable('pedido').set({ etapa: 'aguardando', origem: 'cardapio' }).where('id', '=', p.id).execute();
     await expect(recusarPedido(db, camila, p.id, 'fora da área')).rejects.toMatchObject({ code: 'sem_permissao' });

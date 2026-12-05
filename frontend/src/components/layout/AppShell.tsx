@@ -10,6 +10,7 @@ import { Logo } from "./Logo";
 import { navFor } from "./nav";
 import { AlertsDialog } from "./AlertsDialog";
 import { Atalhos } from "./Atalhos";
+import { AvisosDasMesas } from "./AvisosDasMesas";
 import { useMenuRecolhido } from "./useMenuRecolhido";
 import { useScrollFades } from "@/hooks/useScrollFades";
 import { guardarLembrado, lerLembrado } from "@/features/acesso/lembrado";
@@ -508,6 +509,7 @@ export function AppShell() {
         }}
       />
       <Atalhos ajuda={atalhosOpen} setAjuda={setAtalhosOpen} />
+      <AvisosDasMesas />
     </div>
   );
 }

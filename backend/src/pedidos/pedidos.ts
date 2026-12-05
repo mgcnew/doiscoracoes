@@ -87,7 +87,7 @@ export interface PedidoDetalhe {
   id: string;
   numero: number;
   canal: Canal;
-  origem: 'equipe' | 'cardapio';
+  origem: 'equipe' | 'cardapio' | 'mesa';
   etapa: EtapaPedido;
   mesa: number | null;
   comandaId: string | null;
@@ -409,6 +409,7 @@ export async function mudarEtapa(
     const p = await trx.selectFrom('pedido').selectAll().where('id', '=', pedidoId).forUpdate().executeTakeFirst();
     if (!p) throw naoEncontrado('Pedido');
     const t = TRANSICOES.find((x) => x.de === p.etapa && x.para === para && (!x.canais || x.canais.includes(p.canal)));
+    if (!t && para === 'preparo' && p.etapa !== 'pronto') throw await jaDecidido(trx, pedidoId, p.numero);
     if (!t) throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} não pode ir de "${p.etapa}" para "${para}"`, 409);
 
     // Cozinha marca pronto e volta para preparo (D-05); o entregador conclui a própria entrega.
@@ -474,10 +475,12 @@ export async function recusarPedido(db: Db, ator: Ator, pedidoId: string, motivo
   if (!pode(ator, 'ped_cancel')) throw semPermissao('Você não tem permissão para recusar pedidos');
   const m = texto.parse(motivo);
   await db.transaction().execute(async (trx) => {
-    const p = await trx.selectFrom('pedido').select(['etapa', 'numero']).where('id', '=', pedidoId).forUpdate().executeTakeFirst();
+    const p = await trx.selectFrom('pedido').select(['etapa', 'numero', 'comanda_id']).where('id', '=', pedidoId).forUpdate().executeTakeFirst();
     if (!p) throw naoEncontrado('Pedido');
-    if (p.etapa !== 'aguardando') throw new ErroDeRegra('etapa_invalida', `Só pedido aguardando confirmação pode ser recusado; o #${p.numero} já foi aceito`, 409);
+    if (p.etapa !== 'aguardando') throw await jaDecidido(trx, pedidoId, p.numero);
     await trx.updateTable('pedido').set({ etapa: 'recusado', motivo_recusa: m, encerrado_em: new Date() }).where('id', '=', pedidoId).execute();
+    // MES-001: a mesa aberta só pelo pedido do QR recusado volta a ficar livre.
+    if (p.comanda_id) await fecharComandaVazia(trx, p.comanda_id);
     await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Recusado: ${m}` }).execute();
     await registrarAviso(trx, pedidoId, 'recusado');
     await sincronizarPedido(trx, pedidoId, ator.id);
@@ -489,7 +492,25 @@ export async function recusarPedido(db: Db, ator: Ator, pedidoId: string, motivo
 
 // ── Cancelamento, alteração e transferência ────────────────────────────────
 
-const ABERTAS: EtapaPedido[] = ['aguardando', 'preparo', 'pronto', 'entrega', 'concluido'];
+/**
+ * MES-001: dois aparelhos decidem o mesmo pedido aguardando; quem chega depois vê quem já
+ * confirmou ou recusou, em vez de um erro de etapa.
+ */
+async function jaDecidido(trx: Kysely<Database>, pedidoId: string, numero: number): Promise<ErroDeRegra> {
+  const e = await trx
+    .selectFrom('pedido_evento')
+    .leftJoin('pessoa', 'pessoa.id', 'pedido_evento.autor_id')
+    .select(['pedido_evento.evento', 'pessoa.nome', 'pessoa.apelido'])
+    .where('pedido_evento.pedido_id', '=', pedidoId)
+    .where((eb) => eb.or([eb('pedido_evento.evento', '=', 'Confirmado e enviado para preparo'), eb('pedido_evento.evento', 'like', 'Recusado:%')]))
+    .orderBy('pedido_evento.id', 'desc')
+    .executeTakeFirst();
+  const quem = e?.apelido ?? e?.nome ?? 'Alguém';
+  const feito = e?.evento.startsWith('Recusado') ? 'recusou' : 'confirmou';
+  return new ErroDeRegra('ja_decidido', e ? `${quem} já ${feito} o pedido #${numero}` : `O pedido #${numero} já não está aguardando confirmação`, 409);
+}
+
+const ABERTAS: EtapaPedido[] =['aguardando', 'preparo', 'pronto', 'entrega', 'concluido'];
 
 /** REL-001: a venda já tinha entrado no faturamento (pedido concluído ou conta da mesa fechada)? */
 async function jaFaturado(trx: Kysely<Database>, p: { concluido_em: Date | null; comanda_id: string | null }): Promise<boolean> {
@@ -948,10 +969,19 @@ export async function servicoDoCanal(db: Kysely<Database>, canal: Canal): Promis
   return canais.includes(canal) ? await parametro(db, 'servico_percentual_centesimos', 1000) : 0;
 }
 
-async function comandaAberta(trx: Kysely<Database>, mesa: number, ator: Ator): Promise<string> {
+/** A comanda aberta da mesa, ou uma nova; sem ator quando quem abre é o cliente pelo QR (MES-001). */
+export async function comandaAberta(trx: Kysely<Database>, mesa: number, ator: Ator | null): Promise<string> {
   const servico = await servicoDoCanal(trx, 'salao');
-  await trx.insertInto('comanda').values({ mesa, aberta_por: ator.id, servico_centesimos: servico }).onConflict((oc) => oc.column('mesa').where('fechada_em', 'is', null).doNothing()).execute();
+  await trx.insertInto('comanda').values({ mesa, aberta_por: ator?.id ?? null, servico_centesimos: servico }).onConflict((oc) => oc.column('mesa').where('fechada_em', 'is', null).doNothing()).execute();
   return (await trx.selectFrom('comanda').select('id').where('mesa', '=', mesa).where('fechada_em', 'is', null).executeTakeFirstOrThrow()).id;
+}
+
+/** Fecha a comanda que ficou sem pedido válido, sem pagamento e sem devolução (MES-001). */
+async function fecharComandaVazia(trx: Kysely<Database>, comandaId: string): Promise<void> {
+  const vivo = await trx.selectFrom('pedido').select('id').where('comanda_id', '=', comandaId).where('etapa', 'not in', ['recusado', 'cancelado']).executeTakeFirst();
+  const pago = await trx.selectFrom('pagamento').select('id').where('comanda_id', '=', comandaId).executeTakeFirst();
+  const devolucao = await trx.selectFrom('devolucao').select('id').where('comanda_id', '=', comandaId).executeTakeFirst();
+  if (!vivo && !pago && !devolucao) await trx.updateTable('comanda').set({ fechada_em: new Date() }).where('id', '=', comandaId).where('fechada_em', 'is', null).execute();
 }
 
 /**

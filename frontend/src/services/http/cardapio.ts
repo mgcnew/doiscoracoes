@@ -3,14 +3,14 @@ import type { Cardapio, MenuProduct } from '@/domain/cardapio';
 import type { Catalogo } from '@/domain/produtos';
 import { api } from './client';
 
-interface CardapioApi {
+export interface CardapioApi {
   catalogo: Catalogo;
   horario: { aberto: boolean; turno: { ate: string } | null; motivo: string | null };
   taxaEntrega: number;
   telefone: string;
   proximasDatas: Array<{ data: string; motivo: string; turnos: string[] }>;
 }
-interface AcompanhamentoApi {
+export interface AcompanhamentoApi {
   numero: number;
   etapa: string;
   situacao: string;
@@ -20,7 +20,7 @@ interface AcompanhamentoApi {
 }
 
 /** Pizza por tamanho e item de preço único viram linhas do cardápio, como no simulado. */
-function produtos(c: Catalogo): MenuProduct[] {
+export function produtos(c: Catalogo): MenuProduct[] {
   const lista: MenuProduct[] = [];
   for (const cat of c.categorias) {
     for (const p of cat.produtos) {
@@ -41,7 +41,11 @@ function produtos(c: Catalogo): MenuProduct[] {
   return lista;
 }
 
-const paraAcompanhamento = (a: AcompanhamentoApi) => ({ ...a, total: a.total / 100 });
+/** C-Q16.1: "25/12, Natal: fechado". */
+export const textoDasDatas = (datas: CardapioApi['proximasDatas']) =>
+  datas.map((d) => `${d.data.slice(8, 10)}/${d.data.slice(5, 7)}, ${d.motivo}: ${d.turnos.length ? `só ${d.turnos.join(' e ').toLowerCase()}` : 'fechado'}`);
+
+export const paraAcompanhamento = (a: AcompanhamentoApi) => ({ ...a, total: a.total / 100 });
 
 export const httpCardapio: CardapioService = {
   async getCardapio(): Promise<Cardapio> {
@@ -55,7 +59,7 @@ export const httpCardapio: CardapioService = {
       aberto: r.horario.aberto,
       ateHora: r.horario.turno?.ate ?? null,
       taxaEntrega: r.taxaEntrega / 100,
-      avisos: r.proximasDatas.map((d) => `${d.data.slice(8, 10)}/${d.data.slice(5, 7)}, ${d.motivo}: ${d.turnos.length ? `só ${d.turnos.join(' e ').toLowerCase()}` : 'fechado'}`),
+      avisos: textoDasDatas(r.proximasDatas),
     };
   },
   async enviarPedido(p) {

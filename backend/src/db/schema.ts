@@ -158,6 +158,23 @@ export interface ContadorTable {
   valor: number;
 }
 
+/** MES-001: o código secreto do QR de cada mesa. */
+export interface MesaQrTable {
+  mesa: number;
+  codigo: string;
+  criado_em: Generated<Date>;
+}
+
+/** MES-001: "Chamar o garçom" e "Pedir a conta" pelo QR da mesa. */
+export interface MesaChamadoTable {
+  id: Generated<string>;
+  mesa: number;
+  tipo: 'garcom' | 'conta';
+  criado_em: Generated<Date>;
+  atendido_por: string | null;
+  atendido_em: Date | null;
+}
+
 export interface ComandaTable {
   id: Generated<string>;
   mesa: number;
@@ -176,7 +193,7 @@ export interface PedidoTable {
   id: Generated<string>;
   numero: number;
   canal: Canal;
-  origem: Generated<'equipe' | 'cardapio'>;
+  origem: Generated<'equipe' | 'cardapio' | 'mesa'>;
   comanda_id: string | null;
   mesa: number | null;
   cliente_nome: string | null;
@@ -784,6 +801,8 @@ export interface Database {
   aparelho_restaurante: AparelhoRestauranteTable;
   funcionario_ficha: FuncionarioFichaTable;
   funcionario_documento: FuncionarioDocumentoTable;
+  mesa_qr: MesaQrTable;
+  mesa_chamado: MesaChamadoTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;

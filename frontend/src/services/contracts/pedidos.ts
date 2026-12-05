@@ -26,8 +26,8 @@ export interface NewOrderInput {
   imprimirComanda: boolean;
   /** CLI-003: um proprietário libera só este pedido de cliente bloqueado, com o motivo. */
   liberarBloqueio?: string;
-  /** Pedidos do cardápio digital entram aguardando confirmação. */
-  origem?: 'salao' | 'cardapio';
+  /** Pedidos do cardápio digital e do QR da mesa (MES-001) entram aguardando confirmação. */
+  origem?: 'salao' | 'cardapio' | 'mesa';
   pagamento?: string;
 }
 

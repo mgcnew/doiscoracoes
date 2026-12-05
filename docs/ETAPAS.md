@@ -58,6 +58,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 03/12/2026 | — | Estoque ligado à venda (EST-001): baixa automática ao ir para preparo e devolução no cancelamento; cardápio público esconde o que acabou; validade com aviso no Início e no Estoque; consumo de funcionário no Novo pedido, como débito dele; Configurações → Estoque e validade |
 | 03/12/2026 | — | Horários (HOR-001): produto de outro turno some do cardápio digital e fica marcado para a equipe; feriados e datas especiais em Configurações → Horários; aviso no cardápio dos próximos 7 dias |
 | 04/12/2026 | — | Comida por peso (VEN-001): produto por peso com preço do quilo; o peso é digitado por quem pesa, na mesa do garçom, no Novo pedido ou no caixa; o prato não vai para a cozinha. A mesa do garçom passa a acrescentar qualquer categoria. Telas do celular: tabelas em cartões e filtros em listas suspensas |
+| 05/12/2026 | — | QR Code na mesa (MES-001): cada mesa com seu QR para imprimir em Configurações → Mesas (o proprietário troca o código se a foto vazar); o cliente pede, chama o garçom, pede e vê a conta e simula a divisão; o pedido espera a equipe confirmar e só então vai para a cozinha e a Celark; avisos com som em qualquer tela para garçons e caixa, e quem chega depois vê quem já assumiu, confirmou ou recusou. O QR do cardápio digital também passa a ser impresso pela tela |
 
 ## Pendências deixadas pelas etapas
 
@@ -105,7 +106,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 12 | Contador de pedidos no menu: o número do protótipo saiu com a API; falta um contador real (pedidos aguardando ou em andamento) | Quando a equipe pedir |
 | 12 | ~~Período livre ("Outras datas") no Início~~ — feito em 03/12/2026 (até um ano, comparado com o período anterior do mesmo tamanho). Nos Relatórios ainda só "Esta semana" e "Este mês"; o backend já aceita qualquer intervalo | Quando a equipe pedir |
 | 13 | Acesso pela rede (EST-10): testar na VPS com o endereço real (`CONFIAR_PROXY=true`), marcar o computador do caixa, conferir o Wi-Fi do salão e só então ligar a regra (seção 8, item 19). Localmente todos os aparelhos chegam com o mesmo endereço, então a tela de entrada "fora do restaurante" só foi testada pelos testes automáticos | Etapa 13 |
-| CFG | QR code do cardápio para imprimir, nas Configurações | Etapa 13, com o domínio definitivo |
+| CFG | ~~QR code do cardápio para imprimir, nas Configurações~~ — feito em 05/12/2026, junto com o QR das mesas (MES-001). Falta imprimir os definitivos pelo domínio do servidor | Etapa 13, com o domínio definitivo |
 | CFG | ~~Feriados e datas especiais pela tela~~ — feito em 03/12/2026 (HOR-001) | — |
 | CFG | ~~Bandeiras de vale, conta de destino de cada meio e atraso na cozinha~~ — feito em 03/12/2026 (PAG-002). Validade dos produtos (FIN-024) feita em 03/12/2026 (EST-001) | — |
 | FUN | ~~Funcionários (FUN-001 a FUN-003)~~ — feito em 03/12/2026 | — |

@@ -21,7 +21,7 @@ const PAY_LABEL: Record<Pay, string> = {
   cartao: 'Cartão',
 };
 
-function PizzaThumb({ off, foto }: { off: boolean; foto?: string }) {
+export function PizzaThumb({ off, foto }: { off: boolean; foto?: string }) {
   // FOT-001: com foto, ela no lugar do desenho; cinza quando o produto não está à venda agora.
   const src = enderecoDaFoto(foto);
   if (src) return <img src={src} alt="" aria-hidden loading="lazy" className={cx('size-20 flex-none rounded-14 bg-chip object-cover', off && 'opacity-50 grayscale')} />;
@@ -636,7 +636,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
 }
 
 /** C-Q16.1: aviso discreto das datas especiais da próxima semana (decisão de 03/12/2026). */
-function AvisoDatas({ avisos }: { avisos?: string[] }) {
+export function AvisoDatas({ avisos }: { avisos?: string[] }) {
   if (!avisos?.length) return null;
   return (
     <p role="note" className="m-0 flex items-start gap-2 rounded-12 bg-warn-surface px-3 py-2.5 text-14 text-body">

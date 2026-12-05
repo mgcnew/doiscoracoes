@@ -13,6 +13,7 @@ import { httpContas } from './http/contas';
 import { httpEntregas } from './http/entregas';
 import { httpFinanceiro } from './http/financeiro';
 import { httpCardapio } from './http/cardapio';
+import { httpMesaQr } from './http/mesaQr';
 import { httpClientes } from './http/clientes';
 import { httpConfiguracoes } from './http/configuracoes';
 import { httpImpressao } from './http/impressao';
@@ -46,6 +47,7 @@ import { mockRelatorios } from './mock/relatorios';
 import { mockConfiguracoes } from './mock/configuracoes';
 import { mockCatalogo } from './mock/catalogo';
 import { mockCardapio } from './mock/cardapio';
+import { mockMesaQr } from './mock/mesaQr';
 import { mockCompras } from './mock/compras';
 import { mockImpressao } from './mock/impressao';
 import { mockRede } from './mock/rede';
@@ -69,6 +71,7 @@ export const services = {
   configuracoes: import.meta.env.VITE_API_URL ? httpConfiguracoes : mockConfiguracoes,
   catalogo: import.meta.env.VITE_API_URL ? httpCatalogo : mockCatalogo,
   cardapio: import.meta.env.VITE_API_URL ? httpCardapio : mockCardapio,
+  mesaQr: import.meta.env.VITE_API_URL ? httpMesaQr : mockMesaQr,
   compras: import.meta.env.VITE_API_URL ? httpCompras : mockCompras,
   impressao: import.meta.env.VITE_API_URL ? httpImpressao : mockImpressao,
   rede: import.meta.env.VITE_API_URL ? httpRede : mockRede,

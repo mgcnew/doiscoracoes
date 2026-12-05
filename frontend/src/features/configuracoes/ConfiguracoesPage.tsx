@@ -3,7 +3,6 @@ import { Link, useSearchParams } from 'react-router';
 import { Banner, Button, Card, Checkbox, DateField, ErrorState, Icon, IconButton, MoneyField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
-import { usePending } from '@/hooks/usePending';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
 import { tem } from '@/domain/user';
@@ -32,6 +31,8 @@ import { AcessoRede } from './AcessoRede';
 import { UsuariosEPermissoes } from '../permissoes/PermissoesPage';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { BackupSecao } from './BackupSecao';
+import { QrDasMesas } from './QrDasMesas';
+import { imprimirCartoesQr } from '@/lib/imprimirQr';
 
 const EDITAVEIS: readonly SecaoId[] = ['restaurante', 'horarios', 'entrega', 'servico', 'cardapio', 'salao', 'caixa', 'pagamento', 'estoque'];
 const ehEditavel = (s: SecaoId): s is SecaoEditavel => EDITAVEIS.includes(s);
@@ -360,7 +361,6 @@ const grade = 'grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(22
 
 function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boolean; r: Rascunho; salvo: Configuracoes; editar: <S extends SecaoEditavel>(s: S, v: Rascunho[S]) => void }) {
   const toast = useToast();
-  const pending = usePending();
 
   switch (secao.id) {
     case 'restaurante': {
@@ -533,8 +533,8 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
               >
                 Copiar link
               </Button>
-              <Button size="sm" onClick={() => pending('Baixar QR para imprimir')}>
-                Baixar QR para imprimir
+              <Button size="sm" icon="imprimir" onClick={() => imprimirCartoesQr([{ titulo: 'Cardápio', texto: 'Aponte a câmera do celular para ver o cardápio e pedir para entregar ou retirar.', endereco: url }])}>
+                Imprimir QR do cardápio
               </Button>
             </div>
           </div>
@@ -568,6 +568,7 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
             hint="A partir daí, o pedido em preparo fica destacado na tela da cozinha."
             onChange={(e) => editar('salao', { ...v, atrasoCozinha: e.target.value.replace(/\D/g, '').slice(0, 3) })}
           />
+          <QrDasMesas />
         </>
       );
     }

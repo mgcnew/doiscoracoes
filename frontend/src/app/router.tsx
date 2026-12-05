@@ -25,6 +25,7 @@ const EstoquePage = page(() => import('@/features/estoque/EstoquePage'), 'Estoqu
 const FuncionariosPage = page(() => import('@/features/funcionarios/FuncionariosPage'), 'FuncionariosPage');
 const ImpressaoPage = page(() => import('@/features/impressao/ImpressaoPage'), 'ImpressaoPage');
 const CardapioClientePage = page(() => import('@/features/cardapio/CardapioClientePage'), 'CardapioClientePage');
+const MesaClientePage = page(() => import('@/features/mesaQr/MesaClientePage'), 'MesaClientePage');
 const ProdutosPage = page(() => import('@/features/produtos/ProdutosPage'), 'ProdutosPage');
 const PromocoesPage = page(() => import('@/features/produtos/PromocoesPage'), 'PromocoesPage');
 const ClientesPage = page(() => import('@/features/clientes/ClientesPage'), 'ClientesPage');
@@ -89,6 +90,7 @@ function m(module: ModuleId, el: ReactNode) {
 export const routes: RouteObject[] = [
   { path: '/entrar', element: <LoginPage /> },
   { path: '/cardapio', element: <CardapioClientePage /> },
+  { path: '/mesa/:codigo', element: <MesaClientePage /> },
   {
     path: '/cozinha',
     element: (

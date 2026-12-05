@@ -140,7 +140,8 @@ export async function buscarConta(db: Kysely<Database>, ref: RefConta): Promise<
       .execute(),
   ]);
 
-  const vivos = pedidos.filter((p) => p.etapa !== 'recusado' && p.etapa !== 'cancelado');
+  // MES-001: na mesa, o pedido feito pelo QR só entra na conta depois que a equipe confirma.
+  const vivos = pedidos.filter((p) => p.etapa !== 'recusado' && p.etapa !== 'cancelado' && !(ref.tipo === 'comanda' && p.etapa === 'aguardando'));
   const produtos = vivos.reduce((t, p) => t + p.subtotal, 0);
   const entrega = vivos.reduce((t, p) => t + p.taxaEntrega, 0);
   const removido = h.linha.servico_removido_em

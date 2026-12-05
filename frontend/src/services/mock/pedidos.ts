@@ -36,15 +36,18 @@ export const mockPedidos: PedidosService = {
     const taxa = input.tipo === 'delivery' ? (input.cliente?.taxa ?? 0) : 0;
     const onde = input.tipo === 'mesa' ? `Mesa ${input.mesa}` : input.tipo === 'balcao' ? 'Balcão' : 'Delivery';
     const doCardapio = input.origem === 'cardapio';
+    const doQr = input.origem === 'mesa';
     const quem =
       input.tipo === 'mesa'
-        ? 'Garçom Paulo'
+        ? doQr
+          ? 'Pelo QR da mesa'
+          : 'Garçom Paulo'
         : input.tipo === 'balcao'
           ? input.chamarPor || 'Balcão'
           : `${input.cliente?.nome ?? ''}, ${doCardapio ? 'pelo cardápio digital' : 'no balcão'}`;
     const order: Order = {
       id: nextId++,
-      stage: doCardapio ? 'aguardando' : 'preparo',
+      stage: doCardapio || doQr ? 'aguardando' : 'preparo',
       tipo: input.tipo,
       mesa: input.mesa,
       onde,
@@ -57,7 +60,7 @@ export const mockPedidos: PedidosService = {
       itens: input.itens.map((i) => ({ q: i.q, nome: i.nome, obs: i.obs || undefined, preco: i.preco, status: 'cozinha' })),
       pag: input.pagamento ?? (input.tipo === 'mesa' ? 'Paga ao fechar a mesa' : taxa ? `A receber, taxa ${brl(taxa)}` : 'A receber'),
       total: subtotal + taxa,
-      timeline: [{ hora: '20h40', evento: doCardapio ? 'Recebido pelo cardápio digital' : input.imprimirComanda ? 'Enviado para preparo, comanda impressa' : 'Enviado para preparo' }],
+      timeline: [{ hora: '20h40', evento: doQr ? 'Pedido pelo QR da mesa: esperando a equipe confirmar' : doCardapio ? 'Recebido pelo cardápio digital' : input.imprimirComanda ? 'Enviado para preparo, comanda impressa' : 'Enviado para preparo' }],
     };
     store.set((list) => [order, ...list]);
     return order;

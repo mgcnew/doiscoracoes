@@ -12,7 +12,7 @@ interface PedidoApi {
   id: string;
   numero: number;
   canal: 'salao' | 'balcao' | 'retirada' | 'delivery';
-  origem: 'equipe' | 'cardapio';
+  origem: 'equipe' | 'cardapio' | 'mesa';
   etapa: Order['stage'];
   mesa: number | null;
   clienteNome: string | null;
@@ -63,7 +63,9 @@ export function paraOrder(p: PedidoApi): Order {
   const onde = p.canal === 'salao' ? `Mesa ${p.mesa}` : p.canal === 'balcao' ? 'Balcão' : p.canal === 'retirada' ? 'Retirada' : 'Delivery';
   const quem =
     p.canal === 'salao'
-      ? `Recebido por ${p.criadoPor ?? 'equipe'}`
+      ? p.origem === 'mesa'
+        ? 'Pelo QR da mesa'
+        : `Recebido por ${p.criadoPor ?? 'equipe'}`
       : p.canal === 'delivery'
         ? `${p.clienteNome ?? ''}${p.entregador ? `, com ${p.entregador.nome}` : p.origem === 'cardapio' ? ', pelo cardápio digital' : ''}`
         : (p.clienteNome ?? onde);
