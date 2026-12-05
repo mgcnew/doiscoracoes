@@ -33,8 +33,14 @@ export interface Turno {
   fundoContado: number;
   fundoEsperado: number | null;
   justificativaAbertura: string | null;
-  /** Fundo + entradas − saídas: o que deve haver na gaveta agora. */
-  esperado: number;
+  /** Fundo + entradas − saídas: o que deve haver na gaveta agora. Null na contagem às cegas (CX-001). */
+  esperado: number | null;
+  /** CX-001: o turno está às cegas para quem pediu (vendas e esperado escondidos). */
+  asCegas: boolean;
+  /** CX-001: contagens feitas no fechamento (no máximo 2) e a primeira, guardada para os proprietários. */
+  contagens: number;
+  primeiraContagem: number | null;
+  ultimaContagem: number | null;
   movimentos: Movimento[];
   fechadoEm: Date | null;
   fechadoPor: string | null;
@@ -45,7 +51,13 @@ export interface Turno {
   reconhecidoEm: Date | null;
 }
 
-async function carregarTurno(db: Kysely<Database>, id: string): Promise<Turno> {
+/** CX-001: o que quem opera o caixa lança; as vendas e os recebimentos automáticos ficam escondidos às cegas. */
+const LANCADOS_A_MAO: TipoMovimentoCaixa[] = ['suprimento', 'sangria', 'despesa'];
+
+/** CX-001: os proprietários veem tudo; os demais contam às cegas. */
+export const contaAsCegas = (ator: Ator | null | undefined) => !!ator && !temAcessoTotal(ator.perfil);
+
+async function carregarTurno(db: Kysely<Database>, id: string, asCegasPara: boolean = false): Promise<Turno> {
   const t = await db
     .selectFrom('turno_caixa')
     .innerJoin('pessoa as abriu', 'abriu.id', 'turno_caixa.aberto_por')
@@ -79,16 +91,25 @@ async function carregarTurno(db: Kysely<Database>, id: string): Promise<Turno> {
     reverteId: m.reverte_id,
   }));
   const esperado = t.fundo_contado_centavos + movimentos.reduce((s, m) => s + m.valor, 0);
+  // Às cegas: turno aberto e ainda sem contagem conferida.
+  const cego = asCegasPara && !t.fechado_em && t.contagens === 0;
+  const visiveis = cego
+    ? movimentos.filter((m) => LANCADOS_A_MAO.includes(m.tipo) || (m.tipo === 'reversao' && movimentos.some((x) => x.id === m.reverteId && LANCADOS_A_MAO.includes(x.tipo))))
+    : movimentos;
   return {
     id: t.id,
     periodo: t.periodo,
     abertoPor: { id: t.aberto_por, nome: t.aberto_por_nome },
     abertoEm: t.aberto_em,
     fundoContado: t.fundo_contado_centavos,
-    fundoEsperado: t.fundo_esperado_centavos,
+    fundoEsperado: cego ? null : t.fundo_esperado_centavos,
     justificativaAbertura: t.justificativa_abertura,
-    esperado: t.esperado_centavos ?? esperado,
-    movimentos,
+    esperado: cego ? null : (t.esperado_centavos ?? esperado),
+    asCegas: cego,
+    contagens: t.contagens,
+    primeiraContagem: t.primeira_contagem_centavos,
+    ultimaContagem: t.ultima_contagem_centavos,
+    movimentos: visiveis,
     fechadoEm: t.fechado_em,
     fechadoPor: t.fechado_por_nome,
     encontrado: t.encontrado_centavos,
@@ -99,15 +120,19 @@ async function carregarTurno(db: Kysely<Database>, id: string): Promise<Turno> {
   };
 }
 
-/** Turno aberto, se houver, e o dinheiro que o último fechamento deixou na gaveta (FIN-009). */
-export async function situacaoDoCaixa(db: Kysely<Database>): Promise<{ aberto: Turno | null; ultimoFechado: Turno | null; deixadoNaGaveta: number | null }> {
+/**
+ * Turno aberto, se houver, e o dinheiro que o último fechamento deixou na gaveta (FIN-009). Para quem
+ * conta às cegas (CX-001), sem o esperado do turno nem o que ficou na gaveta.
+ */
+export async function situacaoDoCaixa(db: Kysely<Database>, ator?: Ator): Promise<{ aberto: Turno | null; ultimoFechado: Turno | null; deixadoNaGaveta: number | null }> {
+  const cego = contaAsCegas(ator);
   const aberto = await db.selectFrom('turno_caixa').select('id').where('fechado_em', 'is', null).executeTakeFirst();
   const ultimo = await db.selectFrom('turno_caixa').select('id').where('fechado_em', 'is not', null).orderBy('fechado_em', 'desc').limit(1).executeTakeFirst();
   const ultimoFechado = ultimo ? await carregarTurno(db, ultimo.id) : null;
   return {
-    aberto: aberto ? await carregarTurno(db, aberto.id) : null,
+    aberto: aberto ? await carregarTurno(db, aberto.id, cego) : null,
     ultimoFechado,
-    deixadoNaGaveta: ultimoFechado?.encontrado ?? null,
+    deixadoNaGaveta: cego && !aberto ? null : (ultimoFechado?.encontrado ?? null),
   };
 }
 
@@ -143,7 +168,10 @@ export async function abrirCaixa(db: Db, ator: Ator, entrada: z.input<typeof abe
     const anterior = await trx.selectFrom('turno_caixa').select('encontrado_centavos').where('fechado_em', 'is not', null).orderBy('fechado_em', 'desc').limit(1).executeTakeFirst();
     const esperado = anterior?.encontrado_centavos ?? null;
     if (esperado !== null && esperado !== d.fundoContado && !d.justificativa) {
-      throw new ErroDeRegra('justificativa_obrigatoria', 'O dinheiro contado não bate com o que ficou na gaveta: explique a diferença');
+      // CX-001: contou às cegas; só agora mostra quanto ficou e a diferença.
+      const dif = d.fundoContado - esperado;
+      const reais = (c: number) => `R$ ${(Math.abs(c) / 100).toFixed(2).replace('.', ',')}`;
+      throw new ErroDeRegra('justificativa_obrigatoria', `Você contou ${reais(d.fundoContado)} e o turno anterior deixou ${reais(esperado)} (${reais(dif)} a ${dif < 0 ? 'menos' : 'mais'}). Explique a diferença para abrir.`);
     }
     const { id } = await trx
       .insertInto('turno_caixa')
@@ -160,7 +188,7 @@ export async function abrirCaixa(db: Db, ator: Ator, entrada: z.input<typeof abe
     });
     return id;
   });
-  return carregarTurno(db, id);
+  return carregarTurno(db, id, contaAsCegas(ator));
 }
 
 export const movimentoSchema = z.discriminatedUnion('tipo', [
@@ -205,7 +233,7 @@ export async function registrarMovimento(db: Db, ator: Ator, entrada: NovoMovime
     await registrarAuditoria(trx, { autor_id: ator.id, acao: `caixa.${d.tipo}`, entidade: 'movimento_caixa', entidade_id: id, motivo: aviso, depois: d });
     return t.id;
   });
-  return { turno: await carregarTurno(db, turnoId), aviso };
+  return { turno: await carregarTurno(db, turnoId, contaAsCegas(ator)), aviso };
 }
 
 /**
@@ -231,18 +259,17 @@ export async function reverterMovimento(db: Db, ator: Ator, movimentoId: string,
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'caixa.reverter', entidade: 'movimento_caixa', entidade_id: id, motivo: m, antes: mov });
     return t.id;
   });
-  return carregarTurno(db, turnoId);
+  return carregarTurno(db, turnoId, contaAsCegas(ator));
 }
 
-export const fechamentoSchema = z
-  .object({
-    encontrado: z.number().int().min(0),
-    motivo: z.enum(['sei', 'nao']).nullish(),
-    justificativa: z.string().trim().nullish().transform((v) => v || null),
-    /** C-Q07: sangria do excedente, opcional, feita antes de fechar. */
-    sangria: z.object({ valor: centavos, destino: texto }).nullish(),
-  })
-  .refine((f) => !f.sangria || f.sangria.valor <= f.encontrado, { message: 'A sangria não pode passar do dinheiro contado', path: ['sangria'] });
+export const fechamentoSchema = z.object({
+  /** Com a contagem conferida (CX-001), vale a última conferida; sem ela, este valor. */
+  encontrado: z.number().int().min(0).nullish(),
+  motivo: z.enum(['sei', 'nao']).nullish(),
+  justificativa: z.string().trim().nullish().transform((v) => v || null),
+  /** C-Q07: sangria do excedente, opcional, feita antes de fechar. */
+  sangria: z.object({ valor: centavos, destino: texto }).nullish(),
+});
 
 /**
  * Fechar o turno (FIN-007): sobra ou falta exige motivo; "sei" exige a justificativa e "não sei" é
@@ -255,13 +282,18 @@ export async function fecharCaixa(db: Db, ator: Ator, entrada: z.input<typeof fe
     const t = await turnoAbertoTravado(trx);
     exigirDono(ator, t);
     const turno = await carregarTurno(trx, t.id);
-    const diferenca = d.encontrado - turno.esperado;
+    // CX-001: conferida a contagem, vale a última; sem conferir, o valor informado (contado às cegas do mesmo jeito).
+    const contado = t.contagens > 0 ? t.ultima_contagem_centavos : d.encontrado;
+    if (contado == null) throw new ErroDeRegra('contagem_obrigatoria', 'Conte o dinheiro da gaveta antes de fechar');
+    if (d.sangria && d.sangria.valor > contado) throw new ErroDeRegra('dados_invalidos', 'A sangria não pode passar do dinheiro contado');
+    const esperadoTurno = turno.esperado ?? 0;
+    const diferenca = contado - esperadoTurno;
     if (diferenca !== 0) {
       if (!d.motivo) throw new ErroDeRegra('motivo_obrigatorio', 'Há diferença no caixa: diga se sabe o motivo');
       if (d.motivo === 'sei' && !d.justificativa) throw new ErroDeRegra('justificativa_obrigatoria', 'Explique a diferença');
     }
-    let encontrado = d.encontrado;
-    let esperado = turno.esperado;
+    let encontrado = contado;
+    let esperado = esperadoTurno;
     if (d.sangria) {
       await trx
         .insertInto('movimento_caixa')
@@ -288,11 +320,60 @@ export async function fecharCaixa(db: Db, ator: Ator, entrada: z.input<typeof fe
       entidade: 'turno_caixa',
       entidade_id: t.id,
       motivo: d.justificativa,
-      depois: { esperado: turno.esperado, contado: d.encontrado, diferenca, sangria: d.sangria ?? null, ficaNaGaveta: encontrado },
+      depois: { esperado: esperadoTurno, contado, primeiraContagem: t.primeira_contagem_centavos, diferenca, sangria: d.sangria ?? null, ficaNaGaveta: encontrado },
     });
     return t.id;
   });
   return carregarTurno(db, turnoId);
+}
+
+/**
+ * CX-001: contou o dinheiro às cegas e tocou em "Conferir": só agora vê esperado e diferença. Pode
+ * contar de novo uma vez; a primeira contagem fica guardada para os proprietários.
+ */
+export async function conferirContagem(db: Db, ator: Ator, entrada: unknown, instante = new Date()): Promise<Turno> {
+  const { encontrado } = z.object({ encontrado: z.number().int().min(0) }).parse(entrada);
+  const turnoId = await db.transaction().execute(async (trx) => {
+    const t = await turnoAbertoTravado(trx);
+    exigirDono(ator, t);
+    if (t.contagens >= 2) throw new ErroDeRegra('recontagem_usada', 'Você já contou de novo uma vez: feche com essa contagem e registre a diferença', 409);
+    await trx
+      .updateTable('turno_caixa')
+      .set({ contagens: t.contagens + 1, ultima_contagem_centavos: encontrado, ...(t.contagens === 0 && { primeira_contagem_centavos: encontrado }) })
+      .where('id', '=', t.id)
+      .execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: t.contagens === 0 ? 'caixa.conferir' : 'caixa.recontar', entidade: 'turno_caixa', entidade_id: t.id, antes: { contagem: t.ultima_contagem_centavos }, depois: { contagem: encontrado, em: instante } });
+    return t.id;
+  });
+  return carregarTurno(db, turnoId);
+}
+
+/** CX-001, FIN-016: devoluções ao cliente pedidas e ainda não feitas, para o caixa confirmar a saída. */
+export async function devolucoesPendentes(db: Kysely<Database>) {
+  const linhas = await db
+    .selectFrom('devolucao as d')
+    .leftJoin('pedido as p', 'p.id', 'd.pedido_id')
+    .leftJoin('comanda as c', 'c.id', 'd.comanda_id')
+    .innerJoin('pessoa as quem', 'quem.id', 'd.pedido_por')
+    .select(['d.id', 'd.valor_centavos', 'd.meio', 'd.motivo', 'd.pedido_em', 'p.numero', 'c.mesa', 'd.comanda_id', 'quem.nome as pedidaPor'])
+    .where('d.confirmado_em', 'is', null)
+    .orderBy('d.pedido_em')
+    .execute();
+  const numeroDaComanda = async (comandaId: string) =>
+    (await db.selectFrom('pedido').select('numero').where('comanda_id', '=', comandaId).orderBy('numero').limit(1).executeTakeFirst())?.numero ?? null;
+  return Promise.all(
+    linhas.map(async (l) => ({
+      id: l.id,
+      valor: l.valor_centavos,
+      meio: l.meio,
+      motivo: l.motivo,
+      pedidaEm: l.pedido_em,
+      pedidaPor: l.pedidaPor,
+      conta: l.numero != null ? `Pedido #${l.numero}` : `Mesa ${l.mesa ?? ''}`,
+      /** Para abrir a conta e confirmar por lá. */
+      numero: l.numero ?? (l.comanda_id ? await numeroDaComanda(l.comanda_id) : null),
+    })),
+  );
 }
 
 /** Fechamentos anteriores: os próprios, ou todos com "Ver fechamentos de outros turnos". */

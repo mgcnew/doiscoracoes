@@ -33,4 +33,15 @@ export const mockCaixa: CaixaService = {
     store.set((s) => ({ ...s, step: 'fechado', fechamento: { encontrado: f.encontrado, registro, sangria: f.sangria?.valor ?? 0 } }));
   },
   novoTurno: () => store.set((s) => ({ step: 'abrir', moves: [], info: s.info })),
+  // Demonstração: quem entra é proprietário e vê tudo; a conferência só guarda as contagens.
+  async conferir(encontrado) {
+    store.set((s) => {
+      const c = s.conferencia ?? { asCegas: false, esperado: null, contagens: 0, primeira: null, ultima: null };
+      if (c.contagens >= 2) throw new Error('Você já contou de novo uma vez: feche com essa contagem.');
+      return { ...s, conferencia: { ...c, contagens: c.contagens + 1, primeira: c.primeira ?? encontrado, ultima: encontrado } };
+    });
+  },
+  async devolucoesPendentes() {
+    return [{ id: 'dev-1', valor: 12, meio: 'dinheiro', motivo: 'Refrigerante cancelado depois de pago', conta: 'Pedido #1046', numero: 1046, quando: '20h15', pedidaPor: 'Camila' }];
+  },
 };

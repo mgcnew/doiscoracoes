@@ -260,6 +260,10 @@ export interface TurnoCaixaTable {
   justificativa_fechamento: string | null;
   reconhecido_por: string | null;
   reconhecido_em: Date | null;
+  /** CX-001: quantas vezes contou (no máximo 2), a primeira e a última contagem. */
+  contagens: Generated<number>;
+  primeira_contagem_centavos: ColumnType<number | null, number | null | undefined, number | null>;
+  ultima_contagem_centavos: ColumnType<number | null, number | null | undefined, number | null>;
 }
 
 export type TipoMovimentoCaixa = 'suprimento' | 'sangria' | 'despesa' | 'venda' | 'devolucao_entregador' | 'reversao' | 'devolucao_cliente' | 'remuneracao_entregador' | 'recebimento_fiado' | 'repasse_funcionario' | 'adiantamento' | 'retirada_pessoal' | 'fundo_entregador' | 'devolucao_fundo';

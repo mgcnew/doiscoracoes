@@ -5,6 +5,24 @@ export interface CaixaState {
   moves: CashMove[];
   fechamento?: { encontrado: number; registro: string; sangria: number };
   info: CaixaInfo;
+  /**
+   * CX-001: contagem às cegas. Sem isto (demonstração), vale o esperado somado dos movimentos.
+   * Às cegas, `esperado` é null e os movimentos são só os lançados à mão.
+   */
+  conferencia?: { asCegas: boolean; esperado: number | null; contagens: number; primeira: number | null; ultima: number | null };
+}
+
+/** CX-001, FIN-016: devolução ao cliente pedida e ainda não feita. Valor em reais. */
+export interface DevolucaoPendente {
+  id: string;
+  valor: number;
+  meio: string;
+  motivo: string;
+  conta: string;
+  /** Número de um pedido da conta, para abrir a devolução por lá. */
+  numero: number | null;
+  quando: string;
+  pedidaPor: string;
 }
 
 export interface Fechar {
@@ -33,4 +51,7 @@ export interface CaixaService {
   voltarAoTurno(): void;
   fechar(f: Fechar): Promise<void>;
   novoTurno(): void;
+  /** CX-001: contou às cegas; depois disto vê esperado e diferença. Uma recontagem só. */
+  conferir(encontrado: number): Promise<void>;
+  devolucoesPendentes(): Promise<DevolucaoPendente[]>;
 }

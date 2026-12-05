@@ -10,7 +10,11 @@ interface TurnoApi {
   abertoPor: { id: string; nome: string };
   abertoEm: string;
   fundoContado: number;
-  esperado: number;
+  esperado: number | null;
+  asCegas?: boolean;
+  contagens?: number;
+  primeiraContagem?: number | null;
+  ultimaContagem?: number | null;
   fechadoEm: string | null;
   fechadoPor: string | null;
   encontrado: number | null;
@@ -136,6 +140,13 @@ async function recarregar(): Promise<void> {
   store.set((prev) => ({
     step,
     moves: t ? movimentos(t) : [],
+    conferencia: {
+      asCegas: !!t?.asCegas,
+      esperado: t?.esperado == null ? null : t.esperado / 100,
+      contagens: t?.contagens ?? 0,
+      primeira: t?.primeiraContagem == null ? null : t.primeiraContagem / 100,
+      ultima: t?.ultimaContagem == null ? null : t.ultimaContagem / 100,
+    },
     ...(step === 'fechado' && t && prev.fechamento && { fechamento: prev.fechamento }),
     info: {
       ...prev.info,
@@ -210,5 +221,13 @@ export const httpCaixa: CaixaService = {
   novoTurno() {
     local = null;
     void recarregar();
+  },
+  async conferir(encontrado) {
+    await api('POST', '/caixa/conferir', { encontrado: Math.round(encontrado * 100) });
+    await recarregar();
+  },
+  async devolucoesPendentes() {
+    const { devolucoes } = await api<{ devolucoes: Array<{ id: string; valor: number; meio: string; motivo: string; conta: string; numero: number | null; pedidaEm: string; pedidaPor: string }> }>('GET', '/caixa/devolucoes');
+    return devolucoes.map((d) => ({ id: d.id, valor: d.valor / 100, meio: d.meio, motivo: d.motivo, conta: d.conta, numero: d.numero, quando: horaOuDia(d.pedidaEm), pedidaPor: d.pedidaPor }));
   },
 };
