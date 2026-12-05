@@ -17,6 +17,20 @@ export const mockEstoque: EstoqueService = {
       ),
     );
   },
+  // Demonstração: bebidas do cardápio de exemplo que ainda não estão no estoque.
+  async produtosSemControle() {
+    const tem = new Set(store.get().map((i) => i.nome.toLowerCase()));
+    return [
+      { id: 'agua', nome: 'Água sem gás', categoria: 'Bebidas' },
+      { id: 'suco', nome: 'Suco de laranja', categoria: 'Bebidas' },
+      { id: 'cerveja', nome: 'Cerveja 600 ml', categoria: 'Bebidas' },
+    ].filter((p) => !tem.has(p.nome.toLowerCase()));
+  },
+  async controlarNoEstoque(produtoIds) {
+    const nomes: Record<string, string> = { agua: 'Água sem gás', suco: 'Suco de laranja', cerveja: 'Cerveja 600 ml' };
+    for (const id of produtoIds) await this.criarItem({ nome: nomes[id] ?? id, cat: 'Bebida', u: 'un', min: 0 });
+    return produtoIds.length;
+  },
   async criarItem(i) {
     const item = { id: `item-${Date.now()}`, nome: i.nome, cat: i.cat, u: i.u, q: 0, min: i.min, contagem: 'Nunca contado', contadoCurto: 'nunca', autoBaixa: false, noCardapio: null, movs: [] };
     store.set((list) => [...list, item]);

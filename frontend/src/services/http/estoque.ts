@@ -72,6 +72,14 @@ export const httpEstoque: EstoqueService = {
   async definirDisponivel() {
     throw new Error('A disponibilidade no cardápio é ligada em Produtos e cardápio.');
   },
+  async produtosSemControle() {
+    return (await api<{ produtos: Array<{ id: string; nome: string; categoria: string }> }>('GET', '/estoque/do-cardapio')).produtos;
+  },
+  async controlarNoEstoque(produtoIds) {
+    const { ligados } = await api<{ ligados: number }>('POST', '/estoque/do-cardapio', { produtos: produtoIds });
+    await recarregar();
+    return ligados;
+  },
   async criarItem(i) {
     const item = await api<ItemApi>('POST', '/estoque', { nome: i.nome, categoria: CAT_API[i.cat], unidade: i.u, minimo: Math.round(i.min * 1000) });
     await recarregar();

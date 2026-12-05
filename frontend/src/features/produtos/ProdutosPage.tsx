@@ -101,7 +101,7 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
     <>
       <PageHeader
         title="Produtos e cardápio"
-        description="Ligue ou desligue a venda com um toque. Pizzas têm preço por tamanho; o preço com promoção aparece ao lado."
+        description="Disponível desligado: o produto some do cardápio e da mesa, e ninguém vende, com ou sem estoque. Pizzas têm preço por tamanho; o preço com promoção aparece ao lado."
         actions={
           <>
             <ButtonLink to="/cardapio" target="_blank" rel="noopener">
@@ -161,7 +161,7 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
                 </button>
                 <span className="flex flex-none flex-col items-center gap-0.5">
                   <Switch checked={p.disponivel} onChange={() => void toggle(p)} label={`Disponível no cardápio: ${p.nome}`} />
-                  <span className={cx('text-12 font-semibold', p.disponivel ? 'text-ok-ink' : 'text-bad-ink')}>{p.disponivel ? 'Disponível' : 'Pausado'}</span>
+                  <span className={cx('text-12 font-semibold', p.disponivel ? 'text-ok-ink' : 'text-bad-ink')}>{p.disponivel ? 'Disponível' : 'Indisponível'}</span>
                 </span>
               </li>
             ))}
@@ -454,10 +454,10 @@ function EditPanel({
       </div>
       <div className="flex items-center justify-between gap-2.5 border-t border-line-2 py-3">
         <span className="flex flex-col">
-          <span className="text-14 font-semibold">Baixa automática no estoque</span>
-          <span className="text-13 text-support">{estoque ? 'Cada venda tira do item escolhido abaixo' : 'Desligado: produto feito na cozinha'}</span>
+          <span className="text-14 font-semibold">Controlar no estoque</span>
+          <span className="text-13 text-support">{estoque ? 'Aparece no Estoque para contar, e cada venda tira do item abaixo' : 'Desligado: produto feito na cozinha, fora do estoque'}</span>
         </span>
-        <Switch checked={estoque} onChange={setEstoque} label="Baixa automática no estoque" />
+        <Switch checked={estoque} onChange={setEstoque} label="Controlar no estoque" />
       </div>
       {estoque && (
         <div className="-mt-2 grid grid-cols-[1fr_96px] gap-2.5">
@@ -465,11 +465,14 @@ function EditPanel({
             label="Item do estoque"
             value={estoqueItem}
             onChange={(e) => setEstoqueItem(e.target.value)}
-            options={[{ value: '', label: itensEstoque.length ? 'Escolha o item' : 'Sem itens no estoque' }, ...itensEstoque.map((i) => ({ value: i.id, label: `${i.nome} (${i.u})` }))]}
+            // EST-002: sem escolher, o item é criado com o nome do produto (só para produto vendido por unidade).
+            options={[{ value: '', label: tipo === 'item' ? 'Criar um item com o nome do produto' : 'Escolha o item' }, ...itensEstoque.map((i) => ({ value: i.id, label: `${i.nome} (${i.u})` }))]}
           />
           <TextField label="Por venda" value={estoqueQtd} inputMode="decimal" onChange={(e) => setEstoqueQtd(e.target.value)} />
           <span className="col-span-2 text-13 text-support">
-            {estoqueItem ? 'Baixa quando o pedido vai para preparo; cancelar devolve. Sem saldo, some do cardápio do cliente.' : 'Sem item escolhido, a venda não mexe no estoque.'}
+            {estoqueItem || tipo === 'item'
+              ? 'Baixa quando o pedido vai para preparo; cancelar devolve. Sem saldo, some só do cardápio digital (a mesa continua vendendo, com aviso).'
+              : 'Sem item escolhido, a venda não mexe no estoque.'}
           </span>
         </div>
       )}

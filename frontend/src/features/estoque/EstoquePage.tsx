@@ -11,6 +11,7 @@ import { cx } from '@/lib/cx';
 import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { combina } from '@/lib/busca';
+import { TrazerDoCardapio } from './TrazerDoCardapio';
 
 function useStock() {
   return useSyncExternalStore(services.estoque.subscribe, services.estoque.snapshot);
@@ -51,6 +52,7 @@ function EstoqueDesktop({ items }: { items: StockItem[] }) {
   const [f, setF] = useState<StockFilter>('todos');
   const [sel, setSel] = useState('coca');
   const [novo, setNovo] = useState(false);
+  const [trazendo, setTrazendo] = useState(false);
   const d = items.find((i) => i.id === sel) ?? items[0];
   const rows = items.filter(STOCK_FILTERS[f]);
   return (
@@ -60,6 +62,9 @@ function EstoqueDesktop({ items }: { items: StockItem[] }) {
         description="Tudo entra pelas compras conferidas e é ajustado quando alguém conta. O saldo nunca é digitado: a contagem registra a diferença."
         actions={
           <>
+            <Button icon="produtos" onClick={() => setTrazendo(true)}>
+              Trazer produtos do cardápio
+            </Button>
             <Button onClick={() => setNovo(true)}>Novo item</Button>
             {d && <ButtonLink to={`/estoque/${d.id}`}>Contar ou registrar perda</ButtonLink>}
             <ButtonLink to="/compras" variant="primary">
@@ -168,6 +173,7 @@ function EstoqueDesktop({ items }: { items: StockItem[] }) {
         )}
       </div>
       {novo && <NovoItem onClose={() => setNovo(false)} />}
+      {trazendo && <TrazerDoCardapio onClose={() => setTrazendo(false)} />}
     </Page>
   );
 }

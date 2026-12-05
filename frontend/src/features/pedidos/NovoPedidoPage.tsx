@@ -11,6 +11,7 @@ import type { CatalogCat, CatalogProduct, Catalogo } from '@/domain/catalogo';
 import type { Catalogo as CatalogoCompleto, ItemMontado } from '@/domain/produtos';
 import { MontarItem } from './MontarItem';
 import { PesoModal } from './PesoModal';
+import { useAcabou } from './useAcabou';
 import { textoKg, valorDoPeso } from '@/domain/peso';
 import type { ContextoNovoPedido } from '@/services/contracts/pedidos';
 import type { Order, OrderType } from '@/domain/pedidos';
@@ -166,6 +167,9 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
     setCart((c) => (c.some((x) => x.id === id) ? c.map((x) => (x.id === id ? { ...x, q: x.q + n } : x)) : [...c, { id, q: n, obs: '' }]));
   const { qtd, termo } = lerBusca(q);
   const products = produtos.filter((p) => (termo.trim() ? combina(p.nome, termo) : p.cat === cat));
+  // EST-002 (d): "Acabou" ao lançar; até recarregar, o produto acabado aparece indisponível aqui.
+  const acabou = useAcabou();
+  const flagDe = (p: CatalogProduct) => (acabou.acabou(p.id) ? { tag: 'Acabou', cls: 'bg-bad-bg text-bad-ink', off: true } : flagInfo(p));
   // Teclado: ↑ ↓ escolhem o produto da busca e Enter adiciona (-1: nenhum escolhido, Enter pega o primeiro).
   const [destaque, setDestaque] = useState(-1);
   const buscaRef = useRef<HTMLInputElement>(null);
@@ -177,7 +181,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
     else add(p.id, n);
   };
   const teclaNaBusca = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    const livres = products.filter((p) => !flagInfo(p).off);
+    const livres = products.filter((p) => !flagDe(p).off);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (!termo.trim() || !livres.length) return;
       e.preventDefault();
@@ -186,7 +190,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
       setDestaque(products.findIndex((p) => p.id === livres[prox]?.id));
     } else if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
       const p = (destaque >= 0 ? products[destaque] : undefined) ?? livres[0];
-      if (!termo.trim() || !p || flagInfo(p).off) return;
+      if (!termo.trim() || !p || flagDe(p).off) return;
       e.preventDefault();
       escolher(p, qtd);
       setQ('');
@@ -533,19 +537,19 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           {products.length === 0 && <p className="m-0 py-6 text-center text-14 text-meta">Nenhum produto encontrado.</p>}
           <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
             {products.map((p, i) => {
-              const f = flagInfo(p);
+              const f = flagDe(p);
               const qty = qtyOf(p.id);
-              const marcado = !!termo.trim() && !f.off && (destaque >= 0 ? i === destaque : products.findIndex((x) => !flagInfo(x).off) === i);
+              const marcado = !!termo.trim() && !f.off && (destaque >= 0 ? i === destaque : products.findIndex((x) => !flagDe(x).off) === i);
               return (
+                <div key={p.id} className="relative flex">
                 <button
-                  key={p.id}
                   type="button"
                   disabled={f.off}
                   data-destaque={marcado}
                   aria-label={f.off ? `${p.nome}, ${f.tag}` : `Adicionar ${p.nome}`}
                   onClick={() => escolher(p)}
                   className={cx(
-                    'flex min-h-24 flex-col items-start justify-between gap-2.5 rounded-14 px-3.5 py-3 text-left',
+                    'flex min-h-24 w-full flex-col items-start justify-between gap-2.5 rounded-14 px-3.5 py-3 pr-16 text-left',
                     marcado && 'pointer-fine:outline-2 pointer-fine:outline-offset-2 pointer-fine:outline-ink',
                     f.off ? 'border border-dashed border-field bg-bg text-meta' : qty ? 'border-2 border-wine bg-surface text-ink' : 'border border-line bg-surface text-ink hover:bg-subtle',
                   )}
@@ -566,6 +570,17 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                     )}
                   </span>
                 </button>
+                {acabou.pode && !f.off && (
+                  <button
+                    type="button"
+                    aria-label={`${p.nome} acabou`}
+                    onClick={() => void acabou.marcar(p)}
+                    className="absolute top-1.5 right-1.5 rounded-8 border-0 bg-transparent px-1.5 py-0.5 text-12 font-semibold text-meta hover:bg-bad-bg hover:text-bad-ink"
+                  >
+                    Acabou
+                  </button>
+                )}
+                </div>
               );
             })}
           </div>

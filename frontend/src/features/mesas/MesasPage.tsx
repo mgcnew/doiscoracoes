@@ -14,6 +14,7 @@ import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import type { CatalogCat, CatalogProduct } from '@/domain/catalogo';
 import { PesoModal } from '../pedidos/PesoModal';
+import { useAcabou } from '../pedidos/useAcabou';
 import { textoKg, valorDoPeso } from '@/domain/peso';
 
 /** Linha da conta da mesa; com a API, sabe de qual pedido e item veio (para cancelar). */
@@ -109,6 +110,7 @@ export function MesaPage() {
   const toast = useToast();
   const loadCatalogo = useCallback(() => services.catalogo.getCatalogo(), []);
   const catalogo = useResource(loadCatalogo).data;
+  const acabou = useAcabou();
   const user = useUser();
   const navigate = useNavigate();
   const daComanda = services.auth.demo ? [] : pedidosDaMesa(orders, Number(n));
@@ -152,7 +154,7 @@ export function MesaPage() {
     // Todas as categorias do cardápio (antes só pizzas e bebidas); a comida por peso pede o peso.
     const categorias = (catalogo?.categorias ?? []).filter((c) => catalogo?.produtos.some((p) => p.cat === c.id));
     const atual = cat ?? categorias[0]?.id ?? 'G';
-    const products = (catalogo?.produtos ?? []).filter((p) => p.cat === atual && p.flag !== 'indisp');
+    const products = (catalogo?.produtos ?? []).filter((p) => p.cat === atual && p.flag !== 'indisp' && !acabou.acabou(p.id));
     return (
       <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col">
         <div className="flex items-center gap-1 px-2 py-2.5">
@@ -184,6 +186,11 @@ export function MesaPage() {
                     {p.porPeso && ' o quilo'}
                   </span>
                 </span>
+                {acabou.pode && (
+                  <button type="button" aria-label={`${p.nome} acabou`} onClick={() => void acabou.marcar(p)} className="h-12 rounded-12 border-0 bg-transparent px-2 text-13 font-semibold text-meta hover:text-bad-ink">
+                    Acabou
+                  </button>
+                )}
                 <button
                   type="button"
                   aria-label={`Adicionar ${p.nome}`}

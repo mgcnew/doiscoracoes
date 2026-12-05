@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { urlDaFoto } from '../arquivos/fotos.ts';
+import { itemDoProduto } from '../estoque/itens.ts';
 import type { Kysely } from 'kysely';
 import { pode, type Ator, type Permissao } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
@@ -277,9 +278,12 @@ export async function criarProduto(db: Db, ator: Ator, entrada: z.input<typeof p
   const { precos, categoriaId, controlaEstoque, estoqueItemId, estoqueQuantidade, ...d } = produtoSchema.parse(entrada);
   conferirPrecos(d.tipo, precos);
   return db.transaction().execute(async (trx) => {
+    // EST-002: controlar no estoque sem escolher o item cria o item com o nome do produto.
+    const categoria = await trx.selectFrom('categoria').select('nome').where('id', '=', categoriaId).executeTakeFirst();
+    const item = controlaEstoque && !estoqueItemId && d.tipo === 'item' ? await itemDoProduto(trx, ator.id, d.nome, categoria?.nome) : (estoqueItemId ?? null);
     const p = await trx
       .insertInto('produto')
-      .values({ ...d, categoria_id: categoriaId, controla_estoque: controlaEstoque, estoque_item_id: estoqueItemId ?? null, estoque_quantidade_mil: estoqueQuantidade })
+      .values({ ...d, categoria_id: categoriaId, controla_estoque: controlaEstoque, estoque_item_id: item, estoque_quantidade_mil: estoqueQuantidade })
       .returning('id')
       .executeTakeFirstOrThrow();
     await trx
@@ -314,6 +318,12 @@ export async function alterarProduto(db: Db, ator: Ator, produtoId: string, entr
     const antes = await trx.selectFrom('produto').selectAll().where('id', '=', produtoId).forUpdate().executeTakeFirst();
     if (!antes) throw naoEncontrado('Produto');
     if (d.tipo && d.tipo !== antes.tipo && antes.tipo === 'pizza') throw new ErroDeRegra('tipo_invalido', 'Pizza tem preço por tamanho: cadastre outro produto para vender por unidade ou por peso');
+    // EST-002: ligou o controle sem escolher o item: cria o item com o nome do produto.
+    const semItem = d.estoqueItemId === null || (d.estoqueItemId === undefined && !antes.estoque_item_id);
+    if (d.controlaEstoque && semItem && (d.tipo ?? antes.tipo) === 'item') {
+      const categoria = await trx.selectFrom('categoria').select('nome').where('id', '=', d.categoriaId ?? antes.categoria_id).executeTakeFirst();
+      d.estoqueItemId = await itemDoProduto(trx, ator.id, d.nome ?? antes.nome, categoria?.nome);
+    }
     const depois = await trx
       .updateTable('produto')
       .set({

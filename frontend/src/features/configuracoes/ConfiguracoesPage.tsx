@@ -592,7 +592,7 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
       const v = r.estoque;
       return (
         <>
-          <Opcao titulo="Esconder do cardápio digital o que acabou" texto="Produto com baixa automática e sem saldo aparece como indisponível para o cliente, e o pedido dele é recusado. A equipe continua vendendo, com aviso.">
+          <Opcao titulo="Esconder do cardápio digital o que acabou" texto="Automático, pelo saldo contado: produto controlado no estoque e sem saldo aparece indisponível só no cardápio digital, e o pedido do cliente é recusado. A mesa e o balcão continuam vendendo, com aviso. Para ninguém vender, desligue o Disponível do produto em Produtos (ou toque em Acabou ao lançar).">
             <Switch checked={v.protecaoCardapio} onChange={(on) => editar('estoque', { ...v, protecaoCardapio: on })} label="Esconder do cardápio digital o que acabou" />
           </Opcao>
           <TextField label="Avisar da validade com quantos dias de antecedência" value={v.avisoValidade} inputMode="numeric" onChange={(e) => editar('estoque', { ...v, avisoValidade: e.target.value })} hint="O aviso aparece no Início e no Estoque. A venda não é bloqueada." wrapperClassName="max-w-[320px]" />

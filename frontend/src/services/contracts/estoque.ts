@@ -13,4 +13,7 @@ export interface EstoqueService {
   registrarPerda(id: string, quantidade: number, motivo: string): Promise<void>;
   /** FIN-024: data de validade de referência (aaaa-mm-dd), ou null para tirar. */
   definirValidade(id: string, validade: string | null): Promise<void>;
+  /** EST-002: produtos vendidos por unidade ainda sem controle, e ligar vários de uma vez (devolve quantos). */
+  produtosSemControle(): Promise<Array<{ id: string; nome: string; categoria: string }>>;
+  controlarNoEstoque(produtoIds: string[]): Promise<number>;
 }

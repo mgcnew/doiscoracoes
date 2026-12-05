@@ -5,6 +5,7 @@ import { cardapioPublico, criarPedidoDoCardapio, definirHorarios } from '../src/
 import type { Horarios } from '../src/cardapio/horarios.ts';
 import { alterarProduto, criarCategoria, criarProduto } from '../src/catalogo/catalogo.ts';
 import { contarEstoque, criarItemEstoque, definirValidade, listarEstoque } from '../src/compras/compras.ts';
+import { controlarNoEstoque, produtosSemControle } from '../src/estoque/itens.ts';
 import { definirEstoque } from '../src/configuracoes/parametros.ts';
 import { createDb } from '../src/db/index.ts';
 import { situacaoDosRepasses } from '../src/financeiro/repasses.ts';
@@ -127,3 +128,28 @@ describe('consumo de funcionário (C-Q14)', () => {
     expect(await saldo()).toBe(5000);
   });
 });
+
+describe('produtos no estoque (EST-002)', () => {
+  it('ligar o controle sem escolher item cria o item com o nome do produto; o lote liga vários; pizza fica de fora', async () => {
+    const bebidas = await criarCategoria(db, dono, { nome: 'Bebidas geladas' });
+    const pizzas = await criarCategoria(db, dono, { nome: 'Pizzas' });
+    const guarana = await criarProduto(db, dono, { categoriaId: bebidas.id, nome: 'Guaraná 2 L', tipo: 'item', controlaEstoque: true, precos: [{ tamanhoId: null, centavos: 1200 }] });
+    const item = (await listarEstoque(db, dono)).find((i) => i.nome === 'Guaraná 2 L');
+    expect(item).toMatchObject({ categoria: 'bebida', unidade: 'un' });
+    const suco = await criarProduto(db, dono, { categoriaId: bebidas.id, nome: 'Suco de laranja', tipo: 'item', precos: [{ tamanhoId: null, centavos: 900 }] });
+    const agua = await criarProduto(db, dono, { categoriaId: bebidas.id, nome: 'Água sem gás', tipo: 'item', precos: [{ tamanhoId: null, centavos: 400 }] });
+    await criarProduto(db, dono, { categoriaId: pizzas.id, nome: 'Mussarela', tipo: 'pizza', precos: [] }).catch(() => undefined);
+    const sem = (await produtosSemControle(db)).map((p) => p.nome);
+    expect(sem).toContain('Suco de laranja');
+    expect(sem).not.toContain('Guaraná 2 L');
+    expect(sem).not.toContain('Mussarela');
+    await expect(controlarNoEstoque(db, camila, [suco.id])).rejects.toMatchObject({ code: 'sem_permissao' });
+    expect(await controlarNoEstoque(db, dono, [suco.id, agua.id, guarana.id])).toEqual({ ligados: 2 });
+    expect((await listarEstoque(db, dono)).map((i) => i.nome)).toEqual(expect.arrayContaining(['Suco de laranja', 'Água sem gás', 'Guaraná 2 L']));
+    // Editar: ligar o controle sem item também cria.
+    const cerveja = await criarProduto(db, dono, { categoriaId: bebidas.id, nome: 'Cerveja 600 ml', tipo: 'item', precos: [{ tamanhoId: null, centavos: 1490 }] });
+    await alterarProduto(db, dono, cerveja.id, { controlaEstoque: true });
+    expect((await listarEstoque(db, dono)).some((i) => i.nome === 'Cerveja 600 ml')).toBe(true);
+  });
+});
+
