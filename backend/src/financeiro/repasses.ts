@@ -4,7 +4,7 @@ import { pode, temAcessoTotal, type Ator } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
 import type { Db } from '../db/index.ts';
 import type { Database } from '../db/schema.ts';
-import { ErroDeRegra, semPermissao } from '../erros.ts';
+import { ErroDeRegra, existe, semPermissao } from '../erros.ts';
 
 const reais = (c: number) => (c / 100).toFixed(2).replace('.', ',');
 const exigirAcessoTotal = (ator: Ator) => {
@@ -117,7 +117,7 @@ export async function repassarAoFuncionario(db: Db, ator: Ator, entrada: z.input
     const movimento = d.origem === 'caixa' ? await saidaDoCaixa(trx, ator, 'repasse_funcionario', d.valor, `Repasse de ${nomeCat} a ${p.nome}`, d.pessoaId, instante) : null;
     const { id } = await trx
       .insertInto('repasse_funcionario')
-      .values({ chave: d.chave, categoria: d.categoria, pessoa_id: d.pessoaId, valor_centavos: d.valor, origem: d.origem, conta_id: d.origem === 'conta' ? d.contaId! : null, movimento_caixa_id: movimento, autor_id: ator.id })
+      .values({ chave: d.chave, categoria: d.categoria, pessoa_id: d.pessoaId, valor_centavos: d.valor, origem: d.origem, conta_id: d.origem === 'conta' ? existe(d.contaId, 'Conta financeira') : null, movimento_caixa_id: movimento, autor_id: ator.id })
       .returning('id')
       .executeTakeFirstOrThrow();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'repasse_funcionario.criar', entidade: 'repasse_funcionario', entidade_id: id, depois: { ...d, disponivelAntes: disp } });
@@ -139,7 +139,7 @@ export async function adiantar(db: Db, ator: Ator, entrada: z.input<typeof adian
     const movimento = d.origem === 'caixa' ? await saidaDoCaixa(trx, ator, 'adiantamento', d.valor, `Adiantamento a ${p.nome}: ${d.motivo}`, d.pessoaId, instante) : null;
     const { id } = await trx
       .insertInto('adiantamento')
-      .values({ chave: d.chave, pessoa_id: d.pessoaId, tipo: 'adiantamento', valor_centavos: d.valor, motivo: d.motivo, origem: d.origem, conta_id: d.origem === 'conta' ? d.contaId! : null, movimento_caixa_id: movimento, autor_id: ator.id })
+      .values({ chave: d.chave, pessoa_id: d.pessoaId, tipo: 'adiantamento', valor_centavos: d.valor, motivo: d.motivo, origem: d.origem, conta_id: d.origem === 'conta' ? existe(d.contaId, 'Conta financeira') : null, movimento_caixa_id: movimento, autor_id: ator.id })
       .returning('id')
       .executeTakeFirstOrThrow();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'adiantamento.criar', entidade: 'adiantamento', entidade_id: id, motivo: d.motivo, depois: d });

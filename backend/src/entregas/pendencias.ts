@@ -1,7 +1,7 @@
 import { sql, type Kysely } from 'kysely';
 import { pode, type Ator } from '../acesso/permissoes.ts';
 import type { Database } from '../db/schema.ts';
-import { ErroDeRegra } from '../erros.ts';
+import { ErroDeRegra, existe } from '../erros.ts';
 
 /**
  * Pendência do entregador por evento (FIN-044, FIN-054): cada pagamento do cliente que ficou com
@@ -45,7 +45,7 @@ export async function pendenciasDoEntregador(db: Kysely<Database>, entregadorId:
   return linhas
     .map((l) => ({
       pagamentoId: l.id,
-      pedidoId: l.pedido_id!,
+      pedidoId: existe(l.pedido_id, 'Pedido do pagamento'),
       pedido: l.numero,
       periodoId: l.periodo_entregador_id,
       meio: l.meio as 'dinheiro' | 'pix',

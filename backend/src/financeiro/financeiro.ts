@@ -5,7 +5,7 @@ import { registrarAuditoria } from '../auditoria.ts';
 import { horaLocal } from '../catalogo/preco.ts';
 import type { Db } from '../db/index.ts';
 import type { Database } from '../db/schema.ts';
-import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
+import { ErroDeRegra, existe, naoEncontrado, semPermissao } from '../erros.ts';
 import { parametro } from '../pedidos/pedidos.ts';
 import { dividirParcelas, mesSeguinte } from './parcelas.ts';
 
@@ -300,7 +300,7 @@ export async function retiradaPessoal(db: Db, ator: Ator, entrada: z.input<typeo
       id = (
         await trx
           .insertInto('lancamento_conta')
-          .values({ conta_id: d.contaId!, tipo: 'retirada_pessoal', valor_centavos: -d.valor, descricao, pessoa_id: d.pessoaId, autor_id: ator.id })
+          .values({ conta_id: existe(d.contaId, 'Conta financeira'), tipo: 'retirada_pessoal', valor_centavos: -d.valor, descricao, pessoa_id: d.pessoaId, autor_id: ator.id })
           .returning('id')
           .executeTakeFirstOrThrow()
       ).id;
@@ -440,8 +440,8 @@ export async function criarContaPagar(db: Db, ator: Ator, entrada: z.input<typeo
         .selectFrom('conta_pagar')
         .select('id')
         .where(sql<boolean>`lower(fornecedor) = lower(${d.fornecedor})`)
-        .where('valor_centavos', '=', partes[0]!.valor)
-        .where('vencimento', '=', partes[0]!.vencimento)
+        .where('valor_centavos', '=', existe(partes[0], 'Parcela').valor)
+        .where('vencimento', '=', existe(partes[0], 'Parcela').vencimento)
         .where('cancelada_em', 'is', null)
         .executeTakeFirst();
       if (igual) throw new ErroDeRegra('possivel_duplicada', 'Já existe uma conta deste fornecedor com o mesmo valor e vencimento. É outra conta?', 409);
@@ -510,7 +510,7 @@ export async function pagarContaPagar(db: Db, ator: Ator, contaPagarId: string, 
     }
     const { id } = await trx
       .insertInto('conta_pagar_pagamento')
-      .values({ chave: d.chave, conta_pagar_id: c.id, valor_centavos: d.valor, pago_em: d.pagoEm, origem: d.origem, conta_id: d.origem === 'conta' ? d.contaId! : null, movimento_caixa_id: movimentoId, autor_id: ator.id })
+      .values({ chave: d.chave, conta_pagar_id: c.id, valor_centavos: d.valor, pago_em: d.pagoEm, origem: d.origem, conta_id: d.origem === 'conta' ? existe(d.contaId, 'Conta financeira') : null, movimento_caixa_id: movimentoId, autor_id: ator.id })
       .returning('id')
       .executeTakeFirstOrThrow();
     if (c.recorrente && d.valor === atual.restante) {
@@ -526,7 +526,7 @@ export async function pagarContaPagar(db: Db, ator: Ator, contaPagarId: string, 
     }
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'conta_pagar.pagar', entidade: 'conta_pagar_pagamento', entidade_id: id, depois: { conta: c.id, ...d } });
   });
-  return (await carregarContasPagar(db, [contaPagarId], hoje))[0]!;
+  return existe((await carregarContasPagar(db, [contaPagarId], hoje))[0], 'Conta a pagar');
 }
 
 /** Corrigir um pagamento de conta é lançar a reversão ligada (FIN-050, invariante 9). */
@@ -557,7 +557,7 @@ export async function desfazerPagamentoConta(db: Db, ator: Ator, pagamentoId: st
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'conta_pagar.desfazer', entidade: 'conta_pagar_pagamento', entidade_id: p.id, motivo: m, antes: p });
     return p.conta_pagar_id;
   });
-  return (await carregarContasPagar(db, [contaPagarId], horaLocal(instante).data))[0]!;
+  return existe((await carregarContasPagar(db, [contaPagarId], horaLocal(instante).data))[0], 'Conta a pagar');
 }
 
 /** Cancelar só conta sem pagamento (FIN-029, por analogia): a que tem pagamento se corrige pelo desfazer. */

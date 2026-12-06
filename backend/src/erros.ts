@@ -18,3 +18,9 @@ export const semPermissao = (mensagem = 'Você não tem permissão para esta aç
   new ErroDeRegra('sem_permissao', mensagem, 403);
 
 export const naoEncontrado = (o_que: string) => new ErroDeRegra('nao_encontrado', `${o_que} não encontrado`, 404);
+
+/** O valor que a consulta acabou de ler ou gravar; se faltar, é "não encontrado" (no lugar do `!`). */
+export function existe<T>(valor: T | null | undefined, o_que: string): T {
+  if (valor === null || valor === undefined) throw naoEncontrado(o_que);
+  return valor;
+}

@@ -4,7 +4,7 @@ import { pode, temAcessoTotal, type Ator } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
 import type { Db } from '../db/index.ts';
 import type { Canal, Database, DestinoPagamento, EtapaPedido, MeioPagamento } from '../db/schema.ts';
-import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
+import { ErroDeRegra, existe, naoEncontrado, semPermissao } from '../erros.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
 import { saldoDeFiado } from '../clientes/clientes.ts';
 import { buscarPedido, parametro, type PedidoDetalhe } from '../pedidos/pedidos.ts';
@@ -336,7 +336,7 @@ async function bandeiraValida(db: Kysely<Database>, bandeira: string | null | un
 
 export async function receberPagamento(db: Db, ator: Ator, ref: RefConta, entrada: NovoPagamento, instante = new Date()): Promise<Conta> {
   const d = pagamentoSchema.parse(entrada);
-  const destino: DestinoPagamento = d.destino ?? DESTINOS[d.meio][0]!;
+  const destino: DestinoPagamento = d.destino ?? existe(DESTINOS[d.meio][0], 'Destino do pagamento');
   if (!DESTINOS[d.meio].includes(destino)) throw new ErroDeRegra('destino_invalido', 'Este meio de pagamento não vai para esse destino');
   const bandeira = d.meio === 'vale' ? await bandeiraValida(db, d.bandeira, podeReceber(ator)) : null;
   if (!podeReceber(ator)) {
@@ -463,7 +463,7 @@ export async function reverterPagamento(db: Db, ator: Ator, pagamentoId: string,
   const ref = await db.transaction().execute(async (trx) => {
     const p = await trx.selectFrom('pagamento').selectAll().where('id', '=', pagamentoId).executeTakeFirst();
     if (!p) throw naoEncontrado('Pagamento');
-    const ref: RefConta = p.comanda_id ? { tipo: 'comanda', id: p.comanda_id } : { tipo: 'pedido', id: p.pedido_id! };
+    const ref: RefConta = p.comanda_id ? { tipo: 'comanda', id: p.comanda_id } : { tipo: 'pedido', id: existe(p.pedido_id, 'Conta do pagamento') };
     const estado = await travarConta(trx, ref);
     if (estado.fechada) throw new ErroDeRegra('conta_fechada', 'Esta conta já foi fechada: use a devolução', 409);
     if (!(pode(ator, 'ped_cancel') || (p.autor_id === ator.id && podeReceber(ator)))) throw semPermissao('Você não tem permissão para desfazer este pagamento');
@@ -644,7 +644,8 @@ export async function fecharComanda(db: Db, ator: Ator, comandaId: string, insta
     if (conta.falta > 0) throw new ErroDeRegra('conta_em_aberto', `Falta receber ${(conta.falta / 100).toFixed(2).replace('.', ',')}`, 409);
     if (conta.aDevolver > 0) throw new ErroDeRegra('devolucao_pendente', 'Há valor pago a mais: registre a devolução antes de fechar', 409);
     const naCozinha = conta.pedidos.filter((p) => p.etapa === 'aguardando' || p.etapa === 'preparo');
-    if (naCozinha.length) throw new ErroDeRegra('pedido_na_cozinha', `O pedido #${naCozinha[0]!.numero} ainda está na cozinha`, 409);
+    const naCozinhaAinda = naCozinha[0];
+    if (naCozinhaAinda) throw new ErroDeRegra('pedido_na_cozinha', `O pedido #${naCozinhaAinda.numero} ainda está na cozinha`, 409);
     for (const p of conta.pedidos.filter((x) => x.etapa === 'pronto')) {
       await trx.updateTable('pedido').set({ etapa: 'concluido', encerrado_em: instante }).where('id', '=', p.id).execute();
       await trx.insertInto('pedido_evento').values({ pedido_id: p.id, autor_id: ator.id, evento: 'Entregue ao fechar a conta' }).execute();
@@ -689,7 +690,7 @@ export async function confirmarDevolucao(db: Db, ator: Ator, devolucaoId: string
     const d = await trx.selectFrom('devolucao').selectAll().where('id', '=', devolucaoId).forUpdate().executeTakeFirst();
     if (!d) throw naoEncontrado('Devolução');
     if (d.confirmado_em) throw new ErroDeRegra('ja_confirmada', 'Esta devolução já foi confirmada', 409);
-    const ref: RefConta = d.comanda_id ? { tipo: 'comanda', id: d.comanda_id } : { tipo: 'pedido', id: d.pedido_id! };
+    const ref: RefConta = d.comanda_id ? { tipo: 'comanda', id: d.comanda_id } : { tipo: 'pedido', id: existe(d.pedido_id, 'Conta da devolução') };
     let movimentoId: string | null = null;
     if (d.meio === 'dinheiro') {
       if (!pode(ator, 'cx_proprio')) throw semPermissao('Dinheiro devolvido sai do caixa: peça a quem opera o caixa');

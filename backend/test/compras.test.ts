@@ -120,7 +120,7 @@ describe('estoque (FIN-020 a FIN-022)', () => {
   it('contagem registra esperado, contado e diferença; perda com motivo; alerta de mínimo', async () => {
     let item = await contarEstoque(db, gerente, coca, 9_000);
     expect(item).toMatchObject({ saldo: 9_000, abaixoDoMinimo: true, ultimaContagem: { por: 'Vanessa G' } });
-    item = await registrarPerda(db, gerente, coca, 1_000, 'garrafa quebrou');
+    await registrarPerda(db, gerente, coca, 1_000, 'garrafa quebrou');
     item = await contarEstoque(db, gerente, coca, 6_000);
     expect(item.saldo).toBe(6_000);
     expect(item.movimentos.map((m) => [m.tipo, m.quantidade])).toEqual([

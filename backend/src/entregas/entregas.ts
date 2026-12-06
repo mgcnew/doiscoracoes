@@ -5,7 +5,7 @@ import { pode, type Ator } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
 import type { Db } from '../db/index.ts';
 import type { Database } from '../db/schema.ts';
-import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
+import { ErroDeRegra, existe, naoEncontrado, semPermissao } from '../erros.ts';
 import { receberPagamento } from '../pagamentos/pagamentos.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
 import { listarPedidos, mudarEtapa, type PedidoDetalhe } from '../pedidos/pedidos.ts';
@@ -112,7 +112,7 @@ async function carregarPeriodo(db: Kysely<Database>, id: string, pendencias?: Pe
     .execute();
   const porEntregas = entregas.filter((e) => e.etapa === 'concluido').reduce((t, e) => t + e.remuneracao, 0);
   const ajustes = lancs.filter((l) => l.tipo === 'ajuste').map((l) => ({ id: l.id, valor: l.valor_centavos, motivo: l.motivo ?? '', autor: l.autor, em: l.lancado_em }));
-  const pagamentos = lancs.filter((l) => l.tipo === 'pagamento').map((l) => ({ id: l.id, valor: l.valor_centavos, meio: l.meio!, autor: l.autor, em: l.lancado_em }));
+  const pagamentos = lancs.filter((l) => l.tipo === 'pagamento').map((l) => ({ id: l.id, valor: l.valor_centavos, meio: existe(l.meio, 'Meio do pagamento'), autor: l.autor, em: l.lancado_em }));
   const devida = porEntregas + ajustes.reduce((t, a) => t + a.valor, 0);
   const paga = pagamentos.reduce((t, a) => t + a.valor, 0);
   const pend = pendencias ?? (await pendenciasDoEntregador(db, p.entregador_id));
@@ -324,7 +324,8 @@ export async function receberRepasse(db: Db, ator: Ator, entregadorId: string, e
     await trx.selectFrom('pessoa').select('id').where('id', '=', e.id).forUpdate().executeTakeFirst();
     if (await trx.selectFrom('repasse_entregador').select('id').where('chave', '=', d.chave).executeTakeFirst()) return;
     let pendencias = await pendenciasDoEntregador(trx, e.id);
-    if (d.pagamentos?.length) pendencias = pendencias.filter((p) => d.pagamentos!.includes(p.pagamentoId));
+    const escolhidos = d.pagamentos;
+    if (escolhidos?.length) pendencias = pendencias.filter((p) => escolhidos.includes(p.pagamentoId));
     const disponivel = pendencias.reduce((t, p) => t + p.pendente, 0);
     if (d.valor > disponivel) {
       throw new ErroDeRegra('repasse_maior', disponivel ? `${e.nome} deve ${reais(disponivel)}; o que passar disso fica com ele` : `${e.nome} não tem pendência`, 409);

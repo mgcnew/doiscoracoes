@@ -116,7 +116,7 @@ export async function saldoDeFiado(db: Kysely<Database>, ids: string[]): Promise
     .groupBy('c.id')
     .execute();
   const m = new Map<string, number>();
-  for (const x of r) m.set(x.cliente_id!, (m.get(x.cliente_id!) ?? 0) + x.valor_centavos - x.recebido);
+  for (const x of r) if (x.cliente_id) m.set(x.cliente_id, (m.get(x.cliente_id) ?? 0) + x.valor_centavos - x.recebido);
   return m;
 }
 

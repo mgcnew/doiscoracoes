@@ -5,7 +5,7 @@ import { registrarAuditoria } from '../auditoria.ts';
 import { horaLocal } from '../catalogo/preco.ts';
 import type { Db } from '../db/index.ts';
 import type { CategoriaEstoque, Database, UnidadeEstoque } from '../db/schema.ts';
-import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
+import { ErroDeRegra, existe, naoEncontrado, semPermissao } from '../erros.ts';
 import { parametro } from '../pedidos/pedidos.ts';
 
 const texto = z.string().trim().min(1);
@@ -273,7 +273,7 @@ export async function criarItemEstoque(db: Db, ator: Ator, entrada: z.input<type
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'estoque.criar_item', entidade: 'item_estoque', entidade_id: id, depois: d });
     return id;
   });
-  return (await listarEstoque(db, ator, [id]))[0]!;
+  return existe((await listarEstoque(db, ator, [id]))[0], 'Item do estoque');
 }
 
 export async function definirMinimo(db: Db, ator: Ator, itemId: string, minimo: number): Promise<ItemEstoque> {
@@ -285,7 +285,7 @@ export async function definirMinimo(db: Db, ator: Ator, itemId: string, minimo: 
     await trx.updateTable('item_estoque').set({ minimo_mil: m }).where('id', '=', itemId).execute();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'estoque.minimo', entidade: 'item_estoque', entidade_id: itemId, antes, depois: { minimo_mil: m } });
   });
-  return (await listarEstoque(db, ator, [itemId]))[0]!;
+  return existe((await listarEstoque(db, ator, [itemId]))[0], 'Item do estoque');
 }
 
 /** FIN-024: perto quando faltam `avisoDias` dias ou menos; vencida depois do dia. */
@@ -306,7 +306,7 @@ export async function definirValidade(db: Db, ator: Ator, itemId: string, valida
     await trx.updateTable('item_estoque').set({ validade: v }).where('id', '=', itemId).execute();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'estoque.validade', entidade: 'item_estoque', entidade_id: itemId, antes, depois: { validade: v } });
   });
-  return (await listarEstoque(db, ator, [itemId]))[0]!;
+  return existe((await listarEstoque(db, ator, [itemId]))[0], 'Item do estoque');
 }
 
 async function saldoDe(trx: Kysely<Database>, itemId: string): Promise<number> {
@@ -336,7 +336,7 @@ export async function contarEstoque(db: Db, ator: Ator, itemId: string, contado:
       .execute();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'estoque.contagem', entidade: 'item_estoque', entidade_id: itemId, antes: { saldo: esperado }, depois: { contado: c, diferenca: c - esperado } });
   });
-  return (await listarEstoque(db, ator, [itemId]))[0]!;
+  return existe((await listarEstoque(db, ator, [itemId]))[0], 'Item do estoque');
 }
 
 /** FIN-020: perda, quebra ou vencimento, com motivo; sem lançamento financeiro. */
@@ -349,7 +349,7 @@ export async function registrarPerda(db: Db, ator: Ator, itemId: string, quantid
     const { id } = await trx.insertInto('movimento_estoque').values({ item_id: itemId, tipo: 'perda', quantidade_mil: -q, motivo: m, autor_id: ator.id }).returning('id').executeTakeFirstOrThrow();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'estoque.perda', entidade: 'movimento_estoque', entidade_id: id, motivo: m, depois: { item: itemId, quantidade: q } });
   });
-  return (await listarEstoque(db, ator, [itemId]))[0]!;
+  return existe((await listarEstoque(db, ator, [itemId]))[0], 'Item do estoque');
 }
 
 // ── Compras (FIN-018, FIN-026, FIN-027, C-Q05, C-Q08) ──────────────────────
@@ -546,7 +546,7 @@ export async function comprarNaHora(db: Db, ator: Ator, entrada: z.input<typeof 
       .executeTakeFirstOrThrow();
     await trx
       .insertInto('conta_pagar_pagamento')
-      .values({ chave: d.chave, conta_pagar_id: id, valor_centavos: d.valor, pago_em: hoje, origem: d.origem, conta_id: d.origem === 'conta' ? d.contaId! : null, movimento_caixa_id: movimentoId, autor_id: ator.id })
+      .values({ chave: d.chave, conta_pagar_id: id, valor_centavos: d.valor, pago_em: hoje, origem: d.origem, conta_id: d.origem === 'conta' ? existe(d.contaId, 'Conta financeira') : null, movimento_caixa_id: movimentoId, autor_id: ator.id })
       .execute();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'compra.na_hora', entidade: 'conta_pagar', entidade_id: id, depois: { ...d, valor: reais(d.valor) } });
   });

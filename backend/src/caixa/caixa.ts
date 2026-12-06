@@ -407,7 +407,7 @@ export async function recebidoForaDaGaveta(db: Kysely<Database>, turno: { aberto
     .select(['meio', 'destino', (eb) => eb.fn.sum<number>('valor_centavos').as('valor')])
     .where('destino', '<>', 'caixa')
     .where('ocorrido_em', '>=', turno.abertoEm)
-    .$if(!!turno.fechadoEm, (q) => q.where('ocorrido_em', '<=', turno.fechadoEm!))
+    .$call((q) => (turno.fechadoEm ? q.where('ocorrido_em', '<=', turno.fechadoEm) : q))
     .groupBy(['meio', 'destino'])
     .execute();
   const soma = (f: (l: (typeof linhas)[number]) => boolean) => linhas.filter(f).reduce((t, l) => t + Number(l.valor), 0);

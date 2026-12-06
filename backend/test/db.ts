@@ -10,7 +10,7 @@ export function testDatabaseUrl(): string {
     // Sem .env: a variável pode vir do ambiente (CI).
   }
   // Os testes nunca chamam o Google nem a Meta de verdade, mesmo com as chaves no .env.
-  for (const k of ['GOOGLE_MAPS_CHAVE', 'WHATSAPP_TOKEN', 'WHATSAPP_NUMERO_ID']) delete process.env[k];
+  for (const k of ['GOOGLE_MAPS_CHAVE', 'WHATSAPP_TOKEN', 'WHATSAPP_NUMERO_ID']) Reflect.deleteProperty(process.env, k);
   const url = process.env.TEST_DATABASE_URL;
   if (!url) throw new Error('Defina TEST_DATABASE_URL (veja backend/.env.example)');
   if (!new URL(url).pathname.endsWith('_test')) {

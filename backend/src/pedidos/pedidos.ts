@@ -162,7 +162,7 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       ? db.selectFrom('conta_receber').select(['pedido_id', sql<number>`sum(valor_centavos)::int`.as('valor')]).where('pedido_id', 'in', avulsos).groupBy('pedido_id').execute()
       : [],
   ]);
-  const pagoEm = new Map(pagos.map((l) => [(l.comanda_id ?? l.pedido_id)!, l.pago]));
+  const pagoEm = new Map(pagos.map((l) => [l.comanda_id ?? l.pedido_id ?? '', l.pago]));
   return pedidos.map((p) => {
     const meus = itens
       .filter((i) => i.pedido_id === p.id)
