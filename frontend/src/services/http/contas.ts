@@ -11,6 +11,8 @@ interface ContaApi {
   itens: Array<{ descricao: string; quantidade: number; total: number }>;
   entregador: { nome: string } | null;
   servico: { centesimos: number; removido: { por: string | null; motivo: string } | null };
+  desconto: Conta['desconto'];
+  produtosBrutos: number;
   devido: Conta['devido'];
   ajusteServico: number;
   total: number;
@@ -34,6 +36,8 @@ function paraConta(c: ContaApi): Conta {
     itens: c.itens,
     entregador: c.entregador?.nome ?? null,
     servico: { percentual: c.servico.centesimos / 100, removido: c.servico.removido },
+    desconto: c.desconto && { tipo: c.desconto.tipo, valor: c.desconto.valor, centavos: c.desconto.centavos, motivo: c.desconto.motivo, por: c.desconto.por },
+    produtosBrutos: c.produtosBrutos,
     devido: c.devido,
     ajusteServico: c.ajusteServico,
     total: c.total,
@@ -54,6 +58,8 @@ export const httpContas: ContasService = {
   receber: async (ref, p) => paraConta(await api<ContaApi>('POST', `${base(ref)}/pagamentos`, p)),
   desfazer: async (id, motivo) => paraConta(await api<ContaApi>('POST', `/pagamentos/${id}/reverter`, { motivo })),
   removerServico: async (ref, motivo) => paraConta(await api<ContaApi>('POST', `${base(ref)}/remover-servico`, { motivo })),
+  darDesconto: async (ref, d) => paraConta(await api<ContaApi>('PUT', `${base(ref)}/desconto`, d)),
+  tirarDesconto: async (ref) => paraConta(await api<ContaApi>('DELETE', `${base(ref)}/desconto`)),
   fechar: async (ref) => paraConta(await api<ContaApi>('POST', `/contas/comanda/${ref.id}/fechar`)),
   pedirDevolucao: async (ref, d) => paraConta(await api<ContaApi>('POST', `${base(ref)}/devolucoes`, d)),
   confirmarDevolucao: async (id) => paraConta(await api<ContaApi>('POST', `/devolucoes/${id}/confirmar`)),

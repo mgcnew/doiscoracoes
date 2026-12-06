@@ -27,7 +27,7 @@ interface CartLine {
   id: string;
   q: number;
   obs: string;
-  /** Pizza montada (meio a meio, borda, desconto): nome e preço próprios, não os da lista. */
+  /** Pizza montada (meio a meio, borda): nome e preço próprios, não os da lista. */
   montado?: { nome: string; preco: number; item: ItemMontado };
   /** Comida por peso: cada pesagem é uma linha, com o produto e as gramas. */
   peso?: { ref: string; nome: string; preco: number; gramas: number };

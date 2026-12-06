@@ -45,6 +45,15 @@ export interface DevolucaoConta {
   pendente: boolean;
 }
 
+export interface DescontoConta {
+  tipo: 'valor' | 'percentual';
+  /** Centavos, ou centésimos de ponto no percentual (1000 = 10%). */
+  valor: number;
+  centavos: number;
+  motivo: string;
+  por: string | null;
+}
+
 export interface Conta {
   ref: RefConta;
   /** "Mesa 7" ou "Pedido #1050". */
@@ -55,6 +64,10 @@ export interface Conta {
   entregador: string | null;
   /** Percentual da taxa de serviço (0 quando o canal não cobra); removida a pedido do cliente. */
   servico: { percentual: number; removido: { por: string | null; motivo: string } | null };
+  /** PRC-005: desconto na conta toda, sobre os produtos; `centavos` é quanto vale hoje. */
+  desconto: DescontoConta | null;
+  /** Produtos antes do desconto da conta; `devido.produtos` já vem com ele. */
+  produtosBrutos: number;
   devido: Componentes;
   /** FIN-063: serviço já pago, com a taxa depois removida, que passou a cobrir os produtos e a entrega. */
   ajusteServico: number;
@@ -97,6 +110,9 @@ export interface ContasService {
   receber(ref: RefConta, pagamento: NovoPagamento): Promise<Conta>;
   desfazer(pagamentoId: string, motivo: string): Promise<Conta>;
   removerServico(ref: RefConta, motivo: string): Promise<Conta>;
+  /** PRC-005: desconto na conta toda (dar de novo troca o anterior). */
+  darDesconto(ref: RefConta, d: { tipo: DescontoConta['tipo']; valor: number; motivo: string }): Promise<Conta>;
+  tirarDesconto(ref: RefConta): Promise<Conta>;
   fechar(ref: RefConta): Promise<Conta>;
   pedirDevolucao(ref: RefConta, d: { valor: number; meio: PayMethod; motivo: string }): Promise<Conta>;
   confirmarDevolucao(id: string): Promise<Conta>;

@@ -33,7 +33,9 @@ test.describe('pedidos', () => {
     await page.getByRole('button', { name: 'Adicionar Pizza G calabresa' }).click();
     const dialog = page.getByRole('dialog', { name: 'Montar pizza' });
     await dialog.getByText('Meio a meio').click();
-    await dialog.getByLabel('Outra metade').selectOption({ label: 'Mussarela' });
+    // PRC-005: o sabor se acha digitando.
+    await dialog.getByLabel('Outra metade').fill('muss');
+    await page.getByRole('option', { name: 'Mussarela' }).click();
     await dialog.getByLabel('Borda').selectOption({ label: 'Borda de catupiry · R$ 10,00' });
     // Vale o sabor mais caro (calabresa R$ 64,90) mais a borda.
     await expect(dialog.getByRole('button', { name: /Adicionar à comanda · R\$ 74,90/ })).toBeVisible();

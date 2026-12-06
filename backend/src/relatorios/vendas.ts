@@ -3,6 +3,7 @@ import { horarios } from '../cardapio/cardapio.ts';
 import type { Horarios } from '../cardapio/horarios.ts';
 import { horaLocal } from '../catalogo/preco.ts';
 import type { Canal, Database } from '../db/schema.ts';
+import { repartir, valorDoDesconto, type DescontoDaConta } from '../pagamentos/alocacao.ts';
 
 /**
  * Vendas para o painel e os relatórios (FIN-058, REL-001, REL-002). Uma venda entra no dia da
@@ -55,7 +56,17 @@ export async function vendasEntre(db: Kysely<Database>, inicio: Date, fim: Date)
   const pedidos = await db
     .selectFrom('pedido as p')
     .leftJoin('comanda as c', 'c.id', 'p.comanda_id')
-    .select(['p.id', 'p.numero', 'p.canal', 'p.etapa', 'p.criado_em', 'p.taxa_entrega_centavos', sql<Date>`case when p.comanda_id is not null then c.fechada_em else p.concluido_em end`.as('conclusao')])
+    .select([
+      'p.id',
+      'p.numero',
+      'p.canal',
+      'p.etapa',
+      'p.criado_em',
+      'p.taxa_entrega_centavos',
+      'p.comanda_id',
+      sql<DescontoDaConta['tipo'] | null>`coalesce(c.desconto_tipo, p.desconto_tipo)`.as('desconto_tipo'),
+      sql<number | null>`coalesce(c.desconto_valor, p.desconto_valor)`.as('desconto_valor'),
+      sql<Date>`case when p.comanda_id is not null then c.fechada_em else p.concluido_em end`.as('conclusao')])
     .where(sql<boolean>`(case when p.comanda_id is not null then c.fechada_em else p.concluido_em end) >= ${inicio}`)
     .where(sql<boolean>`(case when p.comanda_id is not null then c.fechada_em else p.concluido_em end) < ${fim}`)
     .where('p.etapa', '<>', 'recusado')
@@ -65,9 +76,25 @@ export async function vendasEntre(db: Kysely<Database>, inicio: Date, fim: Date)
     ids.length ? db.selectFrom('pedido_item').select(['pedido_id', 'descricao', 'quantidade', 'quantidade_cancelada', 'unitario_centavos', 'desconto_centavos']).where('pedido_id', 'in', ids).execute() : [],
     ids.length ? db.selectFrom('faturamento_ajuste').select(['pedido_id', 'valor_centavos']).where('pedido_id', 'in', ids).execute() : [],
   ]);
+  const liquido = (i: (typeof itens)[number]) => (i.quantidade - i.quantidade_cancelada) * (i.unitario_centavos - i.desconto_centavos);
+  const produtosDe = new Map(pedidos.map((p) => [p.id, itens.filter((i) => i.pedido_id === p.id).reduce((t, i) => t + liquido(i), 0)]));
+  // PRC-005 (d): o desconto da conta repartido entre os pedidos dela, na proporção dos produtos.
+  const parteDoDesconto = new Map<string, number>();
+  const contas = new Map<string, typeof pedidos>();
+  for (const p of pedidos) contas.set(p.comanda_id ?? p.id, [...(contas.get(p.comanda_id ?? p.id) ?? []), p]);
+  for (const grupo of contas.values()) {
+    const p0 = grupo[0];
+    if (!p0?.desconto_tipo || !p0.desconto_valor) continue;
+    const pesos = grupo.map((p) => produtosDe.get(p.id) ?? 0);
+    const partes = repartir(valorDoDesconto(pesos.reduce((t, x) => t + x, 0), { tipo: p0.desconto_tipo, valor: p0.desconto_valor }), pesos);
+    grupo.forEach((p, i) => parteDoDesconto.set(p.id, partes[i] ?? 0));
+  }
   const vendas: Venda[] = pedidos.map((p) => {
     const meus = itens.filter((i) => i.pedido_id === p.id);
-    const atual = meus.reduce((t, i) => t + (i.quantidade - i.quantidade_cancelada) * (i.unitario_centavos - i.desconto_centavos), 0) + (p.etapa === 'cancelado' ? 0 : p.taxa_entrega_centavos);
+    const vivos = meus.filter((i) => i.quantidade > i.quantidade_cancelada);
+    const parte = parteDoDesconto.get(p.id) ?? 0;
+    const doItem = repartir(parte, vivos.map(liquido));
+    const atual = (produtosDe.get(p.id) ?? 0) - parte + (p.etapa === 'cancelado' ? 0 : p.taxa_entrega_centavos);
     const cancelado = -todosAjustes.filter((a) => a.pedido_id === p.id).reduce((t, a) => t + a.valor_centavos, 0);
     return {
       pedidoId: p.id,
@@ -77,7 +104,7 @@ export async function vendasEntre(db: Kysely<Database>, inicio: Date, fim: Date)
       turno: turnoDoHorario(h, p.criado_em),
       valor: atual + cancelado,
       // Produtos mais vendidos: o que ficou na venda (cancelamentos depois da conclusão saem daqui).
-      itens: meus.filter((i) => i.quantidade > i.quantidade_cancelada).map((i) => ({ descricao: i.descricao, quantidade: i.quantidade - i.quantidade_cancelada, total: (i.quantidade - i.quantidade_cancelada) * (i.unitario_centavos - i.desconto_centavos) })),
+      itens: vivos.map((i, n) => ({ descricao: i.descricao, quantidade: i.quantidade - i.quantidade_cancelada, total: liquido(i) - (doItem[n] ?? 0) })),
     };
   });
   const ajustes = await db

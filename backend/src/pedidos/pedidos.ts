@@ -11,7 +11,7 @@ import { periodoParaDespacho } from '../entregas/pendencias.ts';
 import { registrarAviso, registrarComanda } from '../integracoes/eventos.ts';
 import { sincronizarPedido } from '../estoque/vendas.ts';
 import { calcularTaxaEntrega, rotaDoAmbiente, type CalculaRota } from '../integracoes/rota.ts';
-import { taxaDeServico } from '../pagamentos/alocacao.ts';
+import { taxaDeServico, valorDoDesconto } from '../pagamentos/alocacao.ts';
 import { avisarPedidos } from './avisos.ts';
 
 const texto = z.string().trim().min(1);
@@ -103,7 +103,9 @@ export interface PedidoDetalhe {
   /** EST-02: distância da rota, quando a taxa veio do cálculo. */
   distanciaMetros: number | null;
   subtotal: number;
-  /** Taxa de serviço do pedido avulso (FIN-068); na mesa, a taxa é da comanda. */
+  /** PRC-005: desconto na conta do pedido avulso, sobre o subtotal; na mesa, o desconto é da comanda. */
+  descontoConta: number;
+  /** Taxa de serviço do pedido avulso (FIN-068), sobre o subtotal com desconto; na mesa, a taxa é da comanda. */
   servico: number;
   total: number;
   /** Já pago neste pedido avulso, ou na comanda inteira quando é de mesa. */
@@ -170,7 +172,8 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
         total: (i.quantidade - i.quantidade_cancelada) * (i.unitario_centavos - i.desconto_centavos),
       }));
     const subtotal = meus.reduce((t, i) => t + i.total, 0);
-    const servico = p.comanda_id || p.servico_removido_em ? 0 : taxaDeServico(subtotal, p.servico_centesimos);
+    const descontoConta = p.comanda_id || !p.desconto_tipo || !p.desconto_valor ? 0 : valorDoDesconto(subtotal, { tipo: p.desconto_tipo, valor: p.desconto_valor });
+    const servico = p.comanda_id || p.servico_removido_em ? 0 : taxaDeServico(subtotal - descontoConta, p.servico_centesimos);
     return {
       id: p.id,
       numero: p.numero,
@@ -189,8 +192,9 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       taxaEntregaManual: p.taxa_entrega_manual,
       distanciaMetros: p.distancia_metros,
       subtotal,
+      descontoConta,
       servico,
-      total: subtotal + p.taxa_entrega_centavos + servico,
+      total: subtotal - descontoConta + p.taxa_entrega_centavos + servico,
       pago: (pagoEm.get(p.comanda_id ?? p.id) ?? 0) + (consumos.find((c) => c.pedido_id === p.id)?.valor_centavos ?? 0),
       entregador: p.entregador_id && p.entregador_nome ? { id: p.entregador_id, nome: p.entregador_nome } : null,
       criadoPor: p.criado_por_nome,

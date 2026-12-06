@@ -5,7 +5,7 @@ import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { services } from '@/services';
 import type { Conta, DestinoPagamento, NovoPagamento, PagamentoConta } from '@/services/contracts/contas';
-import { PAY_LABEL, type PayMethod } from '@/domain/pagamento';
+import { PAY_LABEL, textoDoDesconto, type PayMethod } from '@/domain/pagamento';
 import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { useAtalho } from '@/lib/atalhos';
@@ -14,6 +14,7 @@ import { imprimirHtml } from '@/lib/imprimir';
 import { tem } from '@/domain/user';
 import type { Customer } from '@/domain/clientes';
 import { ClienteForm } from '../cadastros/ClienteForm';
+import { DescontoContaModal } from './DescontoConta';
 
 const METHODS: Array<{ value: PayMethod; label: string; icon: 'dinheiro' | 'pix' | 'cartao' }> = [
   { value: 'dinheiro', label: 'Dinheiro', icon: 'dinheiro' },
@@ -76,6 +77,7 @@ export function ReceberPagamentoPage() {
   const [semelhante, setSemelhante] = useState<NovoPagamento | null>(null);
   const [desfazer, setDesfazer] = useState<PagamentoConta | null>(null);
   const [tirarServico, setTirarServico] = useState(false);
+  const [descontando, setDescontando] = useState(false);
   const [devolver, setDevolver] = useState(false);
   const [fiado, setFiado] = useState(false);
   const user = useUser();
@@ -183,6 +185,8 @@ export function ReceberPagamentoPage() {
   const resumo = vivos.filter((p) => !p.revertido);
   const pendentes = conta.devolucoes.filter((d) => d.pendente);
   const ehMesa = conta.ref.tipo === 'comanda';
+  // PRC-005: o desconto manual é dado aqui, na conta toda.
+  const podeDesconto = tem(user, 'ped_desc');
   const quitada = conta.falta === 0 && conta.aDevolver === 0 && conta.totalPago > 0;
 
   return (
@@ -227,6 +231,31 @@ export function ReceberPagamentoPage() {
                 <span className="whitespace-nowrap">{brlCentavos(l.total)}</span>
               </div>
             ))}
+            {conta.desconto ? (
+              <div className="flex items-center justify-between gap-2 border-t border-line-3 py-1.5 text-14">
+                <span className="flex flex-col">
+                  <span>Desconto na conta{conta.desconto.tipo === 'percentual' && ` (${textoDoDesconto(conta.desconto)})`}</span>
+                  <span className="text-13 text-support">
+                    {conta.desconto.motivo}
+                    {conta.desconto.por && `, por ${conta.desconto.por}`}
+                  </span>
+                  {podeDesconto && !conta.fechada && (
+                    <button type="button" className="tap self-start border-0 bg-transparent p-0 text-13 font-semibold text-wine" onClick={() => setDescontando(true)}>
+                      Trocar ou tirar
+                    </button>
+                  )}
+                </span>
+                <span className="whitespace-nowrap">−{brlCentavos(conta.desconto.centavos)}</span>
+              </div>
+            ) : (
+              podeDesconto &&
+              !conta.fechada &&
+              conta.produtosBrutos > 0 && (
+                <button type="button" className="tap self-start border-0 bg-transparent py-1 text-13 font-semibold text-wine" onClick={() => setDescontando(true)}>
+                  Dar desconto na conta
+                </button>
+              )
+            )}
             {conta.devido.entrega > 0 && <Linha rotulo="Taxa de entrega" valor={conta.devido.entrega} />}
             {conta.servico.percentual > 0 && (
               <div className="flex items-center justify-between gap-2 border-t border-line-3 py-1.5 text-14">
@@ -476,6 +505,15 @@ export function ReceberPagamentoPage() {
         onClose={() => setTirarServico(false)}
         onConfirm={async (motivo) => (await acao(() => services.contas.removerServico(conta.ref, motivo), 'Taxa de serviço removida', 'Não foi possível remover.')) && setTirarServico(false)}
       />
+      {descontando && (
+        <DescontoContaModal
+          open
+          conta={conta}
+          onClose={() => setDescontando(false)}
+          onConfirm={async (d) => (await acao(() => services.contas.darDesconto(conta.ref, d), `Desconto de ${textoDoDesconto(d)} na conta`, 'Não foi possível dar o desconto.')) && setDescontando(false)}
+          onTirar={async () => (await acao(() => services.contas.tirarDesconto(conta.ref), 'Desconto tirado', 'Não foi possível tirar o desconto.')) && setDescontando(false)}
+        />
+      )}
       <FiadoModal
         open={fiado}
         valor={conta.falta}
@@ -688,7 +726,12 @@ async function imprimirCupom(conta: Conta) {
       quando: new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).format(new Date()),
       itens: conta.itens.map((i) => ({ descricao: `${i.quantidade}x ${i.descricao}`, total: i.total })),
       totais: [
-        { rotulo: 'Produtos', valor: d.produtos },
+        ...(conta.desconto
+          ? [
+              { rotulo: 'Produtos', valor: conta.produtosBrutos },
+              { rotulo: `Desconto${conta.desconto.tipo === 'percentual' ? ` (${textoDoDesconto(conta.desconto)})` : ''}`, valor: -conta.desconto.centavos },
+            ]
+          : [{ rotulo: 'Produtos', valor: d.produtos }]),
         ...(d.entrega ? [{ rotulo: 'Entrega', valor: d.entrega }] : []),
         ...(d.servico ? [{ rotulo: `Serviço (${conta.servico.percentual}%)`, valor: d.servico }] : []),
         ...(d.gorjeta ? [{ rotulo: 'Gorjeta', valor: d.gorjeta }] : []),

@@ -27,6 +27,7 @@ import * as m0025 from './0025_fotos.ts';
 import * as m0026 from './0026_cliente_bloqueado.ts';
 import * as m0027 from './0027_contagem_cega.ts';
 import * as m0028 from './0028_mesa_qr.ts';
+import * as m0029 from './0029_desconto_conta.ts';
 
 /** Lista explícita, em ordem. Uma migração nova entra aqui com o próximo número. */
 export const migrations: Record<string, Migration> = {
@@ -58,4 +59,5 @@ export const migrations: Record<string, Migration> = {
   '0026_cliente_bloqueado': m0026,
   '0027_contagem_cega': m0027,
   '0028_mesa_qr': m0028,
+  '0029_desconto_conta': m0029,
 };

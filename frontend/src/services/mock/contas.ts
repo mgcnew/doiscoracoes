@@ -11,6 +11,7 @@ interface Estado {
   pagamentos: PagamentoConta[];
   devolucoes: Conta['devolucoes'];
   servicoRemovido: { por: string; motivo: string } | null;
+  desconto: { tipo: 'valor' | 'percentual'; valor: number; motivo: string } | null;
   fechada: boolean;
 }
 
@@ -25,7 +26,7 @@ function estadoDe(numero: number): Estado {
       numero === 1049
         ? [{ id: 'p-0', meio: 'pix', destino: 'conta', valor: 8000, componentes: { produtos: 8000, entrega: 0, servico: 0, gorjeta: 0 }, troco: 0, autor: 'Rafael', hora: '20h31', lancadoDepois: false, revertido: false, reversao: false, motivo: null }]
         : [];
-    e = { pagamentos: inicial, devolucoes: [], servicoRemovido: null, fechada: false };
+    e = { pagamentos: inicial, devolucoes: [], servicoRemovido: null, desconto: null, fechada: false };
     estados.set(numero, e);
   }
   return e;
@@ -35,7 +36,10 @@ function montar(numero: number): Conta {
   const o = mockPedidos.snapshot().find((x) => x.id === numero);
   if (!o) throw new Error('Pedido não encontrado');
   const e = estadoDe(numero);
-  const produtos = Math.round(o.total * 100);
+  const produtosBrutos = Math.round(o.total * 100);
+  const d = e.desconto;
+  const centavos = !d ? 0 : Math.min(produtosBrutos, d.tipo === 'valor' ? d.valor : Math.floor((produtosBrutos * d.valor + 5_000) / 10_000));
+  const produtos = produtosBrutos - centavos;
   const percentual = o.tipo === 'mesa' ? 10 : 0;
   const servico = e.servicoRemovido ? 0 : taxaDeServico(produtos, percentual);
   const pago = { produtos: 0, entrega: 0, servico: 0, gorjeta: 0 };
@@ -52,6 +56,8 @@ function montar(numero: number): Conta {
     itens: contaLinhas(o).map((l) => ({ descricao: l.descricao, quantidade: 1, total: Math.round(l.valor * 100) })),
     entregador: o.entregador ?? null,
     servico: { percentual, removido: e.servicoRemovido },
+    desconto: d && { ...d, centavos, por: 'Valdeci' },
+    produtosBrutos,
     devido: { produtos, entrega: 0, servico, gorjeta: pago.gorjeta },
     ajusteServico: e.servicoRemovido ? Math.min(pago.servico, Math.max(0, produtos - pago.produtos)) : 0,
     total,
@@ -108,6 +114,14 @@ export const mockContas: ContasService = {
   },
   async removerServico(ref, motivo) {
     estadoDe(numeroDe(ref)).servicoRemovido = { por: 'Rafael', motivo };
+    return montar(numeroDe(ref));
+  },
+  async darDesconto(ref, d) {
+    estadoDe(numeroDe(ref)).desconto = d;
+    return montar(numeroDe(ref));
+  },
+  async tirarDesconto(ref) {
+    estadoDe(numeroDe(ref)).desconto = null;
     return montar(numeroDe(ref));
   },
   async fechar(ref) {

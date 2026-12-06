@@ -8,7 +8,7 @@ import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
 import { saldoDeFiado } from '../clientes/clientes.ts';
 import { buscarPedido, parametro, type PedidoDetalhe } from '../pedidos/pedidos.ts';
-import { alocarProporcional, COM_SALDO, somar, taxaDeServico, zerados, type ComponenteComSaldo, type Componentes } from './alocacao.ts';
+import { alocarProporcional, COM_SALDO, somar, taxaDeServico, valorDoDesconto, zerados, type ComponenteComSaldo, type Componentes } from './alocacao.ts';
 
 const texto = z.string().trim().min(1);
 
@@ -66,6 +66,13 @@ export interface Conta {
   itens: Array<{ pedido: number; descricao: string; quantidade: number; total: number }>;
   entregador: { id: string; nome: string } | null;
   servico: { centesimos: number; removido: { em: Date; por: string | null; motivo: string } | null };
+  /**
+   * PRC-005: desconto na conta toda, sobre os produtos. `valor` em centavos ou centésimos de ponto;
+   * `centavos` é o que ele vale hoje (o % acompanha os itens lançados depois).
+   */
+  desconto: { tipo: 'valor' | 'percentual'; valor: number; centavos: number; motivo: string; por: string | null; em: Date } | null;
+  /** Os produtos antes do desconto da conta; `devido.produtos` já vem com ele. */
+  produtosBrutos: number;
   /** O que a conta cobra por componente; a gorjeta é o que já foi pago como gorjeta. */
   devido: Componentes;
   /** O pago por componente, já com o ajuste da taxa de serviço removida (FIN-063). */
@@ -101,8 +108,9 @@ async function cabecalho(db: Kysely<Database>, ref: RefConta) {
     const c = await db
       .selectFrom('comanda')
       .leftJoin('pessoa', 'pessoa.id', 'comanda.servico_removido_por')
+      .leftJoin('pessoa as dp', 'dp.id', 'comanda.desconto_por')
       .selectAll('comanda')
-      .select('pessoa.nome as removido_por_nome')
+      .select(['pessoa.nome as removido_por_nome', 'dp.nome as desconto_por_nome'])
       .where('comanda.id', '=', ref.id)
       .executeTakeFirst();
     if (!c) throw naoEncontrado('Comanda');
@@ -112,8 +120,9 @@ async function cabecalho(db: Kysely<Database>, ref: RefConta) {
   const p = await db
     .selectFrom('pedido')
     .leftJoin('pessoa', 'pessoa.id', 'pedido.servico_removido_por')
+    .leftJoin('pessoa as dp', 'dp.id', 'pedido.desconto_por')
     .selectAll('pedido')
-    .select('pessoa.nome as removido_por_nome')
+    .select(['pessoa.nome as removido_por_nome', 'dp.nome as desconto_por_nome'])
     .where('pedido.id', '=', ref.id)
     .executeTakeFirst();
   if (!p) throw naoEncontrado('Pedido');
@@ -148,11 +157,18 @@ export async function buscarConta(db: Kysely<Database>, ref: RefConta): Promise<
 
   // MES-001: na mesa, o pedido feito pelo QR só entra na conta depois que a equipe confirma.
   const vivos = pedidos.filter((p) => p.etapa !== 'recusado' && p.etapa !== 'cancelado' && !(ref.tipo === 'comanda' && p.etapa === 'aguardando'));
-  const produtos = vivos.reduce((t, p) => t + p.subtotal, 0);
+  const produtosBrutos = vivos.reduce((t, p) => t + p.subtotal, 0);
   const entrega = vivos.reduce((t, p) => t + p.taxaEntrega, 0);
   const removido = h.linha.servico_removido_em
     ? { em: h.linha.servico_removido_em, por: h.linha.removido_por_nome, motivo: h.linha.servico_removido_motivo ?? '' }
     : null;
+  // PRC-005: o desconto da conta sai dos produtos, e a taxa de serviço é sobre o que sobra (C-Q12).
+  const l = h.linha;
+  const desconto =
+    l.desconto_tipo && l.desconto_valor && l.desconto_em
+      ? { tipo: l.desconto_tipo, valor: l.desconto_valor, centavos: valorDoDesconto(produtosBrutos, { tipo: l.desconto_tipo, valor: l.desconto_valor }), motivo: l.desconto_motivo ?? '', por: l.desconto_por_nome, em: l.desconto_em }
+      : null;
+  const produtos = produtosBrutos - (desconto?.centavos ?? 0);
   const servico = removido ? 0 : taxaDeServico(produtos, h.linha.servico_centesimos);
 
   const revertidos = new Set(pags.map((p) => p.reverte_id).filter(Boolean));
@@ -219,6 +235,8 @@ export async function buscarConta(db: Kysely<Database>, ref: RefConta): Promise<
     ),
     entregador: pedidos[0]?.canal === 'delivery' ? pedidos[0].entregador : null,
     servico: { centesimos: h.linha.servico_centesimos, removido },
+    desconto,
+    produtosBrutos,
     devido,
     pago,
     ajusteServico,
@@ -536,6 +554,76 @@ export async function removerServico(db: Db, ator: Ator, ref: RefConta, motivo: 
       entidade_id: ref.id,
       motivo: m,
       antes: { servico: conta.devido.servico, servicoPago: conta.pago.servico },
+    });
+  });
+  avisarPedidos();
+  return buscarConta(db, ref);
+}
+
+export const descontoDaContaSchema = z.object({
+  tipo: z.enum(['valor', 'percentual']),
+  /** Centavos, ou centésimos de ponto no percentual (1000 = 10%). */
+  valor: z.number().int().min(1),
+  motivo: texto,
+});
+
+/**
+ * PRC-005: desconto na conta toda (mesa ou pedido avulso), em R$ ou %, sobre os produtos, com
+ * motivo. Vale com a conta aberta, mesmo com pagamentos feitos: o pago acima do novo total fica a
+ * devolver. Dar de novo troca o anterior; tudo fica na auditoria.
+ */
+export async function darDesconto(db: Db, ator: Ator, ref: RefConta, entrada: z.input<typeof descontoDaContaSchema>, instante = new Date()): Promise<Conta> {
+  if (!pode(ator, 'ped_desc')) throw semPermissao('Você não tem permissão para dar desconto');
+  const d = descontoDaContaSchema.parse(entrada);
+  if (d.tipo === 'percentual' && d.valor > 10_000) throw new ErroDeRegra('desconto_invalido', 'O desconto vai até 100%');
+  await db.transaction().execute(async (trx) => {
+    const estado = await travarConta(trx, ref);
+    if (estado.fechada) throw new ErroDeRegra('conta_fechada', 'Esta conta já foi fechada', 409);
+    if (estado.encerrado) throw new ErroDeRegra('etapa_invalida', 'Este pedido foi cancelado ou recusado', 409);
+    const conta = await buscarConta(trx, ref);
+    if (conta.produtosBrutos <= 0) throw new ErroDeRegra('sem_produtos', 'A conta não tem produtos para dar desconto');
+    if (d.tipo === 'valor' && d.valor > conta.produtosBrutos) throw new ErroDeRegra('desconto_invalido', `O desconto passa dos produtos (${(conta.produtosBrutos / 100).toFixed(2).replace('.', ',')})`);
+    const valores = { desconto_tipo: d.tipo, desconto_valor: d.valor, desconto_motivo: d.motivo, desconto_por: ator.id, desconto_em: instante };
+    if (ref.tipo === 'comanda') await trx.updateTable('comanda').set(valores).where('id', '=', ref.id).execute();
+    else {
+      await trx.updateTable('pedido').set(valores).where('id', '=', ref.id).execute();
+      const texto_ = d.tipo === 'valor' ? `R$ ${(d.valor / 100).toFixed(2).replace('.', ',')}` : `${String(d.valor / 100).replace('.', ',')}%`;
+      await trx.insertInto('pedido_evento').values({ pedido_id: ref.id, autor_id: ator.id, evento: `Desconto na conta: ${texto_} (${d.motivo})` }).execute();
+    }
+    await registrarAuditoria(trx, {
+      autor_id: ator.id,
+      acao: 'conta.desconto',
+      entidade: ref.tipo,
+      entidade_id: ref.id,
+      motivo: d.motivo,
+      antes: conta.desconto ? { tipo: conta.desconto.tipo, valor: conta.desconto.valor, centavos: conta.desconto.centavos } : null,
+      depois: { tipo: d.tipo, valor: d.valor },
+    });
+  });
+  avisarPedidos();
+  return buscarConta(db, ref);
+}
+
+/** PRC-005 (c): tirar o desconto da conta, enquanto ela está aberta. */
+export async function tirarDesconto(db: Db, ator: Ator, ref: RefConta): Promise<Conta> {
+  if (!pode(ator, 'ped_desc')) throw semPermissao('Você não tem permissão para mudar o desconto');
+  await db.transaction().execute(async (trx) => {
+    const estado = await travarConta(trx, ref);
+    if (estado.fechada) throw new ErroDeRegra('conta_fechada', 'Esta conta já foi fechada', 409);
+    const conta = await buscarConta(trx, ref);
+    if (!conta.desconto) throw new ErroDeRegra('sem_desconto', 'Esta conta não tem desconto', 409);
+    const valores = { desconto_tipo: null, desconto_valor: null, desconto_motivo: null, desconto_por: null, desconto_em: null };
+    if (ref.tipo === 'comanda') await trx.updateTable('comanda').set(valores).where('id', '=', ref.id).execute();
+    else {
+      await trx.updateTable('pedido').set(valores).where('id', '=', ref.id).execute();
+      await trx.insertInto('pedido_evento').values({ pedido_id: ref.id, autor_id: ator.id, evento: 'Desconto na conta tirado' }).execute();
+    }
+    await registrarAuditoria(trx, {
+      autor_id: ator.id,
+      acao: 'conta.tirar_desconto',
+      entidade: ref.tipo,
+      entidade_id: ref.id,
+      antes: { tipo: conta.desconto.tipo, valor: conta.desconto.valor, centavos: conta.desconto.centavos, motivo: conta.desconto.motivo },
     });
   });
   avisarPedidos();

@@ -185,6 +185,12 @@ export interface ComandaTable {
   servico_removido_em: Date | null;
   servico_removido_por: string | null;
   servico_removido_motivo: string | null;
+  /** PRC-005: desconto na conta toda, em R$ (centavos) ou % (centésimos de ponto). */
+  desconto_tipo: 'valor' | 'percentual' | null;
+  desconto_valor: number | null;
+  desconto_motivo: string | null;
+  desconto_por: string | null;
+  desconto_em: Date | null;
 }
 
 export type EtapaPedido = 'aguardando' | 'preparo' | 'pronto' | 'entrega' | 'concluido' | 'recusado' | 'cancelado';
@@ -230,6 +236,12 @@ export interface PedidoTable {
   servico_removido_em: Date | null;
   servico_removido_por: string | null;
   servico_removido_motivo: string | null;
+  /** PRC-005: desconto na conta do pedido avulso (na mesa, fica na comanda). */
+  desconto_tipo: 'valor' | 'percentual' | null;
+  desconto_valor: number | null;
+  desconto_motivo: string | null;
+  desconto_por: string | null;
+  desconto_em: Date | null;
 }
 
 export interface PedidoItemTable {

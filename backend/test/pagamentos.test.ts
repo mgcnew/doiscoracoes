@@ -4,19 +4,22 @@ import type { Ator } from '../src/acesso/permissoes.ts';
 import { abrirCaixa, situacaoDoCaixa } from '../src/caixa/caixa.ts';
 import { criarCategoria, criarProduto } from '../src/catalogo/catalogo.ts';
 import { createDb } from '../src/db/index.ts';
-import { alocarProporcional, taxaDeServico } from '../src/pagamentos/alocacao.ts';
+import { alocarProporcional, repartir, taxaDeServico, valorDoDesconto } from '../src/pagamentos/alocacao.ts';
 import {
   buscarConta,
   confirmarDevolucao,
   contaDoPedido,
+  darDesconto,
   fecharComanda,
   pedirDevolucao,
   receberPagamento,
   removerServico,
   reverterPagamento,
+  tirarDesconto,
   type RefConta,
 } from '../src/pagamentos/pagamentos.ts';
-import { cancelarPedido, criarPedido, mesas, mudarEtapa, transferirMesa } from '../src/pedidos/pedidos.ts';
+import { buscarPedido, cancelarPedido, criarPedido, mesas, mudarEtapa, transferirMesa } from '../src/pedidos/pedidos.ts';
+import { vendasEntre } from '../src/relatorios/vendas.ts';
 import { limparBanco, testDatabaseUrl } from './db.ts';
 
 const db = createDb(testDatabaseUrl());
@@ -245,6 +248,68 @@ describe('remover a taxa de serviço (FIN-003, FIN-063)', () => {
     await receberPagamento(db, rafael, ref, { chave: chave(), meio: 'dinheiro', valor: 11000 });
     const conta = await removerServico(db, rafael, ref, 'cliente reclamou');
     expect(conta).toMatchObject({ ajusteServico: 0, aDevolver: 1000, pago: { produtos: 10000, servico: 1000 }, saldo: { servico: -1000 } });
+  });
+});
+
+describe('desconto na conta (PRC-005)', () => {
+  it('regras puras: R$ até os produtos, % arredondado, divisão proporcional fechando o valor', () => {
+    expect(valorDoDesconto(10000, { tipo: 'valor', valor: 15000 })).toBe(10000);
+    expect(valorDoDesconto(4990, { tipo: 'percentual', valor: 1000 })).toBe(499);
+    expect(repartir(100, [1, 1, 1])).toEqual([34, 33, 33]);
+    expect(repartir(500, [0, 0])).toEqual([0, 0]);
+  });
+
+  it('sai dos produtos e a taxa de serviço é recalculada; só quem pode dar desconto, com motivo', async () => {
+    const ref = await mesaDeCem();
+    await expect(darDesconto(db, rafael, ref, { tipo: 'valor', valor: 1000, motivo: 'cliente antigo' })).rejects.toMatchObject({ code: 'sem_permissao' });
+    await expect(darDesconto(db, dono, ref, { tipo: 'valor', valor: 1000, motivo: ' ' })).rejects.toThrow();
+    await expect(darDesconto(db, dono, ref, { tipo: 'valor', valor: 10001, motivo: 'x' })).rejects.toMatchObject({ code: 'desconto_invalido' });
+    await expect(darDesconto(db, dono, ref, { tipo: 'percentual', valor: 10001, motivo: 'x' })).rejects.toMatchObject({ code: 'desconto_invalido' });
+    const conta = await darDesconto(db, dono, ref, { tipo: 'valor', valor: 1000, motivo: 'cliente antigo' });
+    expect(conta).toMatchObject({ produtosBrutos: 10000, devido: { produtos: 9000, servico: 900 }, total: 9900, desconto: { tipo: 'valor', centavos: 1000, motivo: 'cliente antigo', por: 'Valdeci' } });
+    // Dar de novo troca; em %, acompanha o que for lançado depois.
+    await darDesconto(db, dono, ref, { tipo: 'percentual', valor: 1000, motivo: 'aniversário' });
+    await criarPedido(db, camila, { canal: 'salao', mesa: 7, itens: [{ quantidade: 1, sabores: [prato] }] });
+    expect(await buscarConta(db, ref)).toMatchObject({ produtosBrutos: 20000, devido: { produtos: 18000, servico: 1800 }, total: 19800, desconto: { centavos: 2000 } });
+    const sem = await tirarDesconto(db, dono, ref);
+    expect(sem).toMatchObject({ desconto: null, total: 22000 });
+    await expect(tirarDesconto(db, dono, ref)).rejects.toMatchObject({ code: 'sem_desconto' });
+  });
+
+  it('com a conta já paga, o que passa do novo total fica a devolver; conta fechada não muda', async () => {
+    await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 0 });
+    const ref = await mesaDeCem();
+    const paga = await receberPagamento(db, rafael, ref, { chave: chave(), meio: 'dinheiro', valor: 11000 });
+    const conta = await darDesconto(db, dono, ref, { tipo: 'percentual', valor: 1000, motivo: 'demora na cozinha' });
+    expect(conta).toMatchObject({ total: 9900, falta: 0, aDevolver: 1100 });
+    await tirarDesconto(db, dono, ref);
+    await mudarEtapa(db, rafael, paga.pedidos[0]!.id, 'pronto');
+    await fecharComanda(db, rafael, ref.id);
+    await expect(darDesconto(db, dono, ref, { tipo: 'valor', valor: 100, motivo: 'x' })).rejects.toMatchObject({ code: 'conta_fechada' });
+  });
+
+  it('pedido avulso: o total do pedido já vem com o desconto (o entregador cobra o valor certo)', async () => {
+    const p = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Sônia', itens: [{ quantidade: 2, sabores: [coca] }] });
+    const ref: RefConta = { tipo: 'pedido', id: p.id };
+    expect(await darDesconto(db, dono, ref, { tipo: 'valor', valor: 500, motivo: 'garrafa amassada' })).toMatchObject({ total: 2300 });
+    const depois = await buscarPedido(db, p.id);
+    expect(depois).toMatchObject({ subtotal: 2800, descontoConta: 500, total: 2300 });
+    expect(depois.eventos.at(-1)?.evento).toBe('Desconto na conta: R$ 5,00 (garrafa amassada)');
+  });
+
+  it('nos relatórios, o desconto é repartido entre os pedidos e itens da mesa', async () => {
+    await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 0 });
+    const inicio = new Date(Date.now() - 60_000);
+    const ref = await mesaDeCem(4);
+    await criarPedido(db, camila, { canal: 'salao', mesa: 4, itens: [{ quantidade: 1, sabores: [coca] }] });
+    const conta = await darDesconto(db, dono, ref, { tipo: 'valor', valor: 1140, motivo: 'cliente antigo' });
+    await receberPagamento(db, rafael, ref, { chave: chave(), meio: 'pix', valor: conta.falta });
+    for (const p of conta.pedidos) await mudarEtapa(db, rafael, p.id, 'pronto');
+    await fecharComanda(db, rafael, ref.id);
+    const { vendas } = await vendasEntre(db, inicio, new Date(Date.now() + 60_000));
+    // R$ 100 + R$ 14 com R$ 11,40 de desconto: R$ 10 e R$ 1,40 (10% de cada).
+    expect(vendas.map((v) => v.valor).sort((a, b) => a - b)).toEqual([1260, 9000]);
+    expect(vendas.flatMap((v) => v.itens.map((i) => i.total)).sort((a, b) => a - b)).toEqual([1260, 9000]);
   });
 });
 

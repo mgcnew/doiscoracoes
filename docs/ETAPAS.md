@@ -59,6 +59,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 03/12/2026 | — | Horários (HOR-001): produto de outro turno some do cardápio digital e fica marcado para a equipe; feriados e datas especiais em Configurações → Horários; aviso no cardápio dos próximos 7 dias |
 | 04/12/2026 | — | Comida por peso (VEN-001): produto por peso com preço do quilo; o peso é digitado por quem pesa, na mesa do garçom, no Novo pedido ou no caixa; o prato não vai para a cozinha. A mesa do garçom passa a acrescentar qualquer categoria. Telas do celular: tabelas em cartões e filtros em listas suspensas |
 | 05/12/2026 | — | QR Code na mesa (MES-001): cada mesa com seu QR para imprimir em Configurações → Mesas (o proprietário troca o código se a foto vazar); o cliente pede, chama o garçom, pede e vê a conta e simula a divisão; o pedido espera a equipe confirmar e só então vai para a cozinha e a Celark; avisos com som em qualquer tela para garçons e caixa, e quem chega depois vê quem já assumiu, confirmou ou recusou. O QR do cardápio digital também passa a ser impresso pela tela |
+| 05/12/2026 | — | Desconto na conta (PRC-005): o desconto manual sai do Novo pedido e da montagem da pizza e passa ao Receber pagamento, na conta toda (mesa ou pedido avulso), em R$ ou %, com motivo; a taxa de serviço é recalculada, o que já foi pago acima do novo total fica a devolver, pode ser trocado ou tirado com a conta aberta e entra repartido nos relatórios. Sabor da pizza (e a outra metade) se acha digitando no Montar pizza |
 
 ## Pendências deixadas pelas etapas
 
@@ -69,7 +70,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 5 | ~~"Onde aparece" da promoção (banner, etiqueta ou aviso ao abrir o cardápio)~~ — decidido em 05/12/2026 (PRC-004 e): o selo da oferta no cardápio digital mostra o nome da promoção | — |
 | 5 | ~~Novo pedido e Mesas usam a lista antiga~~ — com a API, leem o catálogo único por um adaptador (uma linha por pizza e tamanho). O cardápio do cliente continua na lista antiga | Etapa 11 |
 | 6b | ~~Na tela: transferir só um item para outra mesa e acrescentar itens em pedido de balcão ou delivery já enviado~~ — feito em 04/12/2026 (PED-002, `30f649c`): "Levar para outra mesa" em cada item da mesa e "Acrescentar itens" no quadro | — |
-| 6b | Desconto em bebidas e itens de preço único (hoje só no Montar pizza; o backend já aceita) | Quando a equipe pedir, ou na etapa 12 |
+| 6b | ~~Desconto em bebidas e itens de preço único~~ — resolvido em 05/12/2026 de outro jeito (PRC-005): o desconto passou a ser dado na conta toda, no Receber pagamento | — |
 | 6a | ~~Cliente do delivery é digitado a cada pedido~~ — feito em 03/12/2026: o telefone acha o cliente e os endereços; telefone novo vira cadastro (CLI-001) | — |
 | 7a | ~~Despesa paga no caixa ainda não aparece no Financeiro~~ — feito na 9a (Despesas do mês) | — |
 | 7a | ~~Lançamento posterior (FIN-067) existe no backend; falta o campo de horário real na tela~~ — feito no Receber pagamento; nos movimentos do caixa ainda falta o campo | Quando a equipe pedir |

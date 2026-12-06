@@ -1,3 +1,5 @@
+import { brlCentavos } from '@/lib/format';
+
 /** Recebimento de pagamento de um pedido: regras puras, em centavos para evitar erro de arredondamento. */
 
 export type PayMethod = 'dinheiro' | 'pix' | 'credito' | 'debito' | 'vale';
@@ -78,4 +80,9 @@ export function alocarProporcional(valor: number, saldos: Saldos): Saldos {
   }
   for (const p of partes) r[p.k] = p.base;
   return r;
+}
+
+/** PRC-005: o desconto da conta como foi dado, "R$ 10,00" ou "10%" (valor em centavos ou centésimos de ponto). */
+export function textoDoDesconto(d: { tipo: 'valor' | 'percentual'; valor: number }): string {
+  return d.tipo === 'valor' ? brlCentavos(d.valor) : `${String(d.valor / 100).replace('.', ',')}%`;
 }

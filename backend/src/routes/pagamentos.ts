@@ -5,11 +5,13 @@ import {
   buscarConta,
   confirmarDevolucao,
   contaDoPedido,
+  darDesconto,
   fecharComanda,
   pedirDevolucao,
   receberPagamento,
   removerServico,
   reverterPagamento,
+  tirarDesconto,
 } from '../pagamentos/pagamentos.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 
@@ -30,6 +32,9 @@ export function rotasPagamentos(app: FastifyInstance, db: Db): void {
   app.post('/contas/:tipo/:id/remover-servico', auth, async (request) =>
     removerServico(db, ator(request), contaSchema.parse(request.params), motivoSchema.parse(request.body).motivo),
   );
+  // PRC-005: desconto na conta toda, no Receber pagamento.
+  app.put('/contas/:tipo/:id/desconto', auth, async (request) => darDesconto(db, ator(request), contaSchema.parse(request.params), request.body as never));
+  app.delete('/contas/:tipo/:id/desconto', auth, async (request) => tirarDesconto(db, ator(request), contaSchema.parse(request.params)));
   app.post('/contas/comanda/:id/fechar', auth, async (request) => fecharComanda(db, ator(request), idSchema.parse(request.params).id));
   app.post('/contas/:tipo/:id/devolucoes', auth, async (request, reply) =>
     reply.code(201).send(await pedirDevolucao(db, ator(request), contaSchema.parse(request.params), request.body as never)),

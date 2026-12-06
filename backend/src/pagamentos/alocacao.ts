@@ -49,3 +49,36 @@ export function alocarProporcional(valor: number, saldos: Record<ComponenteComSa
   for (const p of partes) r[p.k] = p.base;
   return r;
 }
+
+export interface DescontoDaConta {
+  tipo: 'valor' | 'percentual';
+  /** Centavos, ou centésimos de ponto no percentual (1000 = 10%). */
+  valor: number;
+}
+
+/** PRC-005: o desconto da conta em centavos, sobre os produtos; nunca passa deles. */
+export function valorDoDesconto(produtos: number, d: DescontoDaConta | null): number {
+  if (!d || produtos <= 0) return 0;
+  const v = d.tipo === 'valor' ? d.valor : Math.floor((produtos * d.valor + 5_000) / 10_000);
+  return Math.min(produtos, Math.max(0, v));
+}
+
+/**
+ * PRC-005 (d): reparte `valor` na proporção dos `pesos`, com os centavos que sobram indo para os
+ * maiores restos. A soma é sempre `valor` (quando há peso).
+ */
+export function repartir(valor: number, pesos: number[]): number[] {
+  const total = pesos.reduce((t, p) => t + Math.max(0, p), 0);
+  if (valor <= 0 || total <= 0) return pesos.map(() => 0);
+  const partes = pesos.map((p, i) => {
+    const exato = (valor * Math.max(0, p)) / total;
+    return { i, base: Math.floor(exato), resto: exato - Math.floor(exato) };
+  });
+  let sobra = valor - partes.reduce((t, p) => t + p.base, 0);
+  for (const p of [...partes].sort((a, b) => b.resto - a.resto || a.i - b.i)) {
+    if (sobra === 0) break;
+    p.base += 1;
+    sobra -= 1;
+  }
+  return partes.map((p) => p.base);
+}

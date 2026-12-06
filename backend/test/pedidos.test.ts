@@ -92,6 +92,9 @@ describe('criar pedido', () => {
     const p = await criarPedido(db, dono, { canal: 'balcao', itens: [item] }, noite);
     expect(p.itens[0]).toMatchObject({ unitario: 6490, desconto: 649, total: 5841, descontoMotivo: 'cliente antigo' });
     await expect(criarPedido(db, dono, { canal: 'balcao', itens: [{ ...item, desconto: { tipo: 'valor', valor: 100, motivo: ' ' } }] }, noite)).rejects.toThrow();
+    // Bebida e item de preço único (sem tamanho): o mesmo desconto por unidade.
+    const bebida = await criarPedido(db, dono, { canal: 'balcao', itens: [{ ...coca(2), tamanhoId: null, complementos: [], desconto: { tipo: 'valor', valor: 200, motivo: 'troca de garrafa' } }] }, noite);
+    expect(bebida.itens[0]).toMatchObject({ unitario: 1400, desconto: 200, total: 2400, descontoMotivo: 'troca de garrafa' });
   });
 
   it('delivery: nome, endereço e taxa informada pela equipe, marcada como manual (FIN-040)', async () => {
