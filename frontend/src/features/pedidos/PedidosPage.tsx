@@ -66,6 +66,7 @@ function PedidosPageConteudo() {
     if (!services.auth.demo && o.tipo === 'delivery' && o.stage === 'pronto') return setDespachando(o);
     const step = nextStep(o);
     if (!step) return;
+    if (step.irPara) return navigate(step.irPara);
     const before = { stage: o.stage, tempo: o.tempo, quem: o.quem, entregador: o.entregador };
     try {
       await services.pedidos.update(o.id, step.patch);
@@ -287,7 +288,8 @@ function OrderCard({ order: o, onAdvance, onRefuse, onCancel, onAlterar }: { ord
   const extras: Extra[] = [];
   if (onAlterar) extras.push({ chave: 'alterar', rotulo: 'Alterar o pedido', icone: 'config', acao: onAlterar });
   if (o.tipo === 'mesa' && o.mesa != null) extras.push({ chave: 'mesa', rotulo: 'Abrir a mesa', icone: 'mesas', para: `/mesas/${o.mesa}` });
-  if (o.tipo === 'mesa' && (o.stage === 'preparo' || o.stage === 'pronto')) extras.push({ chave: 'pagar', rotulo: 'Receber pagamento', icone: 'dinheiro', para: `/pedidos/${o.id}/pagamento` });
+  // Mesa e balcão (PED-003) recebem pelo cartão; sem repetir quando a ação principal já é receber.
+  if (o.tipo !== 'delivery' && (o.stage === 'preparo' || o.stage === 'pronto') && !step?.irPara) extras.push({ chave: 'pagar', rotulo: o.falta === 0 ? 'Ver a conta' : 'Receber pagamento', icone: 'dinheiro', para: `/pedidos/${o.id}/pagamento` });
   if (o.stage === 'preparo' || o.stage === 'pronto') extras.push({ chave: 'imprimir', rotulo: 'Reimprimir comanda', icone: 'imprimir', acao: () => void reimprimir(o) });
   if (onCancel) extras.push({ chave: 'cancelar', rotulo: 'Cancelar pedido', icone: 'lixeira', acao: onCancel, perigo: true });
   const listaId = `mais-${o.id}`;

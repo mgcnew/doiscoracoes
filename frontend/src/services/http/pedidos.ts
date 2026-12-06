@@ -22,6 +22,8 @@ interface PedidoApi {
   total: number;
   /** Já pago no pedido avulso, ou na comanda inteira quando é de mesa. */
   pago: number;
+  /** FIN-005: deixado no fiado do pedido avulso. */
+  fiado: number;
   /** FIN-035: pagamento escolhido no cardápio (intenção). */
   pagamentoIntencao?: string | null;
   entregador: { id: string; nome: string } | null;
@@ -50,6 +52,7 @@ const TIPO: Record<PedidoApi['canal'], OrderType> = { salao: 'mesa', balcao: 'ba
 function situacaoDoPagamento(p: PedidoApi): string {
   if (p.canal === 'salao') return p.pago > 0 ? `${brlCentavos(p.pago)} já pagos na mesa` : 'Paga ao fechar a mesa';
   if (p.pago >= p.total && p.total > 0) return 'Pago';
+  if (p.fiado > 0 && p.pago + p.fiado >= p.total) return p.pago > 0 ? `Pago ${brlCentavos(p.pago)}, resto no fiado` : 'No fiado';
   if (p.pago > 0) return `Pago ${brlCentavos(p.pago)}, falta ${brlCentavos(p.total - p.pago)}`;
   if (p.pagamentoIntencao) return `A receber: ${p.pagamentoIntencao.charAt(0).toLowerCase()}${p.pagamentoIntencao.slice(1)}`;
   return p.taxaEntrega ? `A receber, taxa ${brlCentavos(p.taxaEntrega)}` : 'A receber';
@@ -99,6 +102,8 @@ export function paraOrder(p: PedidoApi): Order {
     ...(p.alteradoEm && { alterado: true }),
     pag: situacaoDoPagamento(p),
     total: p.total / 100,
+    // PED-003: balcão e retirada só saem como retirados quitados.
+    ...((p.canal === 'balcao' || p.canal === 'retirada') && { falta: Math.max(0, p.total - p.pago - p.fiado) }),
     ...(p.entregador && { entregador: p.entregador.nome, entregadorId: p.entregador.id }),
     timeline: p.eventos.map((e) => ({ hora: hora(e.em), evento: e.autor ? `${e.evento} (${e.autor})` : e.evento })),
     canal: p.canal,

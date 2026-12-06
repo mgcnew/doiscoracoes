@@ -60,6 +60,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 04/12/2026 | — | Comida por peso (VEN-001): produto por peso com preço do quilo; o peso é digitado por quem pesa, na mesa do garçom, no Novo pedido ou no caixa; o prato não vai para a cozinha. A mesa do garçom passa a acrescentar qualquer categoria. Telas do celular: tabelas em cartões e filtros em listas suspensas |
 | 05/12/2026 | — | QR Code na mesa (MES-001): cada mesa com seu QR para imprimir em Configurações → Mesas (o proprietário troca o código se a foto vazar); o cliente pede, chama o garçom, pede e vê a conta e simula a divisão; o pedido espera a equipe confirmar e só então vai para a cozinha e a Celark; avisos com som em qualquer tela para garçons e caixa, e quem chega depois vê quem já assumiu, confirmou ou recusou. O QR do cardápio digital também passa a ser impresso pela tela |
 | 05/12/2026 | — | Desconto na conta (PRC-005): o desconto manual sai do Novo pedido e da montagem da pizza e passa ao Receber pagamento, na conta toda (mesa ou pedido avulso), em R$ ou %, com motivo; a taxa de serviço é recalculada, o que já foi pago acima do novo total fica a devolver, pode ser trocado ou tirado com a conta aberta e entra repartido nos relatórios. Sabor da pizza (e a outra metade) se acha digitando no Montar pizza |
+| 05/12/2026 | — | Retirada só com a conta quitada (PED-003): pedido de balcão ou retirada não sai como retirado com valor em aberto (o servidor recusa); no quadro, o botão vira "Receber pagamento" e a tela de receber oferece "Marcar como retirado" depois de pago; atalho "Receber pagamento" no cartão de balcão, como na mesa |
 
 ## Pendências deixadas pelas etapas
 
@@ -115,5 +116,6 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | FUN | ~~Backup da pasta de documentos (volume `arquivos`) junto com o banco~~ — feito em 05/12/2026 (EST-07a: o backup leva o banco, as fotos e os documentos). Falta o envio diário ao Google Drive (EST-07); "anexar comprovante" de despesa (9a) pode usar o mesmo armazenamento | Etapa 13 |
 | FUN | Editar nome, função e celular pela tela de Funcionários (hoje pela tela de Usuários e permissões, só para quem tem acesso) e reativar desligado | Quando a equipe pedir |
 | DES | Saldo das contas financeiras somado no banco (hoje o extrato inteiro é lido e somado na API, em paralelo); só pesa com muito histórico | Quando a equipe sentir lentidão no Financeiro |
+| DES | Lint do backend com 27 erros antigos (`!` fora dos testes e uma atribuição sem uso em `test/compras.test.ts`); `npm run check` para no lint | Próxima limpeza |
 | DES | Relatórios de período longo (até um ano) somados no banco em vez de levar os pedidos à memória | Quando a equipe sentir lentidão nos Relatórios |
 | 13 | No servidor: compressão gzip/brotli, cache longo para os arquivos com hash do frontend, HTTP/2; publicar com `npm run build:api` | Etapa 13 |

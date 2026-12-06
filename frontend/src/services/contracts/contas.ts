@@ -79,6 +79,8 @@ export interface Conta {
   pagamentos: PagamentoConta[];
   devolucoes: DevolucaoConta[];
   fechada: boolean;
+  /** PED-003: balcão ou retirada pronto, que pode sair como retirado quando quitado. */
+  prontoParaRetirar?: boolean;
   /** Há pedido da mesa ainda na cozinha: a conta não fecha. */
   naCozinha: boolean;
 }

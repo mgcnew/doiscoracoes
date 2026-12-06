@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { Button, Card, Checkbox, Chips, DateField, EmptyState, Icon, Kbd, LoadingRows, Modal, MoneyField, PayPicker, Segmented, SelectField, TextField, buttonClasses, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
@@ -55,6 +55,7 @@ export function ReceberPagamentoPage() {
   const { id } = useParams();
   const numero = Number(id);
   const toast = useToast();
+  const navigate = useNavigate();
 
   const [conta, setConta] = useState<Conta | null>(null);
   const [erroCarga, setErroCarga] = useState<string | null>(null);
@@ -459,9 +460,25 @@ export function ReceberPagamentoPage() {
                   <Button className="h-11 px-4" icon="imprimir" onClick={() => void imprimirCupom(conta)}>
                     Imprimir cupom
                   </Button>
-                  <Link to="/pedidos" className={buttonClasses('primary', 'md', false, 'h-11 px-4')}>
-                    Voltar aos pedidos
-                  </Link>
+                  {conta.prontoParaRetirar ? (
+                    // PED-003: pago, o pedido pronto já pode sair como retirado.
+                    <Button
+                      variant="primary"
+                      className="h-11 px-4"
+                      onClick={() =>
+                        void services.pedidos
+                          .update(conta.pedidos[0] ?? numero, { stage: 'concluido' })
+                          .then(() => (toast.show({ message: `Pedido #${conta.pedidos[0] ?? numero} retirado e concluído.` }), navigate('/pedidos')))
+                          .catch((e: unknown) => toast.show({ message: mensagem(e, 'Não foi possível concluir.') }))
+                      }
+                    >
+                      Marcar como retirado
+                    </Button>
+                  ) : (
+                    <Link to="/pedidos" className={buttonClasses('primary', 'md', false, 'h-11 px-4')}>
+                      Voltar aos pedidos
+                    </Link>
+                  )}
                 </span>
               </div>
             ) : null}

@@ -13,6 +13,7 @@ import { sincronizarPedido } from '../estoque/vendas.ts';
 import { calcularTaxaEntrega, rotaDoAmbiente, type CalculaRota } from '../integracoes/rota.ts';
 import { taxaDeServico, valorDoDesconto } from '../pagamentos/alocacao.ts';
 import { avisarPedidos } from './avisos.ts';
+import { buscarConta } from '../pagamentos/pagamentos.ts';
 
 const texto = z.string().trim().min(1);
 const opcional = z.string().trim().min(1).nullish().transform((v) => v ?? null);
@@ -110,6 +111,8 @@ export interface PedidoDetalhe {
   total: number;
   /** Já pago neste pedido avulso, ou na comanda inteira quando é de mesa. */
   pago: number;
+  /** FIN-005: o que foi deixado no fiado do pedido avulso (quita a conta sem ser pagamento). */
+  fiado: number;
   entregador: { id: string; nome: string } | null;
   criadoPor: string | null;
   motivoRecusa: string | null;
@@ -139,7 +142,8 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
   const consumos = pedidos.some((p) => p.consumo_funcionario_id)
     ? await db.selectFrom('adiantamento').select(['pedido_id', 'valor_centavos']).where('pedido_id', 'in', ids).execute()
     : [];
-  const [itens, eventos, pagos] = await Promise.all([
+  const avulsos = pedidos.filter((p) => !p.comanda_id).map((p) => p.id);
+  const [itens, eventos, pagos, fiados] = await Promise.all([
     db.selectFrom('pedido_item').selectAll().where('pedido_id', 'in', ids).orderBy('ordem').execute(),
     db
       .selectFrom('pedido_evento')
@@ -154,6 +158,9 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       .where((eb) => eb.or([eb('pedido_id', 'in', ids), ...(comandas.length ? [eb('comanda_id', 'in', comandas)] : [])]))
       .groupBy(['comanda_id', 'pedido_id'])
       .execute(),
+    avulsos.length
+      ? db.selectFrom('conta_receber').select(['pedido_id', sql<number>`sum(valor_centavos)::int`.as('valor')]).where('pedido_id', 'in', avulsos).groupBy('pedido_id').execute()
+      : [],
   ]);
   const pagoEm = new Map(pagos.map((l) => [(l.comanda_id ?? l.pedido_id)!, l.pago]));
   return pedidos.map((p) => {
@@ -196,6 +203,7 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       servico,
       total: subtotal - descontoConta + p.taxa_entrega_centavos + servico,
       pago: (pagoEm.get(p.comanda_id ?? p.id) ?? 0) + (consumos.find((c) => c.pedido_id === p.id)?.valor_centavos ?? 0),
+      fiado: fiados.find((f) => f.pedido_id === p.id)?.valor ?? 0,
       entregador: p.entregador_id && p.entregador_nome ? { id: p.entregador_id, nome: p.entregador_nome } : null,
       criadoPor: p.criado_por_nome,
       motivoRecusa: p.motivo_recusa,
@@ -420,6 +428,12 @@ export async function mudarEtapa(
     const cozinha = (p.etapa === 'preparo' && para === 'pronto') || (p.etapa === 'pronto' && para === 'preparo');
     const proprioEntregador = p.etapa === 'entrega' && para === 'concluido' && p.entregador_id === ator.id;
     if (!(pode(ator, 'ped_criar') || (cozinha && pode(ator, 'coz_preparo')) || proprioEntregador)) throw semPermissao();
+
+    // PED-003: balcão e retirada só saem como retirados com a conta quitada (ou no fiado).
+    if (para === 'concluido' && !p.comanda_id && (p.canal === 'balcao' || p.canal === 'retirada')) {
+      const { falta } = await buscarConta(trx, { tipo: 'pedido', id: pedidoId });
+      if (falta > 0) throw new ErroDeRegra('conta_em_aberto', `O pedido #${p.numero} ainda tem ${(falta / 100).toFixed(2).replace('.', ',')} a receber. Receba o pagamento antes de marcar como retirado.`, 409);
+    }
 
     let entregador: string | null = p.entregador_id;
     let periodo: string | null = p.periodo_entregador_id;

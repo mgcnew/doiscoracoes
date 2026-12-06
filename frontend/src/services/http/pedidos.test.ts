@@ -13,6 +13,7 @@ const base = {
   clienteTelefone: null,
   taxaEntrega: 0,
   pago: 0,
+  fiado: 0,
   entregador: null,
   criadoPor: 'Camila',
   motivoRecusa: null,
@@ -43,6 +44,10 @@ describe('pedido da API no formato do Quadro', () => {
   it('retirada aparece como balcão no Quadro', () => {
     expect(paraOrder({ ...base, canal: 'balcao', etapa: 'preparo', total: 2800, pago: 1000 }).pag).toBe('Pago R$ 10,00, falta R$ 18,00');
     expect(paraOrder({ ...base, canal: 'balcao', etapa: 'preparo', total: 2800, pago: 2800 }).pag).toBe('Pago');
+    // PED-003: o que falta no balcão e na retirada, com o fiado quitando.
+    expect(paraOrder({ ...base, canal: 'balcao', etapa: 'pronto', total: 2800, pago: 1000 }).falta).toBe(1800);
+    expect(paraOrder({ ...base, canal: 'retirada', etapa: 'pronto', total: 2800, pago: 0, fiado: 2800 })).toMatchObject({ falta: 0, pag: 'No fiado' });
+    expect(paraOrder({ ...base, canal: 'salao', mesa: 4, etapa: 'pronto', total: 2800, pago: 0 }).falta).toBeUndefined();
     expect(paraOrder({ ...base, canal: 'retirada', etapa: 'pronto', clienteNome: 'Rodrigo', total: 0, prontoEm: agora })).toMatchObject({ tipo: 'balcao', onde: 'Retirada', quem: 'Rodrigo', tempo: 'pronto agora' });
   });
 });

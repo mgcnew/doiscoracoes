@@ -42,10 +42,11 @@ beforeEach(async () => {
   });
 });
 
-/** Balcão concluído na hora dada. */
+/** Balcão pago no Pix e concluído na hora dada (PED-003: só sai como retirado quitado). */
 async function balcao(criado: string, concluido: string, dia = '2026-12-02', quantidade = 1) {
   const p = await criarPedido(db, camila, { canal: 'balcao', itens: [{ quantidade, sabores: [prato] }] }, as(criado, dia), null);
   await mudarEtapa(db, camila, p.id, 'pronto', {}, as(concluido, dia));
+  await receberPagamento(db, camila, { tipo: 'pedido', id: p.id }, { chave: chave(), meio: 'pix', valor: quantidade * 3000 }, as(concluido, dia));
   return mudarEtapa(db, camila, p.id, 'concluido', {}, as(concluido, dia));
 }
 
@@ -62,8 +63,8 @@ describe('faturamento (FIN-058, REL-001, REL-002)', () => {
     await balcao('19:00', '19:40');
     const r = await relatorioVendas(db, dono, { de: '2026-12-02', ate: '2026-12-02', agrupar: 'dia' });
     expect(r).toMatchObject({ faturamento: 3000 + 6000 + 3000, pedidos: 3, turnos: { almoco: { valor: 9000, pedidos: 2 }, noite: { valor: 3000 }, fora: { valor: 0 } }, canais: { mesa: 6000, balcao: 6000 } });
-    // Serviço não é faturamento (FIN-058): a mesa pagou 66,00 mas conta 60,00.
-    expect(r.recebimentos).toEqual([{ meio: 'Pix', valor: 6600 }]);
+    // Serviço não é faturamento (FIN-058): a mesa pagou 66,00 mas conta 60,00; os dois balcões, 30,00 cada.
+    expect(r.recebimentos).toEqual([{ meio: 'Pix', valor: 6600 + 3000 + 3000 }]);
     expect(r.maisVendidos[0]).toMatchObject({ descricao: 'Prato do dia', quantidade: 4, total: 12000 });
   });
 

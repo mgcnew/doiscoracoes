@@ -47,6 +47,7 @@ function paraConta(c: ContaApi): Conta {
     pagamentos: c.pagamentos.map(({ ocorridoEm, reverteId, ...p }) => ({ ...p, hora: hora(ocorridoEm), reversao: !!reverteId })),
     devolucoes: c.devolucoes.map(({ confirmadoEm, ...d }) => ({ ...d, pendente: !confirmadoEm })),
     fechada: !!c.fechadaEm,
+    prontoParaRetirar: (c.canal === 'balcao' || c.canal === 'retirada') && c.pedidos[0]?.etapa === 'pronto',
     naCozinha: c.pedidos.some((p) => p.etapa === 'aguardando' || p.etapa === 'preparo'),
   };
 }

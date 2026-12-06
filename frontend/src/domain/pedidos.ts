@@ -1,6 +1,7 @@
 /** Pedidos: tipos e regras puras (etapas do quadro, totais, filtros). */
 import type { Tone } from '@/components/ui';
 import { combina } from '@/lib/busca';
+import { brlCentavos } from '@/lib/format';
 
 export type OrderStage = 'aguardando' | 'preparo' | 'pronto' | 'entrega' | 'concluido' | 'recusado' | 'cancelado';
 export type OrderType = 'mesa' | 'balcao' | 'delivery';
@@ -46,6 +47,8 @@ export interface Order {
   conta?: Array<{ descricao: string; valor: number; status?: OrderItem['status'] }>;
   pag: string;
   total: number;
+  /** PED-003: quanto falta receber no balcão e na retirada, em centavos (com a API). */
+  falta?: number;
   entregador?: string;
   /** Com a API: quem leva o delivery (C-07), escolhido ao despachar. */
   entregadorId?: string;
@@ -101,6 +104,8 @@ export interface NextStep {
   primary: boolean;
   patch: Partial<Order>;
   message: string;
+  /** Em vez de mudar a etapa, leva a esta tela (ex.: receber antes de retirar). */
+  irPara?: string;
 }
 
 /** Ação do cartão no quadro: qual é a próxima etapa do pedido. */
@@ -123,6 +128,8 @@ export function nextStep(o: Order, entregadorPadrao = 'Diego'): NextStep | null 
         };
       }
       if (o.tipo === 'mesa') return { label: 'Servido na mesa', dica: 'O pedido foi servido e sai do quadro', primary: true, patch: { stage: 'concluido' }, message: `Pedido ${n} concluído.` };
+      // PED-003: com valor em aberto, primeiro receber; o servidor também recusa.
+      if ((o.falta ?? 0) > 0) return { label: 'Receber pagamento', dica: `Falta receber ${brlCentavos(o.falta ?? 0)}: só sai como retirado depois de pago`, primary: true, patch: {}, message: '', irPara: `/pedidos/${o.id}/pagamento` };
       return { label: 'Retirado pelo cliente', dica: 'O cliente retirou e o pedido sai do quadro', primary: true, patch: { stage: 'concluido' }, message: `Pedido ${n} retirado e concluído.` };
     default:
       return null;

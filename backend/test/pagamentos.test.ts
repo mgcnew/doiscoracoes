@@ -251,6 +251,29 @@ describe('remover a taxa de serviço (FIN-003, FIN-063)', () => {
   });
 });
 
+describe('retirada só com a conta quitada (PED-003)', () => {
+  it('balcão e retirada com valor em aberto não saem como retirados; pago, sai; a mesa não muda', async () => {
+    const p = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Sônia', itens: [{ quantidade: 2, sabores: [coca] }] });
+    const ref: RefConta = { tipo: 'pedido', id: p.id };
+    await mudarEtapa(db, camila, p.id, 'pronto');
+    await expect(mudarEtapa(db, camila, p.id, 'concluido')).rejects.toMatchObject({ code: 'conta_em_aberto', message: expect.stringContaining('28,00 a receber') });
+    await receberPagamento(db, rafael, ref, { chave: chave(), meio: 'pix', valor: 1000 });
+    await expect(mudarEtapa(db, camila, p.id, 'concluido')).rejects.toMatchObject({ code: 'conta_em_aberto', message: expect.stringContaining('18,00 a receber') });
+    await receberPagamento(db, rafael, ref, { chave: chave(), meio: 'pix', valor: 1800 });
+    expect((await mudarEtapa(db, camila, p.id, 'concluido')).etapa).toBe('concluido');
+
+    const r = await criarPedido(db, camila, { canal: 'retirada', clienteNome: 'Luiz', itens: [{ quantidade: 1, sabores: [coca] }] });
+    await mudarEtapa(db, camila, r.id, 'pronto');
+    await expect(mudarEtapa(db, camila, r.id, 'concluido')).rejects.toMatchObject({ code: 'conta_em_aberto' });
+
+    // Na mesa, o pedido servido não depende do pagamento: a conta é da comanda e fecha quitada (FIN-002).
+    const m = await mesaDeCem();
+    const mesa = await buscarConta(db, m);
+    await mudarEtapa(db, camila, mesa.pedidos[0]!.id, 'pronto');
+    expect((await mudarEtapa(db, camila, mesa.pedidos[0]!.id, 'concluido')).etapa).toBe('concluido');
+  });
+});
+
 describe('desconto na conta (PRC-005)', () => {
   it('regras puras: R$ até os produtos, % arredondado, divisão proporcional fechando o valor', () => {
     expect(valorDoDesconto(10000, { tipo: 'valor', valor: 15000 })).toBe(10000);

@@ -15,6 +15,9 @@ describe('etapas do pedido', () => {
   it('mesa e balcão concluem ao ficar prontos', () => {
     expect(nextStep({ ...base, tipo: 'mesa', stage: 'pronto' })?.label).toBe('Servido na mesa');
     expect(nextStep({ ...base, tipo: 'balcao', stage: 'pronto' })?.label).toBe('Retirado pelo cliente');
+    // PED-003: com valor em aberto, primeiro receber.
+    expect(nextStep({ ...base, tipo: 'balcao', stage: 'pronto', falta: 1800 })).toMatchObject({ label: 'Receber pagamento', irPara: `/pedidos/${base.id}/pagamento` });
+    expect(nextStep({ ...base, tipo: 'balcao', stage: 'pronto', falta: 0 })?.label).toBe('Retirado pelo cliente');
     expect(nextStep({ ...base, stage: 'entrega' })).toBeNull();
   });
 });
