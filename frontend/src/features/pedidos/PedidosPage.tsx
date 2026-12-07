@@ -395,7 +395,7 @@ function OrderCard({ order: o, onAdvance, onRefuse, onCancel, onAlterar }: { ord
             </Tooltip>
           )}
           <Tooltip lado="acima" texto={step.dica} className="flex max-w-full min-w-0 grow-[3]">
-            <Button variant={step.primary ? 'primary' : 'secondary'} className="w-full min-w-0 px-3" onClick={onAdvance}>
+            <Button variant={step.variante} className="w-full min-w-0 px-3" onClick={onAdvance}>
               <span className="truncate">{step.label}</span>
             </Button>
           </Tooltip>

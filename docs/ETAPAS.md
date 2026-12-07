@@ -63,6 +63,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 05/12/2026 | — | Retirada só com a conta quitada (PED-003): pedido de balcão ou retirada não sai como retirado com valor em aberto (o servidor recusa); no quadro, o botão vira "Receber pagamento" e a tela de receber oferece "Marcar como retirado" depois de pago; atalho "Receber pagamento" no cartão de balcão, como na mesa |
 | 05/12/2026 | — | Esqueleto só quando a espera é de verdade: fica invisível nos primeiros 300 ms (nas telas rápidas nunca pisca) e recarregar depois de uma ação mantém a tela, sem voltar ao esqueleto |
 | 07/12/2026 | — | Pedidos em Quadro ou Tabela: o toggle fica no aparelho (padrão, o quadro de sempre); a tabela tem uma linha por pedido com etapa, onde e quem, itens, tempo (atraso em vermelho), pagamento, total e a mesma ação e opções do cartão, presas à direita; filtro por etapa, ordem por etapa e o mais antigo primeiro, com Tempo e Total para reordenar; no celular, lista de cartões compactos |
+| 07/12/2026 | — | Botão da etapa com a cor de para onde leva (a mesma bolinha das colunas): Enviar à cozinha em azul, Marcar como pronto em verde, Enviar com o entregador em grafite; concluir (servido, retirado) e Receber pagamento no vinho da casa; Recusar continua vermelho contornado. Tons escuros para o texto branco ter leitura |
 
 ## Pendências deixadas pelas etapas
 

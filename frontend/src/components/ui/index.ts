@@ -1,7 +1,7 @@
 export { Icon } from './Icon';
 export type { IconName } from './icons';
 export { Button, ButtonLink, IconButton } from './Button';
-export { buttonClasses } from './buttonClasses';
+export { buttonClasses, type ButtonVariant } from './buttonClasses';
 export { Card, EstimateCard, MoneyBand } from './Card';
 export { StatusPill, Dot, Tag, Banner, ToneIcon } from './Status';
 export type { Tone } from './tone';

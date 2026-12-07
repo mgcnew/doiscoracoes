@@ -1,5 +1,5 @@
 /** Pedidos: tipos e regras puras (etapas do quadro, totais, filtros). */
-import type { Tone } from '@/components/ui';
+import type { ButtonVariant, Tone } from '@/components/ui';
 import { combina } from '@/lib/busca';
 import { brlCentavos } from '@/lib/format';
 
@@ -101,7 +101,8 @@ export interface NextStep {
   label: string;
   /** O que acontece ao tocar, na dica do botão. */
   dica: string;
-  primary: boolean;
+  /** A cor da etapa para onde o botão leva (a mesma bolinha das colunas); concluir e receber, o vinho da casa. */
+  variante: ButtonVariant;
   patch: Partial<Order>;
   message: string;
   /** Em vez de mudar a etapa, leva a esta tela (ex.: receber antes de retirar). */
@@ -113,24 +114,24 @@ export function nextStep(o: Order, entregadorPadrao = 'Diego'): NextStep | null 
   const n = '#' + o.id;
   switch (o.stage) {
     case 'aguardando':
-      return { label: 'Enviar à cozinha', dica: 'Confirma o pedido e manda a comanda para a cozinha', primary: true, patch: { stage: 'preparo', tempo: 'agora', minutos: 0 }, message: `Pedido ${n} confirmado e enviado para a cozinha.` };
+      return { label: 'Enviar à cozinha', dica: 'Confirma o pedido e manda a comanda para a cozinha', variante: 'info', patch: { stage: 'preparo', tempo: 'agora', minutos: 0 }, message: `Pedido ${n} confirmado e enviado para a cozinha.` };
     case 'preparo':
-      return { label: 'Marcar como pronto', dica: 'A cozinha terminou: o pedido passa para Pronto', primary: false, patch: { stage: 'pronto', tempo: 'pronto agora' }, message: `Pedido ${n} marcado como pronto.` };
+      return { label: 'Marcar como pronto', dica: 'A cozinha terminou: o pedido passa para Pronto', variante: 'success', patch: { stage: 'pronto', tempo: 'pronto agora' }, message: `Pedido ${n} marcado como pronto.` };
     case 'pronto':
       if (o.tipo === 'delivery') {
         const nome = o.quem.split(',')[0] ?? o.quem;
         return {
           label: `Enviar com ${entregadorPadrao}`,
           dica: `O pedido sai para entrega com ${entregadorPadrao}`,
-          primary: true,
+          variante: 'dark',
           patch: { stage: 'entrega', tempo: 'saiu agora', quem: `${nome}, com ${entregadorPadrao}`, entregador: entregadorPadrao },
           message: `Pedido ${n} saiu para entrega com ${entregadorPadrao}.`,
         };
       }
-      if (o.tipo === 'mesa') return { label: 'Servido na mesa', dica: 'O pedido foi servido e sai do quadro', primary: true, patch: { stage: 'concluido' }, message: `Pedido ${n} concluído.` };
+      if (o.tipo === 'mesa') return { label: 'Servido na mesa', dica: 'O pedido foi servido e sai do quadro', variante: 'primary', patch: { stage: 'concluido' }, message: `Pedido ${n} concluído.` };
       // PED-003: com valor em aberto, primeiro receber; o servidor também recusa.
-      if ((o.falta ?? 0) > 0) return { label: 'Receber pagamento', dica: `Falta receber ${brlCentavos(o.falta ?? 0)}: só sai como retirado depois de pago`, primary: true, patch: {}, message: '', irPara: `/pedidos/${o.id}/pagamento` };
-      return { label: 'Retirado pelo cliente', dica: 'O cliente retirou e o pedido sai do quadro', primary: true, patch: { stage: 'concluido' }, message: `Pedido ${n} retirado e concluído.` };
+      if ((o.falta ?? 0) > 0) return { label: 'Receber pagamento', dica: `Falta receber ${brlCentavos(o.falta ?? 0)}: só sai como retirado depois de pago`, variante: 'primary', patch: {}, message: '', irPara: `/pedidos/${o.id}/pagamento` };
+      return { label: 'Retirado pelo cliente', dica: 'O cliente retirou e o pedido sai do quadro', variante: 'primary', patch: { stage: 'concluido' }, message: `Pedido ${n} retirado e concluído.` };
     default:
       return null;
   }

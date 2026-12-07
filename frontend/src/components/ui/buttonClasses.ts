@@ -1,6 +1,7 @@
 import { cx } from '@/lib/cx';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'quiet';
+/** `info`, `success` e `dark`: as cores das etapas do pedido (Em preparo, Pronto, Em entrega), nos botões que levam a elas. */
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'quiet' | 'info' | 'success' | 'dark';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 const VARIANT: Record<ButtonVariant, string> = {
@@ -9,6 +10,10 @@ const VARIANT: Record<ButtonVariant, string> = {
   quiet: 'border border-line bg-surface text-ink hover:bg-hover hover:text-ink',
   ghost: 'border-0 bg-transparent text-wine hover:bg-wine-50',
   danger: 'border border-[#E8B9B4] bg-surface text-bad-ink hover:bg-bad-bg hover:text-bad-ink',
+  // Tons escuros de cada cor, para o texto branco ter leitura (contraste acima de 4,5:1).
+  info: 'border-0 bg-info-ink text-white hover:bg-[#183f75] hover:text-white',
+  success: 'border-0 bg-ok-ink text-white hover:bg-[#124a2c] hover:text-white',
+  dark: 'border-0 bg-ink text-white hover:bg-black hover:text-white',
 };
 
 const SIZE: Record<ButtonSize, string> = {

@@ -135,7 +135,7 @@ function AcaoPrincipal({ o, acoes }: { o: Order; acoes: Acoes }) {
         </Button>
       )}
       {step && (
-        <Button size="sm" variant={step.primary ? 'primary' : 'secondary'} title={step.dica} className="whitespace-nowrap" onClick={() => acoes.onAdvance(o)}>
+        <Button size="sm" variant={step.variante} title={step.dica} className="whitespace-nowrap" onClick={() => acoes.onAdvance(o)}>
           {step.label}
         </Button>
       )}
