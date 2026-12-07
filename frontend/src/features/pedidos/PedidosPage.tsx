@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Avatar, Button, ButtonLink, Dot, FiltroResponsivo, Icon, Modal, SearchField, SelectField, TextField, Tooltip, useToast, type IconName } from '@/components/ui';
+import { Avatar, Button, ButtonLink, Dot, FiltroResponsivo, Icon, Modal, SearchField, Segmented, SelectField, TextField, Tooltip, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useOrders } from '@/hooks/useOrders';
 import { diaEHora, useAgora } from '@/hooks/useAgora';
@@ -8,14 +8,14 @@ import { useUser } from '@/app/session';
 import { tem } from '@/domain/user';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import { comandaHtml } from '@/domain/impressao';
-import { imprimirHtml } from '@/lib/imprimir';
-import { LIVE_STAGES, TYPE_TAG, isLive, matchesSearch, matchesType, nextStep, type Order, type TypeFilter } from '@/domain/pedidos';
+import { LIVE_STAGES, TYPE_TAG, isLive, matchesSearch, matchesType, nextStep, type Order, type OrderStage, type TypeFilter } from '@/domain/pedidos';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { AlterarPedido } from './AlterarPedido';
+import { extrasDoPedido } from './acoesDoPedido';
+import { TabelaPedidos, type Ordem } from './TabelaPedidos';
 import { iniciaisDe } from '@/domain/equipe';
 
 const FILTERS: Array<{ value: TypeFilter; label: string }> = [
@@ -24,6 +24,18 @@ const FILTERS: Array<{ value: TypeFilter; label: string }> = [
   { value: 'balcao', label: 'Balcão' },
   { value: 'delivery', label: 'Delivery' },
 ];
+
+type Visao = 'quadro' | 'tabela';
+const CHAVE_VISAO = 'pedidos.visao';
+
+/** A visão escolhida fica no aparelho (o caixa pode usar a tabela e a cozinha, o quadro). */
+function visaoGuardada(): Visao {
+  try {
+    return window.localStorage.getItem(CHAVE_VISAO) === 'tabela' ? 'tabela' : 'quadro';
+  } catch {
+    return 'quadro';
+  }
+}
 
 /** Quadro do salão e da cozinha: uma coluna por etapa (desktop, tablet e celular). */
 /** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
@@ -46,6 +58,18 @@ function PedidosPageConteudo() {
   const [motivoCancelar, setMotivoCancelar] = useState('');
   const [params] = useSearchParams();
   const [filter, setFilter] = useState<TypeFilter>('todos');
+  const [visao, setVisao] = useState<Visao>(visaoGuardada);
+  const trocarVisao = (v: Visao) => {
+    setVisao(v);
+    try {
+      window.localStorage.setItem(CHAVE_VISAO, v);
+    } catch {
+      // Sem armazenamento (janela anônima): vale só até sair da tela.
+    }
+  };
+  // Na tabela, as etapas viram filtro (no quadro, cada uma tem a sua coluna).
+  const [etapa, setEtapa] = useState<'todas' | OrderStage>('todas');
+  const [ordem, setOrdem] = useState<Ordem>({ campo: 'etapa', crescente: true });
   const [q, setQ] = useState(params.get('pedido') ?? '');
   const [refusing, setRefusing] = useState<Order | null>(null);
   const loadMotivos = useCallback(() => services.pedidos.motivosRecusa(), []);
@@ -55,6 +79,10 @@ function PedidosPageConteudo() {
 
   const live = useMemo(() => orders.filter(isLive), [orders]);
   const visible = live.filter((o) => matchesType(o, filter) && matchesSearch(o, q));
+  const naTabela = visible.filter((o) => etapa === 'todas' || o.stage === etapa);
+  // FIN-001: cancelar exige permissão e motivo; na demonstração fica escondido.
+  const cancelarDe = (o: Order) => (!services.auth.demo && tem(user, 'ped_cancel') && o.stage !== 'aguardando' ? () => setCancelando(o) : undefined);
+  const alterarDe = (o: Order) => (podeAlterar && o.tipo !== 'mesa' ? () => setAlterandoId(o.id) : undefined);
 
   const [despachando, setDespachando] = useState<Order | null>(null);
   const loadEntregadores = useCallback(() => services.pedidos.entregadores(), []);
@@ -125,67 +153,117 @@ function PedidosPageConteudo() {
         }
       />
 
-      <FiltroResponsivo label="Tipo de pedido" value={filter} onChange={setFilter} options={FILTERS.map((f) => ({ ...f, count: live.filter((o) => matchesType(o, f.value)).length }))}>
-      <div role="group" aria-label="Filtrar por tipo" className="flex flex-wrap gap-2">
-        {FILTERS.map((f) => {
-          const on = f.value === filter;
-          const count = live.filter((o) => matchesType(o, f.value)).length;
-          return (
-            <button
-              key={f.value}
-              type="button"
-              aria-pressed={on}
-              onClick={() => setFilter(f.value)}
-              className={cx(
-                'flex h-10 items-center gap-2 rounded-full border px-3.5 text-14',
-                on ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink',
-              )}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+          <FiltroResponsivo label="Tipo de pedido" value={filter} onChange={setFilter} options={FILTERS.map((f) => ({ ...f, count: live.filter((o) => matchesType(o, f.value)).length }))}>
+          <div role="group" aria-label="Filtrar por tipo" className="flex flex-wrap gap-2">
+            {FILTERS.map((f) => {
+              const on = f.value === filter;
+              const count = live.filter((o) => matchesType(o, f.value)).length;
+              return (
+                <button
+                  key={f.value}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setFilter(f.value)}
+                  className={cx(
+                    'flex h-10 items-center gap-2 rounded-full border px-3.5 text-14',
+                    on ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink',
+                  )}
+                >
+                  {f.label}
+                  <span className={cx('rounded-full px-[7px] py-px text-12 font-bold', on ? 'bg-white/20' : 'bg-chip text-body')}>{count}</span>
+                </button>
+              );
+            })}
+          </div>
+          </FiltroResponsivo>
+          {visao === 'tabela' && (
+            <FiltroResponsivo
+              label="Etapa"
+              value={etapa}
+              onChange={setEtapa}
+              options={[{ value: 'todas' as const, label: 'Todas as etapas', count: visible.length }, ...LIVE_STAGES.map((s) => ({ value: s.id, label: s.title, count: visible.filter((o) => o.stage === s.id).length }))]}
             >
-              {f.label}
-              <span className={cx('rounded-full px-[7px] py-px text-12 font-bold', on ? 'bg-white/20' : 'bg-chip text-body')}>{count}</span>
-            </button>
-          );
-        })}
-      </div>
-      </FiltroResponsivo>
-
-      {/* As quatro etapas sempre numa linha a partir do tablet: estreitam até 220 px e, se ainda não couber, o quadro rola para o lado. No celular, uma embaixo da outra. */}
-      <div className="grid items-start gap-3.5 md:-mx-1 md:auto-cols-[minmax(220px,1fr)] md:grid-flow-col md:overflow-x-auto md:px-1 md:pb-1">
-        {LIVE_STAGES.map((s) => {
-          const cards = visible.filter((o) => o.stage === s.id);
-          return (
-            <section
-              key={s.id}
-              aria-label={s.title}
-              className={cx('flex flex-col gap-2.5 rounded-18 p-3', s.id === 'aguardando' && cards.length ? 'bg-[#FBEFD9]' : 'bg-band')}
-            >
-              <div className="flex items-center justify-between gap-2 px-1 pt-0.5 pb-1">
-                <h2 className="m-0 flex items-center gap-2 text-15 font-semibold">
-                  <Dot tone={s.tone} className="size-[9px]" />
-                  {s.title}
-                </h2>
-                <span className="text-14 font-semibold text-body">{cards.length}</span>
+              <div role="group" aria-label="Filtrar por etapa" className="flex flex-wrap gap-2">
+                {[{ id: 'todas' as const, title: 'Todas as etapas', tone: null }, ...LIVE_STAGES].map((s) => {
+                  const on = s.id === etapa;
+                  const count = s.id === 'todas' ? visible.length : visible.filter((o) => o.stage === s.id).length;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setEtapa(s.id)}
+                      className={cx('flex h-9 items-center gap-2 rounded-full border px-3 text-13', on ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink')}
+                    >
+                      {s.tone && <Dot tone={s.tone} className="size-[8px]" />}
+                      {s.title}
+                      <span className={cx('rounded-full px-[7px] py-px text-12 font-bold', on ? 'bg-white/20' : 'bg-chip text-body')}>{count}</span>
+                    </button>
+                  );
+                })}
               </div>
-              {cards.length === 0 && (
-                <p className="m-0 rounded-12 border-[1.5px] border-dashed border-field px-2.5 py-[18px] text-center text-14 text-meta">
-                  {q || filter !== 'todos' ? 'Nenhum pedido com esse filtro.' : s.empty}
-                </p>
-              )}
-              {cards.map((o) => (
-                <OrderCard
-                  key={o.id}
-                  order={o}
-                  onAdvance={() => void advance(o)}
-                  onRefuse={() => setRefusing(o)}
-                  // FIN-001: cancelar exige permissão e motivo; na demonstração fica escondido.
-                  onCancel={!services.auth.demo && tem(user, 'ped_cancel') && o.stage !== 'aguardando' ? () => setCancelando(o) : undefined}
-                  onAlterar={podeAlterar && o.tipo !== 'mesa' ? () => setAlterandoId(o.id) : undefined}
-                />
-              ))}
-            </section>
-          );
-        })}
+            </FiltroResponsivo>
+          )}
+        </div>
+        <Segmented
+          label="Forma de ver os pedidos"
+          value={visao}
+          onChange={trocarVisao}
+          options={[
+            { value: 'quadro', label: 'Quadro' },
+            { value: 'tabela', label: 'Tabela' },
+          ]}
+        />
       </div>
+
+      {/* Quadro: as quatro etapas sempre numa linha a partir do tablet: estreitam até 220 px e, se ainda não couber, o quadro rola para o lado. No celular, uma embaixo da outra. */}
+      {visao === 'tabela' ? (
+        <TabelaPedidos
+          pedidos={naTabela}
+          ordem={ordem}
+          onOrdem={setOrdem}
+          vazio={q || filter !== 'todos' || etapa !== 'todas' ? 'Nenhum pedido com esse filtro.' : 'Nenhum pedido em andamento.'}
+          acoes={{ onAdvance: (o) => void advance(o), onRefuse: setRefusing, onCancel: cancelarDe, onAlterar: alterarDe }}
+        />
+      ) : (
+        <div className="grid items-start gap-3.5 md:-mx-1 md:auto-cols-[minmax(220px,1fr)] md:grid-flow-col md:overflow-x-auto md:px-1 md:pb-1">
+          {LIVE_STAGES.map((s) => {
+            const cards = visible.filter((o) => o.stage === s.id);
+            return (
+              <section
+                key={s.id}
+                aria-label={s.title}
+                className={cx('flex flex-col gap-2.5 rounded-18 p-3', s.id === 'aguardando' && cards.length ? 'bg-[#FBEFD9]' : 'bg-band')}
+              >
+                <div className="flex items-center justify-between gap-2 px-1 pt-0.5 pb-1">
+                  <h2 className="m-0 flex items-center gap-2 text-15 font-semibold">
+                    <Dot tone={s.tone} className="size-[9px]" />
+                    {s.title}
+                  </h2>
+                  <span className="text-14 font-semibold text-body">{cards.length}</span>
+                </div>
+                {cards.length === 0 && (
+                  <p className="m-0 rounded-12 border-[1.5px] border-dashed border-field px-2.5 py-[18px] text-center text-14 text-meta">
+                    {q || filter !== 'todos' ? 'Nenhum pedido com esse filtro.' : s.empty}
+                  </p>
+                )}
+                {cards.map((o) => (
+                  <OrderCard
+                    key={o.id}
+                    order={o}
+                    onAdvance={() => void advance(o)}
+                    onRefuse={() => setRefusing(o)}
+                    onCancel={cancelarDe(o)}
+                    onAlterar={alterarDe(o)}
+                  />
+                ))}
+              </section>
+            );
+          })}
+        </div>
+      )}
 
       <Modal
         open={!!refusing}
@@ -271,27 +349,11 @@ function PedidosPageConteudo() {
   );
 }
 
-/** Ação de "Mais opções" no cartão: um botão ou um link para outra tela. */
-interface Extra {
-  chave: string;
-  rotulo: string;
-  icone: IconName;
-  acao?: () => void;
-  para?: string;
-  perigo?: boolean;
-}
-
 function OrderCard({ order: o, onAdvance, onRefuse, onCancel, onAlterar }: { order: Order; onAdvance: () => void; onRefuse: () => void; onCancel?: () => void; onAlterar?: () => void }) {
   const step = nextStep(o);
   // À mostra só a mudança de etapa; o resto fica em "Mais opções", para o quadro caber na tela.
   const [aberto, setAberto] = useState(false);
-  const extras: Extra[] = [];
-  if (onAlterar) extras.push({ chave: 'alterar', rotulo: 'Alterar o pedido', icone: 'config', acao: onAlterar });
-  if (o.tipo === 'mesa' && o.mesa != null) extras.push({ chave: 'mesa', rotulo: 'Abrir a mesa', icone: 'mesas', para: `/mesas/${o.mesa}` });
-  // Mesa e balcão (PED-003) recebem pelo cartão; sem repetir quando a ação principal já é receber.
-  if (o.tipo !== 'delivery' && (o.stage === 'preparo' || o.stage === 'pronto') && !step?.irPara) extras.push({ chave: 'pagar', rotulo: o.falta === 0 ? 'Ver a conta' : 'Receber pagamento', icone: 'dinheiro', para: `/pedidos/${o.id}/pagamento` });
-  if (o.stage === 'preparo' || o.stage === 'pronto') extras.push({ chave: 'imprimir', rotulo: 'Reimprimir comanda', icone: 'imprimir', acao: () => void reimprimir(o) });
-  if (onCancel) extras.push({ chave: 'cancelar', rotulo: 'Cancelar pedido', icone: 'lixeira', acao: onCancel, perigo: true });
+  const extras = extrasDoPedido(o, step, { onAlterar, onCancel });
   const listaId = `mais-${o.id}`;
 
   return (
@@ -386,10 +448,4 @@ function OrderCard({ order: o, onAdvance, onRefuse, onCancel, onAlterar }: { ord
       )}
     </article>
   );
-}
-
-/** INT-003: se a comanda não saiu (papel acabou, impressora desligada), imprime de novo pelo quadro. */
-function reimprimir(o: Order) {
-  const itens = o.itens.filter((i) => i.q - (i.cancelados ?? 0) > 0).map((i) => ({ quantidade: i.q - (i.cancelados ?? 0), descricao: i.nome, observacao: i.obs ?? null }));
-  return imprimirHtml(comandaHtml('novo', { numero: o.id, onde: o.onde, cliente: o.cliente ?? null, hora: o.hora, itens, observacao: null, aviso: 'Reimpressão' }), `Pedido #${o.id}`);
 }

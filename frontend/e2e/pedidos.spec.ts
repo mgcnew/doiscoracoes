@@ -45,6 +45,22 @@ test.describe('pedidos', () => {
     await expect(comanda.getByText('R$ 74,90').first()).toBeVisible();
   });
 
+  test('visão em tabela: filtro por etapa, ordem por total e a escolha fica no aparelho', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/pedidos');
+    await page.getByRole('group', { name: 'Forma de ver os pedidos' }).getByRole('button', { name: 'Tabela' }).click();
+    const tabela = page.getByRole('table');
+    // Por etapa: o que aguarda confirmação vem primeiro.
+    await expect(tabela.locator('tbody tr').first()).toContainText('#1051');
+    await page.getByRole('group', { name: 'Filtrar por etapa' }).getByRole('button', { name: /^Pronto/ }).click();
+    await expect(tabela.locator('tbody tr')).toHaveCount(2);
+    await expect(tabela.getByRole('button', { name: 'Retirado pelo cliente' })).toBeVisible();
+    await page.getByRole('group', { name: 'Filtrar por etapa' }).getByRole('button', { name: /^Todas as etapas/ }).click();
+    await tabela.getByRole('button', { name: 'Total' }).click();
+    await expect(tabela.locator('tbody tr').first()).toContainText('R$ 146,50');
+    await page.reload();
+    await expect(page.getByRole('table')).toBeVisible();
+  });
+
   test('mesa 7: adicionar item soma no total da mesa', async ({ page }) => {
     await entrarComo(page, 'paulo', '/mesas');
     await expect(page.getByRole('button', { name: /^Mesa \d+/ })).toHaveCount(12);
