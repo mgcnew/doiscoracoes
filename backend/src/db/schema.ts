@@ -466,7 +466,8 @@ export interface ContaPagarPagamentoTable {
   conta_pagar_id: string;
   valor_centavos: number;
   pago_em: string;
-  origem: 'conta' | 'caixa';
+  /** `desconto` (FUN-004): abatido do que o funcionário devia, sem dinheiro saindo. */
+  origem: 'conta' | 'caixa' | 'desconto';
   conta_id: string | null;
   movimento_caixa_id: string | null;
   autor_id: string;
@@ -563,6 +564,10 @@ export interface AdiantamentoTable {
   lancado_em: ColumnType<Date, never, never>;
   /** C-Q14: o pedido de consumo do funcionário. */
   pedido_id: ColumnType<string | null, string | null | undefined, string | null>;
+  /** FUN-004: o acerto descontado no pagamento do salário. */
+  conta_pagar_pagamento_id: ColumnType<string | null, string | null | undefined, string | null>;
+  /** FUN-004: o acerto que este desfaz (valor negativo). */
+  estorna_id: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface FornecedorTable {

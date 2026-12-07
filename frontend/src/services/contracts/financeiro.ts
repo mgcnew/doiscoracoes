@@ -1,4 +1,4 @@
-import type { BankAccount, Bill, ContaReceber, DespesasMes, MovimentoBanco } from '@/domain/financeiro';
+import type { BankAccount, Bill, ContaReceber, DespesasMes, MovimentoBanco, SituacaoSalario } from '@/domain/financeiro';
 
 export interface FinanceiroState {
   bills: Bill[];
@@ -81,6 +81,12 @@ export interface FinanceiroService {
   marcarPaga(id: string, origem: string, data: string, valor: number): Promise<void>;
   /** Desfaz o último pagamento por reversão (FIN-050). */
   desmarcarPaga(id: string): Promise<void>;
+  /** FUN-004: o salário e o que o funcionário deve (só os proprietários). */
+  situacaoSalario(id: string): Promise<SituacaoSalario>;
+  /** FUN-004: paga o que falta do salário; `desconto` em centavos sai do que ele deve, o resto sai de `origem`. */
+  pagarSalario(id: string, p: { desconto: number; origem: string; data: string }): Promise<void>;
+  /** FUN-004: desfaz o pagamento do salário inteiro (o desconto volta ao que ele deve). */
+  desfazerSalario(id: string): Promise<void>;
   novaConta(c: NovaConta): Promise<void>;
   registrarDespesa(d: NovaDespesa): Promise<void>;
   informarSaldo(bankId: string, valor: number, por: string): Promise<void>;

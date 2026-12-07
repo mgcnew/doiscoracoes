@@ -15,6 +15,7 @@ import { ContaForm, DespesaForm } from '../cadastros/FinanceiroForms';
 import { useFinanceiro } from './useFinanceiro';
 import { MaquininhaTab } from './MaquininhaTab';
 import { RepassesTab } from './RepassesTab';
+import { PagarSalarioDialog } from './PagarSalario';
 import { useBillActions } from './useBillActions';
 import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
@@ -53,6 +54,11 @@ function FinanceiroPageConteudo() {
   const [tab, setTab] = useState<Tab>('pagar');
   const [filter, setFilter] = useState<BillFilter>('sete');
   const [paying, setPaying] = useState<Bill | null>(null);
+  // FUN-004: a conta de salário, para os proprietários, abre o "Pagar salário" com o que o funcionário deve.
+  const [pagandoSalario, setPagandoSalario] = useState<Bill | null>(null);
+  const salarioComDesconto = (b: Bill) => !!b.funcionarioId && user.profile === 'proprietario';
+  const abrirPagamento = (b: Bill) => (salarioComDesconto(b) ? setPagandoSalario(b) : setPaying(b));
+  const rotuloPagar = (b: Bill) => (salarioComDesconto(b) ? 'Pagar salário' : 'Marcar como paga');
   const [form, setForm] = useState<'despesa' | 'conta' | null>(null);
   const [saldoBank, setSaldoBank] = useState<string | null>(null);
   const { copy } = useBillActions();
@@ -150,8 +156,8 @@ function FinanceiroPageConteudo() {
                     {!isPaid(b) && b.pago ? <span className="text-13 text-meta">De {brl(b.total ?? b.valor)}, já pago {brl(b.pago)}</span> : null}
                     {!isPaid(b) && (
                       <span className="flex gap-2">
-                        <Button size="sm" className="flex-1 rounded-10" onClick={() => setPaying(b)}>
-                          Marcar como paga
+                        <Button size="sm" className="flex-1 rounded-10" onClick={() => abrirPagamento(b)}>
+                          {rotuloPagar(b)}
                         </Button>
                         {b.boleto && <IconButton icon="copiar" size={40} iconSize={16} className="rounded-10 text-body" label="Copiar linha digitável" onClick={() => void copy(b)} />}
                       </span>
@@ -213,8 +219,8 @@ function FinanceiroPageConteudo() {
                         <span className="inline-flex gap-1.5">
                           {b.boleto && !isPaid(b) && <IconButton icon="copiar" size={40} iconSize={16} className="rounded-10 text-body" label="Copiar linha digitável" onClick={() => void copy(b)} />}
                           {!isPaid(b) && (
-                            <Button size="sm" className="rounded-10" onClick={() => setPaying(b)}>
-                              Marcar como paga
+                            <Button size="sm" className="rounded-10" onClick={() => abrirPagamento(b)}>
+                              {rotuloPagar(b)}
                             </Button>
                           )}
                         </span>
@@ -386,6 +392,7 @@ function FinanceiroPageConteudo() {
       {tab === 'equipe' && <RepassesTab />}
 
       <PayDialog bill={paying} onClose={() => setPaying(null)} />
+      {pagandoSalario && <PagarSalarioDialog bill={pagandoSalario} onClose={() => setPagandoSalario(null)} />}
       {ajustando && <AjusteDialog bankId={ajustando} onClose={() => setAjustando(null)} />}
       {retirando && <RetiradaDialog onClose={() => setRetirando(false)} />}
       {recebendo && <ReceberDialog conta={recebendo} onClose={() => setRecebendo(null)} />}

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { Avatar, Banner, Button, Card, EmptyState, ErrorState, EscolherFoto, FiltroResponsivo, Icon, LoadingRows, Segmented, TextField, useToast } from '@/components/ui';
+import { Avatar, Banner, Button, ButtonLink, Card, EmptyState, ErrorState, EscolherFoto, FiltroResponsivo, Icon, LoadingRows, Segmented, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { useResource } from '@/hooks/useResource';
@@ -407,7 +407,7 @@ function Salario({ d, onDefinir }: { d: FichaCompleta; onDefinir: () => void }) 
           })}
         </div>
       )}
-      <p className="m-0 text-13 text-meta">Adiantamentos não saem do salário sozinhos: faça o acerto na aba Adiantamentos.</p>
+      <p className="m-0 text-13 text-meta">Ao pagar o salário, em Financeiro → Contas a pagar → Pagar salário, você vê o que ele deve e decide quanto descontar.</p>
     </Card>
   );
 }
@@ -538,6 +538,8 @@ function Adiantamentos({ d, onNovo }: { d: FichaCompleta; onNovo: (t: 'adiantame
         {d.pessoa.ativo && (
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => onNovo('adiantamento')}>Registrar adiantamento</Button>
+            {/* C-Q14: consumo é um pedido de balcão pelo preço do cardápio, que baixa o estoque. */}
+            <ButtonLink to={`/pedidos/novo?consumo=${d.pessoa.id}`}>Registrar consumo</ButtonLink>
             <Button variant="primary" disabled={d.saldoAdiantamento <= 0} onClick={() => onNovo('acerto')}>
               Fazer acerto
             </Button>
@@ -549,20 +551,23 @@ function Adiantamentos({ d, onNovo }: { d: FichaCompleta; onNovo: (t: 'adiantame
         {d.adiantamentos.map((a) => (
           <div key={a.id} className="flex flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-line-3 py-2.5">
             <span className="w-12 flex-none text-13 text-meta tabular-nums">{a.em}</span>
-            <span className={cx('w-[96px] flex-none rounded-full px-2 py-0.5 text-center text-12 font-bold', a.tipo === 'acerto' ? 'bg-ok-bg text-ok-ink' : 'bg-warn-bg text-warn-ink')}>
-              {a.tipo === 'adiantamento' ? 'Adiantamento' : a.tipo === 'consumo' ? 'Consumo' : 'Acerto'}
+            {/* FUN-004: o acerto com valor negativo é um desconto no salário que foi desfeito. */}
+            <span className={cx('w-[96px] flex-none rounded-full px-2 py-0.5 text-center text-12 font-bold', a.tipo === 'acerto' && a.valor > 0 ? 'bg-ok-bg text-ok-ink' : 'bg-warn-bg text-warn-ink')}>
+              {a.tipo === 'adiantamento' ? 'Adiantamento' : a.tipo === 'consumo' ? 'Consumo' : a.valor < 0 ? 'Desfeito' : 'Acerto'}
             </span>
             <span className="min-w-[160px] flex-1 text-14 text-body">
               {a.motivo} <span className="text-meta">({a.autor})</span>
             </span>
-            <strong className={cx('font-bold whitespace-nowrap tabular-nums', a.tipo === 'acerto' && 'text-ok-ink')}>
-              {a.tipo === 'acerto' ? '− ' : ''}
-              {brl(a.valor)}
+            <strong className={cx('font-bold whitespace-nowrap tabular-nums', a.tipo === 'acerto' && a.valor > 0 && 'text-ok-ink')}>
+              {a.tipo === 'acerto' && a.valor > 0 ? '− ' : a.tipo === 'acerto' ? '+ ' : ''}
+              {brl(Math.abs(a.valor))}
             </strong>
           </div>
         ))}
       </div>
-      <p className="m-0 text-13 text-meta">Consumo de funcionário (pizza para levar) ainda não é lançado aqui.</p>
+      <p className="m-0 text-13 text-meta">
+        Consumo (pizza para levar) é um pedido pelo preço do cardápio: "Registrar consumo" abre o Novo pedido de balcão já com o funcionário. O desconto é feito ao pagar o salário, em Financeiro.
+      </p>
     </Card>
   );
 }

@@ -7,6 +7,8 @@ import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { hojeDdMmAaaa } from '@/lib/date';
 import { useBillActions } from './useBillActions';
+import { PagarSalarioDialog } from './PagarSalario';
+import { useUser } from '@/app/session';
 import { useFinanceiro } from './useFinanceiro';
 import { comSelo } from '@/features/financeiro/comSelo';
 import { useCarregando } from '@/hooks/useLive';
@@ -24,6 +26,8 @@ function ContasPageConteudo() {
   const toast = useToast();
   const { copy } = useBillActions();
   const [cur, setCur] = useState<Bill | null>(null);
+  const [salario, setSalario] = useState<Bill | null>(null);
+  const user = useUser();
   const [escolhida, setConta] = useState('');
   const conta = escolhida || origens[0]?.value || 'caixa';
 
@@ -86,6 +90,7 @@ function ContasPageConteudo() {
         </section>
       ))}
 
+      {salario && <PagarSalarioDialog bill={salario} onClose={() => setSalario(null)} />}
       <Modal open={!!cur} onClose={() => setCur(null)} variant="sheet" title={cur?.fornecedor ?? ''} subtitle={cur ? `${cur.descricao}, vence ${cur.data}` : ''} hideClose>
         {cur && (
           <>
@@ -97,6 +102,18 @@ function ContasPageConteudo() {
             )}
             {isPaid(cur) ? (
               <p className="m-0 rounded-12 bg-ok-bg px-3.5 py-3 font-semibold text-ok-ink">Paga em {cur.pagaEm}, {cur.conta?.toLowerCase()}.</p>
+            ) : cur.funcionarioId && user.profile === 'proprietario' ? (
+              // FUN-004: salário se paga vendo o que o funcionário deve.
+              <Button
+                variant="primary"
+                size="lg"
+                onClick={() => {
+                  setSalario(cur);
+                  setCur(null);
+                }}
+              >
+                Pagar salário
+              </Button>
             ) : (
               <>
                 <SelectField

@@ -19,6 +19,20 @@ export interface Bill {
   linhaDigitavel?: string;
   pagaEm?: string;
   conta?: string;
+  /** FUN-002: conta de salário deste funcionário; paga-se pelo "Pagar salário" (FUN-004). */
+  funcionarioId?: string;
+}
+
+/** FUN-004: o salário e o que o funcionário deve, em centavos. */
+export interface SituacaoSalario {
+  funcionario: string;
+  /** O que falta pagar do salário. */
+  restante: number;
+  vencimento: string;
+  descricao: string;
+  /** O que ele deve hoje (adiantamentos e consumos ainda não descontados). */
+  devido: number;
+  debitos: Array<{ id: string; tipo: 'adiantamento' | 'consumo'; em: string; motivo: string; pedido: number | null; valor: number; emAberto: number }>;
 }
 
 export type BillFilter = 'vencidas' | 'sete' | 'todas' | 'pagas';

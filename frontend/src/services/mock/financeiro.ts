@@ -45,6 +45,14 @@ export const mockFinanceiro: FinanceiroService = {
   async marcarPaga(id, origem, data, valor) {
     store.set((s) => ({ ...s, pagoNoMes: s.pagoNoMes + valor, bills: s.bills.map((b) => (b.id === id ? { ...b, pagaEm: data.slice(0, 5), conta: nomeDa(origem), valor } : b)) }));
   },
+  // Na demonstração não há contas de salário ligadas a funcionários.
+  async situacaoSalario() {
+    throw new Error('Pagar salário funciona com o sistema ligado ao servidor.');
+  },
+  async pagarSalario() {
+    throw new Error('Pagar salário funciona com o sistema ligado ao servidor.');
+  },
+  async desfazerSalario() {},
   async desmarcarPaga(id) {
     store.set((s) => ({
       ...s,

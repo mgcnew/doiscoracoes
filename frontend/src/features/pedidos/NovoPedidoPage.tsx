@@ -147,13 +147,27 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const acrescentarA = Number(params.get('acrescentar')) || null;
   const alvo = acrescentarA ? services.pedidos.snapshot().find((o) => o.id === acrescentarA) : undefined;
   const toast = useToast();
-  const [type, setType] = useState<OrderType>(acrescentarA ? (alvo?.tipo === 'delivery' ? 'delivery' : 'balcao') : 'mesa');
+  // "Registrar consumo" em Funcionários abre "/pedidos/novo?consumo=<id>": balcão, já com o funcionário (C-Q14).
+  const consumoPedido = params.get('consumo');
+  const [type, setType] = useState<OrderType>(acrescentarA ? (alvo?.tipo === 'delivery' ? 'delivery' : 'balcao') : consumoPedido ? 'balcao' : 'mesa');
+  const [chamarPor, setChamarPor] = useState(services.auth.demo ? 'Rodrigo' : '');
   const querFuncionarios = podeDesconto && type === 'balcao' && !funcionarios;
   useEffect(() => {
-    if (querFuncionarios) services.pedidos.funcionariosParaConsumo().then(setFuncionarios, () => setFuncionarios([]));
-  }, [querFuncionarios]);
+    if (!querFuncionarios) return;
+    services.pedidos.funcionariosParaConsumo().then(
+      (lista) => {
+        setFuncionarios(lista);
+        // Vindo de "Registrar consumo", já escolhe o funcionário.
+        const f = consumoPedido ? lista.find((x) => x.id === consumoPedido) : undefined;
+        if (f) {
+          setConsumoDe(f.id);
+          setChamarPor(f.nome);
+        }
+      },
+      () => setFuncionarios([]),
+    );
+  }, [querFuncionarios, consumoPedido]);
   const [mesa, setMesa] = useState(() => Number(params.get('mesa')) || 5);
-  const [chamarPor, setChamarPor] = useState(services.auth.demo ? 'Rodrigo' : '');
   const [cat, setCat] = useState<CatalogCat>('G');
   const [q, setQ] = useState('');
   const [cart, setCart] = useState<CartLine[]>(acrescentarA ? [] : INITIAL_CART);

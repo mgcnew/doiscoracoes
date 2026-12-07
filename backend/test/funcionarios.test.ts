@@ -9,7 +9,9 @@ import { acessoTeste } from './db.ts';
 import type { Ator } from '../src/acesso/permissoes.ts';
 import { pessoasParaEntrar } from '../src/acesso/sessao.ts';
 import { createDb } from '../src/db/index.ts';
-import { listarContasPagar, pagarContaPagar } from '../src/financeiro/financeiro.ts';
+import { desfazerPagamentoConta, listarContasPagar, pagarContaPagar } from '../src/financeiro/financeiro.ts';
+import { adiantar } from '../src/financeiro/repasses.ts';
+import { pagarSalario, situacaoDoSalario } from '../src/funcionarios/pagarSalario.ts';
 import { abrirDocumento, anexarDocumento, arquivarDocumento, listarDocumentos } from '../src/funcionarios/documentos.ts';
 import { buscarFicha, cadastrarFuncionario, cpfValido, desligarFuncionario, listarFuncionarios, salvarFicha } from '../src/funcionarios/funcionarios.ts';
 import { datasDePagamento, descricaoDoPagamento, gerarContasDeSalario, horizonte } from '../src/funcionarios/salarios.ts';
@@ -182,5 +184,49 @@ describe('rota de documentos', () => {
     } finally {
       await app.close();
     }
+  });
+});
+
+describe('pagar o salário com desconto (FUN-004)', () => {
+  it('mostra o que deve, desconta parte, o resto fica para o próximo; desfazer devolve o saldo', async () => {
+    const id = await semAcesso('Josefa', { salario: 160000, periodicidade: 'mensal', dias: [10] });
+    const { id: banco } = await db.insertInto('conta_financeira').values({ nome: 'Banco', tipo: 'banco', saldo_inicial_centavos: 1_000_000, saldo_inicial_em: '2026-12-01', criada_por: dono.id }).returning('id').executeTakeFirstOrThrow();
+    await adiantar(db, dono, { chave: 'adiant-1', pessoaId: id, valor: 30000, motivo: 'farmácia', origem: 'conta', contaId: banco }, agora);
+    await adiantar(db, dono, { chave: 'adiant-2', pessoaId: id, valor: 20000, motivo: 'passagem', origem: 'conta', contaId: banco }, agora);
+    const conta = (await listarContasPagar(db, dono, agora)).find((c) => c.funcionarioId === id)!;
+
+    await expect(situacaoDoSalario(db, gerente, conta.id, agora)).rejects.toMatchObject({ code: 'sem_permissao' });
+    const antes = await situacaoDoSalario(db, dono, conta.id, agora);
+    expect(antes).toMatchObject({ funcionario: { nome: 'Josefa' }, devido: 50000 });
+    expect(antes.debitos.map((d) => [d.motivo, d.emAberto])).toEqual([['farmácia', 30000], ['passagem', 20000]]);
+
+    const pagar = (desconto: number, chave = 'salario-1') => pagarSalario(db, dono, conta.id, { chave, desconto, pagoEm: '2026-12-10', origem: 'conta', contaId: banco }, agora);
+    await expect(pagar(50001)).rejects.toMatchObject({ code: 'desconto_maior_que_devido' });
+    const depois = await pagar(30000);
+    // Quitada: R$ 300 descontados (o adiantamento mais antigo) e R$ 1.300 saindo do banco; R$ 200 ficam para o próximo.
+    expect(depois.conta).toMatchObject({ restante: 0, pago: 160000 });
+    expect(depois.conta.pagamentos.map((p) => [p.origem, p.valor]).sort()).toEqual([['conta', 130000], ['desconto', 30000]]);
+    expect(depois).toMatchObject({ devido: 20000 });
+    expect(depois.debitos.map((d) => d.motivo)).toEqual(['passagem']);
+    // A mesma chave não paga duas vezes.
+    expect((await pagar(30000)).conta.pago).toBe(160000);
+    await expect(pagar(0, 'salario-2')).rejects.toMatchObject({ code: 'ja_paga' });
+
+    const desconto = depois.conta.pagamentos.find((p) => p.origem === 'desconto')!;
+    await expect(desfazerPagamentoConta(db, gerente, desconto.id, 'engano', agora)).rejects.toMatchObject({ code: 'sem_permissao' });
+    await desfazerPagamentoConta(db, dono, desconto.id, 'descontou errado', agora);
+    expect(await situacaoDoSalario(db, dono, conta.id, agora)).toMatchObject({ devido: 50000, conta: { restante: 30000 } });
+  });
+
+  it('desconto do que deve inteiro com salário menor: não passa do salário; conta que não é de salário é recusada', async () => {
+    const id = await semAcesso('Josefa', { salario: 10000, periodicidade: 'mensal', dias: [10] });
+    const { id: banco } = await db.insertInto('conta_financeira').values({ nome: 'Banco', tipo: 'banco', saldo_inicial_centavos: 1_000_000, saldo_inicial_em: '2026-12-01', criada_por: dono.id }).returning('id').executeTakeFirstOrThrow();
+    await adiantar(db, dono, { chave: 'adiant-3', pessoaId: id, valor: 30000, motivo: 'empréstimo', origem: 'conta', contaId: banco }, agora);
+    const conta = (await listarContasPagar(db, dono, agora)).find((c) => c.funcionarioId === id)!;
+    await expect(pagarSalario(db, dono, conta.id, { chave: 'salario-3', desconto: 20000, pagoEm: '2026-12-10', origem: 'caixa' }, agora)).rejects.toMatchObject({ code: 'desconto_maior_que_salario' });
+    // Desconta o salário todo: nada sai do caixa (nem precisa estar aberto) e R$ 200 continuam devidos.
+    const r = await pagarSalario(db, dono, conta.id, { chave: 'salario-4', desconto: 10000, pagoEm: '2026-12-10', origem: 'caixa' }, agora);
+    expect(r).toMatchObject({ devido: 20000, conta: { restante: 0 } });
+    expect(r.conta.pagamentos.map((p) => p.origem)).toEqual(['desconto']);
   });
 });

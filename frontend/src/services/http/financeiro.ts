@@ -1,5 +1,5 @@
 import type { FinanceiroService, FinanceiroState, Maquininha } from '../contracts/financeiro';
-import type { BankAccount, Bill, ContaReceber, MovimentoBanco } from '@/domain/financeiro';
+import type { BankAccount, Bill, ContaReceber, MovimentoBanco, SituacaoSalario } from '@/domain/financeiro';
 import { api } from './client';
 import { createStore } from '../mock/store';
 
@@ -18,7 +18,14 @@ interface ContaPagarApi {
   pago: number;
   restante: number;
   quitadaEm: string | null;
-  pagamentos: Array<{ id: string; conta: string | null; origem: 'conta' | 'caixa'; desfeito: boolean; reversao: boolean }>;
+  pagamentos: Array<{ id: string; conta: string | null; origem: 'conta' | 'caixa' | 'desconto'; desfeito: boolean; reversao: boolean }>;
+  funcionarioId: string | null;
+}
+interface SituacaoSalarioApi {
+  conta: ContaPagarApi;
+  funcionario: { id: string; nome: string };
+  devido: number;
+  debitos: SituacaoSalario['debitos'];
 }
 interface ContaFinanceiraApi {
   id: string;
@@ -62,7 +69,9 @@ const centavos = (v: number) => Math.round(v * 100);
 const chave = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `f-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 function paraBill(c: ContaPagarApi): Bill {
-  const ultimo = [...c.pagamentos].reverse().find((p) => !p.reversao && !p.desfeito);
+  // FUN-004: o desconto no salário não sai de conta nenhuma; a conta mostrada é a do dinheiro que saiu.
+  const vivos = c.pagamentos.filter((p) => !p.reversao && !p.desfeito);
+  const ultimo = [...vivos].reverse().find((p) => p.origem !== 'desconto') ?? vivos.at(-1);
   const descricao = [c.descricao, c.parcelas > 1 ? `parcela ${c.parcela} de ${c.parcelas}` : null, c.recorrente ? 'todo mês' : null].filter(Boolean).join(', ');
   return {
     id: c.id,
@@ -77,7 +86,8 @@ function paraBill(c: ContaPagarApi): Bill {
     pago: reais(c.pago),
     boleto: !!c.linhaDigitavel,
     ...(c.linhaDigitavel && { linhaDigitavel: c.linhaDigitavel }),
-    ...(c.quitadaEm && { pagaEm: ddmm(c.quitadaEm), conta: ultimo?.origem === 'caixa' ? 'Caixa do turno' : (ultimo?.conta ?? '') }),
+    ...(c.quitadaEm && { pagaEm: ddmm(c.quitadaEm), conta: ultimo?.origem === 'caixa' ? 'Caixa do turno' : ultimo?.origem === 'desconto' ? 'Descontado do que devia' : (ultimo?.conta ?? '') }),
+    ...(c.funcionarioId && { funcionarioId: c.funcionarioId }),
   };
 }
 
@@ -186,6 +196,25 @@ export const httpFinanceiro: FinanceiroService = {
     const ultimo = c && [...c.pagamentos].reverse().find((p) => !p.reversao && !p.desfeito);
     if (!ultimo) throw new Error('Esta conta não tem pagamento para desfazer.');
     await api('POST', `/financeiro/pagamentos-conta/${ultimo.id}/desfazer`, { motivo: 'Desfeito logo depois de marcar como paga' });
+    await recarregar();
+  },
+  async situacaoSalario(id) {
+    const s = await api<SituacaoSalarioApi>('GET', `/financeiro/contas-pagar/${id}/salario`);
+    return { funcionario: s.funcionario.nome, restante: s.conta.restante, vencimento: ddmm(s.conta.vencimento), descricao: s.conta.descricao ?? '', devido: s.devido, debitos: s.debitos };
+  },
+  async pagarSalario(id, p) {
+    await api('POST', `/financeiro/contas-pagar/${id}/salario`, {
+      chave: chave(),
+      desconto: p.desconto,
+      pagoEm: paraIso(p.data),
+      origem: p.origem === 'caixa' ? 'caixa' : 'conta',
+      contaId: p.origem === 'caixa' ? null : p.origem,
+    });
+    await recarregar();
+  },
+  async desfazerSalario(id) {
+    const c = contasApi.get(id);
+    for (const p of c?.pagamentos.filter((x) => !x.reversao && !x.desfeito) ?? []) await api('POST', `/financeiro/pagamentos-conta/${p.id}/desfazer`, { motivo: 'Desfeito logo depois de pagar o salário' });
     await recarregar();
   },
   async novaConta(c) {

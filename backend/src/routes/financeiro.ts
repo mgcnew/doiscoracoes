@@ -22,6 +22,7 @@ import {
 import { conciliar, definirTaxas, listarRecebiveis } from '../financeiro/maquininha.ts';
 import { acertarAdiantamento, adiantar, repassarAoFuncionario, situacaoDosRepasses } from '../financeiro/repasses.ts';
 import { converterEmFiado } from '../pagamentos/pagamentos.ts';
+import { pagarSalario, situacaoDoSalario } from '../funcionarios/pagarSalario.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 
 const idSchema = z.object({ id: z.uuid() });
@@ -59,6 +60,9 @@ export function rotasFinanceiro(app: FastifyInstance, db: Db): void {
   app.get('/financeiro/contas-pagar', auth, async (request) => ({ contas: await listarContasPagar(db, ator(request)), categorias: await categoriasFinanceiro(db) }));
   app.post('/financeiro/contas-pagar', auth, async (request, reply) => reply.code(201).send({ contas: await criarContaPagar(db, ator(request), request.body as never) }));
   app.post('/financeiro/contas-pagar/:id/pagamentos', auth, async (request, reply) => reply.code(201).send(await pagarContaPagar(db, ator(request), id(request), request.body as never)));
+  // FUN-004: pagar o salário descontando o que o funcionário deve.
+  app.get('/financeiro/contas-pagar/:id/salario', auth, async (request) => situacaoDoSalario(db, ator(request), id(request)));
+  app.post('/financeiro/contas-pagar/:id/salario', auth, async (request) => pagarSalario(db, ator(request), id(request), request.body as never));
   app.post('/financeiro/contas-pagar/:id/cancelar', auth, async (request, reply) => {
     await cancelarContaPagar(db, ator(request), id(request), z.object({ motivo: z.string() }).parse(request.body).motivo);
     return reply.code(204).send();

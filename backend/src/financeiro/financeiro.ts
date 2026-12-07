@@ -1,10 +1,10 @@
-import { sql, type Kysely } from 'kysely';
+import { sql, type Kysely, type Selectable } from 'kysely';
 import { z } from 'zod';
 import { pode, temAcessoTotal, type Ator } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
 import { horaLocal } from '../catalogo/preco.ts';
 import type { Db } from '../db/index.ts';
-import type { Database } from '../db/schema.ts';
+import type { ContaPagarTable, Database } from '../db/schema.ts';
 import { ErroDeRegra, existe, naoEncontrado, semPermissao } from '../erros.ts';
 import { parametro } from '../pedidos/pedidos.ts';
 import { dividirParcelas, mesSeguinte } from './parcelas.ts';
@@ -343,14 +343,16 @@ export interface ContaPagar {
   /** Data do último pagamento quando quitada. */
   quitadaEm: string | null;
   vencida: boolean;
-  pagamentos: Array<{ id: string; valor: number; pagoEm: string; origem: 'conta' | 'caixa'; conta: string | null; autor: string; desfeito: boolean; reversao: boolean }>;
+  pagamentos: Array<{ id: string; valor: number; pagoEm: string; origem: 'conta' | 'caixa' | 'desconto'; conta: string | null; autor: string; desfeito: boolean; reversao: boolean }>;
+  /** FUN-002: a conta de salário deste funcionário (FUN-004: paga-se pelo "Pagar salário"). */
+  funcionarioId: string | null;
 }
 
 /**
  * `filtro.vencimento`: só as que vencem no intervalo (fim exclusivo). `filtro.relevantesDesde`: as
  * ainda com algo a pagar, mais as que tiveram pagamento desde a data (o resto do histórico não vem).
  */
-async function carregarContasPagar(
+export async function carregarContasPagar(
   db: Kysely<Database>,
   ids: string[] | null,
   hoje: string,
@@ -401,6 +403,7 @@ async function carregarContasPagar(
       quitadaEm: pago >= c.valor_centavos ? (vivos.at(-1)?.pago_em ?? null) : null,
       vencida: pago < c.valor_centavos && c.vencimento < hoje,
       pagamentos: meus.map((p) => ({ id: p.id, valor: p.valor_centavos, pagoEm: p.pago_em, origem: p.origem, conta: p.conta, autor: p.autor, desfeito: desfeitos.has(p.id), reversao: !!p.reverte_id })),
+      funcionarioId: c.funcionario_id,
     };
   });
 }
@@ -481,6 +484,46 @@ export const pagarContaSchema = z.object({
 });
 
 /**
+ * Lança um pagamento numa conta já travada (`for update`): confere o que falta, tira do caixa ou da
+ * conta e, na recorrente quitada, cria o mês seguinte. Usado pelo "Marcar como paga" e pelo
+ * "Pagar salário" (FUN-004).
+ */
+export async function lancarPagamentoConta(trx: Kysely<Database>, ator: Ator, c: Selectable<ContaPagarTable>, d: z.output<typeof pagarContaSchema>, instante: Date): Promise<string> {
+  const [atual] = await carregarContasPagar(trx, [c.id], horaLocal(instante).data);
+  if (!atual || d.valor > atual.restante) throw new ErroDeRegra('maior_que_restante', `Falta pagar ${reais(atual?.restante ?? 0)}`, 409);
+  let movimentoId: string | null = null;
+  if (d.origem === 'caixa') {
+    const turno = await trx.selectFrom('turno_caixa').select('id').where('fechado_em', 'is', null).forUpdate().executeTakeFirst();
+    if (!turno) throw new ErroDeRegra('caixa_fechado', 'Abra o caixa para pagar em dinheiro', 409);
+    movimentoId = (
+      await trx
+        .insertInto('movimento_caixa')
+        .values({ turno_id: turno.id, tipo: 'despesa', valor_centavos: -d.valor, descricao: c.fornecedor, categoria: c.categoria, autor_id: ator.id, ocorrido_em: instante })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+  }
+  const { id } = await trx
+    .insertInto('conta_pagar_pagamento')
+    .values({ chave: d.chave, conta_pagar_id: c.id, valor_centavos: d.valor, pago_em: d.pagoEm, origem: d.origem, conta_id: d.origem === 'conta' ? existe(d.contaId, 'Conta financeira') : null, movimento_caixa_id: movimentoId, autor_id: ator.id })
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  if (c.recorrente && d.valor === atual.restante) {
+    const [a, m, dia] = c.vencimento.split('-').map(Number) as [number, number, number];
+    const proximo = mesSeguinte(a, m, dia, 1);
+    const existe = await trx.selectFrom('conta_pagar').select('id').where('grupo_id', '=', c.grupo_id).where('vencimento', '=', proximo).executeTakeFirst();
+    if (!existe) {
+      await trx
+        .insertInto('conta_pagar')
+        .values({ fornecedor: c.fornecedor, descricao: c.descricao, categoria: c.categoria, valor_centavos: c.valor_centavos, vencimento: proximo, grupo_id: c.grupo_id, recorrente: true, criada_por: ator.id })
+        .execute();
+    }
+  }
+  await registrarAuditoria(trx, { autor_id: ator.id, acao: 'conta_pagar.pagar', entidade: 'conta_pagar_pagamento', entidade_id: id, depois: { conta: c.id, ...d } });
+  return id;
+}
+
+/**
  * FIN-017: pagamento parcial ou total, de uma conta financeira ou do caixa aberto (dinheiro sai da
  * gaveta como despesa). Nunca reescreve o valor da conta; quitada e recorrente, cria o próximo mês.
  */
@@ -494,37 +537,7 @@ export async function pagarContaPagar(db: Db, ator: Ator, contaPagarId: string, 
     const c = await trx.selectFrom('conta_pagar').selectAll().where('id', '=', contaPagarId).forUpdate().executeTakeFirst();
     if (!c || c.cancelada_em) throw naoEncontrado('Conta a pagar');
     if (await trx.selectFrom('conta_pagar_pagamento').select('id').where('chave', '=', d.chave).executeTakeFirst()) return;
-    const [atual] = await carregarContasPagar(trx, [c.id], hoje);
-    if (!atual || d.valor > atual.restante) throw new ErroDeRegra('maior_que_restante', `Falta pagar ${reais(atual?.restante ?? 0)}`, 409);
-    let movimentoId: string | null = null;
-    if (d.origem === 'caixa') {
-      const turno = await trx.selectFrom('turno_caixa').select('id').where('fechado_em', 'is', null).forUpdate().executeTakeFirst();
-      if (!turno) throw new ErroDeRegra('caixa_fechado', 'Abra o caixa para pagar em dinheiro', 409);
-      movimentoId = (
-        await trx
-          .insertInto('movimento_caixa')
-          .values({ turno_id: turno.id, tipo: 'despesa', valor_centavos: -d.valor, descricao: c.fornecedor, categoria: c.categoria, autor_id: ator.id, ocorrido_em: instante })
-          .returning('id')
-          .executeTakeFirstOrThrow()
-      ).id;
-    }
-    const { id } = await trx
-      .insertInto('conta_pagar_pagamento')
-      .values({ chave: d.chave, conta_pagar_id: c.id, valor_centavos: d.valor, pago_em: d.pagoEm, origem: d.origem, conta_id: d.origem === 'conta' ? existe(d.contaId, 'Conta financeira') : null, movimento_caixa_id: movimentoId, autor_id: ator.id })
-      .returning('id')
-      .executeTakeFirstOrThrow();
-    if (c.recorrente && d.valor === atual.restante) {
-      const [a, m, dia] = c.vencimento.split('-').map(Number) as [number, number, number];
-      const proximo = mesSeguinte(a, m, dia, 1);
-      const existe = await trx.selectFrom('conta_pagar').select('id').where('grupo_id', '=', c.grupo_id).where('vencimento', '=', proximo).executeTakeFirst();
-      if (!existe) {
-        await trx
-          .insertInto('conta_pagar')
-          .values({ fornecedor: c.fornecedor, descricao: c.descricao, categoria: c.categoria, valor_centavos: c.valor_centavos, vencimento: proximo, grupo_id: c.grupo_id, recorrente: true, criada_por: ator.id })
-          .execute();
-      }
-    }
-    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'conta_pagar.pagar', entidade: 'conta_pagar_pagamento', entidade_id: id, depois: { conta: c.id, ...d } });
+    await lancarPagamentoConta(trx, ator, c, d, instante);
   });
   return existe((await carregarContasPagar(db, [contaPagarId], hoje))[0], 'Conta a pagar');
 }
@@ -538,6 +551,8 @@ export async function desfazerPagamentoConta(db: Db, ator: Ator, pagamentoId: st
     if (!p) throw naoEncontrado('Pagamento');
     if (p.reverte_id) throw new ErroDeRegra('nao_reversivel', 'Uma reversão não é desfeita', 409);
     if (await trx.selectFrom('conta_pagar_pagamento').select('id').where('reverte_id', '=', p.id).executeTakeFirst()) throw new ErroDeRegra('ja_revertido', 'Este pagamento já foi desfeito', 409);
+    // FUN-004: o desconto no salário só é desfeito pelos proprietários, e o que ele abateu volta ao saldo do funcionário.
+    if (p.origem === 'desconto' && !temAcessoTotal(ator.perfil)) throw semPermissao('Só os proprietários desfazem o desconto no salário');
     let movimentoId: string | null = null;
     if (p.origem === 'caixa') {
       const turno = await trx.selectFrom('turno_caixa').select('id').where('fechado_em', 'is', null).forUpdate().executeTakeFirst();
@@ -554,6 +569,14 @@ export async function desfazerPagamentoConta(db: Db, ator: Ator, pagamentoId: st
       .insertInto('conta_pagar_pagamento')
       .values({ chave: `reversao:${p.id}`, conta_pagar_id: p.conta_pagar_id, valor_centavos: -p.valor_centavos, pago_em: horaLocal(instante).data, origem: p.origem, conta_id: p.conta_id, movimento_caixa_id: movimentoId, autor_id: ator.id, reverte_id: p.id, motivo: m })
       .execute();
+    if (p.origem === 'desconto') {
+      const acerto = await trx.selectFrom('adiantamento').selectAll().where('conta_pagar_pagamento_id', '=', p.id).executeTakeFirst();
+      if (acerto)
+        await trx
+          .insertInto('adiantamento')
+          .values({ chave: `estorno:${acerto.id}`, pessoa_id: acerto.pessoa_id, tipo: 'acerto', valor_centavos: -acerto.valor_centavos, motivo: `Desconto no salário desfeito: ${m}`, autor_id: ator.id, estorna_id: acerto.id })
+          .execute();
+    }
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'conta_pagar.desfazer', entidade: 'conta_pagar_pagamento', entidade_id: p.id, motivo: m, antes: p });
     return p.conta_pagar_id;
   });
