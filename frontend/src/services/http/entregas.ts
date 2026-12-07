@@ -64,6 +64,7 @@ const entrega = (e: EntregaApi): EntregaResumo => ({
   taxaEntrega: e.taxaEntrega,
   remuneracao: e.remuneracao,
   hora: e.encerradoEm && e.etapa === 'concluido' ? `entregue ${hora(e.encerradoEm)}` : e.saiuEm ? `saiu ${hora(e.saiuEm)}` : '',
+  saiuAntes: e.etapa === 'pronto' && !!e.saiuEm,
 });
 
 const periodo = (p: PeriodoApi): Periodo => ({
@@ -133,8 +134,16 @@ export const httpEntregas: EntregasService = {
     const m = await api<EntregadorApi & { anteriores: PeriodoApi[] }>('GET', '/entregas/minhas');
     return { ...entregador(m), anteriores: m.anteriores.map(periodo) } satisfies MinhasEntregas;
   },
-  async enviar(pedidoId, entregadorId) {
-    await api('POST', `/pedidos/${pedidoId}/etapa`, { para: 'entrega', entregadorId });
+  async enviar(pedidoId, entregadorId, novaTaxa) {
+    await api('POST', `/pedidos/${pedidoId}/etapa`, { para: 'entrega', entregadorId, novaTaxa: novaTaxa || null });
+    await recarregar();
+  },
+  async voltou(pedidoId, d) {
+    await api('POST', `/entregas/pedidos/${pedidoId}/voltou`, d);
+    await recarregar();
+  },
+  async trocarEntregador(pedidoId, d) {
+    await api('POST', `/entregas/pedidos/${pedidoId}/entregador`, d);
     await recarregar();
   },
   async concluir(pedidoId, pagamento) {

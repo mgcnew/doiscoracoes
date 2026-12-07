@@ -31,6 +31,8 @@ interface Acoes {
   onRefuse: (o: Order) => void;
   onCancel?: (o: Order) => (() => void) | undefined;
   onAlterar?: (o: Order) => (() => void) | undefined;
+  onVoltou?: (o: Order) => (() => void) | undefined;
+  onTrocar?: (o: Order) => (() => void) | undefined;
 }
 
 /**
@@ -126,7 +128,7 @@ function Tempo({ o }: { o: Order }) {
 
 function AcaoPrincipal({ o, acoes }: { o: Order; acoes: Acoes }) {
   const step = nextStep(o);
-  const extras = extrasDoPedido(o, step, { onAlterar: acoes.onAlterar?.(o), onCancel: acoes.onCancel?.(o) });
+  const extras = extrasDoPedido(o, step, { onAlterar: acoes.onAlterar?.(o), onCancel: acoes.onCancel?.(o), onVoltou: acoes.onVoltou?.(o), onTrocar: acoes.onTrocar?.(o) });
   return (
     <span className="flex items-center justify-end gap-1.5">
       {o.stage === 'aguardando' && (

@@ -30,6 +30,8 @@ const idSchema = z.object({ id: z.uuid() });
 const etapaSchema = z.object({
   para: z.enum(['aguardando', 'preparo', 'pronto', 'entrega', 'concluido']),
   entregadorId: z.uuid().nullish(),
+  /** ENT-003: nova taxa cobrada do cliente na nova saída, em centavos. */
+  novaTaxa: z.number().int().min(0).nullish(),
 });
 
 /** Pedidos e comandas (D-08, D-10, D-12). Cada ação confere a permissão no serviço. */
@@ -45,8 +47,8 @@ export function rotasPedidos(app: FastifyInstance, db: Db): void {
   app.post('/pedidos', auth, async (request, reply) => reply.code(201).send(await criarPedido(db, sessaoDe(request).ator, request.body as never)));
 
   app.post('/pedidos/:id/etapa', auth, async (request) => {
-    const { para, entregadorId } = etapaSchema.parse(request.body);
-    return mudarEtapa(db, sessaoDe(request).ator, idSchema.parse(request.params).id, para, { entregadorId });
+    const { para, entregadorId, novaTaxa } = etapaSchema.parse(request.body);
+    return mudarEtapa(db, sessaoDe(request).ator, idSchema.parse(request.params).id, para, { entregadorId, novaTaxa });
   });
 
   app.post('/pedidos/:id/recusar', auth, async (request) => {

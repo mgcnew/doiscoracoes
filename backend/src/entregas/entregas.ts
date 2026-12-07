@@ -8,7 +8,7 @@ import type { Database } from '../db/schema.ts';
 import { ErroDeRegra, existe, naoEncontrado, semPermissao } from '../erros.ts';
 import { receberPagamento } from '../pagamentos/pagamentos.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
-import { listarPedidos, mudarEtapa, type PedidoDetalhe } from '../pedidos/pedidos.ts';
+import { buscarPedido, listarPedidos, mudarEtapa, mudarEtapaEm, type PedidoDetalhe } from '../pedidos/pedidos.ts';
 import { pendenciasDoEntregador, periodoParaDespacho, podeAcertar, type Pendencia } from './pendencias.ts';
 
 const texto = z.string().trim().min(1);
@@ -297,6 +297,82 @@ export async function concluirEntrega(db: Db, ator: Ator, pedidoId: string, entr
     await receberPagamento(db, ator, { tipo: 'pedido', id: pedidoId }, { chave: d.pagamento.chave, meio: d.pagamento.meio, destino, valor: falta }, instante);
   }
   return mudarEtapa(db, ator, pedidoId, 'concluido', {}, instante);
+}
+
+// ── Entrega que não deu certo (ENT-003) ────────────────────────────────────
+
+/** A viagem perdida vira ajuste na remuneração do entregador que fez a tentativa (FIN-042). */
+async function pagarViagem(trx: Kysely<Database>, ator: Ator, periodoId: string | null, pedidoId: string, valor: number, motivo: string) {
+  if (!periodoId || valor <= 0) return;
+  await trx.insertInto('remuneracao_lancamento').values({ periodo_id: periodoId, tipo: 'ajuste', valor_centavos: valor, motivo, pedido_id: pedidoId, autor_id: ator.id }).execute();
+}
+
+async function naRua(trx: Kysely<Database>, pedidoId: string) {
+  const p = await trx
+    .selectFrom('pedido')
+    .leftJoin('pessoa', 'pessoa.id', 'pedido.entregador_id')
+    .select(['pedido.id', 'pedido.numero', 'pedido.etapa', 'pedido.canal', 'pedido.entregador_id', 'pedido.periodo_entregador_id', 'pessoa.nome as entregador'])
+    .where('pedido.id', '=', pedidoId)
+    .forUpdate('pedido')
+    .executeTakeFirst();
+  if (!p) throw naoEncontrado('Pedido');
+  if (p.canal !== 'delivery' || p.etapa !== 'entrega') throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} não está na rua`, 409);
+  return p;
+}
+
+export const voltouSchema = z.object({
+  /** Cliente não encontrado, recusou, endereço errado… */
+  motivo: texto,
+  /** O que o entregador recebe pela viagem perdida (0 a nada), em centavos. */
+  pagarAoEntregador: z.number().int().min(0),
+});
+
+/**
+ * ENT-003 (FIN-041, FIN-042): o pedido voltou sem ser entregue. Volta para Pronto, sem entregador,
+ * à espera de nova saída, retirada ou cancelamento; nada é cancelado sozinho. Quem registra decide
+ * quanto o entregador recebe pela viagem, que entra como ajuste no acerto dele.
+ */
+export async function voltouSemEntregar(db: Db, ator: Ator, pedidoId: string, entrada: z.input<typeof voltouSchema>, instante = new Date()): Promise<PedidoDetalhe> {
+  if (!pode(ator, 'ped_criar')) throw semPermissao();
+  const d = voltouSchema.parse(entrada);
+  await db.transaction().execute(async (trx) => {
+    const p = await naRua(trx, pedidoId);
+    await mudarEtapaEm(trx, ator, pedidoId, 'pronto', { motivo: `${d.motivo}${p.entregador ? ` (${p.entregador})` : ''}` }, instante);
+    await pagarViagem(trx, ator, p.periodo_entregador_id, pedidoId, d.pagarAoEntregador, `Entrega frustrada, pedido #${p.numero}: ${d.motivo}`);
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'entrega.voltou', entidade: 'pedido', entidade_id: pedidoId, motivo: d.motivo, depois: { entregador: p.entregador_id, pagarAoEntregador: d.pagarAoEntregador } });
+  });
+  avisarPedidos();
+  return buscarPedido(db, pedidoId);
+}
+
+export const trocarEntregadorSchema = z.object({
+  entregadorId: z.uuid(),
+  /** Moto quebrou, acidente… */
+  motivo: texto,
+  /** O que o primeiro entregador recebe pela viagem (0 a nada), em centavos; a taxa fica com quem entregar. */
+  pagarAoAnterior: z.number().int().min(0),
+});
+
+/**
+ * ENT-003: outro entregador assume a entrega na rua (moto quebrou). O pedido continua Em entrega; a
+ * remuneração da entrega fica com quem concluir, e o primeiro recebe o que for decidido aqui.
+ */
+export async function trocarEntregador(db: Db, ator: Ator, pedidoId: string, entrada: z.input<typeof trocarEntregadorSchema>): Promise<PedidoDetalhe> {
+  if (!pode(ator, 'ped_criar')) throw semPermissao();
+  const d = trocarEntregadorSchema.parse(entrada);
+  await db.transaction().execute(async (trx) => {
+    const p = await naRua(trx, pedidoId);
+    if (p.entregador_id === d.entregadorId) throw new ErroDeRegra('mesmo_entregador', 'Escolha outro entregador', 409);
+    const novo = await trx.selectFrom('pessoa').select(['id', 'nome']).where('id', '=', d.entregadorId).where('perfil', '=', 'entregador').where('ativo', '=', true).executeTakeFirst();
+    if (!novo) throw new ErroDeRegra('entregador_invalido', 'Entregador não encontrado ou desativado');
+    const periodo = await periodoParaDespacho(trx, ator, novo.id);
+    await trx.updateTable('pedido').set({ entregador_id: novo.id, periodo_entregador_id: periodo }).where('id', '=', pedidoId).execute();
+    await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Entrega passou de ${p.entregador ?? 'sem entregador'} para ${novo.nome}: ${d.motivo}` }).execute();
+    await pagarViagem(trx, ator, p.periodo_entregador_id, pedidoId, d.pagarAoAnterior, `Entrega passada a ${novo.nome}, pedido #${p.numero}: ${d.motivo}`);
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'entrega.trocar_entregador', entidade: 'pedido', entidade_id: pedidoId, motivo: d.motivo, antes: { entregador: p.entregador_id }, depois: { entregador: novo.id, pagarAoAnterior: d.pagarAoAnterior } });
+  });
+  avisarPedidos();
+  return buscarPedido(db, pedidoId);
 }
 
 // ── Repasse do entregador ao restaurante ───────────────────────────────────

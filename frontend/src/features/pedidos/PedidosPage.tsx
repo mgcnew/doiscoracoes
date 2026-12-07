@@ -9,7 +9,7 @@ import { tem } from '@/domain/user';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
 import { LIVE_STAGES, TYPE_TAG, isLive, matchesSearch, matchesType, nextStep, type Order, type OrderStage, type TypeFilter } from '@/domain/pedidos';
-import { brl } from '@/lib/format';
+import { brl, brlCentavos } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
@@ -17,6 +17,7 @@ import { AlterarPedido } from './AlterarPedido';
 import { extrasDoPedido } from './acoesDoPedido';
 import { TabelaPedidos, type Ordem } from './TabelaPedidos';
 import { ConcluirEntregaModal } from '../entregas/ConcluirEntrega';
+import { CobrarNovaTaxa, TrocarEntregadorModal, VoltouModal } from '../entregas/NaoDeuCerto';
 import { iniciaisDe } from '@/domain/equipe';
 
 const FILTERS: Array<{ value: TypeFilter; label: string }> = [
@@ -86,17 +87,27 @@ function PedidosPageConteudo() {
   // FIN-001: cancelar exige permissão e motivo; na demonstração fica escondido.
   const cancelarDe = (o: Order) => (!services.auth.demo && tem(user, 'ped_cancel') && o.stage !== 'aguardando' ? () => setCancelando(o) : undefined);
   const alterarDe = (o: Order) => (podeAlterar && o.tipo !== 'mesa' ? () => setAlterandoId(o.id) : undefined);
+  // ENT-003: quem cria e edita pedidos registra a volta e a troca de entregador (na demonstração, sem servidor, também).
+  const voltouDe = (o: Order) => (podeAlterar ? () => setVoltando(o) : undefined);
+  const trocarDe = (o: Order) => (podeAlterar ? () => setTrocando(o) : undefined);
 
   const [despachando, setDespachando] = useState<Order | null>(null);
   // FIN-048: o delivery que voltou, para dizer como o cliente pagou.
   const [entregando, setEntregando] = useState<Order | null>(null);
+  // ENT-003: voltou sem entregar, troca de entregador na rua e a nova taxa na nova saída.
+  const [voltando, setVoltando] = useState<Order | null>(null);
+  const [trocando, setTrocando] = useState<Order | null>(null);
+  const [novaTaxa, setNovaTaxa] = useState(0);
   const loadEntregadores = useCallback(() => services.pedidos.entregadores(), []);
   const entregadores = useResource(loadEntregadores).data ?? [];
   const falhou = (e: unknown) => toast.show({ message: e instanceof Error ? e.message : 'Não foi possível concluir. Tente de novo.' });
 
   const advance = async (o: Order) => {
     // C-07: com a API, quem despacha escolhe o entregador (no protótipo vai sempre com o padrão).
-    if (!services.auth.demo && o.tipo === 'delivery' && o.stage === 'pronto') return setDespachando(o);
+    if (!services.auth.demo && o.tipo === 'delivery' && o.stage === 'pronto') {
+      setNovaTaxa(0);
+      return setDespachando(o);
+    }
     const step = nextStep(o);
     if (!step) return;
     if (step.irPara) return navigate(step.irPara);
@@ -113,8 +124,10 @@ function PedidosPageConteudo() {
   const despachar = async (o: Order, entregador: { id: string; nome: string }) => {
     setDespachando(null);
     try {
-      await services.pedidos.update(o.id, { stage: 'entrega', entregadorId: entregador.id, entregador: entregador.nome });
-      toast.show({ message: `Pedido #${o.id} saiu para entrega com ${entregador.nome}.`, undo: () => void services.pedidos.update(o.id, { stage: 'pronto' }).catch(falhou) });
+      const taxa = o.saiuAntes ? novaTaxa : 0;
+      await services.pedidos.update(o.id, { stage: 'entrega', entregadorId: entregador.id, entregador: entregador.nome }, { novaTaxa: taxa });
+      // Com nova taxa cobrada, voltar atrás não tira a taxa: corrige-se pelo "Voltou sem entregar".
+      toast.show({ message: `Pedido #${o.id} saiu para entrega com ${entregador.nome}${taxa ? `, com nova taxa de ${brlCentavos(taxa)}` : ''}.`, ...(!taxa && { undo: () => void services.pedidos.update(o.id, { stage: 'pronto' }).catch(falhou) }) });
     } catch (e) {
       falhou(e);
     }
@@ -231,7 +244,7 @@ function PedidosPageConteudo() {
           ordem={ordem}
           onOrdem={setOrdem}
           vazio={q || filter !== 'todos' || etapa !== 'todas' ? 'Nenhum pedido com esse filtro.' : 'Nenhum pedido em andamento.'}
-          acoes={{ onAdvance: (o) => void advance(o), onRefuse: setRefusing, onCancel: cancelarDe, onAlterar: alterarDe }}
+          acoes={{ onAdvance: (o) => void advance(o), onRefuse: setRefusing, onCancel: cancelarDe, onAlterar: alterarDe, onVoltou: voltouDe, onTrocar: trocarDe }}
         />
       ) : (
         <div className="grid items-start gap-3.5 md:-mx-1 md:auto-cols-[minmax(220px,1fr)] md:grid-flow-col md:overflow-x-auto md:px-1 md:pb-1">
@@ -263,6 +276,8 @@ function PedidosPageConteudo() {
                     onRefuse={() => setRefusing(o)}
                     onCancel={cancelarDe(o)}
                     onAlterar={alterarDe(o)}
+                    onVoltou={voltouDe(o)}
+                    onTrocar={trocarDe(o)}
                   />
                 ))}
               </section>
@@ -271,6 +286,42 @@ function PedidosPageConteudo() {
         </div>
       )}
 
+      {voltando && (
+        <VoltouModal
+          numero={voltando.id}
+          entregador={voltando.entregador}
+          sugestao={voltando.taxaCalculada ?? 0}
+          onClose={() => setVoltando(null)}
+          onConfirm={async (d) => {
+            const o = voltando;
+            try {
+              await services.pedidos.voltou(o.id, d);
+              setVoltando(null);
+              toast.show({ message: `Pedido #${o.id} voltou e está em Pronto.${d.pagarAoEntregador ? ` ${brlCentavos(d.pagarAoEntregador)} para o entregador no acerto.` : ''}` });
+            } catch (e) {
+              falhou(e);
+            }
+          }}
+        />
+      )}
+      {trocando && (
+        <TrocarEntregadorModal
+          numero={trocando.id}
+          atual={trocando.entregadorId && trocando.entregador ? { id: trocando.entregadorId, nome: trocando.entregador } : undefined}
+          entregadores={entregadores}
+          onClose={() => setTrocando(null)}
+          onConfirm={async (d) => {
+            const o = trocando;
+            try {
+              await services.pedidos.trocarEntregador(o.id, d);
+              setTrocando(null);
+              toast.show({ message: `Pedido #${o.id} passou para ${entregadores.find((e) => e.id === d.entregadorId)?.nome ?? 'outro entregador'}.` });
+            } catch (e) {
+              falhou(e);
+            }
+          }}
+        />
+      )}
       {entregando && (
         <ConcluirEntregaModal
           numero={entregando.id}
@@ -361,6 +412,7 @@ function PedidosPageConteudo() {
           <p className="m-0 text-15 text-body">Nenhum entregador ativo. Cadastre em Usuários e permissões, com o perfil Entregador.</p>
         ) : (
           <div className="flex flex-col gap-2">
+            {despachando?.saiuAntes && <CobrarNovaTaxa key={despachando.id} sugestao={despachando.taxaCalculada ?? 0} onChange={setNovaTaxa} />}
             {entregadores.map((e) => (
               <Button key={e.id} className="h-14 justify-start gap-3" onClick={() => despachando && void despachar(despachando, e)}>
                 <Avatar initials={iniciaisDe(e.nome)} tone="neutral" foto={e.foto} size={36} />
@@ -374,11 +426,27 @@ function PedidosPageConteudo() {
   );
 }
 
-function OrderCard({ order: o, onAdvance, onRefuse, onCancel, onAlterar }: { order: Order; onAdvance: () => void; onRefuse: () => void; onCancel?: () => void; onAlterar?: () => void }) {
+function OrderCard({
+  order: o,
+  onAdvance,
+  onRefuse,
+  onCancel,
+  onAlterar,
+  onVoltou,
+  onTrocar,
+}: {
+  order: Order;
+  onAdvance: () => void;
+  onRefuse: () => void;
+  onCancel?: () => void;
+  onAlterar?: () => void;
+  onVoltou?: () => void;
+  onTrocar?: () => void;
+}) {
   const step = nextStep(o);
   // À mostra só a mudança de etapa; o resto fica em "Mais opções", para o quadro caber na tela.
   const [aberto, setAberto] = useState(false);
-  const extras = extrasDoPedido(o, step, { onAlterar, onCancel });
+  const extras = extrasDoPedido(o, step, { onAlterar, onCancel, onVoltou, onTrocar });
   const listaId = `mais-${o.id}`;
 
   return (

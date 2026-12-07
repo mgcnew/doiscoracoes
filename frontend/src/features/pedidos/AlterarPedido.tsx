@@ -71,20 +71,14 @@ export function AlterarPedido({ order: o, podeCancelar, onClose }: { order: Orde
             Acrescentar itens
           </Button>
         </Secao>
-        {(o.stage === 'pronto' || naRua) && (
+        {o.stage === 'pronto' && (
           <Secao titulo="Desfazer etapa">
             <Button
               className="self-start"
               disabled={salvando}
-              onClick={() =>
-                void executar(
-                  () => services.pedidos.update(o.id, { stage: naRua ? 'pronto' : 'preparo' }),
-                  naRua ? `Pedido #${o.id} voltou da rua e está em Pronto.` : `Pedido #${o.id} voltou para preparo.`,
-                  'Não foi possível mudar a etapa.',
-                )
-              }
+              onClick={() => void executar(() => services.pedidos.update(o.id, { stage: 'preparo' }), `Pedido #${o.id} voltou para preparo.`, 'Não foi possível mudar a etapa.')}
             >
-              {naRua ? 'Voltou da rua sem entregar' : 'Voltar para preparo'}
+              Voltar para preparo
             </Button>
           </Secao>
         )}
@@ -173,7 +167,7 @@ function Tipo({ order: o, salvando, executar }: { order: Order; salvando: boolea
   return (
     <Secao
       titulo="Tipo do pedido"
-      ajuda={naRua ? 'Com o pedido na rua, marque antes que voltou sem entregar (no fim do painel).' : 'Os itens mantêm o preço; a taxa de entrega e a de serviço seguem o tipo novo.'}
+      ajuda={naRua ? 'Com o pedido na rua, marque antes que voltou sem entregar (Mais opções do pedido).' : 'Os itens mantêm o preço; a taxa de entrega e a de serviço seguem o tipo novo.'}
     >
       <Segmented
         label="Tipo do pedido"

@@ -43,7 +43,12 @@ export interface PedidosService {
   /** Com o servidor: já chegou a primeira carga? (a tela mostra o esqueleto até lá) */
   carregado?(): boolean;
   subscribe(listener: () => void): () => void;
-  update(id: number, patch: Partial<Order>): Promise<void>;
+  /** `opcoes.novaTaxa` (ENT-003): ao sair de novo depois de uma tentativa, a taxa cobrada de novo do cliente, em centavos. */
+  update(id: number, patch: Partial<Order>, opcoes?: { novaTaxa?: number }): Promise<void>;
+  /** ENT-003: voltou sem entregar; `pagarAoEntregador` em centavos entra no acerto dele. */
+  voltou(id: number, d: { motivo: string; pagarAoEntregador: number }): Promise<void>;
+  /** ENT-003: outro entregador assume na rua; `pagarAoAnterior` em centavos para o primeiro. */
+  trocarEntregador(id: number, d: { entregadorId: string; motivo: string; pagarAoAnterior: number }): Promise<void>;
   refuse(id: number, motivo: string): Promise<void>;
   create(input: NewOrderInput): Promise<Order>;
   addItems(id: number, itens: OrderItem[]): Promise<void>;

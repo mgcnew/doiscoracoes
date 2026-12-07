@@ -19,6 +19,7 @@ interface PedidoApi {
   clienteTelefone: string | null;
   endereco?: string | null;
   taxaEntrega: number;
+  taxaCalculada: number;
   total: number;
   /** Já pago no pedido avulso, ou na comanda inteira quando é de mesa. */
   pago: number;
@@ -107,6 +108,7 @@ export function paraOrder(p: PedidoApi): Order {
     ...(p.entregador && { entregador: p.entregador.nome, entregadorId: p.entregador.id }),
     timeline: p.eventos.map((e) => ({ hora: hora(e.em), evento: e.autor ? `${e.evento} (${e.autor})` : e.evento })),
     canal: p.canal,
+    ...(p.canal === 'delivery' && { taxaCalculada: p.taxaCalculada, saiuAntes: p.etapa === 'pronto' && !!p.saiuEm }),
     ...(p.endereco && { endereco: p.endereco }),
     ...(p.pagamentoIntencao && { pagamentoCombinado: p.pagamentoIntencao }),
   };
@@ -230,9 +232,17 @@ export const httpPedidos: PedidosService = {
       }
     };
   },
-  async update(id, patch) {
+  async update(id, patch, opcoes) {
     if (!patch.stage) return;
-    await api('POST', `/pedidos/${uuid(id)}/etapa`, { para: patch.stage, entregadorId: patch.entregadorId ?? null });
+    await api('POST', `/pedidos/${uuid(id)}/etapa`, { para: patch.stage, entregadorId: patch.entregadorId ?? null, novaTaxa: opcoes?.novaTaxa || null });
+    await recarregar();
+  },
+  async voltou(id, d) {
+    await api('POST', `/entregas/pedidos/${uuid(id)}/voltou`, d);
+    await recarregar();
+  },
+  async trocarEntregador(id, d) {
+    await api('POST', `/entregas/pedidos/${uuid(id)}/entregador`, d);
     await recarregar();
   },
   async refuse(id, motivo) {

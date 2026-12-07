@@ -71,6 +71,7 @@ export async function listarClientes(db: Kysely<Database>, ator: Ator, busca?: s
         'p.criado_em',
         'p.canal',
         'p.taxa_entrega_centavos',
+        'p.taxa_nova_tentativa_centavos',
         sql<number>`coalesce(sum((i.quantidade - i.quantidade_cancelada) * (i.unitario_centavos - i.desconto_centavos)), 0)::int`.as('produtos'),
         sql<string>`string_agg(i.quantidade || 'x ' || i.descricao, ', ' order by i.ordem)`.as('itens'),
       ])
@@ -100,7 +101,7 @@ export async function listarClientes(db: Kysely<Database>, ator: Ator, busca?: s
       enderecos: enderecos.filter((e) => e.cliente_id === c.id).map((e) => ({ id: e.id, rotulo: e.rotulo, endereco: e.endereco, preferido: e.preferido })),
       pedidos: meus.length,
       fiadoEmAberto: fiado.get(c.id) ?? 0,
-      historico: meus.slice(0, 10).map((p) => ({ numero: p.numero, em: p.criado_em, canal: p.canal, total: p.produtos + p.taxa_entrega_centavos, itens: p.itens ?? '' })),
+      historico: meus.slice(0, 10).map((p) => ({ numero: p.numero, em: p.criado_em, canal: p.canal, total: p.produtos + p.taxa_entrega_centavos + p.taxa_nova_tentativa_centavos, itens: p.itens ?? '' })),
     };
   });
 }

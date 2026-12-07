@@ -193,7 +193,8 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       clienteTelefone: p.cliente_telefone,
       endereco: p.endereco,
       observacao: p.observacao,
-      taxaEntrega: p.taxa_entrega_centavos,
+      // ENT-003: o cliente paga a taxa e as novas tentativas; a remuneração segue a taxa calculada.
+      taxaEntrega: p.taxa_entrega_centavos + p.taxa_nova_tentativa_centavos,
       taxaCalculada: p.taxa_calculada_centavos,
       descontoEntregaMotivo: p.desconto_entrega_motivo,
       taxaEntregaManual: p.taxa_entrega_manual,
@@ -201,7 +202,7 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       subtotal,
       descontoConta,
       servico,
-      total: subtotal - descontoConta + p.taxa_entrega_centavos + servico,
+      total: subtotal - descontoConta + p.taxa_entrega_centavos + p.taxa_nova_tentativa_centavos + servico,
       pago: (pagoEm.get(p.comanda_id ?? p.id) ?? 0) + (consumos.find((c) => c.pedido_id === p.id)?.valor_centavos ?? 0),
       fiado: fiados.find((f) => f.pedido_id === p.id)?.valor ?? 0,
       entregador: p.entregador_id && p.entregador_nome ? { id: p.entregador_id, nome: p.entregador_nome } : null,
@@ -409,83 +410,94 @@ const COLUNA: Partial<Record<EtapaPedido, 'preparo_em' | 'pronto_em' | 'saiu_em'
   concluido: 'encerrado_em',
 };
 
-export async function mudarEtapa(
-  db: Db,
-  ator: Ator,
-  pedidoId: string,
-  para: EtapaPedido,
-  opcoes: { entregadorId?: string | null } = {},
-  instante = new Date(),
-): Promise<PedidoDetalhe> {
-  await db.transaction().execute(async (trx) => {
-    const p = await trx.selectFrom('pedido').selectAll().where('id', '=', pedidoId).forUpdate().executeTakeFirst();
-    if (!p) throw naoEncontrado('Pedido');
-    const t = TRANSICOES.find((x) => x.de === p.etapa && x.para === para && (!x.canais || x.canais.includes(p.canal)));
-    if (!t && para === 'preparo' && p.etapa !== 'pronto') throw await jaDecidido(trx, pedidoId, p.numero);
-    if (!t) throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} não pode ir de "${p.etapa}" para "${para}"`, 409);
+export interface OpcoesDaEtapa {
+  entregadorId?: string | null;
+  /** ENT-003: o motivo vai junto do evento (ex.: voltou sem entregar porque o cliente não atendeu). */
+  motivo?: string | null;
+  /** ENT-003: ao sair de novo depois de uma tentativa, a nova taxa cobrada do cliente, em centavos. */
+  novaTaxa?: number | null;
+}
 
-    // Cozinha marca pronto e volta para preparo (D-05); o entregador conclui a própria entrega.
-    const cozinha = (p.etapa === 'preparo' && para === 'pronto') || (p.etapa === 'pronto' && para === 'preparo');
-    const proprioEntregador = p.etapa === 'entrega' && para === 'concluido' && p.entregador_id === ator.id;
-    if (!(pode(ator, 'ped_criar') || (cozinha && pode(ator, 'coz_preparo')) || proprioEntregador)) throw semPermissao();
-
-    // PED-003: balcão e retirada só saem como retirados com a conta quitada (ou no fiado).
-    if (para === 'concluido' && !p.comanda_id && (p.canal === 'balcao' || p.canal === 'retirada')) {
-      const { falta } = await buscarConta(trx, { tipo: 'pedido', id: pedidoId });
-      if (falta > 0) throw new ErroDeRegra('conta_em_aberto', `O pedido #${p.numero} ainda tem ${(falta / 100).toFixed(2).replace('.', ',')} a receber. Receba o pagamento antes de marcar como retirado.`, 409);
-    }
-
-    let entregador: string | null = p.entregador_id;
-    let periodo: string | null = p.periodo_entregador_id;
-    let evento = t.evento;
-    if (para === 'entrega') {
-      // C-07: entregador escolhido por quem despacha.
-      if (!opcoes.entregadorId) throw new ErroDeRegra('entregador_obrigatorio', 'Escolha o entregador');
-      const e = await trx
-        .selectFrom('pessoa')
-        .select(['id', 'nome'])
-        .where('id', '=', opcoes.entregadorId)
-        .where('perfil', '=', 'entregador')
-        .where('ativo', '=', true)
-        .executeTakeFirst();
-      if (!e) throw new ErroDeRegra('entregador_invalido', 'Entregador não encontrado ou desativado');
-      entregador = e.id;
-      evento = `Saiu com ${e.nome}`;
-      periodo = await periodoParaDespacho(trx, ator, e.id);
-    }
-    if (p.etapa === 'entrega' && para === 'pronto') {
-      entregador = null;
-      periodo = null;
-    }
-
-    const coluna = COLUNA[para];
-    // REL-001: a venda avulsa entra no faturamento quando é concluída; reabrir tira a data.
-    const conclusao = p.comanda_id ? {} : para === 'concluido' ? { concluido_em: instante } : p.etapa === 'concluido' ? { concluido_em: null } : {};
-    await trx
-      .updateTable('pedido')
-      .set({ etapa: para, entregador_id: entregador, periodo_entregador_id: periodo, ...conclusao, ...(coluna && { [coluna]: instante }) })
-      .where('id', '=', pedidoId)
-      .execute();
-    await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento }).execute();
-    // INT-002, INT-003: o pedido do cardápio confirmado vai para a cozinha; avisos ao cliente.
-    if (p.etapa === 'aguardando' && para === 'preparo') {
-      await registrarComanda(trx, pedidoId, 'novo', {}, instante);
-      await registrarAviso(trx, pedidoId, 'confirmado');
-    }
-    if (para === 'pronto' && p.etapa === 'preparo' && p.canal === 'retirada') await registrarAviso(trx, pedidoId, 'pronto');
-    if (para === 'entrega') await registrarAviso(trx, pedidoId, 'saiu');
-    await sincronizarPedido(trx, pedidoId, ator.id);
-    await registrarAuditoria(trx, {
-      autor_id: ator.id,
-      acao: 'pedido.etapa',
-      entidade: 'pedido',
-      entidade_id: pedidoId,
-      antes: { etapa: p.etapa, entregador: p.entregador_id },
-      depois: { etapa: para, entregador },
-    });
-  });
+export async function mudarEtapa(db: Db, ator: Ator, pedidoId: string, para: EtapaPedido, opcoes: OpcoesDaEtapa = {}, instante = new Date()): Promise<PedidoDetalhe> {
+  await db.transaction().execute((trx) => mudarEtapaEm(trx, ator, pedidoId, para, opcoes, instante));
   avisarPedidos();
   return buscarPedido(db, pedidoId);
+}
+
+/** A troca de etapa dentro de uma transação já aberta (ENT-003 junta a ela o ajuste do entregador). */
+export async function mudarEtapaEm(trx: Kysely<Database>, ator: Ator, pedidoId: string, para: EtapaPedido, opcoes: OpcoesDaEtapa, instante: Date): Promise<void> {
+  const p = await trx.selectFrom('pedido').selectAll().where('id', '=', pedidoId).forUpdate().executeTakeFirst();
+  if (!p) throw naoEncontrado('Pedido');
+  const t = TRANSICOES.find((x) => x.de === p.etapa && x.para === para && (!x.canais || x.canais.includes(p.canal)));
+  if (!t && para === 'preparo' && p.etapa !== 'pronto') throw await jaDecidido(trx, pedidoId, p.numero);
+  if (!t) throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} não pode ir de "${p.etapa}" para "${para}"`, 409);
+
+  // Cozinha marca pronto e volta para preparo (D-05); o entregador conclui a própria entrega.
+  const cozinha = (p.etapa === 'preparo' && para === 'pronto') || (p.etapa === 'pronto' && para === 'preparo');
+  const proprioEntregador = p.etapa === 'entrega' && para === 'concluido' && p.entregador_id === ator.id;
+  if (!(pode(ator, 'ped_criar') || (cozinha && pode(ator, 'coz_preparo')) || proprioEntregador)) throw semPermissao();
+
+  // PED-003: balcão e retirada só saem como retirados com a conta quitada (ou no fiado).
+  if (para === 'concluido' && !p.comanda_id && (p.canal === 'balcao' || p.canal === 'retirada')) {
+    const { falta } = await buscarConta(trx, { tipo: 'pedido', id: pedidoId });
+    if (falta > 0) throw new ErroDeRegra('conta_em_aberto', `O pedido #${p.numero} ainda tem ${(falta / 100).toFixed(2).replace('.', ',')} a receber. Receba o pagamento antes de marcar como retirado.`, 409);
+  }
+
+  let entregador: string | null = p.entregador_id;
+  let periodo: string | null = p.periodo_entregador_id;
+  let evento = t.evento;
+  if (para === 'entrega') {
+    // C-07: entregador escolhido por quem despacha.
+    if (!opcoes.entregadorId) throw new ErroDeRegra('entregador_obrigatorio', 'Escolha o entregador');
+    const e = await trx
+      .selectFrom('pessoa')
+      .select(['id', 'nome'])
+      .where('id', '=', opcoes.entregadorId)
+      .where('perfil', '=', 'entregador')
+      .where('ativo', '=', true)
+      .executeTakeFirst();
+    if (!e) throw new ErroDeRegra('entregador_invalido', 'Entregador não encontrado ou desativado');
+    entregador = e.id;
+    evento = `Saiu com ${e.nome}`;
+    periodo = await periodoParaDespacho(trx, ator, e.id);
+    // ENT-003: na nova tentativa, a taxa cobrada do cliente cresce; a remuneração segue a taxa calculada.
+    if (opcoes.novaTaxa && opcoes.novaTaxa > 0) {
+      if (!p.saiu_em) throw new ErroDeRegra('sem_tentativa', 'Nova taxa só numa nova saída, depois de uma tentativa', 409);
+      await trx.updateTable('pedido').set({ taxa_nova_tentativa_centavos: p.taxa_nova_tentativa_centavos + opcoes.novaTaxa }).where('id', '=', pedidoId).execute();
+      evento += `, com nova taxa de entrega de ${reais(opcoes.novaTaxa)}`;
+    }
+  }
+  if (opcoes.motivo?.trim()) evento += `: ${opcoes.motivo.trim()}`;
+  if (p.etapa === 'entrega' && para === 'pronto') {
+    entregador = null;
+    periodo = null;
+  }
+
+  const coluna = COLUNA[para];
+  // REL-001: a venda avulsa entra no faturamento quando é concluída; reabrir tira a data.
+  const conclusao = p.comanda_id ? {} : para === 'concluido' ? { concluido_em: instante } : p.etapa === 'concluido' ? { concluido_em: null } : {};
+  await trx
+    .updateTable('pedido')
+    .set({ etapa: para, entregador_id: entregador, periodo_entregador_id: periodo, ...conclusao, ...(coluna && { [coluna]: instante }) })
+    .where('id', '=', pedidoId)
+    .execute();
+  await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento }).execute();
+  // INT-002, INT-003: o pedido do cardápio confirmado vai para a cozinha; avisos ao cliente.
+  if (p.etapa === 'aguardando' && para === 'preparo') {
+    await registrarComanda(trx, pedidoId, 'novo', {}, instante);
+    await registrarAviso(trx, pedidoId, 'confirmado');
+  }
+  if (para === 'pronto' && p.etapa === 'preparo' && p.canal === 'retirada') await registrarAviso(trx, pedidoId, 'pronto');
+  if (para === 'entrega') await registrarAviso(trx, pedidoId, 'saiu');
+  await sincronizarPedido(trx, pedidoId, ator.id);
+  await registrarAuditoria(trx, {
+    autor_id: ator.id,
+    acao: 'pedido.etapa',
+    entidade: 'pedido',
+    entidade_id: pedidoId,
+    antes: { etapa: p.etapa, entregador: p.entregador_id },
+    depois: { etapa: para, entregador, ...(opcoes.motivo && { motivo: opcoes.motivo }), ...(opcoes.novaTaxa && { novaTaxa: opcoes.novaTaxa }) },
+  });
 }
 
 /** Recusar um pedido que aguarda confirmação. O número fica com ele (C-Q10). */
@@ -580,7 +592,7 @@ export async function cancelarItem(db: Db, ator: Ator, pedidoId: string, itemId:
       .executeTakeFirstOrThrow();
     if (Number(ativos.n) === 0) {
       // Sem item, a taxa de entrega também sai do faturamento.
-      if (p.taxa_entrega_centavos && (await jaFaturado(trx, p))) await ajustarFaturamento(trx, pedidoId, p.taxa_entrega_centavos, `Pedido cancelado: ${m}`, ator.id);
+      if (p.taxa_entrega_centavos + p.taxa_nova_tentativa_centavos && (await jaFaturado(trx, p))) await ajustarFaturamento(trx, pedidoId, p.taxa_entrega_centavos + p.taxa_nova_tentativa_centavos, `Pedido cancelado: ${m}`, ator.id);
       await trx.updateTable('pedido').set({ etapa: 'cancelado', motivo_cancelamento: m, encerrado_em: new Date() }).where('id', '=', pedidoId).execute();
       await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento: 'Pedido cancelado: sem itens' }).execute();
     }
@@ -800,6 +812,7 @@ export async function trocarCanal(db: Db, ator: Ator, pedidoId: string, entrada:
         endereco: nova ? d.endereco : null,
         taxa_calculada_centavos: nova?.taxaCalculada ?? 0,
         taxa_entrega_centavos: nova?.taxaCalculada ?? 0,
+        taxa_nova_tentativa_centavos: 0,
         taxa_entrega_manual: nova?.taxaManual ?? false,
         taxa_entrega_motivo: nova?.taxaMotivo ?? null,
         distancia_metros: nova?.distancia ?? null,

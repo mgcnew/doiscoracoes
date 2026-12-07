@@ -72,6 +72,18 @@ test.describe('pedidos', () => {
     await expect(naRua.locator('article', { hasText: '#1044' })).toHaveCount(0);
   });
 
+  test('delivery na rua que voltou sem entregar volta para Pronto, com o motivo (ENT-003)', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/pedidos');
+    const card = page.getByRole('region', { name: 'Em entrega' }).locator('article', { hasText: '#1047' });
+    await card.getByRole('button', { name: 'Mais opções' }).click();
+    await card.getByRole('button', { name: 'Voltou sem entregar' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Pedido #1047 voltou sem entregar' });
+    await dialog.getByRole('button', { name: 'Cliente não atendeu' }).click();
+    await dialog.getByRole('button', { name: 'Registrar a volta' }).click();
+    await expect(page.getByText('Pedido #1047 voltou e está em Pronto.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Pronto' }).locator('article', { hasText: '#1047' })).toBeVisible();
+  });
+
   test('mesa 7: adicionar item soma no total da mesa', async ({ page }) => {
     await entrarComo(page, 'paulo', '/mesas');
     await expect(page.getByRole('button', { name: /^Mesa \d+/ })).toHaveCount(12);

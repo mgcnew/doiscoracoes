@@ -16,6 +16,8 @@ import {
   periodosDoEntregador,
   receberRepasse,
   situacaoDasEntregas,
+  trocarEntregador,
+  voltouSemEntregar,
 } from '../src/entregas/entregas.ts';
 import { buscarConta, receberPagamento, reverterPagamento } from '../src/pagamentos/pagamentos.ts';
 import { alterarEndereco, criarPedido, mudarEtapa } from '../src/pedidos/pedidos.ts';
@@ -313,5 +315,47 @@ describe('mudança de endereço (FIN-039)', () => {
     await receberPagamento(db, rafael, { tipo: 'pedido', id: p.id }, { chave: chave(), meio: 'dinheiro', valor: 5100 });
     await alterarEndereco(db, camila, p.id, { endereco: 'Rua C, 5', taxaEntregaCentavos: 800 }, new Date(), null);
     expect((await buscarConta(db, { tipo: 'pedido', id: p.id })).aDevolver).toBe(400);
+  });
+});
+
+describe('entrega que não deu certo (ENT-003, FIN-041, FIN-042)', () => {
+  const remuneracao = async (e: Ator) => (await situacaoDasEntregas(db, dono)).entregadores.find((x) => x.id === e.id)!.periodo!.remuneracao;
+
+  it('cliente não encontrado: volta para Pronto com o motivo; a viagem paga ao entregador vira ajuste; a 2ª saída pode cobrar nova taxa', async () => {
+    const p = await naRua(marcos);
+    await expect(voltouSemEntregar(db, marcos, p.id, { motivo: 'x', pagarAoEntregador: 0 })).rejects.toMatchObject({ code: 'sem_permissao' });
+    const voltou = await voltouSemEntregar(db, camila, p.id, { motivo: 'cliente não atendeu', pagarAoEntregador: 800 });
+    expect(voltou).toMatchObject({ etapa: 'pronto', entregador: null });
+    expect(voltou.eventos.at(-1)?.evento).toBe('Voltou da rua sem entregar: cliente não atendeu (Marcos)');
+    expect(await remuneracao(marcos)).toMatchObject({ entregas: 0, devida: 800 });
+    expect((await remuneracao(marcos)).ajustes[0]).toMatchObject({ valor: 800, motivo: `Entrega frustrada, pedido #${p.numero}: cliente não atendeu` });
+
+    // Segunda tentativa, com outro entregador e nova taxa de R$ 8,00 para o cliente; quem entrega recebe a taxa uma vez.
+    const saiu = await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: diego.id, novaTaxa: 800 });
+    expect(saiu).toMatchObject({ taxaEntrega: 1600, total: 5500 });
+    expect(saiu.eventos.at(-1)?.evento).toBe('Saiu com Diego, com nova taxa de entrega de 8,00');
+    const entregue = await concluirEntrega(db, diego, p.id, { pagamento: { chave: chave(), meio: 'pix' } });
+    expect(entregue).toMatchObject({ etapa: 'concluido', pago: 5500 });
+    expect(await remuneracao(diego)).toMatchObject({ entregas: 800, devida: 800 });
+  });
+
+  it('nova taxa só depois de uma tentativa', async () => {
+    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'Rua A, 10', taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [produto] }] });
+    await mudarEtapa(db, camila, p.id, 'pronto');
+    await expect(mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id, novaTaxa: 800 })).rejects.toMatchObject({ code: 'sem_tentativa' });
+  });
+
+  it('moto quebrou: outro entregador assume na rua; a entrega e o dinheiro ficam com quem concluir; o primeiro recebe o decidido', async () => {
+    const p = await naRua(marcos);
+    await expect(trocarEntregador(db, camila, p.id, { entregadorId: marcos.id, motivo: 'x', pagarAoAnterior: 0 })).rejects.toMatchObject({ code: 'mesmo_entregador' });
+    const trocado = await trocarEntregador(db, camila, p.id, { entregadorId: diego.id, motivo: 'moto quebrou', pagarAoAnterior: 400 });
+    expect(trocado).toMatchObject({ etapa: 'entrega', entregador: { nome: 'Diego' } });
+    expect(trocado.eventos.at(-1)?.evento).toBe('Entrega passou de Marcos para Diego: moto quebrou');
+    await concluirEntrega(db, diego, p.id, { pagamento: { chave: chave(), meio: 'dinheiro' } });
+    const { entregadores } = await situacaoDasEntregas(db, dono);
+    expect(entregadores.find((e) => e.id === diego.id)).toMatchObject({ pendenteTotal: 4700 });
+    expect(entregadores.find((e) => e.id === marcos.id)).toMatchObject({ pendenteTotal: 0 });
+    expect(await remuneracao(diego)).toMatchObject({ entregas: 800 });
+    expect(await remuneracao(marcos)).toMatchObject({ entregas: 0, devida: 400 });
   });
 });

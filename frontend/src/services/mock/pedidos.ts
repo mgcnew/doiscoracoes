@@ -28,6 +28,12 @@ export const mockPedidos: PedidosService = {
   async update(id, patch) {
     patchOrder(id, (o) => ({ ...o, ...patch }));
   },
+  async voltou(id, d) {
+    patchOrder(id, (o) => ({ ...o, stage: 'pronto', tempo: 'voltou agora', entregador: undefined, saiuAntes: true, quem: o.quem.split(',')[0] ?? o.quem, timeline: [...o.timeline, { hora: '20h40', evento: `Voltou da rua sem entregar: ${d.motivo}` }] }));
+  },
+  async trocarEntregador(id, d) {
+    patchOrder(id, (o) => ({ ...o, entregadorId: d.entregadorId, timeline: [...o.timeline, { hora: '20h40', evento: `Entrega passou para outro entregador: ${d.motivo}` }] }));
+  },
   async refuse(id, motivo) {
     patchOrder(id, (o) => ({ ...o, stage: 'recusado', timeline: [...o.timeline, { hora: '20h40', evento: `Recusado: ${motivo.toLowerCase()}` }] }));
   },

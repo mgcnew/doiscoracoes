@@ -23,7 +23,12 @@ export interface EntregasService {
   subscribe(listener: () => void): () => void;
   /** Tela do entregador: o próprio período, pendências e acertos anteriores. */
   minhas(): Promise<MinhasEntregas>;
-  enviar(pedidoId: string, entregadorId: string): Promise<void>;
+  /** `novaTaxa` (ENT-003): na nova saída depois de uma tentativa, a taxa cobrada de novo do cliente, em centavos. */
+  enviar(pedidoId: string, entregadorId: string, novaTaxa?: number): Promise<void>;
+  /** ENT-003: voltou sem entregar; `pagarAoEntregador` em centavos entra como ajuste no acerto dele. */
+  voltou(pedidoId: string, d: { motivo: string; pagarAoEntregador: number }): Promise<void>;
+  /** ENT-003: outro entregador assume na rua; `pagarAoAnterior` em centavos para o primeiro. */
+  trocarEntregador(pedidoId: string, d: { entregadorId: string; motivo: string; pagarAoAnterior: number }): Promise<void>;
   /** "Entreguei e recebi": com `meio`, registra o que faltava receber do cliente. */
   concluir(pedidoId: string, pagamento: { chave: string; meio: PayMethod } | null): Promise<void>;
   /** O entregador entrega o dinheiro ou repassa o Pix; reduz as pendências mais antigas primeiro. */

@@ -223,6 +223,8 @@ export interface PedidoTable {
   encerrado_em: Date | null;
   periodo_entregador_id: string | null;
   taxa_calculada_centavos: Generated<number>;
+  /** ENT-003: taxa cobrada do cliente nas novas saídas depois de uma tentativa (fora da remuneração). */
+  taxa_nova_tentativa_centavos: Generated<number>;
   desconto_entrega_motivo: string | null;
   desconto_entrega_por: string | null;
   cliente_id: ColumnType<string | null, string | null | undefined, string | null>;

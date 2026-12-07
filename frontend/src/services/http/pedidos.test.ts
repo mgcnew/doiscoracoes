@@ -12,6 +12,7 @@ const base = {
   clienteNome: null,
   clienteTelefone: null,
   taxaEntrega: 0,
+  taxaCalculada: 0,
   pago: 0,
   fiado: 0,
   entregador: null,

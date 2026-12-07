@@ -58,6 +58,23 @@ export const mockEntregas: EntregasService = {
       return { ...e, periodo: { ...periodo, entregas: [...periodo.entregas, { ...p, etapa: 'entrega', hora: 'saiu 20h41' }] } };
     });
   },
+  async voltou(pedidoId) {
+    const dono = daEntrega(pedidoId);
+    const ent = dono?.periodo?.entregas.find((x) => x.id === pedidoId);
+    if (!dono || !ent) throw new Error('Pedido não está na rua');
+    mudar(dono.id, (e) => ({ ...e, periodo: e.periodo && { ...e.periodo, entregas: e.periodo.entregas.filter((x) => x.id !== pedidoId) } }));
+    store.set((s) => ({ ...s, prontos: [...s.prontos, { ...ent, etapa: 'pronto', hora: '', saiuAntes: true }] }));
+  },
+  async trocarEntregador(pedidoId, d) {
+    const dono = daEntrega(pedidoId);
+    const ent = dono?.periodo?.entregas.find((x) => x.id === pedidoId);
+    if (!dono || !ent) throw new Error('Pedido não está na rua');
+    mudar(dono.id, (e) => ({ ...e, periodo: e.periodo && { ...e.periodo, entregas: e.periodo.entregas.filter((x) => x.id !== pedidoId) } }));
+    mudar(d.entregadorId, (e) => {
+      const periodo = e.periodo ?? { id: `p-${e.id}`, desde: 'Agora', pendenciasAnteriores: 0, cienciaPor: null, entregas: [], quantidadeEntregas: 0, remuneracao: { entregas: 0, ajustes: [], devida: 0, paga: 0, aPagar: 0 }, pendente: 0, encerradoEm: null, justificativa: null, repasses: [], fundo: [] };
+      return { ...e, periodo: { ...periodo, entregas: [...periodo.entregas, ent] } };
+    });
+  },
   async concluir(pedidoId, pagamento) {
     const dono = daEntrega(pedidoId);
     const ent = dono?.periodo?.entregas.find((x) => x.id === pedidoId);

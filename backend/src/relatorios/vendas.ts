@@ -63,6 +63,7 @@ export async function vendasEntre(db: Kysely<Database>, inicio: Date, fim: Date)
       'p.etapa',
       'p.criado_em',
       'p.taxa_entrega_centavos',
+      'p.taxa_nova_tentativa_centavos',
       'p.comanda_id',
       sql<DescontoDaConta['tipo'] | null>`coalesce(c.desconto_tipo, p.desconto_tipo)`.as('desconto_tipo'),
       sql<number | null>`coalesce(c.desconto_valor, p.desconto_valor)`.as('desconto_valor'),
@@ -94,7 +95,7 @@ export async function vendasEntre(db: Kysely<Database>, inicio: Date, fim: Date)
     const vivos = meus.filter((i) => i.quantidade > i.quantidade_cancelada);
     const parte = parteDoDesconto.get(p.id) ?? 0;
     const doItem = repartir(parte, vivos.map(liquido));
-    const atual = (produtosDe.get(p.id) ?? 0) - parte + (p.etapa === 'cancelado' ? 0 : p.taxa_entrega_centavos);
+    const atual = (produtosDe.get(p.id) ?? 0) - parte + (p.etapa === 'cancelado' ? 0 : p.taxa_entrega_centavos + p.taxa_nova_tentativa_centavos);
     const cancelado = -todosAjustes.filter((a) => a.pedido_id === p.id).reduce((t, a) => t + a.valor_centavos, 0);
     return {
       pedidoId: p.id,

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Avatar, Button, Card, Dot, Icon, LoadingRows, Modal, MoneyField, Radio, Segmented, SummaryRow, TextField, useToast, type AvatarTone } from '@/components/ui';
 import { ComprovanteModal } from './Comprovante';
 import { ConcluirEntregaModal } from './ConcluirEntrega';
+import { CobrarNovaTaxa, TrocarEntregadorModal, VoltouModal } from './NaoDeuCerto';
 import { useUser } from '@/app/session';
 import { tem } from '@/domain/user';
 import { Page, PageHeader } from '@/components/layout/Page';
@@ -30,6 +31,8 @@ type Dialogo =
   | { tipo: 'encerrar'; entregador: Entregador }
   | { tipo: 'fundo'; entregador: Entregador }
   | { tipo: 'endereco'; entrega: EntregaResumo }
+  | { tipo: 'voltou'; entrega: EntregaResumo; entregador: Entregador }
+  | { tipo: 'trocar'; entrega: EntregaResumo; entregador: Entregador }
   | { tipo: 'comprovantes'; entregador: Entregador }
   | { tipo: 'ciencia'; entregador: Entregador; depois?: { pedidoId: string; numero: number } };
 
@@ -45,6 +48,8 @@ function EntregasPageConteudo() {
   const toast = useToast();
   const podeEndereco = tem(useUser(), 'ped_criar');
   const [pick, setPick] = useState<Record<string, string>>({});
+  // ENT-003: nova taxa cobrada do cliente na nova saída, por pedido (0 = não cobra).
+  const [novaTaxa, setNovaTaxa] = useState<Record<string, number>>({});
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);
 
   const periodoAberto = dialogo && 'entregador' in dialogo ? dialogo.entregador.periodo : null;
@@ -66,8 +71,9 @@ function EntregasPageConteudo() {
 
   const enviar = async (p: EntregaResumo, e: Entregador) => {
     try {
-      await services.entregas.enviar(p.id, e.id);
-      toast.show({ message: `Pedido #${p.numero} saiu com ${e.nome}.` });
+      const taxa = p.saiuAntes ? (novaTaxa[p.id] ?? 0) : 0;
+      await services.entregas.enviar(p.id, e.id, taxa);
+      toast.show({ message: `Pedido #${p.numero} saiu com ${e.nome}${taxa ? `, com nova taxa de ${brlCentavos(taxa)}` : ''}.` });
     } catch (err) {
       if (codigo(err) === 'periodo_com_pendencias') setDialogo({ tipo: 'ciencia', entregador: e, depois: { pedidoId: p.id, numero: p.numero } });
       else toast.show({ message: mensagem(err, 'Não foi possível despachar.') });
@@ -185,6 +191,7 @@ function EntregasPageConteudo() {
                     );
                   })}
                 </div>
+                {d.saiuAntes && <CobrarNovaTaxa sugestao={d.remuneracao} onChange={(v) => setNovaTaxa({ ...novaTaxa, [d.id]: v })} />}
                 {escolhido && (
                   <Button variant="primary" className="h-12" onClick={() => void enviar(d, escolhido)}>
                     Enviar com {escolhido.nome}
@@ -202,7 +209,17 @@ function EntregasPageConteudo() {
           </h2>
           {naRuaAgora.length === 0 && <p className="m-0 py-6 text-center text-14 text-meta">Nenhuma entrega na rua.</p>}
           {naRuaAgora.map(({ d, r }) => (
-            <EntregaNaRua key={d.id} d={d} r={r} podeEndereco={podeEndereco} onAbrir={() => abrir(r)} onConcluir={() => setDialogo({ tipo: 'concluir', entrega: d })} onEndereco={() => setDialogo({ tipo: 'endereco', entrega: d })} />
+            <EntregaNaRua
+              key={d.id}
+              d={d}
+              r={r}
+              podeEndereco={podeEndereco}
+              onAbrir={() => abrir(r)}
+              onConcluir={() => setDialogo({ tipo: 'concluir', entrega: d })}
+              onEndereco={() => setDialogo({ tipo: 'endereco', entrega: d })}
+              onVoltou={() => setDialogo({ tipo: 'voltou', entrega: d, entregador: r })}
+              onTrocar={() => setDialogo({ tipo: 'trocar', entrega: d, entregador: r })}
+            />
           ))}
         </Card>
       </div>
@@ -294,6 +311,26 @@ function EntregasPageConteudo() {
             detalhe.pendenteTotal > 0
               ? setDialogo({ tipo: 'ciencia', entregador: detalhe })
               : void acao(() => services.entregas.iniciarPeriodo(detalhe.id, false), `Período de ${detalhe.nome} iniciado`, 'Não foi possível iniciar.')
+          }
+        />
+      )}
+      {dialogo?.tipo === 'voltou' && (
+        <VoltouModal
+          numero={dialogo.entrega.numero}
+          entregador={dialogo.entregador.nome}
+          sugestao={dialogo.entrega.remuneracao}
+          onClose={() => setDialogo(null)}
+          onConfirm={(d) => acao(() => services.entregas.voltou(dialogo.entrega.id, d), `Pedido #${dialogo.entrega.numero} voltou e está em Pronto.`, 'Não foi possível registrar a volta.')}
+        />
+      )}
+      {dialogo?.tipo === 'trocar' && (
+        <TrocarEntregadorModal
+          numero={dialogo.entrega.numero}
+          atual={{ id: dialogo.entregador.id, nome: dialogo.entregador.nome }}
+          entregadores={entregadores.map((e) => ({ id: e.id, nome: e.nome, foto: e.foto }))}
+          onClose={() => setDialogo(null)}
+          onConfirm={(d) =>
+            acao(() => services.entregas.trocarEntregador(dialogo.entrega.id, d), `Pedido #${dialogo.entrega.numero} passou para ${entregadores.find((e) => e.id === d.entregadorId)?.nome ?? 'outro entregador'}.`, 'Não foi possível trocar o entregador.')
           }
         />
       )}
@@ -683,7 +720,27 @@ const TOM: Record<Situacao, AvatarTone> = { na_rua: 'blue', deve: 'gold', a_paga
 const CURTO: Record<Situacao, string> = { na_rua: 'Na rua', deve: 'Deve valor', a_pagar: 'A receber', em_dia: 'No restaurante', sem_periodo: 'Sem período' };
 
 /** Uma entrega na rua. Na janela lateral (estreita), os botões descem para a linha de baixo. */
-function EntregaNaRua({ d, r, estreito, podeEndereco, onAbrir, onConcluir, onEndereco }: { d: EntregaResumo; r?: Entregador; estreito?: boolean; podeEndereco: boolean; onAbrir?: () => void; onConcluir: () => void; onEndereco: () => void }) {
+function EntregaNaRua({
+  d,
+  r,
+  estreito,
+  podeEndereco,
+  onAbrir,
+  onConcluir,
+  onEndereco,
+  onVoltou,
+  onTrocar,
+}: {
+  d: EntregaResumo;
+  r?: Entregador;
+  estreito?: boolean;
+  podeEndereco: boolean;
+  onAbrir?: () => void;
+  onConcluir: () => void;
+  onEndereco: () => void;
+  onVoltou: () => void;
+  onTrocar: () => void;
+}) {
   return (
     <div className={cx('flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line-2 py-3 first-of-type:border-t-0', !estreito && 'lg:flex-nowrap')}>
       <span className={cx('flex min-w-[200px] flex-1 flex-col text-14', !estreito && 'lg:min-w-0')}>
@@ -706,11 +763,21 @@ function EntregaNaRua({ d, r, estreito, podeEndereco, onAbrir, onConcluir, onEnd
         <span className={cx('text-12 text-meta', !estreito && 'lg:block')}>{d.falta > 0 ? 'Receber ' : 'Pagamento '}</span>
         <strong className="font-bold tabular-nums">{d.falta > 0 ? brlCentavos(d.falta) : 'Quitado'}</strong>
       </span>
-      <span className="flex flex-none gap-2">
+      {/* Os botões quebram linha em vez de empurrar a tela para o lado (celular e tablet). */}
+      <span className="flex max-w-full min-w-0 flex-wrap gap-2">
+        {/* ENT-003: quem cria pedidos registra a volta e a troca de entregador. */}
         {podeEndereco && (
-          <Button size="sm" variant="quiet" onClick={onEndereco}>
-            Mudar endereço
-          </Button>
+          <>
+            <Button size="sm" variant="quiet" onClick={onEndereco}>
+              Mudar endereço
+            </Button>
+            <Button size="sm" variant="quiet" onClick={onVoltou}>
+              Voltou
+            </Button>
+            <Button size="sm" variant="quiet" onClick={onTrocar}>
+              Trocar entregador
+            </Button>
+          </>
         )}
         <Button size="sm" onClick={onConcluir}>
           Entregue
@@ -774,7 +841,16 @@ function EntregadorDrawer({ r, podeEndereco, onClose, onAcao, onIniciar }: { r: 
         <h3 className="m-0 mb-1 text-15 font-semibold">Na rua</h3>
         {r.naRua.length === 0 && <p className="m-0 py-2 text-14 text-meta">Nenhuma entrega na rua.</p>}
         {r.naRua.map((d) => (
-          <EntregaNaRua key={d.id} d={d} estreito podeEndereco={podeEndereco} onConcluir={() => onAcao({ tipo: 'concluir', entrega: d })} onEndereco={() => onAcao({ tipo: 'endereco', entrega: d })} />
+          <EntregaNaRua
+            key={d.id}
+            d={d}
+            estreito
+            podeEndereco={podeEndereco}
+            onConcluir={() => onAcao({ tipo: 'concluir', entrega: d })}
+            onEndereco={() => onAcao({ tipo: 'endereco', entrega: d })}
+            onVoltou={() => onAcao({ tipo: 'voltou', entrega: d, entregador: r })}
+            onTrocar={() => onAcao({ tipo: 'trocar', entrega: d, entregador: r })}
+          />
         ))}
       </section>
 

@@ -66,6 +66,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 07/12/2026 | — | Botão da etapa com a cor de para onde leva (a mesma bolinha das colunas): Enviar à cozinha em azul, Marcar como pronto em verde, Enviar com o entregador em grafite; concluir (servido, retirado) e Receber pagamento no vinho da casa; Recusar continua vermelho contornado. Tons escuros para o texto branco ter leitura |
 | 07/12/2026 | — | Delivery na rua conclui pelo quadro de pedidos (FIN-048): o cartão e a linha da tabela ganham "Entregue", que pergunta como o cliente pagou o que faltava (dinheiro ou Pix com o entregador, cartão na maquininha) e conclui; o dinheiro e o Pix ficam como pendência do entregador da entrega, acertada em Entregas. "Voltou da rua sem entregar" continua em Alterar o pedido |
 | 07/12/2026 | — | Pagar salário com desconto (FUN-004): a conta de salário tem "Pagar salário" para os proprietários, mostrando cada adiantamento e consumo em aberto; desconta tudo, uma parte ou nada, o resto continua devido para o próximo pagamento, e desfazer devolve o desconto. Atalho "Registrar consumo" na aba Adiantamentos do funcionário (abre o Novo pedido de balcão já com ele) |
+| 07/12/2026 | — | Entrega que não deu certo (ENT-003): "Voltou sem entregar" com motivo e quanto o entregador recebe pela viagem, "Trocar o entregador" na rua (moto quebrou) e, na nova saída, a opção de cobrar nova taxa do cliente; no quadro de pedidos (Mais opções) e na tela de Entregas |
 
 ## Pendências deixadas pelas etapas
 
@@ -121,6 +122,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | FUN | ~~Backup da pasta de documentos (volume `arquivos`) junto com o banco~~ — feito em 05/12/2026 (EST-07a: o backup leva o banco, as fotos e os documentos). Falta o envio diário ao Google Drive (EST-07); "anexar comprovante" de despesa (9a) pode usar o mesmo armazenamento | Etapa 13 |
 | FUN | Editar nome, função e celular pela tela de Funcionários (hoje pela tela de Usuários e permissões, só para quem tem acesso) e reativar desligado | Quando a equipe pedir |
 | DES | Saldo das contas financeiras somado no banco (hoje o extrato inteiro é lido e somado na API, em paralelo); só pesa com muito histórico | Quando a equipe sentir lentidão no Financeiro |
+| DES | **15 testes de ponta a ponta desatualizados** (achados em 07/12/2026; falham desde mudanças de tela de 03 e 04/12): a entrada pelo nome digitado (EST-11), as listas suspensas no tema do sistema (no lugar do `<select>`) e telas de gestão, caixa, compras e financeiro. As telas funcionam; os testes procuram os elementos antigos | Próxima limpeza |
 | DES | ~~Lint do backend com 27 erros antigos~~ — feito em 05/12/2026: o `!` virou checagem de verdade (`existe`, que responde "não encontrado"); `npm run check` passa inteiro | — |
 | DES | Relatórios de período longo (até um ano) somados no banco em vez de levar os pedidos à memória | Quando a equipe sentir lentidão nos Relatórios |
 | 13 | No servidor: compressão gzip/brotli, cache longo para os arquivos com hash do frontend, HTTP/2; publicar com `npm run build:api` | Etapa 13 |

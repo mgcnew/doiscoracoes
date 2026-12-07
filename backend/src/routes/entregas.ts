@@ -13,6 +13,8 @@ import {
   periodosDoEntregador,
   receberRepasse,
   situacaoDasEntregas,
+  trocarEntregador,
+  voltouSemEntregar,
 } from '../entregas/entregas.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 
@@ -25,6 +27,9 @@ export function rotasEntregas(app: FastifyInstance, db: Db): void {
 
   app.get('/entregas', auth, async (request) => situacaoDasEntregas(db, ator(request)));
   app.get('/entregas/minhas', auth, async (request) => minhasEntregas(db, ator(request)));
+  // ENT-003: voltou sem entregar e outro entregador assume.
+  app.post('/entregas/pedidos/:id/voltou', auth, async (request) => voltouSemEntregar(db, ator(request), idSchema.parse(request.params).id, (request.body ?? {}) as never));
+  app.post('/entregas/pedidos/:id/entregador', auth, async (request) => trocarEntregador(db, ator(request), idSchema.parse(request.params).id, (request.body ?? {}) as never));
   app.post('/entregas/pedidos/:id/concluir', auth, async (request) => concluirEntrega(db, ator(request), idSchema.parse(request.params).id, (request.body ?? {}) as never));
   app.post('/entregadores/:id/periodo', auth, async (request, reply) => {
     const { ciente } = z.object({ ciente: z.boolean().default(false) }).parse(request.body ?? {});

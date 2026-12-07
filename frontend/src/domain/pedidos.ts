@@ -49,6 +49,10 @@ export interface Order {
   total: number;
   /** PED-003: quanto falta receber no balcão e na retirada, em centavos (com a API). */
   falta?: number;
+  /** ENT-003: o delivery já saiu uma vez e voltou sem entregar. */
+  saiuAntes?: boolean;
+  /** Taxa calculada da entrega, em centavos: o que o entregador recebe e a sugestão para a viagem perdida. */
+  taxaCalculada?: number;
   entregador?: string;
   /** Com a API: quem leva o delivery (C-07), escolhido ao despachar. */
   entregadorId?: string;

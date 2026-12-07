@@ -19,6 +19,8 @@ export interface EntregaResumo {
   remuneracao: number;
   /** "saiu 20h22", "entregue 20h41". */
   hora: string;
+  /** ENT-003: pronto de novo depois de uma tentativa (voltou sem entregar). */
+  saiuAntes?: boolean;
 }
 
 export interface Pendencia {
