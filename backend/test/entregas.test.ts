@@ -62,6 +62,14 @@ async function naRua(com: Ator, opcoes: { taxa?: number; descontoEntrega?: { val
 }
 
 describe('pendência do entregador (FIN-053, FIN-054)', () => {
+  it('quem atende conclui pelo quadro de pedidos: o dinheiro fica como pendência do entregador da entrega, não de quem clicou', async () => {
+    const p = await naRua(marcos);
+    const entregue = await concluirEntrega(db, camila, p.id, { pagamento: { chave: chave(), meio: 'dinheiro' } });
+    expect(entregue).toMatchObject({ etapa: 'concluido', pago: 4700 });
+    const { entregadores } = await situacaoDasEntregas(db, dono);
+    expect(entregadores.find((e) => e.id === marcos.id)).toMatchObject({ pendenteTotal: 4700 });
+  });
+
   it('Pix na conta do entregador quita o pedido, gera pendência e não mexe no caixa (critério 2)', async () => {
     await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 10000 });
     const p = await naRua(marcos);

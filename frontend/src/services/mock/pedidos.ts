@@ -81,6 +81,9 @@ export const mockPedidos: PedidosService = {
   async motivosRecusa() {
     return REFUSE_REASONS;
   },
+  async entregue(id, pagamento) {
+    patchOrder(id, (o) => ({ ...o, stage: 'concluido', pag: pagamento ? 'Pago na entrega' : o.pag, timeline: [...o.timeline, { hora: '20h40', evento: 'Entregue' }] }));
+  },
   async cancelar(id, motivo) {
     patchOrder(id, (o) => ({ ...o, stage: 'cancelado', timeline: [...o.timeline, { hora: '20h40', evento: `Cancelado: ${motivo}` }] }));
   },

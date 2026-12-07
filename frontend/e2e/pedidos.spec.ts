@@ -61,6 +61,17 @@ test.describe('pedidos', () => {
     await expect(page.getByRole('table')).toBeVisible();
   });
 
+  test('delivery na rua: "Entregue" pergunta como o cliente pagou e conclui (FIN-048)', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/pedidos');
+    const naRua = page.getByRole('region', { name: 'Em entrega' });
+    await naRua.locator('article', { hasText: '#1044' }).getByRole('button', { name: 'Entregue' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Pedido #1044 entregue' });
+    await dialog.getByText('Pix na conta do entregador').click();
+    await dialog.getByRole('button', { name: 'Recebido R$ 88,00' }).click();
+    await expect(page.getByText('Pedido #1044 entregue e concluído.')).toBeVisible();
+    await expect(naRua.locator('article', { hasText: '#1044' })).toHaveCount(0);
+  });
+
   test('mesa 7: adicionar item soma no total da mesa', async ({ page }) => {
     await entrarComo(page, 'paulo', '/mesas');
     await expect(page.getByRole('button', { name: /^Mesa \d+/ })).toHaveCount(12);

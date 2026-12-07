@@ -107,6 +107,8 @@ export interface NextStep {
   message: string;
   /** Em vez de mudar a etapa, leva a esta tela (ex.: receber antes de retirar). */
   irPara?: string;
+  /** Em vez de mudar a etapa direto, pergunta antes (o delivery entregue: como o cliente pagou). */
+  perguntar?: 'entregue';
 }
 
 /** Ação do cartão no quadro: qual é a próxima etapa do pedido. */
@@ -132,6 +134,10 @@ export function nextStep(o: Order, entregadorPadrao = 'Diego'): NextStep | null 
       // PED-003: com valor em aberto, primeiro receber; o servidor também recusa.
       if ((o.falta ?? 0) > 0) return { label: 'Receber pagamento', dica: `Falta receber ${brlCentavos(o.falta ?? 0)}: só sai como retirado depois de pago`, variante: 'primary', patch: {}, message: '', irPara: `/pedidos/${o.id}/pagamento` };
       return { label: 'Retirado pelo cliente', dica: 'O cliente retirou e o pedido sai do quadro', variante: 'primary', patch: { stage: 'concluido' }, message: `Pedido ${n} retirado e concluído.` };
+    case 'entrega':
+      // FIN-048: o entregador voltou; quem está no quadro registra como o cliente pagou e conclui.
+      if (o.tipo !== 'delivery') return null;
+      return { label: 'Entregue', dica: 'O entregador voltou: diga como o cliente pagou e o pedido é concluído', variante: 'primary', patch: {}, message: '', perguntar: 'entregue' };
     default:
       return null;
   }

@@ -102,8 +102,8 @@ export function paraOrder(p: PedidoApi): Order {
     ...(p.alteradoEm && { alterado: true }),
     pag: situacaoDoPagamento(p),
     total: p.total / 100,
-    // PED-003: balcão e retirada só saem como retirados quitados.
-    ...((p.canal === 'balcao' || p.canal === 'retirada') && { falta: Math.max(0, p.total - p.pago - p.fiado) }),
+    // PED-003: balcão e retirada só saem como retirados quitados; no delivery, o que o entregador recebe (FIN-048).
+    ...(p.canal !== 'salao' && { falta: Math.max(0, p.total - p.pago - p.fiado) }),
     ...(p.entregador && { entregador: p.entregador.nome, entregadorId: p.entregador.id }),
     timeline: p.eventos.map((e) => ({ hora: hora(e.em), evento: e.autor ? `${e.evento} (${e.autor})` : e.evento })),
     canal: p.canal,
@@ -296,6 +296,10 @@ export const httpPedidos: PedidosService = {
   },
   async motivosRecusa() {
     return (await api<{ motivos: string[] }>('GET', '/pedidos/motivos-recusa')).motivos;
+  },
+  async entregue(id, pagamento) {
+    await api('POST', `/entregas/pedidos/${uuid(id)}/concluir`, { pagamento });
+    await recarregar();
   },
   async cancelar(id, motivo) {
     await api('POST', `/pedidos/${uuid(id)}/cancelar`, { motivo });

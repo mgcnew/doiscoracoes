@@ -18,7 +18,8 @@ describe('etapas do pedido', () => {
     // PED-003: com valor em aberto, primeiro receber.
     expect(nextStep({ ...base, tipo: 'balcao', stage: 'pronto', falta: 1800 })).toMatchObject({ label: 'Receber pagamento', irPara: `/pedidos/${base.id}/pagamento` });
     expect(nextStep({ ...base, tipo: 'balcao', stage: 'pronto', falta: 0 })?.label).toBe('Retirado pelo cliente');
-    expect(nextStep({ ...base, stage: 'entrega' })).toBeNull();
+    // FIN-048: o delivery na rua conclui perguntando como o cliente pagou.
+    expect(nextStep({ ...base, tipo: 'delivery', stage: 'entrega' })).toMatchObject({ label: 'Entregue', perguntar: 'entregue' });
   });
 });
 

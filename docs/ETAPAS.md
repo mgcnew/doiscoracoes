@@ -64,6 +64,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 05/12/2026 | — | Esqueleto só quando a espera é de verdade: fica invisível nos primeiros 300 ms (nas telas rápidas nunca pisca) e recarregar depois de uma ação mantém a tela, sem voltar ao esqueleto |
 | 07/12/2026 | — | Pedidos em Quadro ou Tabela: o toggle fica no aparelho (padrão, o quadro de sempre); a tabela tem uma linha por pedido com etapa, onde e quem, itens, tempo (atraso em vermelho), pagamento, total e a mesma ação e opções do cartão, presas à direita; filtro por etapa, ordem por etapa e o mais antigo primeiro, com Tempo e Total para reordenar; no celular, lista de cartões compactos |
 | 07/12/2026 | — | Botão da etapa com a cor de para onde leva (a mesma bolinha das colunas): Enviar à cozinha em azul, Marcar como pronto em verde, Enviar com o entregador em grafite; concluir (servido, retirado) e Receber pagamento no vinho da casa; Recusar continua vermelho contornado. Tons escuros para o texto branco ter leitura |
+| 07/12/2026 | — | Delivery na rua conclui pelo quadro de pedidos (FIN-048): o cartão e a linha da tabela ganham "Entregue", que pergunta como o cliente pagou o que faltava (dinheiro ou Pix com o entregador, cartão na maquininha) e conclui; o dinheiro e o Pix ficam como pendência do entregador da entrega, acertada em Entregas. "Voltou da rua sem entregar" continua em Alterar o pedido |
 
 ## Pendências deixadas pelas etapas
 

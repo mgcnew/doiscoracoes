@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Avatar, Button, Card, Dot, Icon, LoadingRows, Modal, MoneyField, Radio, Segmented, SummaryRow, TextField, useToast, type AvatarTone } from '@/components/ui';
 import { ComprovanteModal } from './Comprovante';
+import { ConcluirEntregaModal } from './ConcluirEntrega';
 import { useUser } from '@/app/session';
 import { tem } from '@/domain/user';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { services } from '@/services';
 import { SITUACAO_LABEL, iniciais, situacao, type EntregaResumo, type Entregador, type Periodo, type Situacao } from '@/domain/entregas';
-import type { PayMethod } from '@/domain/pagamento';
 import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { useEntregas } from './useEntregas';
@@ -20,13 +20,6 @@ const centavos = (t: string) => Math.round((parseBRL(t) ?? 0) * 100);
 const mensagem = (e: unknown, padrao: string) => (e instanceof Error ? e.message : padrao);
 const codigo = (e: unknown) => (e as { codigo?: string }).codigo;
 
-/** Como o cliente pagou na porta (FIN-048): com o entregador ou na maquininha que ele levou. */
-const COMO_PAGOU: Array<{ meio: PayMethod; label: string; hint: string }> = [
-  { meio: 'dinheiro', label: 'Dinheiro', hint: 'Fica com o entregador até ele devolver' },
-  { meio: 'pix', label: 'Pix na conta do entregador', hint: 'Fica pendente até ele repassar' },
-  { meio: 'credito', label: 'Cartão de crédito na maquininha', hint: 'Não fica com ele' },
-  { meio: 'debito', label: 'Cartão de débito na maquininha', hint: 'Não fica com ele' },
-];
 
 type Dialogo =
   | { tipo: 'entregador'; id: string }
@@ -305,7 +298,7 @@ function EntregasPageConteudo() {
         />
       )}
       {dialogo?.tipo === 'concluir' && (
-        <ConcluirModal entrega={dialogo.entrega} onClose={() => setDialogo(null)} onConfirm={(meio) => acao(() => services.entregas.concluir(dialogo.entrega.id, meio ? { chave: novaChave(), meio } : null), `Pedido #${dialogo.entrega.numero} entregue.`, 'Não foi possível concluir.')} />
+        <ConcluirEntregaModal numero={dialogo.entrega.numero} falta={dialogo.entrega.falta} onClose={() => setDialogo(null)} onConfirm={(meio) => acao(() => services.entregas.concluir(dialogo.entrega.id, meio ? { chave: novaChave(), meio } : null), `Pedido #${dialogo.entrega.numero} entregue.`, 'Não foi possível concluir.')} />
       )}
       {dialogo?.tipo === 'repasse' && (
         <RepasseModal entregador={dialogo.entregador} onClose={() => setDialogo(null)} onConfirm={(r) => acao(() => services.entregas.receberRepasse(dialogo.entregador.id, r), `${brlCentavos(r.valor)} recebidos de ${dialogo.entregador.nome}.`, 'Não foi possível registrar.')} />
@@ -372,41 +365,6 @@ function EntregasPageConteudo() {
         </Modal>
       )}
     </Page>
-  );
-}
-
-function ConcluirModal({ entrega, onClose, onConfirm }: { entrega: EntregaResumo; onClose: () => void; onConfirm: (meio: PayMethod | null) => Promise<unknown> }) {
-  const [meio, setMeio] = useState<PayMethod>('dinheiro');
-  const precisa = entrega.falta > 0;
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title={`Pedido #${entrega.numero} entregue`}
-      width={460}
-      footer={
-        <Button variant="primary" className="h-12 w-full" onClick={() => void onConfirm(precisa ? meio : null)}>
-          {precisa ? `Recebido ${brlCentavos(entrega.falta)}` : 'Confirmar entrega'}
-        </Button>
-      }
-    >
-      {precisa ? (
-        <div role="radiogroup" aria-label="Como o cliente pagou" className="flex flex-col gap-1.5">
-          <span className="text-14 font-semibold">Como o cliente pagou {brlCentavos(entrega.falta)}</span>
-          {COMO_PAGOU.map((o) => (
-            <Radio key={o.meio} name="como-pagou" checked={meio === o.meio} onChange={() => setMeio(o.meio)} className={cx('min-h-14 rounded-12 px-3 py-2', meio === o.meio ? 'border-2 border-wine' : 'border border-line')}>
-              <span className="flex flex-col">
-                <span className="font-semibold">{o.label}</span>
-                <span className="text-13 text-support">{o.hint}</span>
-              </span>
-            </Radio>
-          ))}
-          <span className="text-13 text-support">Se o cliente deixou troco ou gorjeta com o entregador, é dele e não entra aqui.</span>
-        </div>
-      ) : (
-        <p className="m-0 text-body">O pedido já estava pago. Nada fica com o entregador.</p>
-      )}
-    </Modal>
   );
 }
 

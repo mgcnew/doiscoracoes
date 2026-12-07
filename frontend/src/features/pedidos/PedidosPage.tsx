@@ -16,6 +16,7 @@ import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { AlterarPedido } from './AlterarPedido';
 import { extrasDoPedido } from './acoesDoPedido';
 import { TabelaPedidos, type Ordem } from './TabelaPedidos';
+import { ConcluirEntregaModal } from '../entregas/ConcluirEntrega';
 import { iniciaisDe } from '@/domain/equipe';
 
 const FILTERS: Array<{ value: TypeFilter; label: string }> = [
@@ -24,6 +25,8 @@ const FILTERS: Array<{ value: TypeFilter; label: string }> = [
   { value: 'balcao', label: 'Balcão' },
   { value: 'delivery', label: 'Delivery' },
 ];
+
+const novaChave = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `e-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 type Visao = 'quadro' | 'tabela';
 const CHAVE_VISAO = 'pedidos.visao';
@@ -85,6 +88,8 @@ function PedidosPageConteudo() {
   const alterarDe = (o: Order) => (podeAlterar && o.tipo !== 'mesa' ? () => setAlterandoId(o.id) : undefined);
 
   const [despachando, setDespachando] = useState<Order | null>(null);
+  // FIN-048: o delivery que voltou, para dizer como o cliente pagou.
+  const [entregando, setEntregando] = useState<Order | null>(null);
   const loadEntregadores = useCallback(() => services.pedidos.entregadores(), []);
   const entregadores = useResource(loadEntregadores).data ?? [];
   const falhou = (e: unknown) => toast.show({ message: e instanceof Error ? e.message : 'Não foi possível concluir. Tente de novo.' });
@@ -95,6 +100,7 @@ function PedidosPageConteudo() {
     const step = nextStep(o);
     if (!step) return;
     if (step.irPara) return navigate(step.irPara);
+    if (step.perguntar === 'entregue') return setEntregando(o);
     const before = { stage: o.stage, tempo: o.tempo, quem: o.quem, entregador: o.entregador };
     try {
       await services.pedidos.update(o.id, step.patch);
@@ -263,6 +269,25 @@ function PedidosPageConteudo() {
             );
           })}
         </div>
+      )}
+
+      {entregando && (
+        <ConcluirEntregaModal
+          numero={entregando.id}
+          // Na demonstração os pedidos não trazem o que falta: o que não está pago, inteiro.
+          falta={entregando.falta ?? (entregando.pag.startsWith('Pago') ? 0 : Math.round(entregando.total * 100))}
+          onClose={() => setEntregando(null)}
+          onConfirm={async (meio) => {
+            const o = entregando;
+            try {
+              await services.pedidos.entregue(o.id, meio ? { chave: novaChave(), meio } : null);
+              setEntregando(null);
+              toast.show({ message: `Pedido #${o.id} entregue e concluído.` });
+            } catch (e) {
+              falhou(e);
+            }
+          }}
+        />
       )}
 
       <Modal
