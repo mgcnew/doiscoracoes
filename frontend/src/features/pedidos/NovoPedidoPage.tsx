@@ -52,7 +52,7 @@ function flagInfo(p: CatalogProduct) {
 export function NovoPedidoPage() {
   const load = useCallback(() => Promise.all([services.catalogo.getCatalogo(), services.pedidos.contextoNovoPedido(), services.catalogo.completo()]), []);
   const res = useResource(load);
-  if (res.status === 'loading') return <Page><Card className="p-5"><LoadingRows label="Carregando produtos" /></Card></Page>;
+  if (res.status === 'loading') return <Page><Card className="esqueleto-atrasado p-5"><LoadingRows label="Carregando produtos" /></Card></Page>;
   if (res.status === 'error') return <Page><ErrorState title="Os produtos não carregaram" onRetry={res.reload} /></Page>;
   const [catalogo, contexto, completo] = res.data;
   return <NovoPedido catalogo={catalogo} contexto={contexto} completo={completo} />;

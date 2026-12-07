@@ -6,7 +6,7 @@ import { Page } from '@/components/layout/Page';
 function PageFallback() {
   return (
     <Page busy>
-      <Card className="p-5">
+      <Card className="esqueleto-atrasado p-5">
         <LoadingRows label="Carregando tela" />
       </Card>
     </Page>

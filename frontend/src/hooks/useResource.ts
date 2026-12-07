@@ -8,6 +8,8 @@ export type Resource<T> =
 /**
  * Carrega dados de um serviço e expõe carregando/erro/pronto.
  * `load` deve ser estável (definido fora do componente ou com useCallback).
+ * `reload` com dados na tela busca de novo sem voltar ao "carregando" (a tela não pisca);
+ * só depois de um erro ele volta ao "carregando".
  */
 export function useResource<T>(load: () => Promise<T>): Resource<T> {
   const [state, setState] = useState<{ status: 'loading' | 'error' | 'ready'; data?: T; error?: Error }>({ status: 'loading' });
@@ -25,7 +27,7 @@ export function useResource<T>(load: () => Promise<T>): Resource<T> {
   }, [load, nonce]);
 
   const reload = useCallback(() => {
-    setState({ status: 'loading' });
+    setState((s) => (s.status === 'ready' ? s : { status: 'loading' }));
     setNonce((n) => n + 1);
   }, []);
 

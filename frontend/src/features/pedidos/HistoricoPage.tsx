@@ -51,7 +51,7 @@ export function HistoricoPage() {
     return [...closed, ...(res.data?.pedidos ?? [])];
   }, [live, res.data]);
 
-  if (res.status === 'loading') return <Page><Card className="p-5"><LoadingRows label="Carregando histórico" /></Card></Page>;
+  if (res.status === 'loading') return <Page><Card className="esqueleto-atrasado p-5"><LoadingRows label="Carregando histórico" /></Card></Page>;
   if (res.status === 'error') return <Page><ErrorState title="O histórico não carregou" onRetry={res.reload} /></Page>;
 
   const t = q.trim().toLowerCase();

@@ -146,7 +146,9 @@ Nos mocks, cada serviço tem o próprio estado em memória. As operações abaix
 - **Situação = cor + texto (+ ícone nos avisos).** Estimativas sempre com borda tracejada azul (`EstimateCard`).
 
 ### 3.7 Carregamento
-Cada tela é carregada sob demanda (`app/lazyPage.tsx`), com o estado "carregando" do design enquanto baixa. O pacote inicial tem cerca de 416 KB (131 KB gzip) e inclui os mocks, que saem quando o backend existir.
+Cada tela é carregada sob demanda (`app/lazyPage.tsx`), com o estado "carregando" do design enquanto baixa.
+
+**Esqueleto só quando a espera é de verdade.** O esqueleto (`EsqueletoPagina`, `LoadingRows`, `Bloco`) fica invisível nos primeiros **300 ms** e só então aparece, com o pulso (classes `skeleton` e `esqueleto-atrasado` em `index.css`, só CSS). Nas telas rápidas os dados chegam antes e nada pisca; num carregamento lento (rede ruim, VPS longe), o esqueleto aparece normalmente. Um cartão em volta do `LoadingRows` também leva `esqueleto-atrasado`, para a moldura vazia não piscar. **Recarregar não volta ao esqueleto:** `useResource().reload()` com dados na tela busca de novo e troca quando chegar; só depois de um erro ele mostra o "carregando" outra vez. O pacote inicial tem cerca de 416 KB (131 KB gzip) e inclui os mocks, que saem quando o backend existir.
 
 ## 4. Preparação para PWA e offline (não implementado)
 Decisões que **não atrapalham** uma evolução futura:

@@ -38,7 +38,7 @@ export function LoadingRows({ rows = 3, label = 'Carregando' }: { rows?: number;
     ['60%', '20%'],
   ];
   return (
-    <div aria-busy="true" aria-label={label} className="flex flex-col gap-3.5 py-2">
+    <div aria-busy="true" aria-label={label} className="esqueleto-atrasado flex flex-col gap-3.5 py-2">
       {Array.from({ length: rows }, (_, i) => {
         const w = widths[i % widths.length] ?? ['50%', '20%'];
         return (

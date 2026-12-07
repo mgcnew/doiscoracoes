@@ -214,16 +214,36 @@
 @utility animate-dc-spin {
   animation: dc-spin 0.9s linear infinite;
 }
+/*
+ * O "carregando" só aparece se a espera passar de 300 ms: nas telas rápidas os dados chegam
+ * antes e o esqueleto nunca pisca. Visibilidade (e não opacidade) para não brigar com o pulso.
+ */
+@keyframes dc-aparecer {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+@utility esqueleto-atrasado {
+  animation: dc-aparecer 0s linear 300ms both;
+}
 @utility skeleton {
   background: #ede8e5;
   border-radius: 6px;
-  animation: dc-pulse 1.4s ease-in-out infinite;
+  animation:
+    dc-aparecer 0s linear 300ms both,
+    dc-pulse 1.4s ease-in-out 300ms infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .animate-dc-spin,
-  .skeleton,
   .dc-tela > * {
     animation: none;
+  }
+  /* Sem o pulso, mas com a mesma espera antes de aparecer. */
+  .skeleton {
+    animation: dc-aparecer 0s linear 300ms both;
   }
 }
 

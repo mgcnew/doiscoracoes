@@ -22,7 +22,7 @@ export function CompraXmlPage() {
   if (res.status === 'loading')
     return (
       <Page>
-        <Card className="p-5">
+        <Card className="esqueleto-atrasado p-5">
           <LoadingRows label="Carregando a nota fiscal" />
         </Card>
       </Page>

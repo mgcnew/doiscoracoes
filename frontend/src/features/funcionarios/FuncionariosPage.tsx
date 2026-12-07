@@ -173,7 +173,7 @@ function Detalhe({ resumo, onMudou, onPin }: { resumo: FuncionarioResumo; onMudo
 
   if (res.status === 'loading')
     return (
-      <Card className="min-w-0 flex-1 p-5">
+      <Card className="esqueleto-atrasado min-w-0 flex-1 p-5">
         <LoadingRows label="Carregando a ficha" />
       </Card>
     );

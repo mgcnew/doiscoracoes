@@ -33,7 +33,7 @@ export function MesasPage() {
 function MesasPageConteudo() {
   const load = useCallback(() => services.pedidos.mesas(), []);
   const res = useResource(load);
-  if (res.status === 'loading') return <Page className="max-w-[960px]"><Card className="p-5"><LoadingRows label="Carregando mesas" /></Card></Page>;
+  if (res.status === 'loading') return <Page className="max-w-[960px]"><Card className="esqueleto-atrasado p-5"><LoadingRows label="Carregando mesas" /></Card></Page>;
   if (res.status === 'error') return <Page className="max-w-[960px]"><ErrorState title="As mesas não carregaram" onRetry={res.reload} /></Page>;
   return <MapaMesas mesas={res.data} />;
 }

@@ -31,11 +31,11 @@ export type FormatoEsqueleto = 'quadro' | 'cartoes' | 'lista' | 'tabela';
 
 /**
  * Esqueleto de uma tela inteira enquanto a primeira carga não chega, com o formato da tela de
- * verdade (no lugar de "nada cadastrado", que engana). Respeita quem pediu menos movimento.
+ * verdade (no lugar de "nada cadastrado", que engana). Só aparece se a espera passar de 300 ms. Respeita quem pediu menos movimento.
  */
 export function EsqueletoPagina({ formato, titulo }: { formato: FormatoEsqueleto; titulo: string }) {
   return (
-    <div aria-busy="true" aria-label={`Carregando ${titulo.toLowerCase()}`} className="flex flex-col gap-5 px-4 pt-4 pb-24 md:px-6 md:pt-6 md:pb-10 xl:px-9">
+    <div aria-busy="true" aria-label={`Carregando ${titulo.toLowerCase()}`} className="esqueleto-atrasado flex flex-col gap-5 px-4 pt-4 pb-24 md:px-6 md:pt-6 md:pb-10 xl:px-9">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-2">
           <span className="font-display text-26 font-semibold text-ink md:text-30">{titulo}</span>

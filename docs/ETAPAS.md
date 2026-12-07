@@ -61,6 +61,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 05/12/2026 | — | QR Code na mesa (MES-001): cada mesa com seu QR para imprimir em Configurações → Mesas (o proprietário troca o código se a foto vazar); o cliente pede, chama o garçom, pede e vê a conta e simula a divisão; o pedido espera a equipe confirmar e só então vai para a cozinha e a Celark; avisos com som em qualquer tela para garçons e caixa, e quem chega depois vê quem já assumiu, confirmou ou recusou. O QR do cardápio digital também passa a ser impresso pela tela |
 | 05/12/2026 | — | Desconto na conta (PRC-005): o desconto manual sai do Novo pedido e da montagem da pizza e passa ao Receber pagamento, na conta toda (mesa ou pedido avulso), em R$ ou %, com motivo; a taxa de serviço é recalculada, o que já foi pago acima do novo total fica a devolver, pode ser trocado ou tirado com a conta aberta e entra repartido nos relatórios. Sabor da pizza (e a outra metade) se acha digitando no Montar pizza |
 | 05/12/2026 | — | Retirada só com a conta quitada (PED-003): pedido de balcão ou retirada não sai como retirado com valor em aberto (o servidor recusa); no quadro, o botão vira "Receber pagamento" e a tela de receber oferece "Marcar como retirado" depois de pago; atalho "Receber pagamento" no cartão de balcão, como na mesa |
+| 05/12/2026 | — | Esqueleto só quando a espera é de verdade: fica invisível nos primeiros 300 ms (nas telas rápidas nunca pisca) e recarregar depois de uma ação mantém a tela, sem voltar ao esqueleto |
 
 ## Pendências deixadas pelas etapas
 
