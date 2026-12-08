@@ -3,6 +3,13 @@
 {$DOMINIO} {
 	encode zstd gzip
 
+	# Registro de acessos na saída do container (o Docker limita o tamanho). O Caddy esconde
+	# o cabeçalho Authorization (a sessão) nos registros.
+	log {
+		output stdout
+		format json
+	}
+
 	# API: o backend não tem o prefixo /api. Os avisos ao vivo (SSE) passam sem buffer.
 	handle_path /api/* {
 		reverse_proxy api:3333
