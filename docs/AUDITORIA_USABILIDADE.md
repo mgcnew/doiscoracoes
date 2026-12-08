@@ -383,6 +383,20 @@ Estes pontos mudam ou completam regras. Seguindo o combinado, nada aqui é imple
 
 ---
 
+### Respostas do proprietário (08/12/2026)
+
+| # | Resposta | Regra no Mestre |
+|---|----------|-----------------|
+| D-01 | Obrigatória no delivery; opcional na retirada | PED-004 |
+| D-02 | Não: opção "vai para a cozinha" por produto, desligada nas bebidas | PED-005 |
+| D-03 | **Não**: o entregador avisa por telefone. A UX-49 sai do plano | ENT-004 |
+| D-04 | Quem lança edita até a conta ser paga; cancelar com motivo | FNC-003 |
+| D-05 | Marca a mesa, avisa o caixa e imprime a pré-conta | MES-002 (a) |
+| D-06 | Mostrar os dois totais | MES-002 (b) |
+| D-07 | Sim, às cegas | EST-003 |
+| D-08 | Entrar direto, com aviso rápido | EST-12 |
+| D-09 | Em aberto | — |
+
 ## 5. Plano sugerido
 
 Em lotes, do mais barato e urgente ao mais trabalhoso. Os lotes 1 e 2 cabem antes da homologação.

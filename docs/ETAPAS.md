@@ -129,4 +129,4 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | DES | ~~Lint do backend com 27 erros antigos~~ — feito em 05/12/2026: o `!` virou checagem de verdade (`existe`, que responde "não encontrado"); `npm run check` passa inteiro | — |
 | DES | Relatórios de período longo (até um ano) somados no banco em vez de levar os pedidos à memória | Quando a equipe sentir lentidão nos Relatórios |
 | 13 | No servidor: compressão gzip/brotli, cache longo para os arquivos com hash do frontend, HTTP/2; publicar com `npm run build:api` | Etapa 13 |
-| AUD | Auditoria de usabilidade de 08/12/2026: ~~lote 1~~ entregue em 08/12/2026 (o que ficou está na seção 6 da auditoria); lote 2 depende das decisões D-01, D-02, D-05, D-06 e D-08 (item 25 da seção 8 do Mestre); lote 3, funcionalidades novas | Lote 2 antes da homologação |
+| AUD | Auditoria de usabilidade de 08/12/2026: ~~lote 1~~ entregue em 08/12/2026 (o que ficou está na seção 6 da auditoria); lote 2 decidido em 08/12/2026 (PED-004, PED-005, MES-002 e EST-12), pronto para implementar; lote 3 com FNC-003 e EST-003 decididas, D-09 em aberto | Lote 2 antes da homologação |
