@@ -286,7 +286,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   return (
     // UX-02: no computador a tela tem a altura da janela; produtos e comanda rolam por dentro e o
     // total com o botão de enviar fica sempre à vista. No celular, uma barra fixa leva o envio.
-    <div className={cx('flex min-h-0 flex-1 flex-col md:h-dvh', !empty && 'max-md:pb-[76px]')}>
+    <div className={cx('flex min-h-0 flex-1 flex-col md:max-h-dvh', !empty && 'max-md:pb-[76px]')}>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-3 py-3 md:px-5">
         <div className="flex items-center gap-1.5">
           <Link to="/pedidos" aria-label="Voltar para pedidos" className="flex size-11 items-center justify-center rounded-12 text-ink hover:bg-hover hover:text-ink">
