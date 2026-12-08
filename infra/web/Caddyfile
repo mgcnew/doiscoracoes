@@ -26,3 +26,8 @@
 		-Server
 	}
 }
+
+# www. leva para o endereço principal (um certificado para cada nome, os dois automáticos).
+www.{$DOMINIO} {
+	redir https://{$DOMINIO}{uri} permanent
+}
