@@ -123,10 +123,17 @@ function ItemLista({ f, ativo, dono, onClick }: { f: FuncionarioResumo; ativo: b
         <span className="truncate text-13 text-meta">
           {f.funcao}
           {!f.ativo && f.desligamento ? `, desligado em ${f.desligamento}` : ''}
+          {/* UX-66: o selo vai junto da função, sem cortar o texto. */}
+          {f.ativo && !f.acesso && ' · sem acesso'}
         </span>
       </span>
-      {f.ativo && !f.acesso && <span className="flex-none rounded-full bg-chip px-2 py-0.5 text-12 font-semibold text-body">Sem acesso</span>}
-      {dono && f.ativo && (f.adiantamento ?? 0) > 0 && <span className="flex-none text-13 font-bold text-warn-ink">{brl(f.adiantamento ?? 0)}</span>}
+      {/* UX-65: o valor diz o que é. */}
+      {dono && f.ativo && (f.adiantamento ?? 0) > 0 && (
+        <span className="flex flex-none flex-col items-end leading-tight">
+          <span className="text-12 text-meta">deve</span>
+          <span className="text-13 font-bold whitespace-nowrap text-warn-ink">{brl(f.adiantamento ?? 0)}</span>
+        </span>
+      )}
     </button>
   );
 }

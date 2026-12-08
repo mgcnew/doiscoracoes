@@ -3,7 +3,7 @@ import { podeVer, type StaffUser } from '@/domain/user';
 import type { IconName } from '@/components/ui';
 
 export interface NavItem {
-  id: ModuleId;
+  id: ModuleId | 'mesas';
   label: string;
   icon: IconName;
   path: string;
@@ -19,14 +19,17 @@ export function navFor(user: StaffUser): Array<{ label: string; items: NavItem[]
   const home = HOME_BY_PROFILE[profile].path;
   // Se a tela inicial do perfil já é outro módulo do menu (ex.: caixa), "Início" seria repetido.
   const homeIsModule = Object.values(MODULES).some((m) => m.id !== 'painel' && m.path === home);
+  // UX-07: o mapa de mesas no menu, logo abaixo de Pedidos, para quem cria pedidos e não o tem como tela inicial.
+  const comMesas = podeVer(user, 'pedidos') && profile !== 'entregador' && home !== '/mesas';
   return NAV_GROUPS.map((g) => ({
     label: g.label,
     items: g.items
       .filter((id) => podeVer(user, id) && !(id === 'painel' && homeIsModule))
-      .map((id) => {
+      .flatMap((id): NavItem[] => {
         const m = MODULES[id];
         const path = id === 'painel' ? HOME_BY_PROFILE[profile].path : m.path;
-        return { id, label: m.label, icon: m.icon, path, badge: NAV_BADGES[id] };
+        const item: NavItem = { id, label: m.label, icon: m.icon, path, badge: NAV_BADGES[id] };
+        return id === 'pedidos' && comMesas ? [item, { id: 'mesas', label: 'Mesas', icon: 'mesas', path: '/mesas' }] : [item];
       }),
   })).filter((g) => g.items.length > 0);
 }

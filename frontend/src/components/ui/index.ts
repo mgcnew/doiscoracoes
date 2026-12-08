@@ -21,3 +21,4 @@ export type { AvatarTone } from './Avatar';
 export { Tooltip } from './Tooltip';
 export { Kbd } from './Kbd';
 export { FiltroResponsivo } from './FiltroResponsivo';
+export { AvisoSairSemSalvar } from './AvisoSairSemSalvar';

@@ -24,7 +24,6 @@ import { Logo } from '@/components/layout/Logo';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { useResource } from '@/hooks/useResource';
-import { usePending } from '@/hooks/usePending';
 import { services } from '@/services';
 import {
   faltaCobrir,
@@ -42,6 +41,7 @@ import {
 } from '@/domain/painel';
 import { brl, int, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { copyText } from '@/lib/clipboard';
 import { isValidDate } from '@/lib/date';
 import { SalesChart } from './SalesChart';
 import { useOutletContext } from 'react-router';
@@ -177,7 +177,13 @@ function useBills(data: PainelData) {
 /* ---------------------------------- Desktop / tablet ---------------------------------- */
 
 function DesktopPainel({ data, p, period, setPeriod, onOutrasDatas, buscando, onSaldo }: PeriodProps & { onSaldo: () => void }) {
-  const pending = usePending();
+  const toast = useToast();
+  // UX-19: copia de verdade e avisa, como no Financeiro.
+  const copiarBoleto = async (linha?: string) => {
+    if (!linha) return toast.show({ message: 'Esta conta não tem a linha digitável cadastrada. Abra no Financeiro.', actionLabel: 'Ok' });
+    const ok = await copyText(linha);
+    toast.show({ message: ok ? 'Código do boleto copiado. Cole no aplicativo do banco.' : 'O navegador não permitiu copiar.', actionLabel: 'Ok' });
+  };
   // REL-004: sem "Ver financeiro e relatórios", só o operacional.
   const fin = data.financeiroVisivel !== false;
   const receb = recebimentosComPercentual(p.recebimentos);
@@ -473,7 +479,7 @@ function DesktopPainel({ data, p, period, setPeriod, onOutrasDatas, buscando, on
                         size={36}
                         className="rounded-10 text-body"
                         label="Copiar linha digitável do boleto"
-                        onClick={() => pending('Copiar linha digitável')}
+                        onClick={() => void copiarBoleto(r.linhaDigitavel)}
                       />
                     ) : (
                       <span aria-hidden className="w-9 flex-none" />

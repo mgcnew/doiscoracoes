@@ -12,6 +12,7 @@ import { enderecoDaFoto } from '@/lib/foto';
 import { JanelaEndereco } from '@/components/endereco/JanelaEndereco';
 import { guardarEnderecos, lerEnderecos, type EnderecoDoAparelho } from './enderecosDoAparelho';
 import { ENDERECO_VAZIO, faltaNoEndereco, montarEndereco } from '@/domain/endereco';
+import { useTitulo } from '@/hooks/useTitulo';
 
 type Screen = 'nome' | 'menu' | 'checkout' | 'ok';
 type Pay = 'pix' | 'dinheiro' | 'cartao';
@@ -40,6 +41,7 @@ export function PizzaThumb({ off, foto }: { off: boolean; foto?: string }) {
  * Em telas maiores fica centralizado como coluna de celular.
  */
 export function CardapioClientePage() {
+  useTitulo('Cardápio');
   const load = useCallback(() => services.cardapio.getCardapio(), []);
   const res = useResource(load);
   if (res.status === 'ready') return <CardapioCliente cardapio={res.data} />;

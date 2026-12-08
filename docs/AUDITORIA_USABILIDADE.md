@@ -423,3 +423,58 @@ Em lotes, do mais barato e urgente ao mais trabalhoso. Os lotes 1 e 2 cabem ante
 - UX-27: histórico com todos os pedidos;
 - UX-80: almoço escondido à noite;
 - UX-12: os mesmos números em todas as telas.
+
+---
+
+## 6. Andamento
+
+### Lote 1, entregue em 08/12/2026
+
+**Feitos:**
+- **UX-01 e UX-46, Entregas.** A informação da entrega fica numa linha só dela, e os botões vêm embaixo, com "Entregue" em destaque à direita. Nome e endereço aparecem no notebook.
+- **UX-02, Novo pedido.**
+  - No computador, a tela tem a altura da janela: produtos e comanda rolam por dentro, e o total com "Enviar para preparo" fica sempre à vista.
+  - No celular, uma barra fixa acima do menu mostra "2 itens · ver comanda", o total e "Enviar para preparo".
+- **UX-05, Configurações.** Sair para outra tela com alteração não salva pergunta "Sair sem salvar?" e diz em quais seções. Trocar de seção não pergunta, porque a alteração continua guardada. O componente serve para outras telas (`AvisoSairSemSalvar`).
+- **UX-06 e UX-07, menu.**
+  - Em telas de até 800 px de altura, o menu fica mais compacto e cabe inteiro a 768 px.
+  - **Mesas** entra logo abaixo de Pedidos, para quem cria pedidos e não tem o mapa como tela inicial.
+  - A Cozinha continua pelo botão em Pedidos.
+- **UX-08.** O título da aba diz a tela ("Pedidos · Dois Corações"), inclusive no cardápio, na mesa pelo QR, na entrada e na cozinha.
+- **UX-09.** "Motoboy" virou "entregador" nos movimentos do caixa.
+- **UX-10.** "Mais opções do pedido #1049", para o leitor de tela.
+- **UX-14, UX-15 e UX-16, Entrar.**
+  - O cartão cabe na tela do notebook.
+  - O nome aparece com a inicial maiúscula.
+  - "Esqueceu o código? Peça a um proprietário": os nomes de Vanessa e Valdeci estavam escritos direto no código; o mesmo valia para a tela "Sem acesso".
+- **UX-19.** O botão de copiar a linha digitável no Início **não funcionava**: mostrava "ainda não disponível no protótipo" mesmo com o servidor. O servidor passou a mandar a linha digitável no painel, e o botão copia e avisa, como no Financeiro.
+- **UX-21.** O quadro de pedidos no tablet ficou em duas colunas, sem cortar colunas nem botões.
+- **UX-24.** No Novo pedido:
+  - com mouse, "Marcar acabou" só aparece ao passar por cima do produto;
+  - no toque, aparece como "Acabou?".
+- **UX-26.** Legenda "ocupada" ao lado das mesas no Novo pedido.
+- **UX-30 e UX-77.** Valores sem quebra de linha no Histórico e nos Relatórios.
+- **UX-57 e UX-60.** Dados de exemplo corrigidos: a nota de demonstração mostra "Por unidade", e o CNPJ falso saiu dos fornecedores.
+- **UX-65 e UX-66, Funcionários.** O valor na lista diz "deve", e "sem acesso" vai junto da função, sem cortar o texto.
+- **UX-72 e UX-73, Clientes.**
+  - A linha inteira abre a ficha.
+  - Os painéis laterais abrem no topo e só põem o foco num campo; sem campo, o foco fica no próprio painel, não num botão de ação.
+- **UX-79.** Nome e endereço do restaurante na largura toda.
+
+**Achado novo, corrigido junto (UX-83, Alta):** o Novo pedido, "Levar para outra mesa" e "Mudar de mesa" tinham **12 mesas fixas no código**. Com mais mesas configuradas em Configurações → Salão, não dava para lançar pedido da mesa 13 em diante. Agora os três usam as mesas configuradas.
+
+**Ficaram para depois.** São baixos, ou pedem mais que um ajuste de tela:
+- UX-18 (tabela do Início no notebook);
+- UX-22 (cabeçalho fixo das colunas);
+- UX-23 (itens na tabela de pedidos);
+- UX-25 (uma categoria "Pizzas");
+- UX-29 (filtros do Histórico);
+- UX-32 e UX-33 (Receber pagamento);
+- UX-37 (borda junto da pizza na mesa);
+- UX-41 (aviso maior na cozinha);
+- UX-50 e UX-51 (Meu acerto);
+- UX-55 (nome da aba "Pagas agora": conferir antes o que a API devolve);
+- UX-58 (telefone clicável, hoje texto livre);
+- UX-59, UX-64 e UX-70 (buscas e atalhos);
+- UX-67 (depende de confirmar se os proprietários ficam mesmo fora de Funcionários);
+- UX-68 (abas acima do título em Produtos, que pede reorganizar os cabeçalhos das três abas).

@@ -13,7 +13,7 @@ export interface Supplier {
   nome: string;
   tipo: string;
   aberto: string;
-  /** O design usa "[CNPJ DO FORNECEDOR]" como marcador: o dado real não foi informado. */
+  /** Contato, prazo e condições, em texto livre. */
   dados: string;
   cards: Array<[string, string]>;
   hist: SupplierPurchase[];

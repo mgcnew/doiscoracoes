@@ -3,7 +3,7 @@
 export interface NoteItem {
   id: string;
   nome: string;
-  /** Texto da unidade, como aparece na tela ("8 fardos de 6, R$ 7,20 cada"). */
+  /** Texto da unidade, como aparece na tela ("Por unidade, R$ 7,20 cada"). */
   unidade: string;
   /** Na unidade base do estoque (quantidade da nota × unidades por embalagem). */
   qNota: number;

@@ -162,7 +162,7 @@ export function HistoricoPage() {
                     </span>
                   </td>
                   <td className="border-b border-line-3 px-2 py-2.5 text-body">{o.pag}</td>
-                  <td className="border-b border-line-3 px-2 py-2.5 text-right font-bold">{brl(o.total)}</td>
+                  <td className="border-b border-line-3 px-2 py-2.5 text-right font-bold whitespace-nowrap tabular-nums">{brl(o.total)}</td>
                   <td className="border-b border-line-3 px-2 py-2.5">
                     <span className={cx('inline-flex rounded-full px-2.5 py-[3px] text-13 font-semibold whitespace-nowrap', SIT_CLS[o.situacao])}>{SIT_LABEL[o.situacao]}</span>
                   </td>

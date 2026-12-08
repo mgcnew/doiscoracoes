@@ -110,6 +110,9 @@ export function MesaPage() {
   const toast = useToast();
   const loadCatalogo = useCallback(() => services.catalogo.getCatalogo(), []);
   const catalogo = useResource(loadCatalogo).data;
+  // As mesas do salão vêm das Configurações (não são sempre 12).
+  const loadMesas = useCallback(() => services.pedidos.mesas(), []);
+  const numeros = (useResource(loadMesas).data ?? []).map((m) => m.n);
   const acabou = useAcabou();
   const user = useUser();
   const navigate = useNavigate();
@@ -313,8 +316,9 @@ export function MesaPage() {
         </div>
       )}
       <CancelarItem alvo={cancelando} onClose={() => setCancelando(null)} />
-      <LevarItem alvo={levando} de={Number(n)} onClose={() => setLevando(null)} />
+      <LevarItem alvo={levando} de={Number(n)} mesas={numeros} onClose={() => setLevando(null)} />
       <MudarDeMesa
+        mesas={numeros}
         aberto={mudando}
         de={Number(n)}
         ocupadas={orders.filter((o) => o.mesa != null && o.stage !== 'recusado' && o.stage !== 'cancelado').map((o) => o.mesa as number)}
@@ -376,7 +380,7 @@ function CancelarItem({ alvo, onClose }: { alvo: { pedido: number; itemId: strin
 }
 
 /** D-10, PED-002 (e): leva unidades de um item para outra mesa (abre a comanda dela, se preciso). */
-function LevarItem({ alvo, de, onClose }: { alvo: { pedido: number; itemId: string; nome: string; max: number } | null; de: number; onClose: () => void }) {
+function LevarItem({ alvo, de, mesas, onClose }: { alvo: { pedido: number; itemId: string; nome: string; max: number } | null; de: number; mesas: number[]; onClose: () => void }) {
   const toast = useToast();
   const [qtd, setQtd] = useState(1);
   const [para, setPara] = useState('');
@@ -421,7 +425,7 @@ function LevarItem({ alvo, de, onClose }: { alvo: { pedido: number; itemId: stri
           label="Para a mesa"
           value={para}
           onChange={(e) => setPara(e.target.value)}
-          options={[{ value: '', label: 'Escolha a mesa' }, ...Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => m !== de).map((m) => ({ value: String(m), label: `Mesa ${m}` }))]}
+          options={[{ value: '', label: 'Escolha a mesa' }, ...mesas.filter((m) => m !== de).map((m) => ({ value: String(m), label: `Mesa ${m}` }))]}
         />
       </div>
     </Modal>
@@ -429,11 +433,11 @@ function LevarItem({ alvo, de, onClose }: { alvo: { pedido: number; itemId: stri
 }
 
 /** D-10: os clientes mudaram de mesa; a comanda inteira vai junto. Juntar com mesa ocupada soma as duas. */
-function MudarDeMesa({ aberto, de, ocupadas, onClose, onMudou }: { aberto: boolean; de: number; ocupadas: number[]; onClose: () => void; onMudou: (para: number) => void }) {
+function MudarDeMesa({ aberto, de, mesas, ocupadas, onClose, onMudou }: { aberto: boolean; de: number; mesas: number[]; ocupadas: number[]; onClose: () => void; onMudou: (para: number) => void }) {
   const toast = useToast();
   const [para, setPara] = useState('');
   const [motivo, setMotivo] = useState('');
-  const opcoes = Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => m !== de);
+  const opcoes = mesas.filter((m) => m !== de);
   return (
     <Modal
       open={aberto}

@@ -13,6 +13,7 @@ import { Atalhos } from "./Atalhos";
 import { AvisosDasMesas } from "./AvisosDasMesas";
 import { useMenuRecolhido } from "./useMenuRecolhido";
 import { useScrollFades } from "@/hooks/useScrollFades";
+import { useTitulo } from "@/hooks/useTitulo";
 import { guardarLembrado, lerLembrado } from "@/features/acesso/lembrado";
 
 /** Se esta pessoa está lembrada no aparelho, a tela de entrada passa a mostrar a foto nova. */
@@ -98,6 +99,11 @@ export function AppShell() {
   const activePath = allPaths
     .filter((p) => isActive(pathname, p))
     .sort((a, b) => b.length - a.length)[0];
+  useTitulo(
+    activePath === "/configuracoes"
+      ? "Configurações"
+      : groups.flatMap((g) => g.items).find((i) => i.path === activePath)?.label,
+  );
   const activeTab = tabs
     .map((t) => t.path)
     .filter((p) => isActive(pathname, p))
@@ -122,14 +128,14 @@ export function AppShell() {
         )}
       >
         {/* Telas baixas (até ~960 px de altura): espaços menores para o menu inteiro caber sem rolar. */}
-        <div className="flex flex-col gap-3.5 px-3.5 pt-5 pb-3 [@media(max-height:960px)]:gap-2.5 [@media(max-height:960px)]:pt-3.5 [@media(max-height:960px)]:pb-2">
+        <div className="flex flex-col gap-3.5 px-3.5 pt-5 pb-3 [@media(max-height:960px)]:gap-2.5 [@media(max-height:960px)]:pt-3.5 [@media(max-height:960px)]:pb-2 [@media(max-height:800px)]:gap-2! [@media(max-height:800px)]:pt-2.5! [@media(max-height:800px)]:pb-1.5!">
           <Link to="/" aria-label="Início" className="ml-1.5 block">
             <Logo width={176} />
           </Link>
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
-            className="flex items-center gap-2.5 rounded-12 border border-line bg-surface p-2 text-left text-ink hover:bg-hover"
+            className="flex items-center gap-2.5 rounded-12 border border-line bg-surface p-2 text-left text-ink hover:bg-hover [@media(max-height:800px)]:py-1!"
           >
             <Avatar initials={user.initials} tone={user.avatar} foto={user.foto} size={34} />
             <span className="flex min-w-0 flex-1 flex-col">
@@ -144,11 +150,11 @@ export function AppShell() {
           </button>
         </div>
         <ListaRolavel className="px-3.5">
-          <div className="flex flex-col gap-2.5 py-1 [@media(max-height:960px)]:gap-1.5">
+          <div className="flex flex-col gap-2.5 py-1 [@media(max-height:960px)]:gap-1.5 [@media(max-height:800px)]:gap-1!">
             {groups.map((g) => (
               <div key={g.label || "inicio"} className="flex flex-col gap-px">
                 {g.label && (
-                  <span className="px-2.5 pt-1 pb-0.5 text-12 font-semibold text-label">
+                  <span className="px-2.5 pt-1 pb-0.5 text-12 font-semibold text-label [@media(max-height:800px)]:pt-0.5! [@media(max-height:800px)]:pb-0!">
                     {g.label}
                   </span>
                 )}
@@ -160,7 +166,7 @@ export function AppShell() {
                       to={it.path}
                       aria-current={on ? "page" : undefined}
                       className={cx(
-                        "flex min-h-10 items-center gap-3 rounded-10 px-2.5 py-1.5 text-15 leading-tight no-underline [@media(max-height:960px)]:min-h-9 [@media(max-height:960px)]:py-1",
+                        "flex min-h-10 items-center gap-3 rounded-10 px-2.5 py-1.5 text-15 leading-tight no-underline [@media(max-height:960px)]:min-h-9 [@media(max-height:960px)]:py-1 [@media(max-height:800px)]:min-h-8! [@media(max-height:800px)]:py-0.5! [@media(max-height:800px)]:text-14!",
                         on
                           ? "bg-wine-50 font-semibold text-wine hover:text-wine"
                           : "font-medium text-ink-2 hover:bg-hover hover:text-ink-2",
@@ -180,7 +186,7 @@ export function AppShell() {
             ))}
           </div>
         </ListaRolavel>
-        <div className="flex flex-col gap-px border-t border-line-2 px-3.5 pt-2 pb-4 [@media(max-height:960px)]:pt-1.5 [@media(max-height:960px)]:pb-2.5">
+        <div className="flex flex-col gap-px border-t border-line-2 px-3.5 pt-2 pb-4 [@media(max-height:960px)]:pt-1.5 [@media(max-height:960px)]:pb-2.5 [@media(max-height:800px)]:pb-1.5!">
           {podeVer(user, "configuracoes") && (
             <NavLink
               to="/configuracoes"
@@ -188,7 +194,7 @@ export function AppShell() {
                 activePath === "/configuracoes" ? "page" : undefined
               }
               className={cx(
-                "flex min-h-10 items-center gap-3 rounded-10 px-2.5 py-1.5 text-15 no-underline",
+                "flex min-h-10 items-center gap-3 rounded-10 px-2.5 py-1.5 text-15 no-underline [@media(max-height:800px)]:min-h-8! [@media(max-height:800px)]:py-0.5! [@media(max-height:800px)]:text-14!",
                 activePath === "/configuracoes"
                   ? "bg-wine-50 font-semibold text-wine hover:text-wine"
                   : "font-medium text-ink-2 hover:bg-hover hover:text-ink-2",
@@ -201,7 +207,7 @@ export function AppShell() {
           <button
             type="button"
             onClick={alternarMenu}
-            className="flex min-h-10 items-center gap-3 rounded-10 border-0 bg-transparent px-2.5 py-1.5 text-left text-15 font-medium text-meta hover:bg-hover hover:text-ink-2"
+            className="flex min-h-10 items-center gap-3 rounded-10 border-0 bg-transparent px-2.5 py-1.5 text-left text-15 font-medium text-meta hover:bg-hover hover:text-ink-2 [@media(max-height:800px)]:min-h-8! [@media(max-height:800px)]:py-0.5! [@media(max-height:800px)]:text-14!"
           >
             <Icon name="chevronEsquerda" size={20} />
             <span>Recolher menu</span>

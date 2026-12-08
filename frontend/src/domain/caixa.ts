@@ -21,17 +21,17 @@ export interface CashMove {
 export const KIND_INFO: Record<CashKind, { tipo: string; tone: 'neutral' | 'success' | 'info' | 'warning' | 'danger' }> = {
   abertura: { tipo: 'Abertura com o fundo contado', tone: 'neutral' },
   venda: { tipo: 'Vendas em dinheiro', tone: 'success' },
-  devolucao: { tipo: 'Dinheiro devolvido por motoboy', tone: 'success' },
+  devolucao: { tipo: 'Dinheiro devolvido pelo entregador', tone: 'success' },
   troco: { tipo: 'Adição de troco', tone: 'info' },
   sangria: { tipo: 'Sangria', tone: 'warning' },
   despesa: { tipo: 'Pagamento de despesa', tone: 'danger' },
   reversao: { tipo: 'Lançamento desfeito', tone: 'neutral' },
   estorno: { tipo: 'Devolução ao cliente', tone: 'danger' },
-  remuneracao: { tipo: 'Remuneração de motoboy', tone: 'danger' },
+  remuneracao: { tipo: 'Remuneração do entregador', tone: 'danger' },
   fiado: { tipo: 'Recebimento de fiado', tone: 'success' },
   repasse: { tipo: 'Pagamento a funcionário', tone: 'danger' },
   retirada: { tipo: 'Retirada pessoal', tone: 'warning' },
-  fundo: { tipo: 'Fundo de troco do motoboy', tone: 'warning' },
+  fundo: { tipo: 'Fundo de troco do entregador', tone: 'warning' },
   fundoVolta: { tipo: 'Fundo de troco devolvido', tone: 'success' },
 };
 

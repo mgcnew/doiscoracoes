@@ -177,6 +177,6 @@ export const mockPedidos: PedidosService = {
   },
   // As mesas ocupadas do "Novo pedido" (2, 3 e 7) diferem do mapa do garçom (D-14).
   async contextoNovoPedido() {
-    return { mesasOcupadas: MESAS_OCUPADAS, clienteDelivery: DELIVERY_CLIENTE };
+    return { mesas: MESAS.map((m) => m.n), mesasOcupadas: MESAS_OCUPADAS, clienteDelivery: DELIVERY_CLIENTE };
   },
 };

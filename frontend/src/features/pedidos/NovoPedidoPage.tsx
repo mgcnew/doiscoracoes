@@ -22,6 +22,7 @@ import { enderecoDaFoto } from '@/lib/foto';
 import { JanelaEndereco, type EnderecoComNome } from '@/components/endereco/JanelaEndereco';
 import { avisoDaTaxa, lerEndereco, montarEndereco } from '@/domain/endereco';
 import { temTeclado, useAtalho } from '@/lib/atalhos';
+import { createPortal } from 'react-dom';
 
 interface CartLine {
   id: string;
@@ -62,7 +63,7 @@ let seqMontado = 0;
 
 function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; contexto: ContextoNovoPedido; completo: CatalogoCompleto }) {
   const { produtos, categorias } = catalogo;
-  const { mesasOcupadas, clienteDelivery } = contexto;
+  const { mesas: todasAsMesas, mesasOcupadas, clienteDelivery } = contexto;
   const user = useUser();
   // CLI-001: o telefone acha o cliente e os endereços salvos; telefone novo vira cadastro ao enviar.
   const [cliente, setCliente] = useState(clienteDelivery);
@@ -275,7 +276,9 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   useAtalho('Ctrl+Enter', () => void send(), { ativo: !empty && !sending && !sent && !pesando && !montando });
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // UX-02: no computador a tela tem a altura da janela; produtos e comanda rolam por dentro e o
+    // total com o botão de enviar fica sempre à vista. No celular, uma barra fixa leva o envio.
+    <div className={cx('flex min-h-0 flex-1 flex-col md:h-dvh', !empty && 'max-md:pb-[76px]')}>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-3 py-3 md:px-5">
         <div className="flex items-center gap-1.5">
           <Link to="/pedidos" aria-label="Voltar para pedidos" className="flex size-11 items-center justify-center rounded-12 text-ink hover:bg-hover hover:text-ink">
@@ -308,7 +311,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
               Mesa
             </span>
             <div role="group" aria-labelledby="mesa-label" className="no-scrollbar flex gap-1.5 overflow-x-auto">
-              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => {
+              {todasAsMesas.map((n) => {
                 const on = n === mesa;
                 const occ = mesasOcupadas.includes(n);
                 return (
@@ -328,6 +331,11 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                 );
               })}
             </div>
+            {/* UX-26: legenda das cores das mesas. */}
+            <span className="hidden flex-none items-center gap-1.5 text-12 text-meta lg:flex">
+              <span aria-hidden className="size-3 rounded-[4px] border border-[#C5D7F1] bg-info-bg" />
+              ocupada
+            </span>
           </div>
         )}
         {type === 'balcao' && (
@@ -509,8 +517,8 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
       </div>
       )}
 
-      <div className="flex flex-1 flex-col md:flex-row">
-        <section aria-label="Produtos" className="flex min-w-0 flex-1 flex-col gap-3 px-4 py-4 md:pr-4 md:pl-5">
+      <div className="flex flex-1 flex-col md:min-h-[360px] md:flex-row md:overflow-hidden">
+        <section aria-label="Produtos" className="flex min-w-0 flex-1 flex-col gap-3 px-4 py-4 md:overflow-y-auto md:pr-4 md:pl-5">
           <SearchField
             ref={buscaRef}
             label="Buscar produto"
@@ -555,7 +563,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
               const qty = qtyOf(p.id);
               const marcado = !!termo.trim() && !f.off && (destaque >= 0 ? i === destaque : products.findIndex((x) => !flagDe(x).off) === i);
               return (
-                <div key={p.id} className="relative flex">
+                <div key={p.id} className="group relative flex">
                 <button
                   type="button"
                   disabled={f.off}
@@ -589,9 +597,11 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                     type="button"
                     aria-label={`${p.nome} acabou`}
                     onClick={() => void acabou.marcar(p)}
-                    className="absolute top-1.5 right-1.5 rounded-8 border-0 bg-transparent px-1.5 py-0.5 text-12 font-semibold text-meta hover:bg-bad-bg hover:text-bad-ink"
+                    className="absolute top-1.5 right-1.5 rounded-8 border border-line bg-surface px-1.5 py-0.5 text-12 font-semibold text-meta pointer-coarse:border-transparent pointer-coarse:bg-transparent hover:border-bad-ink hover:bg-bad-bg hover:text-bad-ink focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100"
                   >
-                    Acabou
+                    {/* UX-24: é um botão para marcar, não um aviso de que acabou. Com mouse, só aparece ao passar por cima. */}
+                    <span className="pointer-coarse:hidden">Marcar acabou</span>
+                    <span className="pointer-fine:hidden">Acabou?</span>
                   </button>
                 )}
                 </div>
@@ -600,7 +610,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           </div>
         </section>
 
-        <aside aria-label="Comanda" className="flex flex-col border-t border-line bg-surface md:sticky md:top-0 md:h-dvh md:w-[316px] md:flex-none md:border-t-0 md:border-l xl:w-[360px]">
+        <aside id="comanda" aria-label="Comanda" className="flex scroll-mt-4 flex-col border-t border-line bg-surface md:min-h-0 md:w-[316px] md:flex-none md:border-t-0 md:border-l xl:w-[360px]">
           <div className="flex items-baseline justify-between px-[18px] pt-4 pb-2">
             <h2 className="m-0 text-17 font-semibold">{where}</h2>
             <span className="text-13 text-meta">
@@ -708,6 +718,22 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           </div>
         </aside>
       </div>
+
+      {/* Num portal: a animação de entrada da tela prenderia o "fixed" dentro dela. */}
+      {!empty && createPortal(
+        <div className="fixed inset-x-0 bottom-[84px] z-20 flex items-center gap-2 border-t border-line bg-surface px-4 py-2.5 md:hidden">
+          <a href="#comanda" className="flex min-w-0 flex-1 flex-col text-ink no-underline">
+            <span className="text-13 text-meta">
+              {count} {count === 1 ? 'item' : 'itens'} · ver comanda
+            </span>
+            <strong className="font-display text-20 font-semibold">{brl(subtotal + fee - descontoFrete)}</strong>
+          </a>
+          <Button variant="primary" disabled={bloqueado && !liberacao.trim()} loading={sending} onClick={() => void send()}>
+            {acrescentarA ? 'Acrescentar' : 'Enviar para preparo'}
+          </Button>
+        </div>,
+        document.body,
+      )}
 
       {janela && (
         <JanelaEndereco

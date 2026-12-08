@@ -11,6 +11,8 @@ export interface HistoricoDia {
 
 /** O que a tela "Novo pedido" precisa saber antes de montar a comanda. */
 export interface ContextoNovoPedido {
+  /** Todas as mesas do salão, pelo número configurado (Configurações → Salão). */
+  mesas: number[];
   mesasOcupadas: number[];
   /** No protótipo, o cliente do delivery é fixo (Luciana). */
   clienteDelivery: ClienteDelivery;

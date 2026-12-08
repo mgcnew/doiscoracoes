@@ -10,6 +10,7 @@ import { iniciaisDe } from '@/domain/equipe';
 import { cx } from '@/lib/cx';
 import { preCarregar } from '@/app/preCarga';
 import { guardarLembrado, lerLembrado, type Lembrado } from './lembrado';
+import { useTitulo } from '@/hooks/useTitulo';
 
 /** nome → pin → (novo → confirma, se o PIN for provisório) → in */
 type Step = 'nome' | 'pin' | 'novo' | 'confirma' | 'in';
@@ -22,6 +23,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '<'] as cons
  * depois de uma redefinição, a pessoa escolhe um código novo antes de continuar (D-11).
  */
 export function LoginPage() {
+  useTitulo('Entrar');
   const { user: signed, signIn, aviso } = useSession();
   const navigate = useNavigate();
   const load = useCallback(() => services.auth.telaDeEntrada(), []);
@@ -114,7 +116,9 @@ export function LoginPage() {
     const nome = nomeDigitado.trim();
     if (!nome) return setErr('Digite seu nome ou apelido.');
     // Só para mostrar na tela do código; quem confere o nome é o servidor.
-    setWho({ nome, initials: iniciaisDe(nome), avatar: 'neutral' });
+    // UX-15: com a inicial maiúscula ("valdeci" vira "Valdeci"), sem revelar se o nome existe.
+    const exibido = nome.replace(/(^|\s)(\p{L})/gu, (_, a: string, b: string) => a + b.toLocaleUpperCase('pt-BR'));
+    setWho({ nome: exibido, initials: iniciaisDe(nome), avatar: 'neutral' });
     setStep('pin');
     setPin('');
     setErr(null);
@@ -150,7 +154,7 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-dvh justify-center bg-login md:items-center md:py-10">
-      <div className="flex w-full max-w-[440px] flex-col md:min-h-[760px] md:rounded-22 md:border md:border-line md:bg-login md:shadow-pop">
+      <div className="flex w-full max-w-[440px] flex-col md:min-h-[min(760px,calc(100dvh-80px))] md:rounded-22 md:border md:border-line md:bg-login md:shadow-pop">
         {step === 'nome' && (
           <div className="flex flex-1 flex-col gap-[18px] px-5 pt-9 pb-6">
             <Logo width={220} className="self-center" />
@@ -261,7 +265,7 @@ export function LoginPage() {
                 ),
               )}
             </div>
-            <span className="text-center text-13 text-meta">Esqueceu o código? Peça para Vanessa ou Valdeci criar um novo.</span>
+            <span className="text-center text-13 text-meta">Esqueceu o código? Peça a um proprietário para criar um novo.</span>
             {services.auth.demo && <span className="text-center text-12 text-meta">Demonstração: qualquer código entra, exceto 0000.</span>}
           </div>
         )}

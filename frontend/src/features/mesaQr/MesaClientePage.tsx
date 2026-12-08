@@ -9,6 +9,7 @@ import type { ContaDaMesa, MesaDoCliente } from '@/domain/mesaQr';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { AvisoDatas, PizzaThumb } from '@/features/cardapio/CardapioClientePage';
+import { useTitulo } from '@/hooks/useTitulo';
 
 type Aba = 'cardapio' | 'carrinho' | 'conta';
 
@@ -37,6 +38,7 @@ function guardarEnviados(codigo: string, chaves: string[]) {
  * garçom, pede a conta, vê a conta e simula a divisão. Coluna de celular, como o cardápio.
  */
 export function MesaClientePage() {
+  useTitulo('Cardápio da mesa');
   const { codigo = '' } = useParams();
   const load = useCallback(() => services.mesaQr.abrir(codigo), [codigo]);
   const res = useResource(load);

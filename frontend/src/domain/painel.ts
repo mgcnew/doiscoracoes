@@ -83,6 +83,8 @@ export interface BillRow {
   descricao: string;
   valor: number;
   boleto: boolean;
+  /** Para copiar e colar no aplicativo do banco. */
+  linhaDigitavel?: string;
 }
 
 export interface BillGroup {

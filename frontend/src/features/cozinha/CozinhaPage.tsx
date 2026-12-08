@@ -9,6 +9,7 @@ import { COZINHA_ATRASO_MIN, isLate } from '@/domain/pedidos';
 import { cx } from '@/lib/cx';
 import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
+import { useTitulo } from '@/hooks/useTitulo';
 
 /**
  * Tela da cozinha (artboard tablet deitado 1024). Tela cheia, sem menu,
@@ -16,6 +17,7 @@ import { EsqueletoPagina } from '@/components/ui/Esqueleto';
  */
 /** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
 export function CozinhaPage() {
+  useTitulo('Cozinha');
   const carregando = useCarregando(services.pedidos);
   return carregando ? <EsqueletoPagina formato="quadro" titulo="Cozinha" /> : <CozinhaPageConteudo />;
 }

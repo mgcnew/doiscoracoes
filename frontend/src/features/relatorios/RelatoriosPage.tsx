@@ -155,9 +155,9 @@ function Relatorio({ reports, periodo: key, onPeriodo: setKey }: { reports: Reco
                           {label}
                         </th>
                         <td className="border-b border-line-3 px-2 py-2.5 text-right">{int(ped)}</td>
-                        <td className="border-b border-line-3 px-2 py-2.5 text-right text-body">{brl(a)}</td>
-                        <td className="border-b border-line-3 px-2 py-2.5 text-right text-body">{brl(tot - a)}</td>
-                        <td className="border-b border-line-3 px-2 py-2.5 text-right font-bold">{brl(tot)}</td>
+                        <td className="border-b border-line-3 px-2 py-2.5 text-right whitespace-nowrap text-body">{brl(a)}</td>
+                        <td className="border-b border-line-3 px-2 py-2.5 text-right whitespace-nowrap text-body">{brl(tot - a)}</td>
+                        <td className="border-b border-line-3 px-2 py-2.5 text-right whitespace-nowrap font-bold">{brl(tot)}</td>
                         <td className="border-b border-line-3 px-2 py-2.5">
                           <div className="h-2 rounded-[4px] bg-bar-bg">
                             <div className="h-2 rounded-[4px] bg-wine" style={{ width: `${max > 0 ? ((tot / max) * 100).toFixed(1) : 0}%` }} />
@@ -170,9 +170,9 @@ function Relatorio({ reports, periodo: key, onPeriodo: setKey }: { reports: Reco
                         Total
                       </th>
                       <td className="px-2 py-3 text-right font-bold">{int(p.pedidos)}</td>
-                      <td className="px-2 py-3 text-right font-bold">{brl(alm)}</td>
-                      <td className="px-2 py-3 text-right font-bold">{brl(p.fat - alm)}</td>
-                      <td className="px-2 py-3 text-right font-bold">{brl(p.fat)}</td>
+                      <td className="px-2 py-3 text-right whitespace-nowrap font-bold">{brl(alm)}</td>
+                      <td className="px-2 py-3 text-right whitespace-nowrap font-bold">{brl(p.fat - alm)}</td>
+                      <td className="px-2 py-3 text-right whitespace-nowrap font-bold">{brl(p.fat)}</td>
                       <td />
                     </tr>
                   </tbody>
@@ -271,12 +271,12 @@ function Extras({ aba, x }: { aba: Exclude<Aba, 'vendas'>; x: RelatoriosExtras }
               <tr key={i}>
                 <td className={td}>{t.quando}</td>
                 <td className={td}>{t.operador}</td>
-                <td className={cx(td, 'text-right')}>{brl(t.vendas)}</td>
-                <td className={cx(td, 'text-right')}>{brl(t.sangrias)}</td>
-                <td className={cx(td, 'text-right')}>{brl(t.despesas)}</td>
-                <td className={cx(td, 'text-right')}>{t.esperado === null ? 'Aberto' : brl(t.esperado)}</td>
-                <td className={cx(td, 'text-right')}>{t.contado === null ? '—' : brl(t.contado)}</td>
-                <td className={cx(td, 'text-right font-semibold', t.diferenca ? 'text-bad-ink' : '')} title={t.justificativa ?? undefined}>
+                <td className={cx(td, 'whitespace-nowrap text-right')}>{brl(t.vendas)}</td>
+                <td className={cx(td, 'whitespace-nowrap text-right')}>{brl(t.sangrias)}</td>
+                <td className={cx(td, 'whitespace-nowrap text-right')}>{brl(t.despesas)}</td>
+                <td className={cx(td, 'whitespace-nowrap text-right')}>{t.esperado === null ? 'Aberto' : brl(t.esperado)}</td>
+                <td className={cx(td, 'whitespace-nowrap text-right')}>{t.contado === null ? '—' : brl(t.contado)}</td>
+                <td className={cx(td, 'whitespace-nowrap text-right font-semibold', t.diferenca ? 'text-bad-ink' : '')} title={t.justificativa ?? undefined}>
                   {t.diferenca === null ? '—' : t.diferenca === 0 ? 'Bateu' : `${brl(t.diferenca)}${t.reconhecido ? '' : ', sem ciência'}`}
                 </td>
               </tr>
@@ -318,10 +318,10 @@ function Extras({ aba, x }: { aba: Exclude<Aba, 'vendas'>; x: RelatoriosExtras }
             {x.entregadores.map((e) => (
               <tr key={e.nome}>
                 <td className={cx(td, 'font-semibold')}>{e.nome}</td>
-                <td className={cx(td, 'text-right')}>{int(e.entregas)}</td>
-                <td className={cx(td, 'text-right')}>{brl(e.remuneracao)}</td>
-                <td className={cx(td, 'text-right')}>{brl(e.pago)}</td>
-                <td className={cx(td, 'text-right font-semibold', e.deve > 0 && 'text-warn-ink')}>{e.deve ? brl(e.deve) : '—'}</td>
+                <td className={cx(td, 'whitespace-nowrap text-right')}>{int(e.entregas)}</td>
+                <td className={cx(td, 'whitespace-nowrap text-right')}>{brl(e.remuneracao)}</td>
+                <td className={cx(td, 'whitespace-nowrap text-right')}>{brl(e.pago)}</td>
+                <td className={cx(td, 'whitespace-nowrap text-right font-semibold', e.deve > 0 && 'text-warn-ink')}>{e.deve ? brl(e.deve) : '—'}</td>
               </tr>
             ))}
           </tbody>

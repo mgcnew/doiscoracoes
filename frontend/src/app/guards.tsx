@@ -47,7 +47,7 @@ export function RequireModule({
             </ButtonLink>
           }
         >
-          Peça a Vanessa ou Valdeci para ajustar suas permissões.
+          Peça a um proprietário para ajustar suas permissões.
         </EmptyState>
       </Page>
     );

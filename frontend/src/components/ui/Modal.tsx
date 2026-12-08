@@ -37,8 +37,11 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
-    const focusable = panel?.querySelector<HTMLElement>('input, select, textarea, button:not([data-close]), [href]');
-    (focusable ?? panel)?.focus();
+    // UX-73: o painel lateral (ficha) só leva o foco a um campo; sem campo, foca o próprio painel,
+    // para não abrir rolado até um botão lá embaixo nem deixar o Enter num botão de ação.
+    const seletor = variant === 'drawer' ? 'input, select, textarea' : 'input, select, textarea, button:not([data-close]), [href]';
+    const focusable = panel?.querySelector<HTMLElement>(seletor);
+    (focusable ?? panel)?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onCloseRef.current();
       // Ctrl+Enter confirma: aciona o botão principal da janela, se houver um só disponível.
@@ -79,7 +82,7 @@ export function Modal({ open, onClose, title, subtitle, children, footer, width 
       raiz.style.paddingRight = paddingRight;
       previous?.focus();
     };
-  }, [open]);
+  }, [open, variant]);
 
   if (!open) return null;
 

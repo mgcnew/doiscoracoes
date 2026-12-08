@@ -364,6 +364,7 @@ export const httpPedidos: PedidosService = {
   async contextoNovoPedido() {
     const mesas = await this.mesas();
     return {
+      mesas: mesas.map((m) => m.n),
       mesasOcupadas: mesas.filter((m) => m.estado !== 'livre').map((m) => m.n),
       clienteDelivery: { iniciais: '', nome: '', tel: '', endereco: '', taxa: 0 },
     };

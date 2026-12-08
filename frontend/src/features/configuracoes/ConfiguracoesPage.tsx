@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Banner, Button, Card, Checkbox, DateField, ErrorState, Icon, IconButton, MoneyField, Switch, TextField, useToast } from '@/components/ui';
+import { AvisoSairSemSalvar, Banner, Button, Card, Checkbox, DateField, ErrorState, Icon, IconButton, MoneyField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { useResource } from '@/hooks/useResource';
@@ -178,6 +178,7 @@ function Configuracoes({ inicial }: { inicial: Configuracoes }) {
           </Card>
         )}
       </div>
+      <AvisoSairSemSalvar ativo={temPendente} texto={`Há alterações não salvas em ${pendentes.map((x) => SECOES.find((y) => y.id === x)?.titulo ?? x).join(', ')}.`} />
     </Page>
   );
 }
@@ -368,10 +369,11 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
       const set = (p: Partial<typeof v>) => editar('restaurante', { ...v, ...p });
       return (
         <div className={grade}>
-          <TextField label="Nome no cardápio e no cupom" value={v.nome} onChange={(e) => set({ nome: e.target.value })} />
+          {/* UX-79: nome e endereço na largura toda, sem cortar o texto. */}
+          <TextField label="Nome no cardápio e no cupom" value={v.nome} onChange={(e) => set({ nome: e.target.value })} wrapperClassName="col-span-full" />
           <TextField label="CNPJ" value={v.cnpj} onChange={(e) => set({ cnpj: e.target.value })} placeholder="00.000.000/0000-00" inputMode="numeric" />
           <TextField label="Telefone para clientes" value={v.telefone} onChange={(e) => set({ telefone: e.target.value })} type="tel" />
-          <TextField label="Endereço" value={v.endereco} onChange={(e) => set({ endereco: e.target.value })} placeholder="Rua, número, bairro, cidade" />
+          <TextField label="Endereço" value={v.endereco} onChange={(e) => set({ endereco: e.target.value })} placeholder="Rua, número, bairro, cidade" wrapperClassName="col-span-full" />
         </div>
       );
     }

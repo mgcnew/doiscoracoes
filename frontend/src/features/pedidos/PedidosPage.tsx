@@ -247,7 +247,7 @@ function PedidosPageConteudo() {
           acoes={{ onAdvance: (o) => void advance(o), onRefuse: setRefusing, onCancel: cancelarDe, onAlterar: alterarDe, onVoltou: voltouDe, onTrocar: trocarDe }}
         />
       ) : (
-        <div className="grid items-start gap-3.5 md:-mx-1 md:auto-cols-[minmax(220px,1fr)] md:grid-flow-col md:overflow-x-auto md:px-1 md:pb-1">
+        <div className="grid items-start gap-3.5 md:grid-cols-2 lg:-mx-1 lg:grid-cols-none lg:auto-cols-[minmax(200px,1fr)] lg:grid-flow-col lg:overflow-x-auto lg:px-1 lg:pb-1">
           {LIVE_STAGES.map((s) => {
             const cards = visible.filter((o) => o.stage === s.id);
             return (
@@ -499,6 +499,7 @@ function OrderCard({
           type="button"
           aria-expanded={aberto}
           aria-controls={listaId}
+          aria-label={`${aberto ? 'Menos' : 'Mais'} opções do pedido #${o.id}`}
           onClick={() => setAberto((v) => !v)}
           className="-mb-1 flex h-9 items-center gap-1 self-start rounded-8 border-0 bg-transparent px-1 text-13 font-semibold text-support hover:text-ink"
         >

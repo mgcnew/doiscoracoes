@@ -242,8 +242,8 @@ export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePerio
         entregadoresDevem: devem.v,
       },
       contas: {
-        vencidas: vencidas.map((c) => ({ fornecedor: c.fornecedor, descricao: c.descricao, valor: c.restante, vencimento: c.vencimento, boleto: !!c.linhaDigitavel })),
-        proximas: proximas.map((c) => ({ fornecedor: c.fornecedor, descricao: c.descricao, valor: c.restante, vencimento: c.vencimento, boleto: !!c.linhaDigitavel })),
+        vencidas: vencidas.map((c) => ({ fornecedor: c.fornecedor, descricao: c.descricao, valor: c.restante, vencimento: c.vencimento, boleto: !!c.linhaDigitavel, linhaDigitavel: c.linhaDigitavel ?? null })),
+        proximas: proximas.map((c) => ({ fornecedor: c.fornecedor, descricao: c.descricao, valor: c.restante, vencimento: c.vencimento, boleto: !!c.linhaDigitavel, linhaDigitavel: c.linhaDigitavel ?? null })),
         // FIN-017, REL-006: as vencidas continuam no total.
         total: [...vencidas, ...proximas].reduce((t, c) => t + c.restante, 0),
         ate: limite,

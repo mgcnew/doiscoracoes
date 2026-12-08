@@ -99,7 +99,8 @@ function ClientesPageConteudo() {
                 const ultimo = x.hist[0];
                 const endereco = (x.enderecos?.find((e) => e.preferido) ?? x.enderecos?.[0])?.endereco ?? x.contatos.find((k) => k.icon === 'local')?.v;
                 return (
-                  <tr key={x.id} className="group transition-colors hover:bg-hover">
+                  // UX-72: a linha inteira abre a ficha; o nome e a seta continuam como botões para o teclado.
+                  <tr key={x.id} onClick={() => setFicha(x.id)} className="group cursor-pointer transition-colors hover:bg-hover">
                     <td className="border-b border-line-3 px-4 py-2.5">
                       <button type="button" onClick={() => setFicha(x.id)} className="flex min-h-11 flex-col items-start justify-center border-0 bg-transparent p-0 text-left text-ink hover:text-wine focus-visible:text-wine">
                         <span className="font-semibold">{x.nome}</span>

@@ -24,6 +24,7 @@ interface ContaApi {
   valor: number;
   vencimento: string;
   boleto: boolean;
+  linhaDigitavel?: string | null;
 }
 interface PainelApi {
   agora: {
@@ -114,7 +115,7 @@ async function carregar(): Promise<PainelData> {
   const agora = new Date();
   const h = Number(new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, hour: 'numeric', hourCycle: 'h23' }).format(agora));
   const f = base.financeiro;
-  const linha = (c: ContaApi) => ({ fornecedor: c.fornecedor, descricao: `${c.descricao ?? ''}${c.descricao ? ', ' : ''}vence ${ddmm(c.vencimento)}`, valor: reais(c.valor), boleto: c.boleto });
+  const linha = (c: ContaApi) => ({ fornecedor: c.fornecedor, descricao: `${c.descricao ?? ''}${c.descricao ? ', ' : ''}vence ${ddmm(c.vencimento)}`, valor: reais(c.valor), boleto: c.boleto, linhaDigitavel: c.linhaDigitavel ?? undefined });
   return {
     saudacao: h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite',
     dataHora: new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, weekday: 'long', day: 'numeric', month: 'long' }).format(agora) + `, ${hora(agora)}`,

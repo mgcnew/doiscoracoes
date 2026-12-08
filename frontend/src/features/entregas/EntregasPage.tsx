@@ -742,29 +742,31 @@ function EntregaNaRua({
   onTrocar: () => void;
 }) {
   return (
-    <div className={cx('flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line-2 py-3 first-of-type:border-t-0', !estreito && 'lg:flex-nowrap')}>
-      <span className={cx('flex min-w-[200px] flex-1 flex-col text-14', !estreito && 'lg:min-w-0')}>
-        <span className="flex min-w-0 items-baseline gap-2">
-          <strong className="flex-none font-bold">#{d.numero}</strong>
-          <span className="truncate font-semibold">{d.cliente}</span>
+    <div className="flex flex-col gap-2.5 border-t border-line-2 py-3 first-of-type:border-t-0">
+      {/* UX-01: a informação fica numa linha só dela; os botões vêm embaixo e não espremem o cliente e o endereço. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="flex min-w-[180px] flex-1 flex-col text-14">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <strong className="flex-none font-bold">#{d.numero}</strong>
+            <span className="truncate font-semibold">{d.cliente}</span>
+          </span>
+          <span className="truncate text-support">
+            {d.hora && <span className="text-meta">{d.hora} · </span>}
+            {d.endereco}
+          </span>
         </span>
-        <span className="truncate text-support">
-          {d.hora && <span className="text-meta">{d.hora} · </span>}
-          {d.endereco}
+        {r && (
+          <button type="button" onClick={onAbrir} className="flex flex-none items-center gap-2 border-0 bg-transparent p-0 text-14 text-body hover:text-wine">
+            <Avatar initials={iniciais(r.nome)} foto={r.foto} tone="blue" size={28} />
+            {r.nome}
+          </button>
+        )}
+        <span className={cx('flex-none text-14', !estreito && 'lg:w-[96px] lg:text-right')}>
+          <span className={cx('text-12 text-meta', !estreito && 'lg:block')}>{d.falta > 0 ? 'Receber ' : 'Pagamento '}</span>
+          <strong className="font-bold whitespace-nowrap tabular-nums">{d.falta > 0 ? brlCentavos(d.falta) : 'Quitado'}</strong>
         </span>
-      </span>
-      {r && (
-        <button type="button" onClick={onAbrir} className="flex flex-none items-center gap-2 border-0 bg-transparent p-0 text-14 text-body hover:text-wine">
-          <Avatar initials={iniciais(r.nome)} foto={r.foto} tone="blue" size={28} />
-          {r.nome}
-        </button>
-      )}
-      <span className={cx('flex-none text-14', !estreito && 'lg:w-[96px] lg:text-right')}>
-        <span className={cx('text-12 text-meta', !estreito && 'lg:block')}>{d.falta > 0 ? 'Receber ' : 'Pagamento '}</span>
-        <strong className="font-bold tabular-nums">{d.falta > 0 ? brlCentavos(d.falta) : 'Quitado'}</strong>
-      </span>
-      {/* Os botões quebram linha em vez de empurrar a tela para o lado (celular e tablet). */}
-      <span className="flex max-w-full min-w-0 flex-wrap gap-2">
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         {/* ENT-003: quem cria pedidos registra a volta e a troca de entregador. */}
         {podeEndereco && (
           <>
@@ -779,10 +781,11 @@ function EntregaNaRua({
             </Button>
           </>
         )}
-        <Button size="sm" onClick={onConcluir}>
+        {/* UX-46: "Entregue" é a ação mais usada: em destaque, à direita. */}
+        <Button size="sm" variant="primary" className="ml-auto px-5" onClick={onConcluir}>
           Entregue
         </Button>
-      </span>
+      </div>
     </div>
   );
 }
