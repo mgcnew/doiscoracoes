@@ -18,7 +18,7 @@ Plano aprovado pelo proprietário em 02/12/2026. As etapas seguem a ordem em que
 | 10 | Compras, fornecedores e estoque | Compra com nota (XML), recebimento, contagem, alertas | ✅ Concluída (falta você conferir com a API e confirmar a COM-001) |
 | 11 | Cardápio do cliente e integrações | Cardápio público, taxa de entrega pelo Google, WhatsApp, impressão na Celark | ✅ Concluída (Google e WhatsApp ligam com as chaves dos itens 4 e 5 da seção 8; falta você confirmar a CAR-001) |
 | 12 | Painel e relatórios | Indicadores da FIN-058, relatórios gerenciais | ✅ Concluída (falta você conferir com a API, com vendas de verdade) |
-| 13 | Homologação | VPS, domínio, HTTPS, backup no Google Drive, acesso só pelo Wi-Fi do restaurante (EST-10), teste nos aparelhos do restaurante | 🟡 Em andamento: VPS preparada (`infra/vps/README.md`); falta o domínio |
+| 13 | Homologação | VPS, domínio, HTTPS, backup no Google Drive, acesso só pelo Wi-Fi do restaurante (EST-10), teste nos aparelhos do restaurante | 🟡 Em andamento: homologação no ar em https://79-182-161-40.sslip.io (endereço provisório, HTTPS); falta o domínio definitivo, o backup no Google Drive, o acesso só pela rede e o teste nos aparelhos |
 | 14 | Virada | Cadastros, 3 a 7 dias em paralelo, produção | ⬜ |
 
 Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 7 já dá para testar o salão no restaurante.
@@ -73,6 +73,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 08/12/2026 | — | Lote 2 da auditoria: pagamento combinado obrigatório no delivery e visível para o entregador (PED-004); bebidas fora da cozinha, com "Vai para a cozinha" por produto (PED-005); garçom marca que a mesa pediu a conta, com pré-conta na Celark, e vê o total com serviço e as mesas com pedido pronto (MES-002); campainha na cozinha; entrada direta depois do código (EST-12); o botão Mapa do entregador passa a abrir o Google Maps |
 | 08/12/2026 | — | Auditoria, lote 3 (primeira parte): corrigir e cancelar conta a pagar, com o desfazer do pagamento no mesmo painel (FNC-003); contagem de estoque às cegas (EST-003); "Para receber agora" no Caixa; avisos no topo do Início; no Histórico, atalho para a conta e o cupom (o "Reimprimir comanda" de lá nunca tinha funcionado) |
 | 08/12/2026 | 13 | VPS na BorkCloud preparada: SSH só com chave, horário de São Paulo, sistema atualizado, atualizações de segurança automáticas (reinício às 4h30 quando preciso), Docker e firewall só com 22, 80 e 443. Registro em `infra/vps/README.md` |
+| 08/12/2026 | 13 | Homologação no ar na VPS, em endereço provisório com HTTPS (`79-182-161-40.sslip.io`, certificado Let's Encrypt): compose de produção com o Caddy na frente, banco e API sem porta aberta, senha do banco gerada na VPS, publicação por `infra/vps/publicar.sh`; primeiro proprietário (Valdeci) criado com código provisório |
 
 ## Pendências deixadas pelas etapas
 

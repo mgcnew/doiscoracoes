@@ -34,3 +34,22 @@ Porta publicada por container (`ports:` no compose) **passa por cima do ufw**. N
 - o banco e a API **não** publicam porta nenhuma e ficam só na rede interna do Docker.
 
 O `docker-compose.yml` de desenvolvimento publica a API na rede local e não deve ser usado assim na VPS.
+
+## Sistema no ar (08/12/2026)
+
+- Pasta na VPS: `/opt/doiscoracoes`.
+- Configuração em `/opt/doiscoracoes/.env`: endereço e senha do banco. Só existe na VPS, legível apenas pelo `root`; o modelo é `.env.prod.example`.
+- Serviços (`docker-compose.prod.yml`):
+  - `db`, o banco, sem porta aberta;
+  - `api`, sem porta aberta;
+  - `web`, o Caddy, que serve as telas, repassa `/api` e cuida do HTTPS nas portas 80 e 443.
+- **Endereço provisório:** `https://79-182-161-40.sslip.io`. O sslip.io é um serviço público que transforma o IP num nome, e o certificado é da Let's Encrypt.
+- **Publicar uma versão nova:** `infra/vps/publicar.sh`, desta máquina. Ele envia o código por rsync, sem o `.env` e sem `node_modules`, e reconstrói na VPS. A versão publicada fica em `/opt/doiscoracoes/VERSAO`.
+- **Primeiro proprietário:** criado com `docker compose -f docker-compose.prod.yml exec api node src/cli/instalar.ts --nome Valdeci --cargo Proprietário`. O código provisório é trocado no primeiro acesso.
+
+### Trocar para o domínio definitivo
+
+1. No painel do domínio, criar um registro **A** com o nome escolhido (ex.: `sistema`) apontando para `79.182.161.40`.
+2. Esperar o apontamento valer: `dig +short sistema.seudominio` precisa responder o IP.
+3. Na VPS, trocar `DOMINIO=` no `.env` e rodar `docker compose -f docker-compose.prod.yml up -d`. O certificado novo sai sozinho.
+4. Imprimir de novo os QR codes das mesas e do cardápio (Configurações), porque eles levam o endereço.
