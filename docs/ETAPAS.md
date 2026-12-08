@@ -18,7 +18,7 @@ Plano aprovado pelo proprietário em 02/12/2026. As etapas seguem a ordem em que
 | 10 | Compras, fornecedores e estoque | Compra com nota (XML), recebimento, contagem, alertas | ✅ Concluída (falta você conferir com a API e confirmar a COM-001) |
 | 11 | Cardápio do cliente e integrações | Cardápio público, taxa de entrega pelo Google, WhatsApp, impressão na Celark | ✅ Concluída (Google e WhatsApp ligam com as chaves dos itens 4 e 5 da seção 8; falta você confirmar a CAR-001) |
 | 12 | Painel e relatórios | Indicadores da FIN-058, relatórios gerenciais | ✅ Concluída (falta você conferir com a API, com vendas de verdade) |
-| 13 | Homologação | VPS, domínio, HTTPS, backup no Google Drive, acesso só pelo Wi-Fi do restaurante (EST-10), teste nos aparelhos do restaurante | 🟡 Em andamento: no ar em https://restaurantepizzaria2corações.com (HTTPS); falta o backup no Google Drive, o acesso só pela rede, os QR codes definitivos e o teste nos aparelhos |
+| 13 | Homologação | VPS, domínio, HTTPS, backup no Google Drive, acesso só pelo Wi-Fi do restaurante (EST-10), teste nos aparelhos do restaurante | 🟡 Em andamento: no ar em https://restaurantepizzaria2corações.com (HTTPS). O que falta está em `docs/HOMOLOGACAO.md`: configurar, testar no restaurante (QR codes, Celark, rede, aparelhos) e, por último, o backup no Google Drive |
 | 14 | Virada | Cadastros, 3 a 7 dias em paralelo, produção | ⬜ |
 
 Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 7 já dá para testar o salão no restaurante.
@@ -75,6 +75,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 08/12/2026 | 13 | VPS na BorkCloud preparada: SSH só com chave, horário de São Paulo, sistema atualizado, atualizações de segurança automáticas (reinício às 4h30 quando preciso), Docker e firewall só com 22, 80 e 443. Registro em `infra/vps/README.md` |
 | 08/12/2026 | 13 | Homologação no ar na VPS, em endereço provisório com HTTPS (`79-182-161-40.sslip.io`, certificado Let's Encrypt): compose de produção com o Caddy na frente, banco e API sem porta aberta, senha do banco gerada na VPS, publicação por `infra/vps/publicar.sh`; primeiro proprietário (Valdeci) criado com código provisório |
 | 08/12/2026 | 13 | Domínio `restaurantepizzaria2corações.com` ligado à VPS no endereço principal e no `www` (DNS alterado pelo conector da Hostinger, CDN desligado, e-mail preservado); certificados HTTPS emitidos |
+| 08/12/2026 | 13 | Roteiro da homologação (`docs/HOMOLOGACAO.md`); backup para o Google Drive preparado na VPS (exportação diária sem chave e cópia às 5h, decisão do proprietário), esperando a autorização da conta Google; confirmado que o servidor vê o endereço real de quem acessa |
 
 ## Pendências deixadas pelas etapas
 

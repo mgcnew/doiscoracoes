@@ -5,7 +5,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/acesso/pessoas.ts';
 import type { Ator } from '../src/acesso/permissoes.ts';
-import { backupAutomatico, backupsDoServidor, baixarBackup, baixarDoServidor, cifrar, decifrar, gerarBackup, restaurarBackup, resumoDoBackup } from '../src/backup/backup.ts';
+import { automaticoAberto, backupAutomatico, backupsDoServidor, baixarBackup, baixarDoServidor, cifrar, decifrar, gerarBackup, restaurarBackup, resumoDoBackup } from '../src/backup/backup.ts';
 import { criarCategoria, criarProduto } from '../src/catalogo/catalogo.ts';
 import { createDb } from '../src/db/index.ts';
 import { criarPedido } from '../src/pedidos/pedidos.ts';
@@ -88,6 +88,18 @@ describe('backup e restauração (EST-07a)', () => {
     expect(await backupAutomatico(db, dir, new Date('2026-12-09T15:00:00Z'))).toBe(false);
     const lista = await backupsDoServidor(dono, dir);
     expect(lista.map((b) => b.nome)).toEqual([9, 8, 7, 6, 5, 4, 3].map((d) => `auto-2026-12-0${d}.dcbackup`));
+  });
+
+  it('cópia para o Drive sai sem chave e volta a ser restaurável com uma senha (EST-07)', async () => {
+    expect(await automaticoAberto(dir)).toBeNull();
+    await backupAutomatico(db, dir, new Date('2026-12-08T12:00:00Z'));
+    const aberto = await automaticoAberto(dir);
+    expect(aberto?.nome).toBe('auto-2026-12-08');
+    // Abre sem chave nenhuma: é o gzip do backup.
+    expect(JSON.parse(gunzipSync(aberto!.conteudoGz).toString()).formato).toBe(1);
+    expect(await automaticoAberto(dir, '2026-11-30')).toBeNull();
+    // Para restaurar pela tela, tranca de novo com uma senha (o que o preparar-restauracao faz).
+    expect(decifrar(cifrar(aberto!.conteudoGz, 'senha-da-tela'), 'senha-da-tela')).toEqual(aberto!.conteudoGz);
   });
 });
 

@@ -1,0 +1,45 @@
+# Homologação — roteiro (etapa 13)
+
+Sistema no ar em **https://restaurantepizzaria2corações.com** desde 08/12/2026. O que foi feito no servidor está em `infra/vps/README.md`.
+
+Este roteiro é o que falta para a etapa 13, na ordem sugerida. A coluna "quem" diz se depende do proprietário (no restaurante ou no painel) ou do desenvolvimento.
+
+## 1. Entrar e configurar (proprietário, de qualquer lugar)
+
+| # | O que fazer | Onde | Pronto? |
+|---|-------------|------|---------|
+| 1.1 | Entrar como **Valdeci** com o código provisório e escolher o código definitivo | Tela de entrada | ⬜ |
+| 1.2 | **Dados do restaurante**: nome, CNPJ, telefone e endereço que saem no cupom | Configurações → Dados do restaurante | ⬜ |
+| 1.3 | **Horários** do almoço e da noite, e os dias | Configurações → Horários | ⬜ |
+| 1.4 | **Número de mesas** do salão (o sistema começa com 12) | Configurações → Salão e cozinha | ⬜ |
+| 1.5 | **Taxa de entrega**, **taxa de serviço** e **formas de pagamento** (contas que recebem Pix e cartão) | Configurações | ⬜ |
+| 1.6 | **Produtos** (ou pedir ao desenvolvimento para trazer os que já foram cadastrados no computador de testes) e conferir o "Vai para a cozinha" das bebidas | Produtos e cardápio | ⬜ |
+| 1.7 | **Equipe**: cadastrar cada pessoa, com o perfil e as permissões; anotar o código provisório de cada uma | Configurações → Usuários e permissões | ⬜ |
+
+## 2. No restaurante (proprietário, com o desenvolvimento por perto)
+
+| # | O que fazer | Como conferir | Pronto? |
+|---|-------------|---------------|---------|
+| 2.1 | **QR codes definitivos** das mesas e do cardápio, impressos **pelo domínio** | Ler o QR com um celular fora do Wi-Fi: abre a mesa certa | ⬜ |
+| 2.2 | **Impressora Celark**: no computador do caixa, deixar a tela de impressão aberta e configurar o Chrome para imprimir sem perguntar (item 6 da seção 8) | Um pedido novo sai impresso sozinho; a pré-conta da mesa também | ⬜ |
+| 2.3 | **Acesso só pela rede do restaurante (EST-10)**: no computador do caixa, Configurações → Acesso pela rede → marcar este aparelho; conferir o Wi-Fi no salão inteiro; testar um garçom pelo Wi-Fi e pelo 4G; só então ligar a regra (item 19) | Pelo 4G, quem não tem a permissão "Entrar fora do restaurante" não entra | ⬜ |
+| 2.4 | **Aparelhos**: celular de um garçom, do entregador, tablet ou computador da cozinha, computador do caixa (item 7) | Cada um entra com o seu nome e vê a sua tela inicial | ⬜ |
+| 2.5 | **Um turno de teste**: abrir o caixa, mesa com pedido, pizza meio a meio, bebida (não aparece na cozinha), mesa pede a conta (pré-conta), pagamento misto, delivery por telefone com troco, entrega e acerto do entregador, fechar o caixa às cegas | Conferir os relatórios e o caixa no fim | ⬜ |
+
+## 3. Por último
+
+| # | O que fazer | Quem | Pronto? |
+|---|-------------|------|---------|
+| 3.1 | **Backup diário no Google Drive**: autorizar a conta Google (o terminal mostra um link; leva 1 minuto). Tudo o mais já está pronto na VPS (`infra/vps/backup-drive.sh`, sai às 5h) | Proprietário + desenvolvimento | ⬜ |
+| 3.2 | **Testar a restauração** de um backup do Drive antes da virada (EST-07) | Desenvolvimento | ⬜ |
+| 3.3 | **Limpar os dados de teste** antes da virada: pedidos, caixas e lançamentos feitos no turno de teste (os cadastros ficam) | Desenvolvimento, com a confirmação do proprietário | ⬜ |
+| 3.4 | Chaves do **Google Maps** e do **WhatsApp**, quando chegarem (itens 4 e 5) | Proprietário | ⬜ |
+| 3.5 | Cancelar a hospedagem antiga na Hostinger, **sem** cancelar o domínio nem o e-mail | Proprietário | ⬜ |
+
+## Já feito em 08/12/2026
+
+- VPS preparada: SSH só com chave, horário de São Paulo, atualizações de segurança automáticas, Docker e firewall.
+- Sistema no domínio, com HTTPS automático no endereço principal e no `www`; o banco e a API ficam fechados para a internet.
+- O servidor enxerga o endereço real de quem acessa (base do item 2.3).
+- Primeiro proprietário (Valdeci) criado.
+- Exportação diária do backup preparada; falta só a autorização do Google Drive (3.1).

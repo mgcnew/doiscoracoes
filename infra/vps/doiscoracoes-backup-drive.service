@@ -1,0 +1,8 @@
+[Unit]
+Description=Dois Corações: cópia do backup do dia para o Google Drive
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/doiscoracoes/infra/vps/backup-drive.sh

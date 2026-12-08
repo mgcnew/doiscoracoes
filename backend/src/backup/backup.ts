@@ -209,7 +209,7 @@ export async function restaurarBackup(db: Db, ator: Ator, arquivosDir: string, c
 const carimbo = (d: Date) => d.toISOString().slice(0, 16).replace(/[:T]/g, '-');
 
 /** Chave do servidor para os backups guardados nele (BACKUP_CHAVE, ou gerada uma vez na pasta). */
-async function chaveDoServidor(arquivosDir: string): Promise<string> {
+export async function chaveDoServidor(arquivosDir: string): Promise<string> {
   if (process.env.BACKUP_CHAVE) return process.env.BACKUP_CHAVE;
   const arquivo = join(arquivosDir, PASTA_BACKUPS, '.chave');
   const existente = await readFile(arquivo, 'utf8').catch(() => null);
@@ -265,4 +265,18 @@ export async function backupAutomatico(db: Kysely<Database>, arquivosDir: string
   if ((await readdir(pasta).catch(() => [])).some((n) => n.startsWith(`auto-${dia}`))) return false;
   await guardarNoServidor(arquivosDir, `auto-${dia}`, await gerarBackup(db, arquivosDir, instante));
   return true;
+}
+
+/**
+ * EST-07 (decisão de 08/12/2026): a cópia para o Google Drive vai aberta, sem chave. Devolve o
+ * backup automático mais novo (ou o do dia pedido, AAAA-MM-DD) já destrancado, com o nome.
+ */
+export async function automaticoAberto(arquivosDir: string, dia?: string): Promise<{ nome: string; conteudoGz: Buffer } | null> {
+  const pasta = join(arquivosDir, PASTA_BACKUPS);
+  const nomes = (await readdir(pasta).catch(() => [])).filter((n) => n.startsWith(`auto-${dia ?? ''}`) && n.endsWith('.dcbackup')).sort();
+  const nome = nomes.at(-1);
+  if (!nome) return null;
+  const conteudoGz = decifrar(await readFile(join(pasta, nome)), await chaveDoServidor(arquivosDir));
+  resumoDoBackup(conteudoGz);
+  return { nome: nome.replace(/\.dcbackup$/, ''), conteudoGz };
 }
