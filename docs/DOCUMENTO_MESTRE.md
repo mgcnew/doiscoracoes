@@ -56,6 +56,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.39 | 05/12/2026 | Balcão e retirada só saem como retirados com a conta quitada ou no fiado; "Receber pagamento" no cartão do quadro (PED-003) |
 | 1.40 | 07/12/2026 | Pagar o salário descontando o que o funcionário deve, total ou em parte (FUN-004); atalho "Registrar consumo" em Funcionários (C-Q14) |
 | 1.41 | 07/12/2026 | Entrega que não deu certo: voltou sem entregar com motivo, troca de entregador na rua, viagem paga decidida na hora e nova taxa na nova saída (ENT-003) |
+| 1.42 | 08/12/2026 | Auditoria de usabilidade tela por tela (`docs/AUDITORIA_USABILIDADE.md`): nenhuma regra muda; nove decisões para o proprietário entram como item 25 da seção 8.2 |
 
 ### Limites de integridade desta versão
 
@@ -591,6 +592,7 @@ Nenhum item. O backend foi autorizado em 02/12/2026 (DEC-13).
 | 19 | **Acesso pela rede do restaurante (EST-10) no servidor:** na VPS, ligar `CONFIAR_PROXY=true` atrás do proxy HTTPS; no restaurante, marcar o computador do caixa em Configurações → Acesso, conferir se o Wi-Fi pega no salão todo, testar um garçom entrando pelo Wi-Fi e pelo 4G, e só então ligar a regra. Conferir também se a internet do restaurante usa endereço compartilhado pela operadora (CGNAT), o que faria outros clientes dela parecerem "de dentro" | Proprietário, com o desenvolvimento | Na homologação | Pendente |
 | 20 | **Confirmar a leitura da FUN-002:** com pagamento quinzenal ou semanal, o valor cadastrado é o de **cada** pagamento (ex.: quinzena de R$ 800 gera duas contas de R$ 800 no mês) | Proprietário | Antes de cadastrar os salários | Pendente |
 | 21 | **Retenção dos documentos de funcionários desligados** (LGPD): por quanto tempo guardar e quando apagar; conferir com o contador | Proprietário, com o contador | Antes da virada | Pendente; até lá, nada é apagado |
+| 25 | **Decisões da auditoria de usabilidade** de 08/12/2026 (`docs/AUDITORIA_USABILIDADE.md`, seção 4): D-01 forma de pagamento combinada e troco no delivery por telefone; D-02 bebidas fora da tela da cozinha; D-03 entregador avisa problema na entrega pelo celular; D-04 quem edita e cancela conta a pagar e despesa; D-05 garçom marca "pediu a conta" e imprime a pré-conta; D-06 total da mesa com serviço para o garçom; D-07 contagem de estoque às cegas; D-08 entrar direto, sem a tela "Bom trabalho"; D-09 relatório de controle (cancelamentos, descontos, devoluções por pessoa). Cada uma traz a recomendação do desenvolvimento | Proprietário | Antes da homologação (D-01, D-02, D-05, D-06 e D-08 entram no lote 2 da auditoria) | Pendente; nada é implementado antes da resposta |
 
 ### 8.3 Não bloqueiam a V1
 

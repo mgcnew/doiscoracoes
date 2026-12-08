@@ -68,6 +68,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 07/12/2026 | — | Pagar salário com desconto (FUN-004): a conta de salário tem "Pagar salário" para os proprietários, mostrando cada adiantamento e consumo em aberto; desconta tudo, uma parte ou nada, o resto continua devido para o próximo pagamento, e desfazer devolve o desconto. Atalho "Registrar consumo" na aba Adiantamentos do funcionário (abre o Novo pedido de balcão já com ele) |
 | 07/12/2026 | — | Entrega que não deu certo (ENT-003): "Voltou sem entregar" com motivo e quanto o entregador recebe pela viagem, "Trocar o entregador" na rua (moto quebrou) e, na nova saída, a opção de cobrar nova taxa do cliente; no quadro de pedidos (Mais opções) e na tela de Entregas |
 | 08/12/2026 | — | Testes de ponta a ponta em dia com as telas novas (entrada pelo nome, listas do tema, painéis de produto, promoção e cliente, ficha do funcionário, salvar por seção nas Configurações); as abas da ficha do funcionário não alargam mais a página no tablet |
+| 08/12/2026 | — | Auditoria de usabilidade tela por tela, no notebook do caixa, no computador, no tablet e no celular (`docs/AUDITORIA_USABILIDADE.md`): 82 achados (4 altos), nove decisões para o proprietário e um plano em três lotes |
 
 ## Pendências deixadas pelas etapas
 
@@ -127,3 +128,4 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | DES | ~~Lint do backend com 27 erros antigos~~ — feito em 05/12/2026: o `!` virou checagem de verdade (`existe`, que responde "não encontrado"); `npm run check` passa inteiro | — |
 | DES | Relatórios de período longo (até um ano) somados no banco em vez de levar os pedidos à memória | Quando a equipe sentir lentidão nos Relatórios |
 | 13 | No servidor: compressão gzip/brotli, cache longo para os arquivos com hash do frontend, HTTP/2; publicar com `npm run build:api` | Etapa 13 |
+| AUD | Auditoria de usabilidade de 08/12/2026: lote 1 (correções sem regra nova, entre elas UX-01 Entregas sem nome e endereço no computador e UX-02 botão Enviar fora da tela no Novo pedido), lote 2 (depende das decisões D-01, D-02, D-05, D-06 e D-08, item 25 da seção 8 do Mestre) e lote 3 (funcionalidades novas) | Lotes 1 e 2 antes da homologação |
