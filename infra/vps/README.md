@@ -43,7 +43,8 @@ O `docker-compose.yml` de desenvolvimento publica a API na rede local e não dev
   - `db`, o banco, sem porta aberta;
   - `api`, sem porta aberta;
   - `web`, o Caddy, que serve as telas, repassa `/api` e cuida do HTTPS nas portas 80 e 443.
-- **Endereço provisório:** `https://79-182-161-40.sslip.io`. O sslip.io é um serviço público que transforma o IP num nome, e o certificado é da Let's Encrypt.
+- **Endereço:** **https://restaurantepizzaria2corações.com**, na forma técnica `xn--restaurantepizzaria2coraes-fkc60b.com`, que é o que vai no `DOMINIO` do `.env`. O `www.` leva ao principal. O endereço provisório `79-182-161-40.sslip.io` foi usado só no primeiro dia.
+- **DNS na Hostinger:** `@` e `www` são registros A para `79.182.161.40`, e o CDN da Hostinger está desligado. Os registros do e-mail (MX, TXT de SPF e DMARC, CNAMEs de DKIM, `autodiscover` e `autoconfig`) **não podem ser mexidos**. Atenção: religar o CDN ou mexer no site antigo na Hostinger pode recolocar registros que apontam para a hospedagem antiga.
 - **Publicar uma versão nova:** `infra/vps/publicar.sh`, desta máquina. Ele envia o código por rsync, sem o `.env` e sem `node_modules`, e reconstrói na VPS. A versão publicada fica em `/opt/doiscoracoes/VERSAO`.
 - **Primeiro proprietário:** criado com `docker compose -f docker-compose.prod.yml exec api node src/cli/instalar.ts --nome Valdeci --cargo Proprietário`. O código provisório é trocado no primeiro acesso.
 

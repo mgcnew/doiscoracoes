@@ -61,6 +61,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.44 | 08/12/2026 | Lote 2 da auditoria implementado: EST-12, PED-004, PED-005 e MES-002 |
 | 1.45 | 08/12/2026 | Implementadas FNC-003 (corrigir e cancelar conta a pagar, com o desfazer do pagamento no mesmo painel) e EST-003 (contagem de estoque às cegas) |
 | 1.46 | 08/12/2026 | VPS contratada na **BorkCloud** (não na Hostinger): EST-03, EST-04, EST-07 e itens 2 e 3 da seção 8 atualizados |
+| 1.47 | 08/12/2026 | Domínio ligado à VPS no endereço principal (item 2 resolvido); o e-mail continua na Hostinger |
 
 ### Limites de integridade desta versão
 
@@ -588,7 +589,7 @@ Nenhum item. O backend foi autorizado em 02/12/2026 (DEC-13).
 
 | # | Item | Responsável | Quando | Situação |
 |---|------|-------------|--------|----------|
-| 2 | **Domínio:** `restaurantepizzaria2corações.com` (com acentos; na forma técnica `xn--restaurantepizzaria2coraes-fkc60b.com`), achado pelo proprietário em 08/12/2026. O DNS fica na Hostinger, e o endereço principal ainda leva a um sistema antigo, que vai sair. **Decisão do proprietário (08/12/2026): o sistema novo fica no endereço principal**, e o `www.` leva para ele; o sistema antigo sai do ar quando o apontamento mudar. O e-mail do domínio (MX e SPF da Hostinger) continua como está | Proprietário | Agora | Em andamento: falta desligar o CDN da Hostinger e trocar os registros A e AAAA no painel |
+| 2 | **Domínio:** `restaurantepizzaria2corações.com` (técnico: `xn--restaurantepizzaria2coraes-fkc60b.com`), DNS na Hostinger. Em 08/12/2026, por decisão do proprietário, o endereço principal e o `www` passaram a apontar para a VPS (registros A → 79.182.161.40, CDN da Hostinger desligado), e o sistema antigo saiu do ar nesse endereço. O e-mail do domínio (MX, SPF, DKIM, DMARC) continua na Hostinger, sem mudança. Certificado HTTPS da Let's Encrypt, renovado sozinho. A hospedagem antiga na Hostinger pode ser cancelada quando o proprietário quiser | Proprietário | — | Resolvido em 08/12/2026 |
 | 3 | **Acesso à VPS.** Em 08/12/2026 o proprietário contratou uma **VPS na BorkCloud** (não na Hostinger): Ubuntu 24.04, 4 vCPU, 5,8 GB de memória, 64 GB de disco, vazia. Isso resolve o plano compartilhado da Hostinger, que não servia. No mesmo dia: acesso por SSH com chave a partir da máquina do desenvolvimento e entrada por senha desligada (a senha só vale no console do painel). Recomendado trocar a senha do root, que apareceu às claras no terminal. Falta o apontamento do domínio para a VPS (item 2) | Proprietário | Agora, para começar a etapa 13 | Em andamento: acesso pronto, falta o domínio |
 | 4 | **Conta Google Cloud com faturamento**, para o cálculo de rota (EST-02). Sem ela, vale a taxa manual (FIN-040) | Proprietário, com passo a passo do desenvolvimento | Antes do módulo de entregas ir ao ar | Pendente |
 | 5 | **WhatsApp oficial:** número dedicado e conta Meta Business verificada (D-13), e os seis modelos de mensagem aprovados (dc_confirmado, dc_alterado, dc_pronto, dc_saiu, dc_recusado, dc_cancelado). A aprovação pode levar semanas | Proprietário | Começar cedo; não bloqueia o resto | Pendente |
