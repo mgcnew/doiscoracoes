@@ -1,4 +1,4 @@
-import { test, expect, entrarComo } from './fixtures';
+import { test, expect, entrarComo, opcoesDe } from './fixtures';
 
 test('caixa: troco, despesa, conferência, fechamento e próximo turno', async ({ page }) => {
   await entrarComo(page, 'rafael', '/caixa');
@@ -13,7 +13,7 @@ test('caixa: troco, despesa, conferência, fechamento e próximo turno', async (
 
   await page.getByRole('button', { name: /^Pagar despesa/ }).click();
   await expect(dialog.getByLabel('O que foi pago')).toHaveValue('Gás de cozinha, botijão reserva');
-  await expect(dialog.getByLabel('Categoria').locator('option')).toHaveText(['Compras do dia a dia', 'Gás', 'Manutenção', 'Limpeza', 'Embalagens', 'Outros']);
+  expect(await opcoesDe(page, dialog.getByLabel('Categoria'))).toEqual(['Compras do dia a dia', 'Gás', 'Manutenção', 'Limpeza', 'Embalagens', 'Outros']);
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
 
   // 378,40 esperados no design + 50,00 de troco.

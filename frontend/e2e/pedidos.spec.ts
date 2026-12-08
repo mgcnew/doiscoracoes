@@ -1,4 +1,4 @@
-import { test, expect, entrarComo } from './fixtures';
+import { test, expect, entrarComo, escolher } from './fixtures';
 
 test.describe('pedidos', () => {
   test('recusar com motivo leva o pedido ao histórico', async ({ page }) => {
@@ -6,8 +6,9 @@ test.describe('pedidos', () => {
     const card = page.locator('article', { hasText: '#1051' });
     await card.getByRole('button', { name: 'Recusar', exact: true }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.getByLabel('Motivo')).toHaveValue('Endereço fora da área de entrega');
-    await dialog.getByLabel('Motivo').selectOption('Pedido duplicado');
+    // As listas são do tema do sistema: o campo mostra o escolhido e a opção se toca na lista.
+    await expect(dialog.getByLabel('Motivo')).toHaveText('Endereço fora da área de entrega');
+    await escolher(page, dialog.getByLabel('Motivo'), 'Pedido duplicado');
     await dialog.getByRole('button', { name: 'Recusar pedido' }).click();
     await expect(page.locator('article', { hasText: '#1051' })).toHaveCount(0);
 
@@ -36,7 +37,7 @@ test.describe('pedidos', () => {
     // PRC-005: o sabor se acha digitando.
     await dialog.getByLabel('Outra metade').fill('muss');
     await page.getByRole('option', { name: 'Mussarela' }).click();
-    await dialog.getByLabel('Borda').selectOption({ label: 'Borda de catupiry · R$ 10,00' });
+    await escolher(page, dialog.getByLabel('Borda'), 'Borda de catupiry · R$ 10,00');
     // Vale o sabor mais caro (calabresa R$ 64,90) mais a borda.
     await expect(dialog.getByRole('button', { name: /Adicionar à comanda · R\$ 74,90/ })).toBeVisible();
     await dialog.getByRole('button', { name: /Adicionar à comanda/ }).click();
@@ -92,6 +93,8 @@ test.describe('pedidos', () => {
     await expect(page).toHaveURL(/\/mesas\/7$/);
 
     await page.getByRole('button', { name: 'Adicionar itens' }).click();
+    // O Novo pedido abre nas pizzas; a bebida fica na sua categoria.
+    await page.getByRole('button', { name: 'Bebidas', exact: true }).click();
     await page.getByRole('button', { name: 'Adicionar Coca-Cola 2 L' }).click();
     await page.getByRole('button', { name: /Voltar para a mesa com 1 item novo/ }).click();
     await page.getByRole('button', { name: 'Enviar 1 item para a cozinha' }).click();

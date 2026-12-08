@@ -269,7 +269,7 @@ function Detalhe({ resumo, onMudou, onPin }: { resumo: FuncionarioResumo; onMudo
         </div>
         {/* Celular: as quatro partes da ficha numa lista suspensa; no desktop, as abas. */}
         <FiltroResponsivo label="Parte da ficha" value={aba} onChange={setAba} options={ABAS_FICHA(resumo.documentos)}>
-          <Segmented label="Seções da ficha" value={aba} onChange={setAba} options={ABAS_FICHA(resumo.documentos)} className="self-start" />
+          <Segmented label="Seções da ficha" value={aba} onChange={setAba} options={ABAS_FICHA(resumo.documentos)} className="no-scrollbar max-w-full self-start overflow-x-auto" />
         </FiltroResponsivo>
       </Card>
 

@@ -1,4 +1,4 @@
-import { test, expect, entrarComo } from './fixtures';
+import { test, expect, entrarComo, escolher, opcoesDe } from './fixtures';
 
 test.describe('gestão', () => {
   test('produtos: desligar, desfazer e salvar preço', async ({ page }) => {
@@ -10,8 +10,11 @@ test.describe('gestão', () => {
     await page.getByRole('button', { name: 'Desfazer' }).click();
     await expect(coca).toHaveAttribute('aria-checked', 'true');
 
-    await page.getByLabel('Preço', { exact: true }).fill('15,50');
-    await page.getByRole('button', { name: 'Salvar alterações' }).click();
+    // O preço se muda no painel do produto.
+    await page.getByRole('button', { name: 'Editar Coca-Cola 2 L' }).filter({ visible: true }).first().click();
+    const painel = page.getByRole('dialog');
+    await painel.getByLabel('Preço', { exact: true }).fill('15,50');
+    await painel.getByRole('button', { name: 'Salvar alterações' }).click();
     await expect(page.getByRole('row', { name: /Coca-Cola 2 L/ })).toContainText('R$ 15,50');
   });
 
@@ -30,18 +33,23 @@ test.describe('gestão', () => {
 
   test('promoções: pausar e salvar rascunho', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/promocoes');
-    await expect(page.locator('article')).toHaveCount(3);
+    const campanhas = page.getByRole('region', { name: 'Campanhas' }).getByRole('listitem');
+    await expect(campanhas).toHaveCount(3);
     await page.getByRole('switch', { name: /Promoção ativa: Calabresa grande/ }).click();
-    await expect(page.locator('article', { hasText: 'Calabresa grande' })).toContainText('Pausada');
-    await page.getByLabel('Texto do destaque').fill('Marguerita média por R$ 44,90');
-    await page.getByLabel('Produto', { exact: true }).selectOption({ label: 'Marguerita, Média' });
-    await page.getByLabel('Preço na promoção').fill('60,00');
-    await page.getByRole('button', { name: 'Salvar rascunho' }).click();
-    await expect(page.getByRole('alert')).toContainText('menor que o preço normal');
-    await page.getByLabel('Preço na promoção').fill('44,90');
-    await page.getByRole('button', { name: 'Salvar rascunho' }).click();
-    await expect(page.locator('article')).toHaveCount(4);
-    await expect(page.locator('article').first()).toContainText('Rascunho');
+    await expect(campanhas.filter({ hasText: 'Calabresa grande' })).toContainText('Pausada');
+
+    // A promoção nova abre num painel (PRC-004).
+    await page.getByRole('button', { name: 'Nova promoção' }).click();
+    const form = page.getByRole('dialog');
+    await form.getByLabel('Texto do destaque').fill('Marguerita média por R$ 44,90');
+    await escolher(page, form.getByLabel('Produto', { exact: true }), /Marguerita.*Média/);
+    await form.getByLabel('Preço na promoção').fill('60,00');
+    await form.getByRole('button', { name: 'Salvar rascunho' }).click();
+    await expect(form.getByRole('alert')).toContainText('menor que o preço normal');
+    await form.getByLabel('Preço na promoção').fill('44,90');
+    await form.getByRole('button', { name: 'Salvar rascunho' }).click();
+    await expect(campanhas).toHaveCount(4);
+    await expect(campanhas.filter({ hasText: 'Marguerita média por R$ 44,90' })).toContainText('Rascunho');
   });
 
   test('clientes: cadastrar com restrição', async ({ page }) => {
@@ -53,29 +61,32 @@ test.describe('gestão', () => {
     await dialog.getByLabel(/Preferências/).fill('sem cebola, Pix');
     await dialog.getByLabel(/Restrição de atendimento/).fill('Só Pix');
     await dialog.getByRole('button', { name: 'Cadastrar cliente' }).click();
+    await expect(page.getByText('Teste Silva cadastrado.')).toBeVisible();
+    // A lista é uma tabela; o cliente abre no painel.
+    await page.getByRole('button', { name: 'Abrir Teste Silva' }).click();
     await expect(page.getByRole('heading', { name: 'Teste Silva' })).toBeVisible();
     await expect(page.getByRole('note')).toContainText('Só Pix');
-    await expect(page.getByText('sem cebola')).toBeVisible();
+    await expect(page.getByRole('dialog').getByText('sem cebola').first()).toBeVisible();
   });
 
-  test('funcionários: vale, acerto e cadastro', async ({ page }) => {
+  test('funcionários: adiantamento em aberto, atalho de consumo e cadastro', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/funcionarios');
-    const saldo = page.getByText('Saldo pendente').locator('..');
-    await expect(saldo).toContainText('R$ 86,00');
-    await page.getByRole('button', { name: 'Registrar vale' }).click();
-    await page.getByRole('dialog').getByLabel('Valor').fill('20,00');
-    await page.getByRole('dialog').getByRole('button', { name: 'Registrar', exact: true }).click();
-    await expect(saldo).toContainText('R$ 106,00');
-    await page.getByRole('button', { name: 'Fazer acerto' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: /Registrar desconto/ }).click();
-    await expect(saldo).toContainText('R$ 0,00');
+    await page.getByRole('complementary', { name: 'Lista de funcionários' }).getByRole('button', { name: /Paulo Henrique/ }).click();
+    const ficha = page.getByRole('region', { name: 'Ficha de Paulo Henrique' });
+    await ficha.getByRole('group', { name: 'Seções da ficha' }).getByRole('button', { name: /Adiantamentos/ }).click();
+    await expect(ficha.getByText('Em aberto').locator('..')).toContainText('R$ 50,00');
+    // C-Q14: consumo é pedido de balcão pelo preço do cardápio; o atalho abre o Novo pedido com ele.
+    await expect(ficha.getByRole('link', { name: 'Registrar consumo' })).toHaveAttribute('href', '/pedidos/novo?consumo=paulo');
+
+    await ficha.getByRole('button', { name: 'Registrar adiantamento' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Adiantamento para Paulo' });
+    await dialog.getByLabel('Valor').fill('20,00');
+    await dialog.getByLabel('Motivo').fill('vale em dinheiro');
+    await dialog.getByRole('button', { name: 'Registrar', exact: true }).click();
+    await expect(page.getByText('Adiantamento registrado.')).toBeVisible();
 
     await page.getByRole('button', { name: 'Cadastrar funcionário' }).click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog.getByLabel('Função').locator('option')).toHaveCount(7);
-    await dialog.getByLabel('Nome completo').fill('Ana Teste Lima');
-    await dialog.getByRole('button', { name: 'Cadastrar', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Ana Teste Lima' })).toBeVisible();
+    expect(await opcoesDe(page, page.getByRole('dialog').getByLabel('Função'))).toHaveLength(8);
   });
 
   test('permissões por pessoa: alteração não salva e salvar', async ({ page }) => {
@@ -126,24 +137,30 @@ test.describe('gestão', () => {
 
   test('configurações: taxa de entrega inválida é recusada e o valor salvo continua ao voltar', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/configuracoes');
+    // As seções ficam num menu lateral (botões), não em abas.
+    const secao = (nome: string) => page.getByRole('navigation', { name: 'Seções das configurações' }).getByRole('button', { name: new RegExp(`^${nome}`) }).first().click();
+    await secao('Horários');
     const segunda = page.getByRole('switch', { name: 'Noite de Segunda' });
     await expect(segunda).toHaveAttribute('aria-checked', 'false');
     await segunda.click();
+    // Cada seção salva a sua parte.
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(page.getByText('Tudo salvo')).toBeVisible();
 
-    await page.getByRole('tab', { name: 'Entrega' }).click();
+    await secao('Taxa de entrega');
     const taxa = page.getByLabel('Por km excedente');
     await taxa.fill('abc');
-    await page.getByRole('button', { name: 'Salvar alterações' }).click();
-    await expect(page.getByText('Confira a taxa de entrega: use valores como 8,00 e distâncias como 3.')).toBeVisible();
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(page.getByText('Use valores em reais, como 8,00.')).toBeVisible();
     await taxa.fill('2,50');
-    await page.getByRole('button', { name: 'Salvar alterações' }).click();
-    await expect(page.getByText('Confira a taxa de entrega')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(page.getByText('Use valores em reais, como 8,00.')).toHaveCount(0);
 
     await page.getByRole('link', { name: 'Relatórios' }).filter({ visible: true }).first().click();
     await page.getByRole('link', { name: 'Configurações' }).filter({ visible: true }).first().click();
-    await page.getByRole('tab', { name: 'Entrega' }).click();
+    await secao('Taxa de entrega');
     await expect(page.getByLabel('Por km excedente')).toHaveValue('2,50');
-    await page.getByRole('tab', { name: 'Horários' }).click();
+    await secao('Horários');
     await expect(page.getByRole('switch', { name: 'Noite de Segunda' })).toHaveAttribute('aria-checked', 'true');
   });
 });

@@ -1,10 +1,9 @@
-import { test, expect } from './fixtures';
+import { test, expect, entrarDigitando } from './fixtures';
 
 test.describe('acesso de demonstração', () => {
   test('entra pelo teclado, mantém a sessão ao recarregar e troca de pessoa', async ({ page }) => {
-    await page.goto('/entrar');
-    await page.getByRole('button', { name: /Rafael/ }).click();
-    for (const d of '1234') await page.getByRole('button', { name: d, exact: true }).click();
+    // EST-11: a entrada é pelo nome digitado, sem a lista da equipe.
+    await entrarDigitando(page, 'Rafael', '1234');
     await expect(page.getByRole('heading', { name: 'Bom trabalho, Rafael' })).toBeVisible();
     await page.getByRole('link', { name: 'Continuar' }).click();
     await expect(page).toHaveURL(/\/caixa$/);
@@ -21,9 +20,7 @@ test.describe('acesso de demonstração', () => {
   });
 
   test('o código 0000 mostra o erro do design', async ({ page }) => {
-    await page.goto('/entrar');
-    await page.getByRole('button', { name: /Valdeci/ }).click();
-    for (let i = 0; i < 4; i++) await page.getByRole('button', { name: '0', exact: true }).click();
+    await entrarDigitando(page, 'Valdeci', '0000');
     await expect(page.getByText(/código/i).first()).toBeVisible();
     await expect(page).toHaveURL(/\/entrar$/);
   });

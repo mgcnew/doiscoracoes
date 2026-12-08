@@ -11,19 +11,25 @@ test.describe('entregas', () => {
 
   test('entrega em dinheiro vira pendência; repasse parcial e remuneração à parte', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/entregas');
-    const marcos = page.locator('div', { has: page.getByText('#1047') }).filter({ has: page.getByRole('button', { name: 'Marcar como entregue' }) }).last();
-    await marcos.getByRole('button', { name: 'Marcar como entregue' }).click();
+    // "Na rua agora": cada entrega com o botão "Entregue".
+    const naRua = page.locator('div', { has: page.getByText('#1047') }).filter({ has: page.getByRole('button', { name: 'Entregue', exact: true }) }).last();
+    await naRua.getByRole('button', { name: 'Entregue', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Recebido R$ 126,00' }).click();
     await expect(page.getByText('Pedido #1047 entregue.')).toBeVisible();
 
+    // O acerto fica no painel do entregador.
+    const abrirMarcos = () => page.getByRole('button', { name: /^Marcos:/ }).filter({ visible: true }).first().click();
+    await abrirMarcos();
     await page.getByRole('button', { name: 'Receber de Marcos' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Valor recebido agora').fill('100,00');
     await dialog.getByText('Pix na conta da casa').click();
     await dialog.getByRole('button', { name: 'Recebi R$ 100,00' }).click();
-    await expect(page.getByText(/Marcos.*deve.*R\$ 26,00/)).toBeVisible();
+    await expect(page.getByText('R$ 100,00 recebidos de Marcos.')).toBeVisible();
 
-    await page.getByRole('row', { name: /Marcos/ }).getByRole('button', { name: 'Pagar remuneração' }).click();
+    await abrirMarcos();
+    await expect(page.getByRole('dialog').getByText(/^Deve/)).toContainText('R$ 26,00');
+    await page.getByRole('dialog').getByRole('button', { name: 'Pagar remuneração' }).click();
     await expect(page.getByRole('dialog').getByText('Marcos ainda deve R$ 26,00')).toBeVisible();
   });
 

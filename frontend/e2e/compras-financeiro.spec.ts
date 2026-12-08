@@ -1,4 +1,4 @@
-import { test, expect, entrarComo } from './fixtures';
+import { test, expect, entrarComo, opcoesDe } from './fixtures';
 
 test.describe('compras e financeiro', () => {
   test('nota fiscal: item novo bloqueia, falta registrada e as 2 parcelas viram contas a pagar', async ({ page }) => {
@@ -15,7 +15,8 @@ test.describe('compras e financeiro', () => {
 
     await page.getByRole('link', { name: 'Financeiro', exact: true }).filter({ visible: true }).first().click();
     await page.getByRole('button', { name: /^Todas/ }).click();
-    await expect(page.getByText('R$ 1.106,40')).toHaveCount(2);
+    // A lista do celular e a tabela do computador estão na página; conta só o que aparece.
+    await expect(page.getByText('R$ 1.106,40').filter({ visible: true })).toHaveCount(2);
   });
 
   test('compra paga na hora em dinheiro sai do caixa do turno', async ({ page }) => {
@@ -43,8 +44,11 @@ test.describe('compras e financeiro', () => {
     await page.getByRole('tab', { name: 'Contas a pagar' }).click();
     await page.getByRole('button', { name: 'Nova conta a pagar' }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog.locator('#fornecedores-conta option')).toHaveCount(8);
-    await expect(dialog.getByLabel('Categoria').locator('option')).toHaveCount(8);
+    // Sugestões e listas no tema do sistema (no lugar do datalist e do select do navegador).
+    await dialog.getByLabel('Fornecedor ou descrição').focus();
+    await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(8);
+    await page.keyboard.press('Escape');
+    expect(await opcoesDe(page, dialog.getByLabel('Categoria'))).toHaveLength(8);
   });
 
   test('maquininha: conciliar com taxa; serviço: repasse limitado ao disponível', async ({ page }) => {
