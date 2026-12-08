@@ -69,6 +69,9 @@ export interface Order {
   endereco?: string;
   /** Forma combinada de pagamento (ex.: "Dinheiro na entrega, troco para 100,00"). */
   pagamentoCombinado?: string;
+  /** AVI-001: de onde veio (equipe, cardápio digital ou QR da mesa) e quem lançou. */
+  origem?: 'equipe' | 'cardapio' | 'mesa';
+  criadoPorId?: string;
 }
 
 export type CanalPedido = 'salao' | 'balcao' | 'retirada' | 'delivery';

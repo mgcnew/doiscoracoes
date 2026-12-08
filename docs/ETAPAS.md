@@ -76,6 +76,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 08/12/2026 | 13 | Homologação no ar na VPS, em endereço provisório com HTTPS (`79-182-161-40.sslip.io`, certificado Let's Encrypt): compose de produção com o Caddy na frente, banco e API sem porta aberta, senha do banco gerada na VPS, publicação por `infra/vps/publicar.sh`; primeiro proprietário (Valdeci) criado com código provisório |
 | 08/12/2026 | 13 | Domínio `restaurantepizzaria2corações.com` ligado à VPS no endereço principal e no `www` (DNS alterado pelo conector da Hostinger, CDN desligado, e-mail preservado); certificados HTTPS emitidos |
 | 08/12/2026 | 13 | Roteiro da homologação (`docs/HOMOLOGACAO.md`); backup para o Google Drive preparado na VPS (exportação diária sem chave e cópia às 5h, decisão do proprietário), esperando a autorização da conta Google; confirmado que o servidor vê o endereço real de quem acessa |
+| 08/12/2026 | 13 | Avisos à equipe (AVI-001, parte 1): pedido novo do cardápio para quem confirma, pronto para o garçom da mesa (ou o caixa no balcão e no delivery), mesa pediu a conta para o caixa; fixos com som repetido a cada 30 s até "Vi", pronto some em 15 s; número no sino (antes fixo em 4), no menu (Pedidos esperando) e no título da aba; tela sempre acesa no caixa e na cozinha |
 
 ## Pendências deixadas pelas etapas
 
@@ -120,7 +121,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 11b | Ligar o WhatsApp: token, id do número e os seis modelos aprovados na Meta (seção 8, item 5) | Quando a conta chegar |
 | 11b | Testar a impressão na Celark e configurar o Chrome do caixa para imprimir sem confirmação (seção 8, item 6) | Etapa 13 |
 | 11b | Ver na tela o histórico de avisos de cada pedido (o backend já guarda) | Quando a equipe pedir |
-| 12 | Contador de pedidos no menu: o número do protótipo saiu com a API; falta um contador real (pedidos aguardando ou em andamento) | Quando a equipe pedir |
+| 12 | ~~Contador de pedidos no menu~~ — feito em 08/12/2026 (AVI-001): Pedidos mostra quantos esperam a equipe confirmar | — |
 | 12 | ~~Período livre ("Outras datas") no Início~~ — feito em 03/12/2026 (até um ano, comparado com o período anterior do mesmo tamanho). Nos Relatórios ainda só "Esta semana" e "Este mês"; o backend já aceita qualquer intervalo | Quando a equipe pedir |
 | 13 | Acesso pela rede (EST-10): testar na VPS com o endereço real (`CONFIAR_PROXY=true`), marcar o computador do caixa, conferir o Wi-Fi do salão e só então ligar a regra (seção 8, item 19). Localmente todos os aparelhos chegam com o mesmo endereço, então a tela de entrada "fora do restaurante" só foi testada pelos testes automáticos | Etapa 13 |
 | CFG | ~~QR code do cardápio para imprimir, nas Configurações~~ — feito em 05/12/2026, junto com o QR das mesas (MES-001). Falta imprimir os definitivos pelo domínio do servidor | Etapa 13, com o domínio definitivo |

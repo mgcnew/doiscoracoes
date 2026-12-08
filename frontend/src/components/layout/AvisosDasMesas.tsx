@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { Button, Icon, Modal, TextField, useToast } from '@/components/ui';
 import { useUser } from '@/app/session';
-import { tem } from '@/domain/user';
+import { tem, type StaffUser } from '@/domain/user';
 import type { AvisosDasMesas as Avisos } from '@/domain/mesaQr';
+import type { Mesa, Order } from '@/domain/pedidos';
+import { contasPedidas, pedidosNovos, prontosNovos, recebeConta, recebePedidoNovo, type AvisoEquipe } from '@/domain/avisos';
+import { useOrders } from '@/hooks/useOrders';
+import { useCarregando } from '@/hooks/useLive';
+import { avisosStore, lerVistos, marcarVisto } from '@/lib/avisosStore';
 import { services } from '@/services';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
@@ -22,26 +28,52 @@ const ha = (iso: string) => {
 };
 const VAZIO: Avisos = { chamados: [], pedidos: [] };
 
+/** AVI-001: o som dos avisos fixos repete até alguém tocar em "Vi"; o "pronto" some sozinho. */
+const REPETIR_MS = 30_000;
+const PRONTO_MS = 15_000;
+
 /**
- * MES-001: chamados e pedidos feitos pelo QR da mesa, em qualquer tela, para garçons e caixa,
- * com som. O primeiro que toca em "Vou lá" (ou confirma o pedido) assume e o aviso some para os outros.
+ * Central de avisos, em qualquer tela. MES-001: chamados e pedidos feitos pelo QR da mesa, para
+ * garçons e caixa; o primeiro que toca em "Vou lá" (ou confirma o pedido) assume e o aviso some para
+ * os outros. AVI-001: pedido novo do cardápio digital, pedido pronto e mesa pedindo a conta.
  */
 export function AvisosDasMesas() {
   const user = useUser();
   const atende = tem(user, 'ped_criar') || tem(user, 'cx_proprio');
-  return atende ? <Painel podeConfirmar={tem(user, 'ped_criar')} podeRecusar={tem(user, 'ped_cancel')} /> : null;
+  return atende ? <Painel user={user} podeConfirmar={tem(user, 'ped_criar')} podeRecusar={tem(user, 'ped_cancel')} /> : null;
 }
 
-function Painel({ podeConfirmar, podeRecusar }: { podeConfirmar: boolean; podeRecusar: boolean }) {
+function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeConfirmar: boolean; podeRecusar: boolean }) {
   const toast = useToast();
+  const orders = useOrders();
   const [avisos, setAvisos] = useState<Avisos>(VAZIO);
+  const [mesas, setMesas] = useState<Mesa[]>([]);
+  // Só depois da primeira leitura completa (pedidos e, para o caixa, as mesas) o que mudar conta como novo.
+  const [mesasLidas, setMesasLidas] = useState(!recebeConta(user));
+  const pedidosCarregando = useCarregando(services.pedidos);
+  const pronto = mesasLidas && !pedidosCarregando;
+  const [viNeste, setViNeste] = useState(lerVistos);
+  const [prontos, setProntos] = useState<AvisoEquipe[]>([]);
+  const etapas = useRef<Map<number, Order['stage']> | null>(null);
+  const fixosConhecidos = useRef<Set<string> | null>(null);
   const [som, setSom] = useState(somLigado);
-  const [aberto, setAberto] = useState(true);
+  // Abre sozinho quando chega aviso novo; o que já existia ao abrir a tela começa recolhido, para não
+  // cobrir os botões da página (o número, o título da aba e o som continuam avisando).
+  const [aberto, setAberto] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [recusando, setRecusando] = useState<Avisos['pedidos'][number] | null>(null);
   const vistos = useRef<Set<string> | null>(null);
 
   const carregar = useCallback(async () => {
+    // AVI-001 (c): o caixa acompanha as mesas que pediram a conta.
+    if (recebeConta(user))
+      void services.pedidos.mesas().then(
+        (m) => {
+          setMesas(m);
+          setMesasLidas(true);
+        },
+        () => setMesasLidas(true),
+      );
     try {
       const a = await services.mesaQr.avisos();
       const ids = [...a.chamados.map((c) => c.id), ...a.pedidos.map((p) => p.id)];
@@ -57,7 +89,51 @@ function Painel({ podeConfirmar, podeRecusar }: { podeConfirmar: boolean; podeRe
     } catch {
       // Sem conexão: fica o que está na tela.
     }
-  }, []);
+  }, [user]);
+
+  // AVI-001 (b): pedido que ficou pronto com a tela aberta; toca uma vez e some em 15 segundos.
+  useEffect(() => {
+    if (!pronto) return;
+    const novos = prontosNovos(etapas.current, orders, user);
+    etapas.current = new Map(orders.map((o) => [o.id, o.stage]));
+    if (!novos.length) return;
+    novos.forEach((a) => avisosStore.registrar(a));
+    setProntos((p) => [...novos, ...p]);
+    setAberto(true);
+    if (somLigado()) tocarAviso();
+    const t = setTimeout(() => setProntos((p) => p.filter((x) => !novos.includes(x))), PRONTO_MS);
+    return () => clearTimeout(t);
+  }, [orders, user, pronto]);
+
+  // AVI-001 (a) e (c): fixos até "Vi" neste aparelho; somem para todos quando o pedido sai da espera ou a conta é recebida.
+  const chamados = avisos.chamados;
+  const fixos = useMemo(() => {
+    const doQr = chamados.filter((c) => c.tipo === 'conta').map((c) => c.mesa);
+    return [...(recebePedidoNovo(user) ? pedidosNovos(orders) : []), ...(recebeConta(user) ? contasPedidas(mesas, doQr) : [])].filter((a) => !viNeste[a.id]);
+  }, [orders, mesas, viNeste, user, chamados]);
+
+  // Som quando aparece um fixo novo (não na primeira leitura) e, enquanto houver algum, a cada 30 segundos.
+  useEffect(() => {
+    if (!pronto) return;
+    const ids = new Set(fixos.map((a) => a.id));
+    const chegou = fixosConhecidos.current ? fixos.some((a) => !fixosConhecidos.current?.has(a.id)) : false;
+    fixosConhecidos.current = ids;
+    fixos.forEach((a) => avisosStore.registrar(a));
+    if (chegou) {
+      setAberto(true);
+      if (somLigado()) tocarAviso();
+    }
+  }, [fixos, pronto]);
+  useEffect(() => {
+    if (!fixos.length) return;
+    const t = setInterval(() => somLigado() && tocarAviso(), REPETIR_MS);
+    return () => clearInterval(t);
+  }, [fixos.length]);
+
+  const vi = (id: string) => {
+    marcarVisto(id);
+    setViNeste(lerVistos());
+  };
 
   // Os avisos chegam pelo mesmo fluxo ao vivo dos pedidos (D-08); a cada 20 s, por garantia.
   useEffect(() => {
@@ -103,20 +179,40 @@ function Painel({ podeConfirmar, podeRecusar }: { podeConfirmar: boolean; podeRe
     if (v) tocarAviso();
   };
 
-  const total = avisos.chamados.length + avisos.pedidos.length;
+  const pendentes = avisos.chamados.length + avisos.pedidos.length + fixos.length;
+  useEffect(() => avisosStore.definirPendentes(pendentes), [pendentes]);
+  useEffect(() => () => avisosStore.definirPendentes(0), []);
+  const total = pendentes + prontos.length;
   if (total === 0) return null;
+
+  if (!aberto) {
+    return (
+      <button
+        type="button"
+        onClick={() => setAberto(true)}
+        aria-label={`Abrir avisos (${total})`}
+        className={cx(
+          'fixed right-3 bottom-[96px] z-40 flex h-12 items-center gap-2 rounded-full border-0 bg-wine px-4 text-15 font-semibold text-white shadow-pop md:right-5 md:bottom-5',
+          fixos.length > 0 && 'motion-safe:animate-pulse',
+        )}
+      >
+        <Icon name="sino" size={18} />
+        {total}
+      </button>
+    );
+  }
 
   return (
     <>
       <section
-        aria-label="Avisos das mesas"
+        aria-label="Avisos"
         aria-live="polite"
         className="fixed inset-x-3 bottom-[96px] z-40 flex max-h-[70dvh] flex-col overflow-hidden rounded-18 border border-line bg-surface shadow-pop md:inset-x-auto md:right-5 md:bottom-5 md:w-[380px]"
       >
         <header className="flex items-center gap-2 bg-wine px-3.5 py-2.5 text-white">
           <Icon name="sino" size={18} />
           <strong className="flex-1 text-15 font-semibold">
-            {total} {total === 1 ? 'aviso das mesas' : 'avisos das mesas'}
+            {total} {total === 1 ? 'aviso' : 'avisos'}
           </strong>
           <button type="button" onClick={alternarSom} aria-pressed={som} title={som ? 'Som ligado: tocar para silenciar' : 'Som desligado: tocar para ligar'} className="h-9 rounded-10 border-0 bg-white/15 px-2.5 text-13 font-semibold text-white hover:bg-white/25">
             {som ? 'Som ligado' : 'Sem som'}
@@ -127,6 +223,27 @@ function Painel({ podeConfirmar, podeRecusar }: { podeConfirmar: boolean; podeRe
         </header>
         {aberto && (
           <ul className="m-0 flex list-none flex-col overflow-y-auto p-0">
+            {[...fixos, ...prontos].map((a) => (
+              <li key={a.id} className="flex items-center gap-3 border-b border-line-3 px-3.5 py-3 last:border-b-0">
+                <span className={cx('flex size-11 flex-none items-center justify-center rounded-12', a.tipo === 'conta' ? 'bg-gold-50 text-gold-ink' : a.tipo === 'pronto' ? 'bg-ok-bg text-ok-ink' : 'bg-info-bg text-info-ink')}>
+                  <Icon name={a.tipo === 'conta' ? 'dinheiro' : a.tipo === 'pronto' ? 'ok' : 'pedidos'} size={20} />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <strong className="text-15 font-semibold">{a.titulo}</strong>
+                  <span className="text-13 text-meta">{a.detalhe}</span>
+                </span>
+                <span className="flex flex-none flex-col gap-1.5">
+                  <Link to={a.para} onClick={() => a.fixo || setProntos((p) => p.filter((x) => x.id !== a.id))} className="text-14 font-semibold no-underline">
+                    Abrir
+                  </Link>
+                  {a.fixo ? (
+                    <Button size="sm" onClick={() => vi(a.id)}>
+                      Vi
+                    </Button>
+                  ) : null}
+                </span>
+              </li>
+            ))}
             {avisos.chamados.map((c) => (
               <li key={c.id} className="flex items-center gap-3 border-b border-line-3 px-3.5 py-3 last:border-b-0">
                 <span className={cx('flex size-11 flex-none items-center justify-center rounded-12 text-17 font-bold', c.tipo === 'conta' ? 'bg-gold-50 text-gold-ink' : 'bg-wine-50 text-wine')}>{c.mesa}</span>

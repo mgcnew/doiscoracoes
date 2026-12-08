@@ -29,6 +29,7 @@ interface PedidoApi {
   pagamentoIntencao?: string | null;
   entregador: { id: string; nome: string } | null;
   criadoPor: string | null;
+  criadoPorId?: string | null;
   motivoRecusa: string | null;
   motivoCancelamento: string | null;
   criadoEm: string;
@@ -101,6 +102,8 @@ export function paraOrder(p: PedidoApi): Order {
         ...(i.pesoGramas && { pesoGramas: i.pesoGramas }),
         ...(i.vaiCozinha === false && { semCozinha: true }),
       })),
+    origem: p.origem,
+    ...(p.criadoPorId && { criadoPorId: p.criadoPorId }),
     ...(p.alteradoEm && { alterado: true }),
     pag: situacaoDoPagamento(p),
     total: p.total / 100,

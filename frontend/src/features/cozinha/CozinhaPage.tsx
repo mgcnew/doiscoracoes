@@ -11,6 +11,7 @@ import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { useTitulo } from '@/hooks/useTitulo';
 import { tocarAviso } from '@/lib/som';
+import { useTelaAcesa } from '@/hooks/useTelaAcesa';
 
 const SOM_COZINHA = 'dc.cozinha.som';
 
@@ -37,6 +38,8 @@ function CozinhaPageConteudo() {
   // PED-005: pedido só com o que não vai para a cozinha (bebidas) não aparece aqui.
   const list = orders.filter((o) => o.stage === 'preparo' && o.itens.some(vaiParaCozinha)).sort((a, b) => (b.minutos ?? 0) - (a.minutos ?? 0));
 
+  // AVI-001 (h): a tela da cozinha não apaga.
+  useTelaAcesa(true);
   // UX-40: campainha quando entra pedido novo para preparar (não na primeira carga). Dá para silenciar.
   const [som, setSom] = useState(() => {
     try {

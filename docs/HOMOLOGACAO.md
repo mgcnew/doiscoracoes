@@ -30,7 +30,7 @@ Este roteiro é o que falta para a etapa 13, na ordem sugerida. A coluna "quem" 
 
 | # | O que fazer | Quem | Pronto? |
 |---|-------------|------|---------|
-| 2a.1 | Avisos na tela e com som: pedido novo do cardápio, pedido pronto para o garçom da mesa, mesa pediu a conta para o caixa; tela sempre acesa no caixa e na cozinha | Desenvolvimento | ⬜ |
+| 2a.1 | Avisos na tela e com som: pedido novo do cardápio, pedido pronto para o garçom da mesa, mesa pediu a conta para o caixa; tela sempre acesa no caixa e na cozinha | Desenvolvimento | ✅ 08/12/2026 (testar no restaurante: o som só toca depois de a pessoa mexer na tela uma vez) |
 | 2a.2 | Aplicativo instalável com notificações do celular; instalar e aceitar nos celulares dos garçons e do caixa | Desenvolvimento, depois cada pessoa no aparelho | ⬜ |
 
 ## 3. Por último

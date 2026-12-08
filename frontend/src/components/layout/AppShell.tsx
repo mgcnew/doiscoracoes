@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Avatar, EscolherFoto, Icon, IconButton, Modal, Tooltip } from "@/components/ui";
 import { BOTTOM_TABS } from "@/domain/access";
@@ -14,6 +14,10 @@ import { AvisosDasMesas } from "./AvisosDasMesas";
 import { useMenuRecolhido } from "./useMenuRecolhido";
 import { useScrollFades } from "@/hooks/useScrollFades";
 import { useTitulo } from "@/hooks/useTitulo";
+import { useOrders } from "@/hooks/useOrders";
+import { useTelaAcesa } from "@/hooks/useTelaAcesa";
+import { useAvisos } from "@/lib/avisosStore";
+import { tituloComContagem } from "@/domain/avisos";
 import { guardarLembrado, lerLembrado } from "@/features/acesso/lembrado";
 
 /** Se esta pessoa está lembrada no aparelho, a tela de entrada passa a mostrar a foto nova. */
@@ -79,7 +83,13 @@ export function AppShell() {
   const [trocandoFoto, setTrocandoFoto] = useState(false);
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const groups = navFor(user);
+  // AVI-001 (f): no menu, Pedidos mostra quantos esperam a equipe confirmar (com o servidor; o protótipo tem número fixo).
+  const orders = useOrders();
+  const esperando = services.auth.demo ? 0 : orders.filter((o) => o.stage === "aguardando").length;
+  const groups = navFor(user).map((g) => ({
+    ...g,
+    items: g.items.map((it) => (it.id === "pedidos" && !services.auth.demo ? { ...it, badge: esperando ? String(esperando) : undefined } : it)),
+  }));
   const tabs = BOTTOM_TABS[user.profile].filter((t) => {
     const mod = moduloDoCaminho(t.path);
     return !mod || podeVer(user, mod);
@@ -99,11 +109,18 @@ export function AppShell() {
   const activePath = allPaths
     .filter((p) => isActive(pathname, p))
     .sort((a, b) => b.length - a.length)[0];
-  useTitulo(
+  const tituloDaTela =
     activePath === "/configuracoes"
       ? "Configurações"
-      : groups.flatMap((g) => g.items).find((i) => i.path === activePath)?.label,
-  );
+      : groups.flatMap((g) => g.items).find((i) => i.path === activePath)?.label;
+  useTitulo(tituloDaTela);
+  // AVI-001 (f): quantos avisos esperam alguém, no título da aba e no sino.
+  const avisos = useAvisos();
+  useEffect(() => {
+    document.title = tituloComContagem(document.title, avisos.pendentes);
+  }, [avisos.pendentes, tituloDaTela]);
+  // AVI-001 (h): no computador do caixa, a tela não apaga com o sistema aberto.
+  useTelaAcesa(user.profile === "caixa");
   const activeTab = tabs
     .map((t) => t.path)
     .filter((p) => isActive(pathname, p))
@@ -318,8 +335,8 @@ export function AppShell() {
             <div className="flex items-center gap-2">
               <IconButton
                 icon="sino"
-                label="Avisos (4)"
-                dot
+                label={avisos.pendentes ? `Avisos (${avisos.pendentes})` : "Avisos"}
+                dot={avisos.pendentes > 0}
                 onClick={() => setAlertsOpen(true)}
               />
               <button

@@ -121,6 +121,8 @@ export interface PedidoDetalhe {
   fiado: number;
   entregador: { id: string; nome: string } | null;
   criadoPor: string | null;
+  /** AVI-001: quem lançou (o garçom da mesa recebe o aviso de pronto). */
+  criadoPorId: string | null;
   motivoRecusa: string | null;
   motivoCancelamento: string | null;
   /** FIN-038: alterado depois de pronto ou despachado. */
@@ -214,6 +216,7 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
       fiado: fiados.find((f) => f.pedido_id === p.id)?.valor ?? 0,
       entregador: p.entregador_id && p.entregador_nome ? { id: p.entregador_id, nome: p.entregador_nome } : null,
       criadoPor: p.criado_por_nome,
+      criadoPorId: p.criado_por,
       motivoRecusa: p.motivo_recusa,
       motivoCancelamento: p.motivo_cancelamento,
       alteradoEm: p.alterado_em,
