@@ -88,6 +88,8 @@ function paraBill(c: ContaPagarApi): Bill {
     ...(c.linhaDigitavel && { linhaDigitavel: c.linhaDigitavel }),
     ...(c.quitadaEm && { pagaEm: ddmm(c.quitadaEm), conta: ultimo?.origem === 'caixa' ? 'Caixa do turno' : ultimo?.origem === 'desconto' ? 'Descontado do que devia' : (ultimo?.conta ?? '') }),
     ...(c.funcionarioId && { funcionarioId: c.funcionarioId }),
+    vencimento: `${c.vencimento.slice(8, 10)}/${c.vencimento.slice(5, 7)}/${c.vencimento.slice(0, 4)}`,
+    descricaoLancada: c.descricao,
   };
 }
 
@@ -191,11 +193,11 @@ export const httpFinanceiro: FinanceiroService = {
     });
     await recarregar();
   },
-  async desmarcarPaga(id) {
+  async desmarcarPaga(id, motivo) {
     const c = contasApi.get(id);
     const ultimo = c && [...c.pagamentos].reverse().find((p) => !p.reversao && !p.desfeito);
     if (!ultimo) throw new Error('Esta conta não tem pagamento para desfazer.');
-    await api('POST', `/financeiro/pagamentos-conta/${ultimo.id}/desfazer`, { motivo: 'Desfeito logo depois de marcar como paga' });
+    await api('POST', `/financeiro/pagamentos-conta/${ultimo.id}/desfazer`, { motivo: motivo || 'Desfeito logo depois de marcar como paga' });
     await recarregar();
   },
   async situacaoSalario(id) {
@@ -215,6 +217,21 @@ export const httpFinanceiro: FinanceiroService = {
   async desfazerSalario(id) {
     const c = contasApi.get(id);
     for (const p of c?.pagamentos.filter((x) => !x.reversao && !x.desfeito) ?? []) await api('POST', `/financeiro/pagamentos-conta/${p.id}/desfazer`, { motivo: 'Desfeito logo depois de pagar o salário' });
+    await recarregar();
+  },
+  async editarConta(id, c) {
+    await api('PATCH', `/financeiro/contas-pagar/${id}`, {
+      fornecedor: c.fornecedor,
+      descricao: c.descricao,
+      categoria: c.categoria,
+      valor: centavos(c.valor),
+      vencimento: paraIso(c.vencimento),
+      linhaDigitavel: c.linhaDigitavel,
+    });
+    await recarregar();
+  },
+  async cancelarConta(id, motivo) {
+    await api('POST', `/financeiro/contas-pagar/${id}/cancelar`, { motivo });
     await recarregar();
   },
   async novaConta(c) {

@@ -1,6 +1,7 @@
-import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Button, Card, Checkbox, Icon, Modal, MoneyField, Radio, Segmented, SelectField, StatusPill, TextField, useToast, type IconName } from '@/components/ui';
+import { Button, Card, Checkbox, Icon, Modal, MoneyField, Radio, Segmented, SelectField, StatusPill, TextField, buttonClasses, useToast, type IconName } from '@/components/ui';
+import { useOrders } from '@/hooks/useOrders';
 import { Page } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { imprimirHtml } from '@/lib/imprimir';
@@ -251,6 +252,8 @@ function CaixaPageConteudo() {
             </span>
             <strong className="font-bold">{brl(outrosTotal)}</strong>
           </Card>
+
+          <ParaReceber />
 
           <Devolucoes />
 
@@ -893,6 +896,52 @@ function NotasEMoedas({ valor, onChange }: { valor: Record<string, string>; onCh
 }
 
 /** CX-001, FIN-016: devoluções ao cliente que esperam a saída do dinheiro, e o atalho para devolver. */
+/**
+ * UX-43: o que está esperando pagamento agora, para o caixa não procurar no quadro: mesas que pediram
+ * a conta (MES-002) e balcão ou retirada prontos com valor em aberto (PED-003).
+ */
+function ParaReceber() {
+  const orders = useOrders();
+  const load = useCallback(() => services.pedidos.mesas(), []);
+  const mesas = useResource(load);
+  const { reload } = mesas;
+  useEffect(() => {
+    if (!services.auth.demo) reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders]);
+  const itens = [
+    ...(mesas.data ?? [])
+      .filter((m) => m.estado === 'conta')
+      .map((m) => {
+        const pedido = m.pedidoId ?? orders.find((o) => o.mesa === m.n && o.stage !== 'concluido' && o.stage !== 'recusado' && o.stage !== 'cancelado')?.id;
+        return { chave: `m${m.n}`, titulo: `Mesa ${m.n} pediu a conta`, valor: m.totalComServico ?? m.total ?? 0, para: pedido ? `/pedidos/${pedido}/pagamento` : `/mesas/${m.n}` };
+      }),
+    ...orders
+      .filter((o) => o.tipo === 'balcao' && o.stage === 'pronto' && (o.falta ?? 0) > 0)
+      .map((o) => ({ chave: `p${o.id}`, titulo: `${o.onde} #${o.id}${o.cliente ? `, ${o.cliente}` : ''}: pronto, falta pagar`, valor: (o.falta ?? 0) / 100, para: `/pedidos/${o.id}/pagamento` })),
+  ];
+  return (
+    <Card as="section" radius={18} aria-labelledby="receber-t" className="flex flex-col gap-2.5 px-4 py-3.5 md:px-[22px] md:py-4">
+      <h2 id="receber-t" className="m-0 text-15 font-semibold md:text-16">
+        Para receber agora {itens.length > 0 && <span className="ml-1 rounded-full bg-warn-bg px-2 py-0.5 text-12 font-bold text-warn-ink">{itens.length}</span>}
+      </h2>
+      {itens.length === 0 ? (
+        <p className="m-0 text-13 text-support">Nenhuma mesa pediu a conta e nenhum pedido pronto está esperando pagamento.</p>
+      ) : (
+        itens.map((i) => (
+          <div key={i.chave} className="flex flex-wrap items-center gap-2.5 border-t border-line-3 pt-2.5">
+            <span className="min-w-[200px] flex-1 text-14 font-semibold">{i.titulo}</span>
+            <strong className="font-bold tabular-nums">{brl(i.valor)}</strong>
+            <Link to={i.para} className={buttonClasses('primary', 'sm')}>
+              Receber
+            </Link>
+          </div>
+        ))
+      )}
+    </Card>
+  );
+}
+
 function Devolucoes() {
   const toast = useToast();
   const navigate = useNavigate();

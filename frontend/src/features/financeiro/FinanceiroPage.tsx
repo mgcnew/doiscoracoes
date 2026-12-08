@@ -11,7 +11,7 @@ import { BANCOS } from '@/domain/bancos';
 import { SeloConta } from './SeloConta';
 import { comSelo } from './comSelo';
 import { cx } from '@/lib/cx';
-import { ContaForm, DespesaForm } from '../cadastros/FinanceiroForms';
+import { ContaForm, CorrigirContaForm, DespesaForm } from '../cadastros/FinanceiroForms';
 import { useFinanceiro } from './useFinanceiro';
 import { MaquininhaTab } from './MaquininhaTab';
 import { RepassesTab } from './RepassesTab';
@@ -47,6 +47,9 @@ function FinanceiroPageConteudo() {
   const [recebendo, setRecebendo] = useState<ContaReceber | null>(null);
   const [transferindo, setTransferindo] = useState(false);
   const [novaConta, setNovaConta] = useState(false);
+  // FNC-003: corrigir ou cancelar conta sem pagamento (a de salário muda pela ficha).
+  const [corrigindo, setCorrigindo] = useState<Bill | null>(null);
+  const podeCorrigir = (b: Bill) => !b.funcionarioId;
   const [trocandoBanco, setTrocandoBanco] = useState<string | null>(null);
   const [ajustando, setAjustando] = useState<string | null>(null);
   const [retirando, setRetirando] = useState(false);
@@ -159,6 +162,11 @@ function FinanceiroPageConteudo() {
                         <Button size="sm" className="flex-1 rounded-10" onClick={() => abrirPagamento(b)}>
                           {rotuloPagar(b)}
                         </Button>
+                        {podeCorrigir(b) && (
+                          <Button size="sm" variant="quiet" className="rounded-10" aria-label={`Corrigir a conta de ${b.fornecedor}`} onClick={() => setCorrigindo(b)}>
+                            Corrigir
+                          </Button>
+                        )}
                         {b.boleto && <IconButton icon="copiar" size={40} iconSize={16} className="rounded-10 text-body" label="Copiar linha digitável" onClick={() => void copy(b)} />}
                       </span>
                     )}
@@ -218,6 +226,11 @@ function FinanceiroPageConteudo() {
                       <td className="border-b border-line-3 p-2 text-right whitespace-nowrap">
                         <span className="inline-flex gap-1.5">
                           {b.boleto && !isPaid(b) && <IconButton icon="copiar" size={40} iconSize={16} className="rounded-10 text-body" label="Copiar linha digitável" onClick={() => void copy(b)} />}
+                          {podeCorrigir(b) && (
+                            <Button size="sm" variant="quiet" className="rounded-10" aria-label={`Corrigir a conta de ${b.fornecedor}`} onClick={() => setCorrigindo(b)}>
+                              Corrigir
+                            </Button>
+                          )}
                           {!isPaid(b) && (
                             <Button size="sm" className="rounded-10" onClick={() => abrirPagamento(b)}>
                               {rotuloPagar(b)}
@@ -398,6 +411,7 @@ function FinanceiroPageConteudo() {
       {recebendo && <ReceberDialog conta={recebendo} onClose={() => setRecebendo(null)} />}
       {transferindo && <TransferDialog onClose={() => setTransferindo(false)} />}
       {novaConta && <NovaContaDialog onClose={() => setNovaConta(false)} />}
+      {corrigindo && <CorrigirContaForm conta={corrigindo} onClose={() => setCorrigindo(null)} />}
       {trocandoBanco && <BancoDialog bankId={trocandoBanco} onClose={() => setTrocandoBanco(null)} />}
       <SaldoDialog bankId={saldoBank} onClose={() => setSaldoBank(null)} />
       <DespesaForm open={form === 'despesa'} onClose={() => setForm(null)} />

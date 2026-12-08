@@ -1,4 +1,4 @@
-import type { BankAccount, Bill, ContaReceber, DespesasMes, MovimentoBanco, SituacaoSalario } from '@/domain/financeiro';
+import type { BankAccount, Bill, ContaReceber, EdicaoConta, DespesasMes, MovimentoBanco, SituacaoSalario } from '@/domain/financeiro';
 
 export interface FinanceiroState {
   bills: Bill[];
@@ -80,7 +80,7 @@ export interface FinanceiroService {
   /** Pagamento parcial ou total (FIN-017). `origem` é o id da conta financeira ou 'caixa'; data dd/mm/aaaa. */
   marcarPaga(id: string, origem: string, data: string, valor: number): Promise<void>;
   /** Desfaz o último pagamento por reversão (FIN-050). */
-  desmarcarPaga(id: string): Promise<void>;
+  desmarcarPaga(id: string, motivo?: string): Promise<void>;
   /** FUN-004: o salário e o que o funcionário deve (só os proprietários). */
   situacaoSalario(id: string): Promise<SituacaoSalario>;
   /** FUN-004: paga o que falta do salário; `desconto` em centavos sai do que ele deve, o resto sai de `origem`. */
@@ -88,6 +88,10 @@ export interface FinanceiroService {
   /** FUN-004: desfaz o pagamento do salário inteiro (o desconto volta ao que ele deve). */
   desfazerSalario(id: string): Promise<void>;
   novaConta(c: NovaConta): Promise<void>;
+  /** FNC-003: corrige a conta ainda sem pagamento; conta paga se corrige desfazendo o pagamento antes. */
+  editarConta(id: string, dados: EdicaoConta): Promise<void>;
+  /** FNC-003: cancela, com motivo, a conta sem pagamento; ela sai das pendentes e dos totais. */
+  cancelarConta(id: string, motivo: string): Promise<void>;
   registrarDespesa(d: NovaDespesa): Promise<void>;
   informarSaldo(bankId: string, valor: number, por: string): Promise<void>;
   /** FIN-014: só os proprietários; saldo inicial em reais, data dd/mm/aaaa. */

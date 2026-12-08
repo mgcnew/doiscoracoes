@@ -583,6 +583,53 @@ export async function desfazerPagamentoConta(db: Db, ator: Ator, pagamentoId: st
   return existe((await carregarContasPagar(db, [contaPagarId], horaLocal(instante).data))[0], 'Conta a pagar');
 }
 
+export const edicaoContaPagarSchema = z
+  .object({
+    fornecedor: texto,
+    descricao: opcional,
+    categoria: texto,
+    valor: z.number().int().positive(),
+    vencimento: data,
+    linhaDigitavel: opcional,
+  })
+  .partial();
+
+/**
+ * FNC-003 (decisão do proprietário de 08/12/2026): quem lança corrige valor, vencimento, fornecedor,
+ * descrição, categoria e linha digitável enquanto a conta não tiver pagamento (nem em parte). Conta
+ * paga se corrige desfazendo o pagamento antes. A conta de salário muda pela ficha do funcionário.
+ */
+export async function editarContaPagar(db: Db, ator: Ator, contaPagarId: string, entrada: z.input<typeof edicaoContaPagarSchema>, instante = new Date()): Promise<ContaPagar> {
+  exigirVer(ator);
+  const d = edicaoContaPagarSchema.parse(entrada);
+  await db.transaction().execute(async (trx) => {
+    const c = await trx.selectFrom('conta_pagar').selectAll().where('id', '=', contaPagarId).forUpdate().executeTakeFirst();
+    if (!c || c.cancelada_em) throw naoEncontrado('Conta a pagar');
+    if (c.funcionario_id) throw new ErroDeRegra('conta_de_salario', 'A conta de salário muda pela ficha do funcionário', 409);
+    const [atual] = await carregarContasPagar(trx, [c.id], '0000-00-00');
+    if (atual && atual.pago !== 0) throw new ErroDeRegra('com_pagamento', 'Esta conta tem pagamento: desfaça o pagamento antes de corrigir', 409);
+    const depois = {
+      ...(d.fornecedor !== undefined && { fornecedor: d.fornecedor }),
+      ...(d.descricao !== undefined && { descricao: d.descricao }),
+      ...(d.categoria !== undefined && { categoria: d.categoria }),
+      ...(d.valor !== undefined && { valor_centavos: d.valor }),
+      ...(d.vencimento !== undefined && { vencimento: d.vencimento }),
+      ...(d.linhaDigitavel !== undefined && { linha_digitavel: d.linhaDigitavel }),
+    };
+    if (!Object.keys(depois).length) return;
+    await trx.updateTable('conta_pagar').set(depois).where('id', '=', c.id).execute();
+    await registrarAuditoria(trx, {
+      autor_id: ator.id,
+      acao: 'conta_pagar.editar',
+      entidade: 'conta_pagar',
+      entidade_id: c.id,
+      antes: { fornecedor: c.fornecedor, descricao: c.descricao, categoria: c.categoria, valor: c.valor_centavos, vencimento: c.vencimento, linhaDigitavel: c.linha_digitavel },
+      depois: d,
+    });
+  });
+  return existe((await carregarContasPagar(db, [contaPagarId], horaLocal(instante).data))[0], 'Conta a pagar');
+}
+
 /** Cancelar só conta sem pagamento (FIN-029, por analogia): a que tem pagamento se corrige pelo desfazer. */
 export async function cancelarContaPagar(db: Db, ator: Ator, contaPagarId: string, motivo: string): Promise<void> {
   exigirVer(ator);

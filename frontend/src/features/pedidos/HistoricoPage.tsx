@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Card, Chips, ErrorState, FiltroResponsivo, Icon, LoadingRows, Modal, SearchField, useToast } from '@/components/ui';
+import { Card, Chips, buttonClasses, ErrorState, FiltroResponsivo, Icon, LoadingRows, Modal, SearchField, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { useOrders } from '@/hooks/useOrders';
@@ -119,7 +119,7 @@ export function HistoricoPage() {
       </Card>
       {d && aberto && (
         <Modal open onClose={() => setAberto(false)} title={`Pedido #${d.id}`} subtitle={`${d.onde}, ${d.quem}`} variant="sheet">
-          <DetalheHistorico d={d} onReimprimir={() => pending('Reimprimir comanda')} />
+          <DetalheHistorico d={d} />
         </Modal>
       )}
       <div className="flex flex-wrap items-start gap-5 max-md:hidden">
@@ -182,7 +182,7 @@ export function HistoricoPage() {
             <span className="text-14 text-body">
               {d.onde}, {d.quem}
             </span>
-            <DetalheHistorico d={d} onReimprimir={() => pending('Reimprimir comanda')} />
+            <DetalheHistorico d={d} />
           </Card>
         )}
       </div>
@@ -191,7 +191,7 @@ export function HistoricoPage() {
 }
 
 /** Itens, total, linha do tempo e reimpressão: o mesmo no painel do desktop e na folha do celular. */
-function DetalheHistorico({ d, onReimprimir }: { d: HistoryEntry; onReimprimir: () => void }) {
+function DetalheHistorico({ d }: { d: HistoryEntry }) {
   const toast = useToast();
   const navigate = useNavigate();
   // PED-002 (d): balcão ou retirada concluído por engano volta para Pronto. Mesa reabre pela comanda; delivery, não.
@@ -227,9 +227,12 @@ function DetalheHistorico({ d, onReimprimir }: { d: HistoryEntry; onReimprimir: 
                 </li>
               ))}
             </ol>
-            <button type="button" onClick={onReimprimir} className="h-11 rounded-12 border border-field bg-surface font-semibold text-ink hover:bg-hover">
-              Reimprimir comanda
-            </button>
+            {/* UX-28: a conta do pedido tem o cupom do cliente para imprimir e as devoluções. */}
+            {d.situacao !== 'recusado' && (
+              <Link to={`/pedidos/${d.id}/pagamento`} className={buttonClasses('secondary', 'md', true, 'h-11')}>
+                Ver a conta e imprimir o cupom
+              </Link>
+            )}
             {d.situacao === 'concluido' && d.tipo === 'balcao' && (
               <button type="button" onClick={() => void reabrir()} className="h-11 rounded-12 border border-field bg-surface font-semibold text-ink hover:bg-hover">
                 Reabrir pedido

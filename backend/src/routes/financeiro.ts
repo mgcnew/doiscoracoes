@@ -4,6 +4,7 @@ import type { Db } from '../db/index.ts';
 import {
   ajustarSaldo,
   cancelarContaPagar,
+  editarContaPagar,
   categoriasFinanceiro,
   criarContaFinanceira,
   definirBancoDaConta,
@@ -63,6 +64,7 @@ export function rotasFinanceiro(app: FastifyInstance, db: Db): void {
   // FUN-004: pagar o salário descontando o que o funcionário deve.
   app.get('/financeiro/contas-pagar/:id/salario', auth, async (request) => situacaoDoSalario(db, ator(request), id(request)));
   app.post('/financeiro/contas-pagar/:id/salario', auth, async (request) => pagarSalario(db, ator(request), id(request), request.body as never));
+  app.patch('/financeiro/contas-pagar/:id', auth, async (request) => editarContaPagar(db, ator(request), id(request), request.body as never));
   app.post('/financeiro/contas-pagar/:id/cancelar', auth, async (request, reply) => {
     await cancelarContaPagar(db, ator(request), id(request), z.object({ motivo: z.string() }).parse(request.body).motivo);
     return reply.code(204).send();

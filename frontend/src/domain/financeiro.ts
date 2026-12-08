@@ -21,6 +21,20 @@ export interface Bill {
   conta?: string;
   /** FUN-002: conta de salário deste funcionário; paga-se pelo "Pagar salário" (FUN-004). */
   funcionarioId?: string;
+  /** FNC-003: para corrigir a conta, o vencimento completo (dd/mm/aaaa) e a descrição como foi lançada. */
+  vencimento?: string;
+  descricaoLancada?: string | null;
+}
+
+/** FNC-003: o que se corrige numa conta a pagar ainda sem pagamento. */
+export interface EdicaoConta {
+  fornecedor: string;
+  descricao: string | null;
+  categoria: string;
+  valor: number;
+  /** dd/mm/aaaa */
+  vencimento: string;
+  linhaDigitavel: string | null;
 }
 
 /** FUN-004: o salário e o que o funcionário deve, em centavos. */

@@ -60,6 +60,19 @@ export const mockFinanceiro: FinanceiroService = {
       bills: s.bills.map((b) => (b.id === id ? { ...b, pagaEm: undefined, conta: undefined } : b)),
     }));
   },
+  async editarConta(id, c) {
+    store.set((s) => ({
+      ...s,
+      bills: s.bills.map((b) =>
+        b.id === id
+          ? { ...b, fornecedor: c.fornecedor, descricao: c.descricao ?? '', descricaoLancada: c.descricao, categoria: c.categoria, valor: c.valor, vencimento: c.vencimento, data: c.vencimento.slice(0, 5), boleto: !!c.linhaDigitavel, linhaDigitavel: c.linhaDigitavel ?? undefined }
+          : b,
+      ),
+    }));
+  },
+  async cancelarConta(id) {
+    store.set((s) => ({ ...s, bills: s.bills.filter((b) => b.id !== id) }));
+  },
   async novaConta(c) {
     // No protótipo, a distância em dias até o vencimento é aproximada pela data dd/mm de 2026.
     const [dd, mm] = c.vencimento.split('/').map(Number);

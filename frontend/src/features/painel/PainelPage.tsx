@@ -134,6 +134,29 @@ export function PainelPage() {
   );
 }
 
+/** UX-17: avisos (conta vencida, estoque baixo, nota para conferir...) no topo do Início. */
+function AvisosNoTopo({ alerts }: { alerts: PainelData['alerts'] }) {
+  if (!alerts.length) return null;
+  return (
+    <section aria-label="Precisa de atenção" className="grid gap-2.5 [grid-template-columns:repeat(auto-fit,minmax(240px,1fr))]">
+      {alerts.map((al) => (
+        <Link
+          key={al.title}
+          to={al.to}
+          className="flex items-start gap-3 rounded-14 border border-line bg-surface p-3.5 text-ink no-underline hover:bg-hover hover:text-ink"
+        >
+          <ToneIcon tone={al.tone} icon={al.icon} />
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="text-14 font-semibold">{al.title}</span>
+            <span className="text-13 text-support">{al.text}</span>
+            <span className="mt-0.5 text-13 font-semibold text-wine">{al.action}</span>
+          </span>
+        </Link>
+      ))}
+    </section>
+  );
+}
+
 function HeaderBlock({ data, name }: { data: PainelData; name: string }) {
   const { openAlerts } = useOutletContext<{ openAlerts: () => void }>();
   return (
@@ -199,6 +222,9 @@ function DesktopPainel({ data, p, period, setPeriod, onOutrasDatas, buscando, on
         <NowItem className="basis-[180px]" icon={<Icon name="pedidos" size={20} className="text-meta" />} title={a.pedidos.titulo} detail={a.pedidos.detalhe} />
         <NowItem className="basis-[180px]" icon={<Icon name="entregas" size={20} className="text-meta" />} title={a.entregas.titulo} detail={a.entregas.detalhe} last />
       </section>
+
+      {/* UX-17: o que precisa de atenção logo no começo, antes das vendas. */}
+      <AvisosNoTopo alerts={data.alerts} />
 
       {/* Vendas */}
       {fin && (
@@ -409,21 +435,6 @@ function DesktopPainel({ data, p, period, setPeriod, onOutrasDatas, buscando, on
             </div>
           </Card>
 
-          <Card as="article" className="flex flex-[1_1_300px] flex-col gap-1.5 p-5">
-            <h3 className="m-0 mb-2 text-16 font-semibold">Precisa de atenção</h3>
-            {data.alerts.map((al) => (
-              <div key={al.title} className="flex gap-3 border-t border-line-3 py-3">
-                <ToneIcon tone={al.tone} icon={al.icon} />
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-14 font-semibold">{al.title}</span>
-                  <span className="text-13 text-support">{al.text}</span>
-                  <Link to={al.to} className="tap mt-0.5 text-13 font-semibold no-underline">
-                    {al.action}
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </Card>
         </div>
       </section>
 
@@ -655,6 +666,29 @@ function MobilePainel({ data, p, period, setPeriod, onOutrasDatas, buscando }: P
         </div>
       </section>
 
+      {/* UX-17: os avisos logo abaixo da situação, antes das vendas. */}
+      {data.alerts.length > 0 && (
+        <Card as="section" radius={18} aria-labelledby="m-at" className="flex flex-col px-[18px] pt-[18px] pb-1.5">
+          <h2 id="m-at" className="m-0 mb-1.5 text-15 font-semibold">
+            Precisa de atenção
+          </h2>
+          {data.alerts.map((al) => (
+            <Link
+              key={al.title}
+              to={al.to}
+              className="flex min-h-11 items-center gap-3 border-t border-line-3 py-3 text-ink no-underline hover:text-ink"
+            >
+              <ToneIcon tone={al.tone} icon={al.icon} />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-14 font-semibold">{al.title}</span>
+                <span className="text-13 text-support">{al.textShort}</span>
+              </span>
+              <Icon name="chevronDireita" size={18} className="text-icon" />
+            </Link>
+          ))}
+        </Card>
+      )}
+
       {fin && (
         <>
       {/* Celular: período numa lista suspensa; "Outras datas" abre o calendário. */}
@@ -745,25 +779,6 @@ function MobilePainel({ data, p, period, setPeriod, onOutrasDatas, buscando }: P
         </>
       )}
 
-      <Card as="section" radius={18} aria-labelledby="m-at" className="flex flex-col px-[18px] pt-[18px] pb-1.5">
-        <h2 id="m-at" className="m-0 mb-1.5 text-15 font-semibold">
-          Precisa de atenção
-        </h2>
-        {data.alerts.map((al) => (
-          <Link
-            key={al.title}
-            to={al.to}
-            className="flex min-h-11 items-center gap-3 border-t border-line-3 py-3 text-ink no-underline hover:text-ink"
-          >
-            <ToneIcon tone={al.tone} icon={al.icon} />
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-14 font-semibold">{al.title}</span>
-              <span className="text-13 text-support">{al.textShort}</span>
-            </span>
-            <Icon name="chevronDireita" size={18} className="text-icon" />
-          </Link>
-        ))}
-      </Card>
 
       <Card as="section" radius={18} aria-labelledby="m-agora" className="flex flex-col gap-3.5 p-[18px]">
         <div className="flex items-baseline justify-between gap-2">

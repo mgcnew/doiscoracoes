@@ -518,3 +518,21 @@ Em lotes, do mais barato e urgente ao mais trabalhoso. Os lotes 1 e 2 cabem ante
 - **Saiu do plano:** a UX-49 (o entregador avisar um problema pelo celular), pela decisão D-03 (ENT-004).
 
 **Para valer com o servidor:** reconstruir a API (`docker compose up -d --build api`). Ela roda as migrações 0032 (vai para a cozinha) e 0033 (mesa pediu a conta) ao subir.
+
+### Lote 3, primeira parte, entregue em 08/12/2026
+
+- **UX-04 (FNC-003).**
+  - Cada conta a pagar ou despesa tem **Corrigir**, que abre um painel para mudar fornecedor, detalhe, valor, vencimento, categoria e linha digitável, ou **cancelar** a conta com motivo.
+  - Com pagamento, o painel pede primeiro "Desfazer o pagamento", com motivo; o dinheiro volta para a conta ou para o caixa de onde saiu.
+  - A conta de salário continua mudando pela ficha do funcionário.
+  - O servidor confere a regra e guarda o antes e o depois na auditoria.
+- **UX-61 (EST-003).**
+  - A contagem começa com o campo vazio, sem "No sistema agora".
+  - Depois de salvar, a tela mostra "Você contou", "O sistema tinha" e o ajuste registrado.
+- **UX-43.** O Caixa tem **Para receber agora**: as mesas que pediram a conta (com o total com serviço) e o balcão pronto com valor em aberto, cada um com "Receber".
+- **UX-17.** No Início, os avisos (conta vencida, estoque baixo, nota para conferir, caixa com diferença) aparecem logo abaixo da situação, antes das vendas, no computador e no celular.
+- **UX-28.** No Histórico, "Ver a conta e imprimir o cupom" abre a conta do pedido, onde estão o cupom do cliente e as devoluções.
+- **Achado novo, corrigido junto (UX-85):** o "Reimprimir comanda" do Histórico nunca funcionou; mostrava "ainda não disponível no protótipo" mesmo com o servidor. Ele foi trocado pelo atalho para a conta.
+- **Achado novo, ainda aberto (UX-86, Baixa):** no Histórico, "escolher outra data" também mostra "ainda não disponível". O histórico só mostra o dia de hoje.
+
+**Para valer com o servidor:** reconstruir a API, que tem a rota nova de corrigir conta. Não há migração.

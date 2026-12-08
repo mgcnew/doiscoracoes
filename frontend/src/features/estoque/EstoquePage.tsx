@@ -306,8 +306,10 @@ export function ContagemPage() {
   const it = items.find((i) => i.id === id);
   const [params] = useSearchParams();
   const via = params.get('via');
-  const [countS, setCountS] = useState<string | null>(null);
+  const [countS, setCountS] = useState('');
   const [perda, setPerda] = useState(false);
+  // EST-003: contagem às cegas; o que o sistema tinha só aparece depois de salvar.
+  const [resultado, setResultado] = useState<{ contado: number; tinha: number } | null>(null);
 
   if (!it) {
     return (
@@ -321,14 +323,14 @@ export function ContagemPage() {
   }
 
   const kg = it.u !== 'un';
-  const text = countS ?? (kg ? new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 3 }).format(it.q) : String(it.q));
-  const cnt = parseBRL(text);
-  const diff = cnt === null ? 0 : ajuste(cnt, it.q);
+  const text = countS;
+  const cnt = text.trim() ? parseBRL(text) : null;
   const hasMenu = it.noCardapio !== null;
   const avail = !!it.noCardapio;
 
   const save = async () => {
     if (cnt === null || cnt < 0) return;
+    const tinha = it.q;
     try {
       await services.estoque.salvarContagem(it.id, cnt, user.name);
     } catch (e) {
@@ -337,11 +339,33 @@ export function ContagemPage() {
       });
       return;
     }
-    toast.show({
-      message: `${it.nome}: ${fmtQtd(cnt, it.u)} salvo, contado por ${user.name}.`,
-    });
-    navigate('/estoque');
+    setResultado({ contado: cnt, tinha });
   };
+
+  if (resultado) {
+    const diff = ajuste(resultado.contado, resultado.tinha);
+    return (
+      <Page className="max-w-[640px]">
+        <h1 className="m-0 font-display text-26 font-semibold">{it.nome}</h1>
+        <Card as="section" radius={18} className="flex flex-col gap-2.5 p-[18px]">
+          <div className="flex justify-between text-15">
+            <span className="text-body">Você contou</span>
+            <strong className="font-semibold">{fmtQtd(resultado.contado, it.u)}</strong>
+          </div>
+          <div className="flex justify-between text-15">
+            <span className="text-body">O sistema tinha</span>
+            <strong className="font-semibold">{fmtQtd(resultado.tinha, it.u)}</strong>
+          </div>
+          <span className={cx('rounded-10 px-3 py-2 text-14', diff === 0 ? 'bg-ok-bg font-semibold text-ok-ink' : 'bg-info-bg font-semibold text-info-ink')}>
+            {diff === 0 ? 'Bateu com o sistema.' : `Ajuste de ${diff > 0 ? '+' : '−'}${fmtQtd(Math.abs(diff), it.u)} registrado no histórico, contado por ${user.name}.`}
+          </span>
+        </Card>
+        <button type="button" onClick={() => navigate('/estoque')} className={buttonClasses('primary', 'lg', true)}>
+          Voltar ao estoque
+        </button>
+      </Page>
+    );
+  }
 
   return (
     <Page className="max-w-[640px]">
@@ -363,10 +387,6 @@ export function ContagemPage() {
         </button>
       )}
       <Card as="section" radius={18} className="flex flex-col gap-3.5 p-[18px]">
-        <div className="flex justify-between text-14">
-          <span className="text-body">No sistema agora</span>
-          <strong className="font-semibold">{fmtQtd(it.q, it.u)}</strong>
-        </div>
         <div className="flex flex-col gap-2">
           <label htmlFor="contado" className="text-14 font-semibold">
             Quantidade contada
@@ -388,6 +408,7 @@ export function ContagemPage() {
                 type="text"
                 inputMode="decimal"
                 value={text}
+                placeholder="0"
                 onChange={(e) => setCountS(e.target.value)}
                 aria-describedby="contado-hint"
                 className="w-full min-w-0 border-0 bg-transparent p-0 text-center text-26 font-bold text-ink outline-none"
@@ -409,17 +430,8 @@ export function ContagemPage() {
             {kg ? 'Pese o que sobrou e digite, por exemplo 4,350.' : 'Use os botões ou digite o número.'}
           </span>
         </div>
-        <span
-          className={cx(
-            'rounded-10 px-3 py-2 text-14',
-            cnt === null ? 'bg-bad-bg font-semibold text-bad-ink' : diff === 0 ? 'bg-chip text-body' : 'bg-info-bg font-semibold text-info-ink',
-          )}
-        >
-          {cnt === null
-            ? 'Digite um número válido.'
-            : diff === 0
-              ? 'Igual ao sistema'
-              : `Ajuste de ${diff > 0 ? '+' : '−'}${fmtQtd(Math.abs(diff), it.u)} será registrado no histórico`}
+        <span className={cx('rounded-10 px-3 py-2 text-14', text.trim() && cnt === null ? 'bg-bad-bg font-semibold text-bad-ink' : 'bg-chip text-body')}>
+          {text.trim() && cnt === null ? 'Digite um número válido.' : 'Conte tudo o que há e digite. O que o sistema tinha aparece depois de salvar.'}
         </span>
       </Card>
       <ValidadeCard item={it} />

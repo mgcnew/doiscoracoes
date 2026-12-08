@@ -7,6 +7,7 @@ import { createDb } from '../src/db/index.ts';
 import {
   ajustarSaldo,
   cancelarContaPagar,
+  editarContaPagar,
   criarContaFinanceira,
   criarContaPagar,
   definirBancoDaConta,
@@ -102,6 +103,17 @@ describe('contas a pagar (FIN-017)', () => {
     expect((await listarContasFinanceiras(db, gerente))[0]!.saldoCalculado).toBe(100000);
     await cancelarContaPagar(db, gerente, c!.id, 'lançada em dobro');
     expect((await listarContasPagar(db, gerente, agora)).find((x) => x.id === c!.id)).toBeUndefined();
+  });
+
+  it('corrigir conta: valor, vencimento e fornecedor mudam enquanto não paga; com pagamento, só desfazendo (FNC-003)', async () => {
+    const conta = await principal();
+    const [c] = await criarContaPagar(db, gerente, { fornecedor: 'Gas Facil', categoria: 'Gás e energia', valor: 64000, vencimento: '2026-12-10' }, agora);
+    const certa = await editarContaPagar(db, gerente, c!.id, { fornecedor: 'Gás Fácil Distribuidora', valor: 46000, vencimento: '2026-12-12' }, agora);
+    expect(certa).toMatchObject({ fornecedor: 'Gás Fácil Distribuidora', valor: 46000, restante: 46000, vencimento: '2026-12-12', categoria: 'Gás e energia' });
+    const log = await db.selectFrom('auditoria').select(['antes', 'depois']).where('acao', '=', 'conta_pagar.editar').executeTakeFirstOrThrow();
+    expect(log.antes).toMatchObject({ valor: 64000, fornecedor: 'Gas Facil' });
+    await pagarContaPagar(db, gerente, c!.id, { chave: chave(), valor: 10000, pagoEm: '2026-12-02', origem: 'conta', contaId: conta }, agora);
+    await expect(editarContaPagar(db, gerente, c!.id, { valor: 50000 }, agora)).rejects.toMatchObject({ code: 'com_pagamento' });
   });
 
   it('pagar pelo caixa sai da gaveta como despesa; recorrente gera o próximo mês ao quitar', async () => {
