@@ -3,6 +3,7 @@ import type { StaffUser } from '@/domain/user';
 import { services } from '@/services';
 import { SESSAO_ENCERRADA } from '@/services/http/client';
 import { preCarregar } from './preCarga';
+import { soltarAoSair } from '@/lib/notificacoes';
 
 /**
  * Pessoa que está usando o aparelho, para adaptar menu e tela inicial ao perfil.
@@ -73,7 +74,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(() => {
     setUser(null);
-    void services.auth.endSession();
+    // AVI-001 (g): o aparelho para de receber os avisos de quem saiu (antes de encerrar a sessão).
+    void soltarAoSair().finally(() => void services.auth.endSession());
   }, []);
 
   const atualizar = useCallback((m: Partial<StaffUser>) => setUser((u) => (u ? { ...u, ...m } : u)), []);

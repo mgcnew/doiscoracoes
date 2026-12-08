@@ -10,6 +10,7 @@ import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
 import { bloqueioDoTelefone, calcularLinhas, clientePeloTelefone, parametro, servicoDoCanal, soDigitos } from '../pedidos/pedidos.ts';
 import { registrarAviso, registrarComanda } from '../integracoes/eventos.ts';
+import { avisarEquipe } from '../integracoes/push.ts';
 import { calcularTaxaEntrega, regraDeEntrega, rotaDoAmbiente, type CalculaRota } from '../integracoes/rota.ts';
 import { conferirSaldoDoCardapio, produtosSemSaldo, sincronizarPedido } from '../estoque/vendas.ts';
 import { horariosSchema, proximasDatas, situacaoDoHorario, type Horarios } from './horarios.ts';
@@ -153,9 +154,11 @@ export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedi
   const telefone = soDigitos(d.telefone);
   const intencao = `${PAGAMENTO[d.pagamento]} na ${d.modo === 'delivery' ? 'entrega' : 'retirada'}${d.pagamento === 'dinheiro' && d.trocoPara ? `, troco para ${(d.trocoPara / 100).toFixed(2).replace('.', ',')}` : ''}`;
   const etapa: EtapaPedido = automatica ? 'preparo' : 'aguardando';
+  let numeroCriado = 0;
   await db.transaction().execute(async (trx) => {
     await conferirSaldoDoCardapio(trx, linhas.map((l) => ({ produtoId: l.produto_id ?? null, quantidade: l.quantidade })));
     const { valor: numero } = await trx.updateTable('contador').set((eb) => ({ valor: eb('valor', '+', 1) })).where('nome', '=', 'pedido').returning('valor').executeTakeFirstOrThrow();
+    numeroCriado = numero;
     // FIN-032, FIN-034: o pedido entra no histórico do cliente pelo telefone; nada do cadastro é mostrado a quem pede.
     let clienteId = await clientePeloTelefone(trx, telefone);
     if (!clienteId) {
@@ -209,6 +212,8 @@ export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedi
     await registrarAuditoria(trx, { autor_id: null, acao: 'pedido.cardapio', entidade: 'pedido', entidade_id: id, depois: { numero, ...d, telefone } });
   });
   avisarPedidos();
+  // AVI-001 (g): esperando a equipe confirmar, avisa no celular de quem confirma pedidos.
+  if (etapa === 'aguardando') avisarEquipe(db, { tipo: 'pedido_novo', numero: numeroCriado, onde: d.modo === 'delivery' ? 'Delivery' : 'Retirada', cliente: d.nome ?? null });
   return acompanhar(db, d.chave);
 }
 

@@ -7,6 +7,7 @@ import { ErroDeRegra, semPermissao } from '../erros.ts';
 import type { ConteudoComanda } from '../integracoes/eventos.ts';
 import { buscarConta } from '../pagamentos/pagamentos.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
+import { avisarEquipe } from '../integracoes/push.ts';
 import { mesas } from '../pedidos/pedidos.ts';
 
 const hora = (d: Date) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(d).replace(':', 'h');
@@ -72,4 +73,5 @@ export async function pedirContaDaMesa(db: Db, ator: Ator, mesa: number) {
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'mesa.pediu_conta', entidade: 'mesa', entidade_id: String(mesa), depois: { total: conta.total } });
   });
   avisarPedidos();
+  avisarEquipe(db, { tipo: 'conta', mesa, total: conta.total, pedido: primeiro.numero });
 }

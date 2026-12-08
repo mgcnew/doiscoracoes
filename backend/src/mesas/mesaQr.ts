@@ -11,6 +11,7 @@ import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { conferirSaldoDoCardapio } from '../estoque/vendas.ts';
 import { buscarConta } from '../pagamentos/pagamentos.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
+import { avisarEquipe } from '../integracoes/push.ts';
 import { buscarPedido, calcularLinhas, comandaAberta, parametro } from '../pedidos/pedidos.ts';
 
 /**
@@ -136,6 +137,7 @@ export async function pedirPelaMesa(db: Db, codigo: string, entrada: z.input<typ
   const linhas = (await calcularLinhas(db, null, 'salao', d.itens.map((i) => ({ ...i, observacao: i.observacao ?? null, desconto: null })), instante)).map((l, ordem) => ({ ...l, ordem }));
   if (linhas.some((l) => l.peso_gramas)) throw new ErroDeRegra('item_invalido', 'Comida por peso é pesada no balcão');
 
+  let numeroCriado = 0;
   await db.transaction().execute(async (trx) => {
     const comandaId = await comandaAberta(trx, mesa, null);
     // Trava a comanda: dois celulares da mesma mesa não passam juntos do limite.
@@ -144,6 +146,7 @@ export async function pedirPelaMesa(db: Db, codigo: string, entrada: z.input<typ
     if (esperando.length >= MAX_AGUARDANDO) throw new ErroDeRegra('muitos_pedidos', 'Já há pedidos desta mesa esperando o garçom. Aguarde ele confirmar.', 409);
     await conferirSaldoDoCardapio(trx, linhas.map((l) => ({ produtoId: l.produto_id ?? null, quantidade: l.quantidade })));
     const { valor: numero } = await trx.updateTable('contador').set((eb) => ({ valor: eb('valor', '+', 1) })).where('nome', '=', 'pedido').returning('valor').executeTakeFirstOrThrow();
+    numeroCriado = numero;
     const { id } = await trx
       .insertInto('pedido')
       .values({
@@ -166,6 +169,7 @@ export async function pedirPelaMesa(db: Db, codigo: string, entrada: z.input<typ
     await registrarAuditoria(trx, { autor_id: null, acao: 'pedido.mesa_qr', entidade: 'pedido', entidade_id: id, depois: { numero, mesa, ...d } });
   });
   avisarPedidos();
+  avisarEquipe(db, { tipo: 'pedido_qr', mesa, numero: numeroCriado });
   return acompanhar(db, d.chave);
 }
 
@@ -173,8 +177,10 @@ export async function pedirPelaMesa(db: Db, codigo: string, entrada: z.input<typ
 export async function chamarNaMesa(db: Db, codigo: string, tipo: 'garcom' | 'conta') {
   const mesa = await mesaDoCodigo(db, codigo);
   const t = z.enum(['garcom', 'conta']).parse(tipo);
-  await db.insertInto('mesa_chamado').values({ mesa, tipo: t }).onConflict((oc) => oc.columns(['mesa', 'tipo']).where('atendido_em', 'is', null).doNothing()).execute();
+  const novo = await db.insertInto('mesa_chamado').values({ mesa, tipo: t }).onConflict((oc) => oc.columns(['mesa', 'tipo']).where('atendido_em', 'is', null).doNothing()).returning('id').executeTakeFirst();
   avisarPedidos();
+  // AVI-001 (g): só o primeiro toque avisa no celular (tocar de novo não repete).
+  if (novo) avisarEquipe(db, { tipo: 'chamado', mesa, chamado: t });
   return chamadosAbertos(db, mesa);
 }
 

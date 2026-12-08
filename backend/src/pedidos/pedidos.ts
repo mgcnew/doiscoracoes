@@ -9,6 +9,7 @@ import type { Canal, Database, EtapaPedido, PedidoItemTable } from '../db/schema
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { periodoParaDespacho } from '../entregas/pendencias.ts';
 import { registrarAviso, registrarComanda } from '../integracoes/eventos.ts';
+import { avisarEquipe } from '../integracoes/push.ts';
 import { sincronizarPedido } from '../estoque/vendas.ts';
 import { calcularTaxaEntrega, rotaDoAmbiente, type CalculaRota } from '../integracoes/rota.ts';
 import { taxaDeServico, valorDoDesconto } from '../pagamentos/alocacao.ts';
@@ -434,7 +435,13 @@ export interface OpcoesDaEtapa {
 export async function mudarEtapa(db: Db, ator: Ator, pedidoId: string, para: EtapaPedido, opcoes: OpcoesDaEtapa = {}, instante = new Date()): Promise<PedidoDetalhe> {
   await db.transaction().execute((trx) => mudarEtapaEm(trx, ator, pedidoId, para, opcoes, instante));
   avisarPedidos();
-  return buscarPedido(db, pedidoId);
+  const p = await buscarPedido(db, pedidoId);
+  // AVI-001 (g): pronto avisa no celular o garçom da mesa (ou o caixa); só o que vai para a cozinha.
+  if (para === 'pronto') {
+    const itens = p.itens.filter((i) => i.quantidade > i.quantidadeCancelada && i.vaiCozinha).map((i) => `${i.quantidade - i.quantidadeCancelada}x ${i.descricao}`).join(', ');
+    avisarEquipe(db, { tipo: 'pronto', numero: p.numero, canal: p.canal, mesa: p.mesa, criadoPor: p.criadoPorId, itens: itens || 'Pedido pronto' });
+  }
+  return p;
 }
 
 /** A troca de etapa dentro de uma transação já aberta (ENT-003 junta a ela o ajuste do entregador). */

@@ -695,6 +695,17 @@ export interface ClienteEnderecoTable {
 export type EventoAviso = 'confirmado' | 'pronto' | 'saiu' | 'recusado' | 'cancelado' | 'alterado';
 export type TipoComanda = 'novo' | 'acrescimo' | 'cancelamento' | 'mudanca_mesa' | 'alteracao' | 'pre_conta';
 
+export interface PushInscricaoTable {
+  id: Generated<string>;
+  pessoa_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  aparelho: string | null;
+  criada_em: ColumnType<Date, never, never>;
+  ultimo_envio_em: ColumnType<Date | null, Date | null | undefined, Date | null>;
+}
+
 export interface ImpressaoTable {
   id: Generated<string>;
   pedido_id: string;
@@ -823,6 +834,7 @@ export interface Database {
   cliente_endereco: ClienteEnderecoTable;
   notificacao: NotificacaoTable;
   impressao: ImpressaoTable;
+  push_inscricao: PushInscricaoTable;
   faturamento_ajuste: FaturamentoAjusteTable;
   aparelho_restaurante: AparelhoRestauranteTable;
   funcionario_ficha: FuncionarioFichaTable;

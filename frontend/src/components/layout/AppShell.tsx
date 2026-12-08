@@ -11,6 +11,7 @@ import { navFor } from "./nav";
 import { AlertsDialog } from "./AlertsDialog";
 import { Atalhos } from "./Atalhos";
 import { AvisosDasMesas } from "./AvisosDasMesas";
+import { NotificacoesDoAparelho } from "./NotificacoesDoAparelho";
 import { useMenuRecolhido } from "./useMenuRecolhido";
 import { useScrollFades } from "@/hooks/useScrollFades";
 import { useTitulo } from "@/hooks/useTitulo";
@@ -18,6 +19,7 @@ import { useOrders } from "@/hooks/useOrders";
 import { useTelaAcesa } from "@/hooks/useTelaAcesa";
 import { useAvisos } from "@/lib/avisosStore";
 import { tituloComContagem } from "@/domain/avisos";
+import { reinscreverAoEntrar } from "@/lib/notificacoes";
 import { guardarLembrado, lerLembrado } from "@/features/acesso/lembrado";
 
 /** Se esta pessoa está lembrada no aparelho, a tela de entrada passa a mostrar a foto nova. */
@@ -119,6 +121,10 @@ export function AppShell() {
   useEffect(() => {
     document.title = tituloComContagem(document.title, avisos.pendentes);
   }, [avisos.pendentes, tituloDaTela]);
+  // AVI-001 (g): este aparelho, se já aceitou as notificações, passa a receber as de quem entrou.
+  useEffect(() => {
+    void reinscreverAoEntrar();
+  }, [user.id]);
   // AVI-001 (h): no computador do caixa, a tela não apaga com o sistema aberto.
   useTelaAcesa(user.profile === "caixa");
   const activeTab = tabs
@@ -488,11 +494,12 @@ export function AppShell() {
             <span className="text-13 text-meta">Aparece no menu e para quem trabalha com você.</span>
           </span>
         </button>
-        <p className="m-0 text-14 text-body">
-          {services.auth.demo
-            ? "Protótipo com dados de demonstração. O acesso é simulado: o perfil escolhido só muda o menu e a tela inicial."
-            : "Seu acesso é conferido pelo servidor. As telas ainda mostram dados de demonstração."}
-        </p>
+        {services.auth.demo && (
+          <p className="m-0 text-14 text-body">
+            Protótipo com dados de demonstração. O acesso é simulado: o perfil escolhido só muda o menu e a tela inicial.
+          </p>
+        )}
+        <NotificacoesDoAparelho />
         <button
           type="button"
           onClick={() => {

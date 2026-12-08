@@ -26,6 +26,7 @@ import { rotasCatalogo } from './routes/catalogo.ts';
 import { rotasPedidos } from './routes/pedidos.ts';
 import { rotasPessoas } from './routes/pessoas.ts';
 import { rotasSaude } from './routes/saude.ts';
+import { rotasPush } from './routes/push.ts';
 
 export interface AppDeps {
   db: Db;
@@ -95,6 +96,7 @@ export function buildApp({ db, acesso, logger = false, confiarProxy = false, arq
   rotasFuncionarios(app, db, arquivosDir);
   rotasFotos(app, db, arquivosDir);
   rotasBackup(app, db, arquivosDir);
+  rotasPush(app, db);
 
   // D-13: toda mudança de pedido pode ter gerado aviso ao cliente; o envio é depois do commit.
   const pararAvisos = ouvirPedidos(() => void enviarAvisosPendentes(db).catch((e: unknown) => app.log.error(e, 'falha ao enviar avisos')));

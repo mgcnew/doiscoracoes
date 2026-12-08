@@ -20,7 +20,7 @@
 		# Arquivos com hash no nome nunca mudam: cache longo. O index.html sempre é conferido.
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
-		@index path / /index.html
+		@index path / /index.html /sw.js /manifest.webmanifest
 		header @index Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
