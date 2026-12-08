@@ -77,6 +77,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 08/12/2026 | 13 | Domínio `restaurantepizzaria2corações.com` ligado à VPS no endereço principal e no `www` (DNS alterado pelo conector da Hostinger, CDN desligado, e-mail preservado); certificados HTTPS emitidos |
 | 08/12/2026 | 13 | Roteiro da homologação (`docs/HOMOLOGACAO.md`); backup para o Google Drive preparado na VPS (exportação diária sem chave e cópia às 5h, decisão do proprietário), esperando a autorização da conta Google; confirmado que o servidor vê o endereço real de quem acessa |
 | 08/12/2026 | 13 | Avisos à equipe (AVI-001, parte 1): pedido novo do cardápio para quem confirma, pronto para o garçom da mesa (ou o caixa no balcão e no delivery), mesa pediu a conta para o caixa; fixos com som repetido a cada 30 s até "Vi", pronto some em 15 s; número no sino (antes fixo em 4), no menu (Pedidos esperando) e no título da aba; tela sempre acesa no caixa e na cozinha |
+| 08/12/2026 | 13 | Notificações do celular (AVI-001, parte 2): o sistema virou aplicativo instalável (ícone, tela cheia) e manda os avisos da equipe e do QR da mesa mesmo com o celular bloqueado; cada pessoa ativa no menu dela, com teste; chaves geradas na VPS |
 
 ## Pendências deixadas pelas etapas
 

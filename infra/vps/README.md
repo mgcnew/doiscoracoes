@@ -54,3 +54,9 @@ O `docker-compose.yml` de desenvolvimento publica a API na rede local e não dev
 2. Esperar o apontamento valer: `dig +short sistema.seudominio` precisa responder o IP.
 3. Na VPS, trocar `DOMINIO=` no `.env` e rodar `docker compose -f docker-compose.prod.yml up -d`. O certificado novo sai sozinho.
 4. Imprimir de novo os QR codes das mesas e do cardápio (Configurações), porque eles levam o endereço.
+
+## Notificações do celular (AVI-001 g)
+
+- Chaves VAPID geradas na VPS em 08/12/2026, guardadas no `.env` (`VAPID_PUBLICA` e `VAPID_PRIVADA`).
+- **Não trocar as chaves:** com chaves novas, todos os aparelhos precisam ativar as notificações de novo.
+- Inscrições na tabela `push_inscricao`, uma por aparelho. Aparelho que desinstalou o app é apagado sozinho no primeiro envio que falhar.
