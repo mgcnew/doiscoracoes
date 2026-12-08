@@ -26,6 +26,13 @@ Este roteiro é o que falta para a etapa 13, na ordem sugerida. A coluna "quem" 
 | 2.4 | **Aparelhos**: celular de um garçom, do entregador, tablet ou computador da cozinha, computador do caixa (item 7) | Cada um entra com o seu nome e vê a sua tela inicial | ⬜ |
 | 2.5 | **Um turno de teste**: abrir o caixa, mesa com pedido, pizza meio a meio, bebida (não aparece na cozinha), mesa pede a conta (pré-conta), pagamento misto, delivery por telefone com troco, entrega e acerto do entregador, fechar o caixa às cegas | Conferir os relatórios e o caixa no fim | ⬜ |
 
+## 2a. Antes da virada: avisos (AVI-001)
+
+| # | O que fazer | Quem | Pronto? |
+|---|-------------|------|---------|
+| 2a.1 | Avisos na tela e com som: pedido novo do cardápio, pedido pronto para o garçom da mesa, mesa pediu a conta para o caixa; tela sempre acesa no caixa e na cozinha | Desenvolvimento | ⬜ |
+| 2a.2 | Aplicativo instalável com notificações do celular; instalar e aceitar nos celulares dos garçons e do caixa | Desenvolvimento, depois cada pessoa no aparelho | ⬜ |
+
 ## 3. Por último
 
 | # | O que fazer | Quem | Pronto? |
