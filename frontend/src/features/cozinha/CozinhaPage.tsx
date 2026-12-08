@@ -1,15 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Icon, useToast } from '@/components/ui';
 import { Logo } from '@/components/layout/Logo';
 import { useOrders } from '@/hooks/useOrders';
 import { horaCurta, useAgora } from '@/hooks/useAgora';
 import { services } from '@/services';
-import { COZINHA_ATRASO_MIN, isLate } from '@/domain/pedidos';
+import { COZINHA_ATRASO_MIN, isLate, vaiParaCozinha } from '@/domain/pedidos';
 import { cx } from '@/lib/cx';
 import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { useTitulo } from '@/hooks/useTitulo';
+import { tocarAviso } from '@/lib/som';
+
+const SOM_COZINHA = 'dc.cozinha.som';
 
 /**
  * Tela da cozinha (artboard tablet deitado 1024). Tela cheia, sem menu,
@@ -31,7 +34,34 @@ function CozinhaPageConteudo() {
   useEffect(() => {
     void services.configuracoes.atrasoCozinha().then(setAtraso, () => undefined);
   }, []);
-  const list = orders.filter((o) => o.stage === 'preparo').sort((a, b) => (b.minutos ?? 0) - (a.minutos ?? 0));
+  // PED-005: pedido só com o que não vai para a cozinha (bebidas) não aparece aqui.
+  const list = orders.filter((o) => o.stage === 'preparo' && o.itens.some(vaiParaCozinha)).sort((a, b) => (b.minutos ?? 0) - (a.minutos ?? 0));
+
+  // UX-40: campainha quando entra pedido novo para preparar (não na primeira carga). Dá para silenciar.
+  const [som, setSom] = useState(() => {
+    try {
+      return localStorage.getItem(SOM_COZINHA) !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const vistos = useRef<Set<number> | null>(null);
+  useEffect(() => {
+    const ids = new Set(list.map((o) => o.id));
+    const novos = vistos.current ? [...ids].some((id) => !vistos.current?.has(id)) : false;
+    vistos.current = ids;
+    if (novos && som) tocarAviso();
+  }, [list, som]);
+  const alternarSom = () => {
+    const v = !som;
+    setSom(v);
+    try {
+      localStorage.setItem(SOM_COZINHA, v ? '1' : '0');
+    } catch {
+      // Sem armazenamento: vale só nesta tela.
+    }
+    if (v) tocarAviso();
+  };
 
   const done = async (id: number, onde: string) => {
     try {
@@ -57,7 +87,17 @@ function CozinhaPageConteudo() {
             <strong className="text-ink">{list.length}</strong> em preparo
           </span>
         </div>
-        <span className="font-display text-26 font-semibold">{services.auth.demo ? '20h40' : horaCurta(agora)}</span>
+        <span className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={alternarSom}
+            aria-pressed={som}
+            className="h-11 rounded-12 border border-line bg-surface px-3.5 text-15 font-semibold text-ink hover:bg-hover"
+          >
+            {som ? 'Som ligado' : 'Som desligado'}
+          </button>
+          <span className="font-display text-26 font-semibold">{services.auth.demo ? '20h40' : horaCurta(agora)}</span>
+        </span>
       </header>
       <div className="grid flex-1 content-start gap-3.5 p-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
         {list.length === 0 && (
@@ -83,8 +123,8 @@ function CozinhaPageConteudo() {
                 </span>
               </div>
               <ul className="m-0 flex flex-1 list-none flex-col gap-2.5 border-t border-dashed border-field p-0 pt-3">
-                {/* Prato pesado já está servido: não aparece para a cozinha. */}
-                {t.itens.filter((i) => !i.pesoGramas).map((i, k) => (
+                {/* Prato pesado já está servido e bebida não é da cozinha (PED-005): não aparecem aqui. */}
+                {t.itens.filter(vaiParaCozinha).map((i, k) => (
                   <li key={k} className="flex flex-col gap-1">
                     <span className="text-[19px] leading-[1.25] font-semibold">
                       <span className="inline-block min-w-[34px] font-bold">{i.q}x</span>

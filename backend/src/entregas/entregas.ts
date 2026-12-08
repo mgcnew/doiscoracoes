@@ -26,6 +26,8 @@ export interface EntregaResumo {
   taxaEntrega: number;
   /** C-Q04: o que o entregador recebe pela entrega. */
   remuneracao: number;
+  /** PED-004: como o cliente combinou pagar, com o troco; o entregador vê no cartão. */
+  pagamentoCombinado: string | null;
   saiuEm: Date | null;
   encerradoEm: Date | null;
 }
@@ -85,6 +87,7 @@ const resumo = (p: PedidoDetalhe): EntregaResumo => ({
   pago: p.pago,
   taxaEntrega: p.taxaEntrega,
   remuneracao: p.taxaCalculada,
+  pagamentoCombinado: p.pagamentoIntencao,
   saiuEm: p.saiuEm,
   encerradoEm: p.encerradoEm,
 });

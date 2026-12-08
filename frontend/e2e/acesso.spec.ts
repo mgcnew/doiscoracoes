@@ -4,9 +4,9 @@ test.describe('acesso de demonstração', () => {
   test('entra pelo teclado, mantém a sessão ao recarregar e troca de pessoa', async ({ page }) => {
     // EST-11: a entrada é pelo nome digitado, sem a lista da equipe.
     await entrarDigitando(page, 'Rafael', '1234');
-    await expect(page.getByRole('heading', { name: 'Bom trabalho, Rafael' })).toBeVisible();
-    await page.getByRole('link', { name: 'Continuar' }).click();
+    // EST-12: com o código certo, entra direto, com um aviso rápido.
     await expect(page).toHaveURL(/\/caixa$/);
+    await expect(page.getByText('Bom trabalho, Rafael.')).toBeVisible();
 
     await page.reload();
     await expect(page).toHaveURL(/\/caixa$/);

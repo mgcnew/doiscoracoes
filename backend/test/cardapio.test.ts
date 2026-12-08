@@ -176,7 +176,7 @@ describe('endereços com nome (CLI-005)', () => {
     const [depois] = await listarClientes(db, camila, 'Rita');
     expect(depois?.enderecos).toEqual([{ id: trabalho?.id, rotulo: 'Loja', endereco: 'Rua B, 20 - Centro', preferido: true }]);
 
-    await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'Seu Zé', clienteTelefone: '35999993333', endereco: 'Rua C, 3 - Centro', enderecoRotulo: 'Trabalho', taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [coca] }] });
+    await criarPedido(db, camila, { canal: 'delivery', pagamentoCombinado: 'Pix na entrega', clienteNome: 'Seu Zé', clienteTelefone: '35999993333', endereco: 'Rua C, 3 - Centro', enderecoRotulo: 'Trabalho', taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [coca] }] });
     expect((await listarClientes(db, camila, 'Seu Zé'))[0]?.enderecos[0]).toMatchObject({ rotulo: 'Trabalho', endereco: 'Rua C, 3 - Centro' });
   });
 });
@@ -228,7 +228,7 @@ describe('cliente no atendimento (CLI-001, CLI-002)', () => {
   it('delivery com telefone novo cadastra o cliente; endereço novo fica salvo; a busca pelo telefone acha', async () => {
     const { clienteDoTelefone } = await import('../src/clientes/clientes.ts');
     const pedido = (endereco: string) =>
-      criarPedido(db, camila, { canal: 'delivery', clienteNome: 'Luciana', clienteTelefone: '(35) 99812-4470', endereco, taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [coca] }] });
+      criarPedido(db, camila, { canal: 'delivery', pagamentoCombinado: 'Pix na entrega', clienteNome: 'Luciana', clienteTelefone: '(35) 99812-4470', endereco, taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [coca] }] });
     await pedido('Rua das Acácias, 214');
     await pedido('rua das acácias, 214 ');
     await pedido('Rua Nova, 10');

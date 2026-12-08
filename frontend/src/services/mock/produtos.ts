@@ -78,6 +78,7 @@ export const mockProdutos: ProdutosService = {
       tipo: n.tipo,
       disponivel: true,
       controlaEstoque: n.controlaEstoque,
+      vaiCozinha: n.vaiCozinha,
       turnos: n.turnos,
       variacoes: n.precos.map((x) => ({
         id: `${id}-${x.tamanhoId ?? 'u'}`,

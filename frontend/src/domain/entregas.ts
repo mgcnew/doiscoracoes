@@ -21,6 +21,8 @@ export interface EntregaResumo {
   hora: string;
   /** ENT-003: pronto de novo depois de uma tentativa (voltou sem entregar). */
   saiuAntes?: boolean;
+  /** PED-004: como o cliente combinou pagar (ex.: "Dinheiro na entrega, troco para 100,00"). */
+  pagamentoCombinado?: string;
 }
 
 export interface Pendencia {

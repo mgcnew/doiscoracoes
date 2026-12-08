@@ -6,6 +6,7 @@ import { criarCategoria, criarProduto } from '../src/catalogo/catalogo.ts';
 import { createDb } from '../src/db/index.ts';
 import { atenderChamado, avisosDasMesas, chamarNaMesa, codigosDasMesas, mesaPublica, pedirPelaMesa, trocarCodigo } from '../src/mesas/mesaQr.ts';
 import { buscarConta } from '../src/pagamentos/pagamentos.ts';
+import { mapaDoSalao, pedirContaDaMesa } from '../src/mesas/salao.ts';
 import { criarPedido, mesas, mudarEtapa, recusarPedido } from '../src/pedidos/pedidos.ts';
 import { limparBanco, testDatabaseUrl } from './db.ts';
 
@@ -133,5 +134,25 @@ describe('QR Code na mesa (MES-001)', () => {
     // Atendido, o cliente pode chamar de novo.
     await chamarNaMesa(db, codigo, 'garcom');
     expect((await avisosDasMesas(db, lucas)).chamados).toHaveLength(2);
+  });
+});
+
+describe('garçom: mesa pediu a conta (MES-002)', () => {
+  it('marca a mesa, manda a pré-conta para a Celark e mostra o total com serviço; pedido novo desfaz a marca', async () => {
+    await criarPedido(db, camila, { canal: 'salao', mesa: 4, itens: [{ quantidade: 2, sabores: [coca] }] }, noite);
+    let m4 = (await mapaDoSalao(db)).find((m) => m.mesa === 4);
+    expect(m4).toMatchObject({ total: 2800, totalComServico: 3080, contaPedida: false });
+
+    await pedirContaDaMesa(db, camila, 4);
+    m4 = (await mapaDoSalao(db)).find((m) => m.mesa === 4);
+    expect(m4?.contaPedida).toBe(true);
+    const pre = await db.selectFrom('impressao').select(['tipo', 'conteudo']).where('tipo', '=', 'pre_conta').executeTakeFirstOrThrow();
+    expect(pre.conteudo).toMatchObject({ onde: 'Mesa 4', totais: [{ rotulo: 'Produtos', valor: 2800 }, { rotulo: 'Serviço (10%)', valor: 280 }, { rotulo: 'Total', valor: 3080 }] });
+
+    // A mesa pediu mais uma coisa: não está mais esperando a conta.
+    await criarPedido(db, camila, { canal: 'salao', mesa: 4, itens: [{ quantidade: 1, sabores: [suco] }] }, noite);
+    expect((await mapaDoSalao(db)).find((m) => m.mesa === 4)?.contaPedida).toBe(false);
+
+    await expect(pedirContaDaMesa(db, camila, 9)).rejects.toThrow(/não tem conta aberta/);
   });
 });

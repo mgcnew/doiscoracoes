@@ -63,8 +63,9 @@ export const mockPedidos: PedidosService = {
       hora: '20h40',
       tempo: 'agora',
       minutos: 0,
-      itens: input.itens.map((i) => ({ q: i.q, nome: i.nome, obs: i.obs || undefined, preco: i.preco, status: 'cozinha' })),
-      pag: input.pagamento ?? (input.tipo === 'mesa' ? 'Paga ao fechar a mesa' : taxa ? `A receber, taxa ${brl(taxa)}` : 'A receber'),
+      itens: input.itens.map((i) => ({ q: i.q, nome: i.nome, obs: i.obs || undefined, preco: i.preco, status: 'cozinha', ...(/coca|guaraná|cerveja|suco|refrigerante|água/i.test(i.nome) && { semCozinha: true }) })),
+      ...(input.pagamentoCombinado && { pagamentoCombinado: input.pagamentoCombinado }),
+      pag: input.pagamento ?? (input.pagamentoCombinado ? `A receber: ${input.pagamentoCombinado}` : input.tipo === 'mesa' ? 'Paga ao fechar a mesa' : taxa ? `A receber, taxa ${brl(taxa)}` : 'A receber'),
       total: subtotal + taxa,
       timeline: [{ hora: '20h40', evento: doQr ? 'Pedido pelo QR da mesa: esperando a equipe confirmar' : doCardapio ? 'Recebido pelo cardápio digital' : input.imprimirComanda ? 'Enviado para preparo, comanda impressa' : 'Enviado para preparo' }],
     };
@@ -83,6 +84,11 @@ export const mockPedidos: PedidosService = {
   },
   async mesas() {
     return MESAS;
+  },
+  // MES-002: no protótipo, a mesa fica amarela; a pré-conta não tem impressora.
+  async pedirConta(mesa) {
+    const m = MESAS.find((x) => x.n === mesa);
+    if (m) m.estado = 'conta';
   },
   async motivosRecusa() {
     return REFUSE_REASONS;

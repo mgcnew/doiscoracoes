@@ -25,7 +25,7 @@ beforeEach(async () => {
   const refeicoes = await criarCategoria(db, dono, { nome: 'Self service' });
   selfService = (await criarProduto(db, dono, { categoriaId: refeicoes.id, nome: 'Self-service', tipo: 'peso', turnos: ['almoco'], precos: [{ tamanhoId: null, centavos: 6990 }] })).id;
   const bebidas = await criarCategoria(db, dono, { nome: 'Bebidas' });
-  coca = (await criarProduto(db, dono, { categoriaId: bebidas.id, nome: 'Coca lata', tipo: 'item', precos: [{ tamanhoId: null, centavos: 600 }] })).id;
+  coca = (await criarProduto(db, dono, { categoriaId: bebidas.id, nome: 'Coca lata', tipo: 'item', vaiCozinha: true, precos: [{ tamanhoId: null, centavos: 600 }] })).id;
 });
 
 const prato = (gramas: number) => ({ quantidade: 1, sabores: [selfService], pesoGramas: gramas });

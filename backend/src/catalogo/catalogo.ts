@@ -48,6 +48,8 @@ export interface ProdutoCatalogo {
   tipo: 'pizza' | 'item' | 'peso';
   disponivel: boolean;
   controlaEstoque: boolean;
+  /** PED-005: aparece na tela da cozinha e na comanda. */
+  vaiCozinha: boolean;
   /** C-12: item de estoque que a venda baixa e quantas unidades (milésimos) por unidade vendida. */
   estoqueItemId: string | null;
   estoqueQuantidade: number;
@@ -104,6 +106,7 @@ export async function montarCatalogo(db: Kysely<Database>, ctx: Contexto): Promi
           tipo: p.tipo,
           disponivel: p.disponivel,
           controlaEstoque: p.controla_estoque,
+          vaiCozinha: p.vai_cozinha,
           estoqueItemId: p.estoque_item_id,
           estoqueQuantidade: p.estoque_quantidade_mil,
           turnos: p.turnos,
@@ -144,6 +147,8 @@ export interface ItemCalculado extends PrecoItem {
   variacoes: string[];
   /** Produto vendido por peso: `unitario` é o preço do quilo. */
   porPeso: boolean;
+  /** PED-005: vai para a tela da cozinha e para a comanda. */
+  vaiCozinha: boolean;
 }
 
 /**
@@ -216,6 +221,7 @@ export async function calcularItem(db: Kysely<Database>, entrada: ItemPedido, in
     descricao: [tamanho ? `${nomes}, ${tamanho}` : nomes, extras].filter(Boolean).join(' + '),
     variacoes: lista.map((l) => l.variacaoId),
     porPeso: primeiro.tipo === 'peso',
+    vaiCozinha: sabores.some((s) => s.vai_cozinha),
   };
 }
 
@@ -255,6 +261,8 @@ export const produtoSchema = z.object({
   descricao: opcional,
   tipo: z.enum(['pizza', 'item', 'peso']),
   controlaEstoque: z.boolean().default(false),
+  /** PED-005: sem valor, liga em tudo menos nas bebidas (categoria com "bebida" no nome). */
+  vaiCozinha: z.boolean().nullish(),
   estoqueItemId: id.nullish(),
   /** Milésimos: 1000 = uma unidade do item por unidade vendida. */
   estoqueQuantidade: z.number().int().positive().default(1000),
@@ -275,7 +283,7 @@ function conferirPrecos(tipo: 'pizza' | 'item' | 'peso', precos: Array<{ tamanho
 
 export async function criarProduto(db: Db, ator: Ator, entrada: z.input<typeof produtoSchema>) {
   exigir(ator, 'pr_preco');
-  const { precos, categoriaId, controlaEstoque, estoqueItemId, estoqueQuantidade, ...d } = produtoSchema.parse(entrada);
+  const { precos, categoriaId, controlaEstoque, vaiCozinha, estoqueItemId, estoqueQuantidade, ...d } = produtoSchema.parse(entrada);
   conferirPrecos(d.tipo, precos);
   return db.transaction().execute(async (trx) => {
     // EST-002: controlar no estoque sem escolher o item cria o item com o nome do produto.
@@ -283,7 +291,14 @@ export async function criarProduto(db: Db, ator: Ator, entrada: z.input<typeof p
     const item = controlaEstoque && !estoqueItemId && d.tipo === 'item' ? await itemDoProduto(trx, ator.id, d.nome, categoria?.nome) : (estoqueItemId ?? null);
     const p = await trx
       .insertInto('produto')
-      .values({ ...d, categoria_id: categoriaId, controla_estoque: controlaEstoque, estoque_item_id: item, estoque_quantidade_mil: estoqueQuantidade })
+      .values({
+        ...d,
+        categoria_id: categoriaId,
+        controla_estoque: controlaEstoque,
+        vai_cozinha: vaiCozinha ?? !(d.tipo !== 'pizza' && /bebida/i.test(categoria?.nome ?? '')),
+        estoque_item_id: item,
+        estoque_quantidade_mil: estoqueQuantidade,
+      })
       .returning('id')
       .executeTakeFirstOrThrow();
     await trx
@@ -302,6 +317,7 @@ export const alteracaoProdutoSchema = z
     nome: texto,
     descricao: opcional,
     controlaEstoque: z.boolean(),
+    vaiCozinha: z.boolean(),
     estoqueItemId: id.nullable(),
     estoqueQuantidade: z.number().int().positive(),
     turnos: z.array(z.enum(['almoco', 'noite'])).min(1),
@@ -332,6 +348,7 @@ export async function alterarProduto(db: Db, ator: Ator, produtoId: string, entr
         ...(d.nome && { nome: d.nome }),
         ...(d.descricao !== undefined && { descricao: d.descricao }),
         ...(d.controlaEstoque !== undefined && { controla_estoque: d.controlaEstoque }),
+        ...(d.vaiCozinha !== undefined && { vai_cozinha: d.vaiCozinha }),
         ...(d.estoqueItemId !== undefined && { estoque_item_id: d.estoqueItemId }),
         ...(d.estoqueQuantidade !== undefined && { estoque_quantidade_mil: d.estoqueQuantidade }),
         ...(d.turnos && { turnos: d.turnos }),

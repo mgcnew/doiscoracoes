@@ -59,7 +59,7 @@ describe('fotos (FOT-001)', () => {
 
   it('a foto do produto vai para o catálogo e abre sem login', async () => {
     const cat = await criarCategoria(db, dono, { nome: 'Bebidas' });
-    const coca = await criarProduto(db, dono, { categoriaId: cat.id, nome: 'Coca-Cola 2 L', tipo: 'item', precos: [{ tamanhoId: null, centavos: 1400 }] });
+    const coca = await criarProduto(db, dono, { categoriaId: cat.id, nome: 'Coca-Cola 2 L', tipo: 'item', vaiCozinha: true, precos: [{ tamanhoId: null, centavos: 1400 }] });
     await expect(trocarFotoDoProduto(db, dir, marcos, coca.id, { conteudo: jpg })).rejects.toMatchObject({ code: 'sem_permissao' });
     const { foto } = await trocarFotoDoProduto(db, dir, dono, coca.id, { conteudo: jpg });
     const catalogo = await montarCatalogo(db, { canal: 'delivery', instante: new Date() });
@@ -74,10 +74,10 @@ describe('fotos (FOT-001)', () => {
 
   it('o cliente vê o entregador a caminho, e o aviso de saída leva a foto dele', async () => {
     const cat = await criarCategoria(db, dono, { nome: 'Bebidas' });
-    const coca = await criarProduto(db, dono, { categoriaId: cat.id, nome: 'Coca-Cola 2 L', tipo: 'item', precos: [{ tamanhoId: null, centavos: 1400 }] });
+    const coca = await criarProduto(db, dono, { categoriaId: cat.id, nome: 'Coca-Cola 2 L', tipo: 'item', vaiCozinha: true, precos: [{ tamanhoId: null, centavos: 1400 }] });
     const { foto } = await trocarFotoDaPessoa(db, dir, marcos, marcos.id, { conteudo: jpg });
     expect((await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.id === marcos.id)?.foto).toBe(foto);
-    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', clienteTelefone: '35998124470', endereco: 'Rua A', taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [coca.id] }] });
+    const p = await criarPedido(db, camila, { canal: 'delivery', pagamentoCombinado: 'Pix na entrega', clienteNome: 'L', clienteTelefone: '35998124470', endereco: 'Rua A', taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [coca.id] }] });
     await db.updateTable('pedido').set({ chave_publica: 'chave-de-teste-1234567' }).where('id', '=', p.id).execute();
     expect((await acompanhar(db, 'chave-de-teste-1234567')).entregador).toBeNull();
     await mudarEtapa(db, camila, p.id, 'pronto');

@@ -141,7 +141,7 @@ describe('para onde vai o dinheiro (seção 5.2)', () => {
   it('meio e destino precisam combinar; dinheiro com o entregador só em pedido despachado', async () => {
     const ref = await mesaDeCem();
     await expect(receberPagamento(db, camila, ref, { chave: chave(), meio: 'credito', valor: 1000, destino: 'caixa' })).rejects.toMatchObject({ code: 'destino_invalido' });
-    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'Luciana', endereco: 'Rua A, 10', taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [coca] }] });
+    const p = await criarPedido(db, camila, { canal: 'delivery', pagamentoCombinado: 'Pix na entrega', clienteNome: 'Luciana', endereco: 'Rua A, 10', taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [coca] }] });
     const refP: RefConta = { tipo: 'pedido', id: p.id };
     await expect(receberPagamento(db, camila, refP, { chave: chave(), meio: 'dinheiro', valor: 2200, destino: 'entregador' })).rejects.toMatchObject({ code: 'sem_entregador' });
     await mudarEtapa(db, camila, p.id, 'pronto');
@@ -157,7 +157,7 @@ describe('taxa de serviço por canal (FIN-068, critério 29)', () => {
   it('só o salão ligado: a mesa recebe serviço e o delivery não', async () => {
     const mesa = await buscarConta(db, await mesaDeCem());
     expect(mesa.devido.servico).toBe(1000);
-    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'Luciana', endereco: 'Rua A, 10', taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [prato] }] });
+    const p = await criarPedido(db, camila, { canal: 'delivery', pagamentoCombinado: 'Pix na entrega', clienteNome: 'Luciana', endereco: 'Rua A, 10', taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [prato] }] });
     expect((await contaDoPedido(db, p.numero)).devido.servico).toBe(0);
     expect(p.servico).toBe(0);
   });

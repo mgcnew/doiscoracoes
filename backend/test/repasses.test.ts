@@ -104,7 +104,7 @@ describe('maquininha (FIN-015, FIN-066)', () => {
 
   it('Pix que o entregador repassou pela maquininha também é recebível', async () => {
     await contas();
-    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'R', taxaEntregaCentavos: 0, itens: [{ quantidade: 1, sabores: [prato] }] });
+    const p = await criarPedido(db, camila, { canal: 'delivery', pagamentoCombinado: 'Pix na entrega', clienteNome: 'L', endereco: 'R', taxaEntregaCentavos: 0, itens: [{ quantidade: 1, sabores: [prato] }] });
     await mudarEtapa(db, camila, p.id, 'pronto');
     await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id });
     await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix' } });
@@ -131,7 +131,7 @@ describe('repasse de serviço e gorjeta (FIN-059, FIN-060)', () => {
   it('serviço em Pix com o entregador só fica disponível depois do repasse dele (critério 16)', async () => {
     const { pendenciasDoEntregador } = await import('../src/entregas/pendencias.ts');
     await definirServicoNoDelivery();
-    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'R', taxaEntregaCentavos: 0, itens: [{ quantidade: 1, sabores: [prato] }] });
+    const p = await criarPedido(db, camila, { canal: 'delivery', pagamentoCombinado: 'Pix na entrega', clienteNome: 'L', endereco: 'R', taxaEntregaCentavos: 0, itens: [{ quantidade: 1, sabores: [prato] }] });
     await mudarEtapa(db, camila, p.id, 'pronto');
     await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id });
     await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix' } });

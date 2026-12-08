@@ -40,6 +40,8 @@ export interface Produto {
   tipo: 'pizza' | 'item' | 'peso';
   disponivel: boolean;
   controlaEstoque: boolean;
+  /** PED-005: aparece na tela da cozinha e na comanda (as bebidas, não). */
+  vaiCozinha?: boolean;
   /** C-12: item de estoque que a venda baixa e quantas unidades (milésimos) por unidade vendida. */
   estoqueItemId?: string | null;
   estoqueQuantidade?: number;
@@ -104,6 +106,8 @@ export interface DadosProduto {
   descricao: string | null;
   turnos: Turno[];
   controlaEstoque: boolean;
+  /** PED-005: vai para a tela da cozinha e para a comanda. */
+  vaiCozinha: boolean;
   estoqueItemId?: string | null;
   /** Milésimos: 1000 = uma unidade do item por venda. */
   estoqueQuantidade?: number;

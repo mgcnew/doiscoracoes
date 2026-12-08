@@ -293,6 +293,10 @@ function EditPanel({
   );
   const [turnos, setTurnos] = useState<Turno[]>(produto?.turnos ?? ['almoco', 'noite']);
   const [estoque, setEstoque] = useState(produto?.controlaEstoque ?? false);
+  // PED-005: produto novo vai para a cozinha, menos as bebidas; o interruptor muda.
+  const ehBebida = (id: string) => /bebida/i.test(catalogo.categorias.find((c) => c.id === id)?.nome ?? '');
+  const [cozinha, setCozinha] = useState(produto?.vaiCozinha ?? !(tipo !== 'pizza' && ehBebida(categoriaId)));
+  const [cozinhaMexida, setCozinhaMexida] = useState(!!produto);
   // C-12: a venda baixa N unidades de um item do estoque (decisão de 03/12/2026).
   const itensEstoque = useLive(services.estoque);
   const [estoqueItem, setEstoqueItem] = useState(produto?.estoqueItemId ?? '');
@@ -323,6 +327,7 @@ function EditPanel({
       descricao: descricao.trim() || null,
       turnos,
       controlaEstoque: estoque,
+      vaiCozinha: cozinha,
       estoqueItemId: estoque ? estoqueItem || null : null,
       estoqueQuantidade: Math.round((estoque && estoqueItem ? (qtd ?? 1) : 1) * 1000),
       ...(tipo !== 'pizza' && { tipo }),
@@ -384,7 +389,11 @@ function EditPanel({
       )}
       {novo && (
         <>
-          <SelectField label="Categoria" value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} options={catalogo.categorias.map((c) => ({ value: c.id, label: c.nome }))} />
+          <SelectField label="Categoria" value={categoriaId} onChange={(e) => {
+            setCategoriaId(e.target.value);
+            // Sem mexer no interruptor, a categoria decide: bebida não vai para a cozinha.
+            if (!cozinhaMexida) setCozinha(!(tipo !== 'pizza' && ehBebida(e.target.value)));
+          }} options={catalogo.categorias.map((c) => ({ value: c.id, label: c.nome }))} />
           <div className="flex flex-col gap-1.5">
             <span className="text-14 font-semibold">Como é vendido</span>
             <Segmented<'pizza' | 'item' | 'peso'>
@@ -451,6 +460,20 @@ function EditPanel({
           })}
         </div>
         <span className="text-13 text-support">Fora destes turnos, some do cardápio digital; a equipe ainda vende, com aviso.</span>
+      </div>
+      <div className="flex items-center justify-between gap-2.5 border-t border-line-2 py-3">
+        <span className="flex flex-col">
+          <span className="text-14 font-semibold">Vai para a cozinha</span>
+          <span className="text-13 text-support">{cozinha ? 'Aparece na tela da cozinha e na comanda impressa' : 'Não aparece na cozinha: sai direto para o garçom ou o balcão (bebidas)'}</span>
+        </span>
+        <Switch
+          checked={cozinha}
+          onChange={(v) => {
+            setCozinha(v);
+            setCozinhaMexida(true);
+          }}
+          label="Vai para a cozinha"
+        />
       </div>
       <div className="flex items-center justify-between gap-2.5 border-t border-line-2 py-3">
         <span className="flex flex-col">

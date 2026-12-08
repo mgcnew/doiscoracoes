@@ -3,7 +3,6 @@ import { Link } from 'react-router';
 import { Button, Card, Icon, LoadingRows, Modal, Radio, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
-import { usePending } from '@/hooks/usePending';
 import { services } from '@/services';
 import type { MinhasEntregas } from '@/services/contracts/entregas';
 import type { EntregaResumo, Periodo } from '@/domain/entregas';
@@ -56,7 +55,6 @@ const MEIOS: Array<{ meio: PayMethod; label: string }> = [
 export function EntregadorPage() {
   const { dados, erro, carregar } = useMinhas();
   const toast = useToast();
-  const pending = usePending();
   const [entregando, setEntregando] = useState<EntregaResumo | null>(null);
   const [meio, setMeio] = useState<PayMethod>('dinheiro');
 
@@ -104,23 +102,30 @@ export function EntregadorPage() {
             <div className="flex flex-col gap-0.5 rounded-12 bg-bg px-3.5 py-3">
               <span className="text-13 text-support">{d.falta > 0 ? 'Receber do cliente' : 'Já pago'}</span>
               <span className="font-display text-28 leading-[1.1] font-semibold">{brlCentavos(d.falta > 0 ? d.falta : d.total)}</span>
+              {/* PED-004: como o cliente combinou pagar, com o troco a levar. */}
+              {d.falta > 0 && d.pagamentoCombinado && <span className="mt-1 text-15 font-semibold text-warn-ink">{d.pagamentoCombinado}</span>}
             </div>
             {open && (
               <>
                 <div className="grid grid-cols-2 gap-2">
-                  <button type="button" onClick={() => pending('Abrir no mapa')} className="flex h-12 items-center justify-center gap-2 rounded-12 border border-field bg-surface font-semibold text-ink">
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.endereco)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex h-12 items-center justify-center gap-2 rounded-12 border border-field bg-surface font-semibold text-ink no-underline"
+                  >
                     <Icon name="local" size={18} />
                     Mapa
-                  </button>
+                  </a>
                   {d.telefone ? (
                     <a href={`tel:${d.telefone}`} className="flex h-12 items-center justify-center gap-2 rounded-12 border border-field bg-surface font-semibold text-ink no-underline">
                       <Icon name="tel" size={18} />
                       Ligar
                     </a>
                   ) : (
-                    <button type="button" onClick={() => pending('Ligar para o cliente')} className="flex h-12 items-center justify-center gap-2 rounded-12 border border-field bg-surface font-semibold text-ink">
+                    <button type="button" disabled className="flex h-12 items-center justify-center gap-2 rounded-12 border border-field bg-bg font-semibold text-meta">
                       <Icon name="tel" size={18} />
-                      Ligar
+                      Sem telefone
                     </button>
                   )}
                 </div>

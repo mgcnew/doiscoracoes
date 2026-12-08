@@ -53,6 +53,7 @@ async function naRua(com: Ator, opcoes: { taxa?: number; descontoEntrega?: { val
   // Desconto na entrega exige permissão de desconto: o proprietário lança.
   const p = await criarPedido(db, opcoes.descontoEntrega ? dono : camila, {
     canal: 'delivery',
+    pagamentoCombinado: 'Dinheiro na entrega',
     clienteNome: 'Luciana',
     endereco: 'Rua A, 10',
     taxaEntregaCentavos: opcoes.taxa ?? 800,
@@ -164,7 +165,7 @@ describe('remuneração (FIN-043, C-Q04)', () => {
 
   it('desconto na entrega exige permissão de desconto', async () => {
     await expect(
-      criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'R', taxaEntregaCentavos: 800, descontoEntrega: { valor: 800, motivo: 'x' }, itens: [{ quantidade: 1, sabores: [produto] }] }),
+      criarPedido(db, camila, { canal: 'delivery', pagamentoCombinado: 'Pix na entrega', clienteNome: 'L', endereco: 'R', taxaEntregaCentavos: 800, descontoEntrega: { valor: 800, motivo: 'x' }, itens: [{ quantidade: 1, sabores: [produto] }] }),
     ).rejects.toMatchObject({ code: 'sem_permissao' });
   });
 
@@ -340,7 +341,7 @@ describe('entrega que não deu certo (ENT-003, FIN-041, FIN-042)', () => {
   });
 
   it('nova taxa só depois de uma tentativa', async () => {
-    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'L', endereco: 'Rua A, 10', taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [produto] }] });
+    const p = await criarPedido(db, camila, { canal: 'delivery', pagamentoCombinado: 'Pix na entrega', clienteNome: 'L', endereco: 'Rua A, 10', taxaEntregaCentavos: 800, itens: [{ quantidade: 1, sabores: [produto] }] });
     await mudarEtapa(db, camila, p.id, 'pronto');
     await expect(mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id, novaTaxa: 800 })).rejects.toMatchObject({ code: 'sem_tentativa' });
   });

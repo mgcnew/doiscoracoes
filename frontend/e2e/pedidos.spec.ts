@@ -25,6 +25,11 @@ test.describe('pedidos', () => {
     await page.getByRole('button', { name: 'Delivery', exact: true }).click();
     await expect(page.getByText('Luciana Moraes, (35) 99812-4470')).toBeVisible();
     await expect(page.getByText('Taxa calculada pela rota: R$ 8,00')).toBeVisible();
+    // PED-004: sem a forma de pagamento combinada, o delivery não sai.
+    await page.getByRole('button', { name: /Enviar para preparo/ }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Escolha como o cliente vai pagar.' }).first()).toBeVisible();
+    await page.getByRole('group', { name: 'Como o cliente vai pagar' }).getByRole('button', { name: 'Dinheiro' }).click();
+    await page.getByLabel('Troco para (opcional)').fill('100,00');
     await page.getByRole('button', { name: /Enviar para preparo/ }).click();
     await expect(page.getByText('#1053 enviado para a cozinha')).toBeVisible();
   });
@@ -136,5 +141,26 @@ test.describe('pedidos', () => {
     await page.getByRole('button', { name: 'Fechar a conta da mesa 7' }).click();
     await expect(page.getByRole('heading', { name: 'Mesa 7 paga' })).toBeVisible();
     await expect(page.getByText(/R\$ 146,50 em dinheiro entrou no caixa/)).toBeVisible();
+  });
+});
+
+test.describe('lote 2 da auditoria', () => {
+  test('garçom: total com serviço, mesa pediu a conta e pedido pronto no mapa (MES-002)', async ({ page }) => {
+    await entrarComo(page, 'paulo', '/mesas');
+    await expect(page.getByRole('button', { name: /Mesa 3, ocupada.*pronto para servir/ })).toBeVisible();
+    await page.getByRole('button', { name: /^Mesa 7, ocupada/ }).click();
+    await expect(page.getByText('Com o serviço')).toBeVisible();
+    await expect(page.getByText('R$ 161,15')).toBeVisible();
+    await page.getByRole('button', { name: 'Mesa pediu a conta' }).click();
+    await expect(page.getByText('Mesa 7 marcada: pediu a conta.')).toBeVisible();
+    await page.getByRole('link', { name: 'Voltar para mesas' }).click();
+    await expect(page.getByRole('button', { name: /Mesa 7, pediu a conta/ })).toBeVisible();
+  });
+
+  test('cozinha: bebidas não aparecem (PED-005)', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/cozinha');
+    await expect(page.getByText('Pizza G quatro queijos')).toBeVisible();
+    await expect(page.getByText('Cerveja 600 ml')).toHaveCount(0);
+    await expect(page.getByText('Suco de laranja')).toHaveCount(0);
   });
 });

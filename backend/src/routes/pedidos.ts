@@ -13,7 +13,6 @@ import {
   cancelarPedido,
   criarPedido,
   historicoDoDia,
-  mesas,
   mudarEtapa,
   parametro,
   pedidosEmAndamento,
@@ -25,6 +24,7 @@ import {
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 import { pode } from '../acesso/permissoes.ts';
 import { semPermissao } from '../erros.ts';
+import { mapaDoSalao, pedirContaDaMesa } from '../mesas/salao.ts';
 
 const idSchema = z.object({ id: z.uuid() });
 const etapaSchema = z.object({
@@ -87,7 +87,13 @@ export function rotasPedidos(app: FastifyInstance, db: Db): void {
     return transferirItem(db, sessaoDe(request).ator, idSchema.parse(request.params).id, itemId, quantidade, paraMesa);
   });
 
-  app.get('/mesas', auth, async () => ({ mesas: await mesas(db) }));
+  app.get('/mesas', auth, async () => ({ mesas: await mapaDoSalao(db) }));
+
+  app.post('/mesas/:mesa/pediu-conta', auth, async (request, reply) => {
+    const { mesa } = z.object({ mesa: z.coerce.number().int() }).parse(request.params);
+    await pedirContaDaMesa(db, sessaoDe(request).ator, mesa);
+    return reply.code(204).send();
+  });
 
   app.post('/mesas/:mesa/transferir', auth, async (request) => {
     const { mesa } = z.object({ mesa: z.coerce.number().int() }).parse(request.params);

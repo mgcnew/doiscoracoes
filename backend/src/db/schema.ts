@@ -90,6 +90,8 @@ export interface ProdutoTable {
   turnos: ColumnType<TurnoVenda[], TurnoVenda[] | undefined, TurnoVenda[]>;
   /** FOT-001: nome do arquivo da foto, na pasta de fotos. */
   foto: ColumnType<string | null, string | null | undefined, string | null>;
+  /** PED-005: aparece na tela da cozinha e na comanda; desligado nas bebidas. */
+  vai_cozinha: Generated<boolean>;
   ordem: Generated<number>;
   ativo: Generated<boolean>;
   criado_em: ColumnType<Date, never, never>;
@@ -185,6 +187,9 @@ export interface ComandaTable {
   servico_removido_em: Date | null;
   servico_removido_por: string | null;
   servico_removido_motivo: string | null;
+  /** MES-002: o garçom marcou que a mesa pediu a conta; volta a vazio com pedido novo. */
+  conta_pedida_em: ColumnType<Date | null, Date | null | undefined, Date | null>;
+  conta_pedida_por: ColumnType<string | null, string | null | undefined, string | null>;
   /** PRC-005: desconto na conta toda, em R$ (centavos) ou % (centésimos de ponto). */
   desconto_tipo: 'valor' | 'percentual' | null;
   desconto_valor: number | null;
@@ -265,6 +270,8 @@ export interface PedidoItemTable {
   produto_id: ColumnType<string | null, string | null | undefined, string | null>;
   /** Comida por peso: o peso pesado, em gramas; o valor unitário já é peso × preço do quilo. */
   peso_gramas: ColumnType<number | null, number | null | undefined, number | null>;
+  /** PED-005: o que valia no produto na hora da venda. */
+  vai_cozinha: Generated<boolean>;
 }
 
 export interface PedidoEventoTable {
@@ -686,7 +693,7 @@ export interface ClienteEnderecoTable {
 }
 
 export type EventoAviso = 'confirmado' | 'pronto' | 'saiu' | 'recusado' | 'cancelado' | 'alterado';
-export type TipoComanda = 'novo' | 'acrescimo' | 'cancelamento' | 'mudanca_mesa' | 'alteracao';
+export type TipoComanda = 'novo' | 'acrescimo' | 'cancelamento' | 'mudanca_mesa' | 'alteracao' | 'pre_conta';
 
 export interface ImpressaoTable {
   id: Generated<string>;

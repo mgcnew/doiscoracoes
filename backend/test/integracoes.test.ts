@@ -32,14 +32,14 @@ beforeEach(async () => {
   camila = await carregarAtor(db, (await criarPessoa(db, dono, { nome: 'Camila', cargo: 'Atendente', perfil: 'atendente' })).pessoa.id);
   marcos = await carregarAtor(db, (await criarPessoa(db, dono, { nome: 'Marcos', cargo: 'Entregador', perfil: 'entregador' })).pessoa.id);
   const cat = await criarCategoria(db, dono, { nome: 'Bebidas' });
-  coca = (await criarProduto(db, dono, { categoriaId: cat.id, nome: 'Coca-Cola 2 L', tipo: 'item', precos: [{ tamanhoId: null, centavos: 1400 }] })).id;
+  coca = (await criarProduto(db, dono, { categoriaId: cat.id, nome: 'Coca-Cola 2 L', tipo: 'item', vaiCozinha: true, precos: [{ tamanhoId: null, centavos: 1400 }] })).id;
   await definirRegraDeEntrega(db, dono, REGRA);
   await definirHorarios(db, dono, { turnos: [{ id: 'noite', nome: 'Noite', inicio: '18:00', fim: '23:30' }], dias: { '3': ['noite'] }, especiais: [] });
   await db.updateTable('parametro').set({ valor: 'false' }).where('chave', '=', 'cardapio_confirmacao_automatica').execute();
 });
 
 const coca1 = [{ quantidade: 1, sabores: [] as string[] }];
-const delivery = (extra: Record<string, unknown> = {}) => ({ canal: 'delivery' as const, clienteNome: 'Luciana', endereco: 'Rua A, 10', itens: coca1.map((i) => ({ ...i, sabores: [coca] })), ...extra });
+const delivery = (extra: Record<string, unknown> = {}) => ({ canal: 'delivery' as const, pagamentoCombinado: 'Pix na entrega', clienteNome: 'Luciana', endereco: 'Rua A, 10', itens: coca1.map((i) => ({ ...i, sabores: [coca] })), ...extra });
 
 describe('endereço com CEP e cidades atendidas (CLI-004)', () => {
   it('ViaCEP preenche; se falhar, BrasilAPI; CEP inexistente devolve nada; a resposta fica guardada', async () => {

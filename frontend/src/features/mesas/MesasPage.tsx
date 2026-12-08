@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button, Card, ErrorState, Icon, IconButton, LoadingRows, Modal, SelectField, Stepper, TextField, buttonClasses, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
@@ -33,6 +33,13 @@ export function MesasPage() {
 function MesasPageConteudo() {
   const load = useCallback(() => services.pedidos.mesas(), []);
   const res = useResource(load);
+  // O mapa acompanha os pedidos: pronto para servir, pediu a conta e total com serviço.
+  const orders = useOrders();
+  const { reload } = res;
+  useEffect(() => {
+    if (!services.auth.demo) reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders]);
   if (res.status === 'loading') return <Page className="max-w-[960px]"><Card className="esqueleto-atrasado p-5"><LoadingRows label="Carregando mesas" /></Card></Page>;
   if (res.status === 'error') return <Page className="max-w-[960px]"><ErrorState title="As mesas não carregaram" onRetry={res.reload} /></Page>;
   return <MapaMesas mesas={res.data} />;
@@ -56,6 +63,10 @@ function MapaMesas({ mesas }: { mesas: Mesa[] }) {
         <Legend cls="border-[#9DB8E0] bg-info-bg" label="Ocupada" />
         <Legend cls="border-field bg-surface" label="Livre" />
         <Legend cls="border-[#E0B66A] bg-warn-bg" label="Pediu a conta" />
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden className="rounded-full bg-ok px-1.5 text-11 font-bold text-white">Pronto</span>
+          para servir
+        </span>
       </div>
       <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
         {mesas.map((m) => {
@@ -63,27 +74,37 @@ function MapaMesas({ mesas }: { mesas: Mesa[] }) {
           const daComanda = services.auth.demo ? [] : pedidosDaMesa(orders, m.n);
           const order = services.auth.demo ? orders.find((o) => o.mesa === m.n && o.stage !== 'concluido' && o.stage !== 'recusado') : daComanda[0];
           const estado = !services.auth.demo
-            ? daComanda.length ? 'ocupada' : 'livre'
+            ? daComanda.length ? (m.estado === 'conta' ? 'conta' : 'ocupada') : 'livre'
             : order ? (m.estado === 'conta' ? 'conta' : 'ocupada') : m.pedidoId && orders.some((o) => o.id === m.pedidoId) ? 'livre' : m.estado;
           const total = !services.auth.demo ? daComanda.reduce((t, o) => t + o.total, 0) : order ? order.total : m.total;
-          const info = estado === 'livre' ? 'Livre' : estado === 'conta' ? `Conta ${brl(total ?? 0)}` : brl(total ?? 0);
+          // MES-002 (b): o total com serviço é o que a conta cobra; o mapa mostra os dois.
+          const comServico = m.totalComServico ?? total;
+          // UX-34: pedido pronto na cozinha esperando o garçom levar.
+          const prontos = services.auth.demo ? (m.prontos ?? 0) : daComanda.filter((o) => o.stage === 'pronto').length;
+          const info = estado === 'livre' ? 'Livre' : estado === 'conta' ? `Conta ${brl(comServico ?? 0)}` : brl(total ?? 0);
           return (
             <button
               key={m.n}
               type="button"
-              aria-label={`Mesa ${m.n}, ${estado === 'livre' ? 'livre' : estado === 'conta' ? 'pediu a conta' : 'ocupada, ' + brl(total ?? 0)}`}
+              aria-label={`Mesa ${m.n}, ${estado === 'livre' ? 'livre' : estado === 'conta' ? 'pediu a conta, ' + brl(comServico ?? 0) : 'ocupada, ' + brl(total ?? 0)}${prontos ? ', pronto para servir' : ''}`}
               onClick={() => {
                 if (order) navigate(`/mesas/${m.n}`);
                 else if (estado === 'livre') navigate(`/pedidos/novo?mesa=${m.n}`);
                 else toast.show({ message: `Mesa ${m.n}: o design não detalha os itens desta mesa.`, actionLabel: 'Ok' });
               }}
               className={cx(
-                'flex min-h-[88px] flex-col items-center justify-center gap-0.5 rounded-16',
+                'relative flex min-h-[88px] flex-col items-center justify-center gap-0.5 rounded-16',
                 estado === 'livre' ? 'border border-field bg-surface text-body' : estado === 'conta' ? 'border-[1.5px] border-[#E0B66A] bg-warn-bg text-warn-ink' : 'border-[1.5px] border-[#9DB8E0] bg-info-bg text-info-ink',
               )}
             >
               <strong className="font-display text-24 font-semibold">{m.n}</strong>
               <span className="text-12 font-semibold">{info}</span>
+              {estado === 'ocupada' && comServico && comServico !== total ? <span aria-hidden className="text-11 opacity-80">{brl(comServico)} c/ serviço</span> : null}
+              {prontos > 0 && (
+                <span aria-hidden className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-ok px-2 py-0.5 text-11 font-bold whitespace-nowrap text-white">
+                  Pronto
+                </span>
+              )}
             </button>
           );
         })}
@@ -112,7 +133,10 @@ export function MesaPage() {
   const catalogo = useResource(loadCatalogo).data;
   // As mesas do salão vêm das Configurações (não são sempre 12).
   const loadMesas = useCallback(() => services.pedidos.mesas(), []);
-  const numeros = (useResource(loadMesas).data ?? []).map((m) => m.n);
+  const mapa = useResource(loadMesas);
+  const numeros = (mapa.data ?? []).map((m) => m.n);
+  const estaMesa = mapa.data?.find((m) => m.n === Number(n));
+  const [pedindoConta, setPedindoConta] = useState(false);
   const acabou = useAcabou();
   const user = useUser();
   const navigate = useNavigate();
@@ -286,10 +310,19 @@ export function MesaPage() {
               <IconButton icon="fechar" size={40} iconSize={16} className="rounded-10 text-body" label={`Remover ${e.nome}`} onClick={() => setExtra(extra.filter((_, j) => j !== i))} />
             </div>
           ))}
-          <div className="flex justify-between py-3">
-            <strong className="font-semibold">Total da mesa</strong>
+          <div className="flex justify-between pt-3">
+            <strong className="font-semibold">Total dos itens</strong>
             <strong className="font-display text-22 font-semibold">{brl((services.auth.demo ? order.total : daComanda.reduce((t, o) => t + o.total, 0)) + sumNew)}</strong>
           </div>
+          {/* MES-002 (b): o que a conta cobra, com a taxa de serviço; é o que o garçom fala ao cliente. */}
+          {estaMesa?.totalComServico !== undefined && estaMesa.totalComServico !== estaMesa.total ? (
+            <div className="flex justify-between pb-3 text-15">
+              <span className="text-body">Com o serviço</span>
+              <strong className="font-semibold">{brl(estaMesa.totalComServico)}</strong>
+            </div>
+          ) : (
+            <div className="pb-3" />
+          )}
         </section>
         <button
           type="button"
@@ -299,9 +332,31 @@ export function MesaPage() {
           <Icon name="novo" size={20} />
           Adicionar itens
         </button>
-        <Link to={`/pedidos/${order.id}/pagamento`} className={buttonClasses('secondary', 'md', true, 'h-12')}>
-          Mesa pediu a conta
-        </Link>
+        {/* MES-002 (a): marca a mesa e a pré-conta sai na Celark do caixa; receber fica com quem pode. */}
+        <button
+          type="button"
+          disabled={pedindoConta}
+          onClick={async () => {
+            setPedindoConta(true);
+            try {
+              await services.pedidos.pedirConta(Number(n));
+              mapa.reload();
+              toast.show({ message: services.auth.demo ? `Mesa ${n} marcada: pediu a conta.` : `Mesa ${n} marcada: a pré-conta saiu na impressora do caixa.` });
+            } catch (e) {
+              toast.show({ message: e instanceof Error ? e.message : 'Não foi possível marcar a mesa.' });
+            } finally {
+              setPedindoConta(false);
+            }
+          }}
+          className={buttonClasses('secondary', 'md', true, 'h-12')}
+        >
+          {estaMesa?.estado === 'conta' ? 'Imprimir a pré-conta de novo' : 'Mesa pediu a conta'}
+        </button>
+        {tem(user, 'cx_proprio') && (
+          <Link to={`/pedidos/${order.id}/pagamento`} className={buttonClasses('quiet', 'md', true, 'h-12')}>
+            Receber pagamento
+          </Link>
+        )}
         {podeCancelar && (
           <button type="button" onClick={() => setMudando(true)} className={buttonClasses('quiet', 'md', true, 'h-12')}>
             Mudar de mesa

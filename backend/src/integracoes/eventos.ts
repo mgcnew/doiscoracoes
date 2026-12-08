@@ -13,10 +13,12 @@ export interface ConteudoComanda {
   onde: string;
   cliente: string | null;
   hora: string;
-  itens: Array<{ quantidade: number; descricao: string; observacao: string | null }>;
+  itens: Array<{ quantidade: number; descricao: string; observacao: string | null; /** Pré-conta: valor da linha, em centavos. */ total?: number }>;
   observacao: string | null;
   /** Cancelamento ou mudança de mesa: o que aconteceu. */
   aviso: string | null;
+  /** MES-002: pré-conta da mesa, com produtos, serviço e total (centavos). */
+  totais?: Array<{ rotulo: string; valor: number }>;
 }
 
 const hora = (d: Date) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(d).replace(':', 'h');
@@ -40,8 +42,9 @@ export async function registrarComanda(
         .selectFrom('pedido_item')
         .select(['quantidade', 'quantidade_cancelada', 'descricao', 'observacao'])
         .where('pedido_id', '=', pedidoId)
-        // Prato pesado já está servido: não vai para a cozinha.
+        // Prato pesado já está servido, e o que não vai para a cozinha (PED-005, bebidas) fica de fora.
         .where('peso_gramas', 'is', null)
+        .where('vai_cozinha', '=', true)
         .orderBy('ordem')
         .execute()
     )

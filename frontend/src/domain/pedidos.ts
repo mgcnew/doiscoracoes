@@ -21,7 +21,12 @@ export interface OrderItem {
   cancelados?: number;
   /** Comida por peso: gramas pesadas (o prato não vai para a cozinha). */
   pesoGramas?: number;
+  /** PED-005: produto que não vai para a cozinha (bebidas). */
+  semCozinha?: boolean;
 }
+
+/** O que aparece na tela da cozinha: nem prato pesado, nem o que não vai para a cozinha (PED-005). */
+export const vaiParaCozinha = (i: Pick<OrderItem, 'pesoGramas' | 'semCozinha'>) => !i.pesoGramas && !i.semCozinha;
 
 export interface TimelineEvent {
   hora: string;
@@ -167,7 +172,12 @@ export const isLate = (o: Order, limite = COZINHA_ATRASO_MIN) => (o.minutos ?? 0
 export interface Mesa {
   n: number;
   estado: 'livre' | 'ocupada' | 'conta';
+  /** Total dos itens. */
   total?: number;
+  /** MES-002 (b): o total com a taxa de serviço, como a conta cobra. */
+  totalComServico?: number;
+  /** Pedidos da mesa prontos para servir. */
+  prontos?: number;
   pedidoId?: number;
 }
 

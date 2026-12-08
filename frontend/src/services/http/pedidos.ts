@@ -35,7 +35,7 @@ interface PedidoApi {
   preparoEm: string | null;
   prontoEm: string | null;
   saiuEm: string | null;
-  itens: Array<{ id: string; quantidade: number; quantidadeCancelada: number; descricao: string; unitario: number; desconto: number; observacao: string | null; total: number; pesoGramas?: number | null }>;
+  itens: Array<{ id: string; quantidade: number; quantidadeCancelada: number; descricao: string; unitario: number; desconto: number; observacao: string | null; total: number; pesoGramas?: number | null; vaiCozinha?: boolean }>;
   alteradoEm: string | null;
   eventos: Array<{ em: string; evento: string; autor: string | null }>;
 }
@@ -99,6 +99,7 @@ export function paraOrder(p: PedidoApi): Order {
         itemId: i.id,
         cancelados: i.quantidadeCancelada,
         ...(i.pesoGramas && { pesoGramas: i.pesoGramas }),
+        ...(i.vaiCozinha === false && { semCozinha: true }),
       })),
     ...(p.alteradoEm && { alterado: true }),
     pag: situacaoDoPagamento(p),
@@ -263,6 +264,7 @@ export const httpPedidos: PedidosService = {
       taxaEntregaCentavos: input.tipo === 'delivery' ? Math.round((input.cliente?.taxa ?? 0) * 100) : null,
       taxaEntregaMotivo: input.tipo === 'delivery' ? input.cliente?.motivoTaxa || null : null,
       descontoEntrega: input.tipo === 'delivery' && input.cliente?.descontoEntrega ? { valor: Math.round(input.cliente.descontoEntrega.valor * 100), motivo: input.cliente.descontoEntrega.motivo } : null,
+      pagamentoCombinado: input.tipo === 'delivery' ? input.pagamentoCombinado || null : null,
       itens: input.itens.map((i) => itemApi(i.ref, i.q, i.obs, i.item, i.pesoGramas)),
       ...(input.liberarBloqueio && { liberarBloqueio: { motivo: input.liberarBloqueio } }),
     });
@@ -301,8 +303,23 @@ export const httpPedidos: PedidosService = {
     return { pedidos: lista, totalNoDia: lista.length };
   },
   async mesas() {
-    const { mesas } = await api<{ mesas: Array<{ mesa: number; comandaId: string | null; total: number; pedidos: number[] }> }>('GET', '/mesas');
-    return mesas.map<Mesa>((m) => (m.comandaId ? { n: m.mesa, estado: 'ocupada', total: m.total / 100, ...(m.pedidos[0] && { pedidoId: m.pedidos[0] }) } : { n: m.mesa, estado: 'livre' }));
+    const { mesas } = await api<{ mesas: Array<{ mesa: number; comandaId: string | null; total: number; totalComServico?: number; contaPedida?: boolean; prontos?: number; pedidos: number[] }> }>('GET', '/mesas');
+    return mesas.map<Mesa>((m) =>
+      m.comandaId
+        ? {
+            n: m.mesa,
+            estado: m.contaPedida ? 'conta' : 'ocupada',
+            total: m.total / 100,
+            totalComServico: (m.totalComServico ?? m.total) / 100,
+            ...(m.prontos && { prontos: m.prontos }),
+            ...(m.pedidos[0] && { pedidoId: m.pedidos[0] }),
+          }
+        : { n: m.mesa, estado: 'livre' },
+    );
+  },
+  async pedirConta(mesa) {
+    await api('POST', `/mesas/${mesa}/pediu-conta`);
+    await recarregar();
   },
   async motivosRecusa() {
     return (await api<{ motivos: string[] }>('GET', '/pedidos/motivos-recusa')).motivos;

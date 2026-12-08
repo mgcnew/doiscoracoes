@@ -9,6 +9,7 @@ interface EntregaApi {
   id: string;
   numero: number;
   etapa: EntregaResumo['etapa'];
+  pagamentoCombinado?: string | null;
   cliente: string | null;
   telefone: string | null;
   endereco: string | null;
@@ -65,6 +66,7 @@ const entrega = (e: EntregaApi): EntregaResumo => ({
   remuneracao: e.remuneracao,
   hora: e.encerradoEm && e.etapa === 'concluido' ? `entregue ${hora(e.encerradoEm)}` : e.saiuEm ? `saiu ${hora(e.saiuEm)}` : '',
   saiuAntes: e.etapa === 'pronto' && !!e.saiuEm,
+  ...(e.pagamentoCombinado && { pagamentoCombinado: e.pagamentoCombinado }),
 });
 
 const periodo = (p: PeriodoApi): Periodo => ({

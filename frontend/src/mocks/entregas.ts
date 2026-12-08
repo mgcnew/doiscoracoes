@@ -6,13 +6,15 @@ const entrega = (numero: number, etapa: EntregaResumo['etapa'], cliente: string,
   numero,
   etapa,
   cliente,
-  telefone: null,
+  telefone: '(35) 99812-4470',
   endereco,
   total: produtos + 800,
   falta: pago ? 0 : produtos + 800,
   taxaEntrega: 800,
   remuneracao: 800,
   hora,
+  // PED-004: o combinado com o cliente, que o entregador vê no cartão.
+  ...(!pago && { pagamentoCombinado: numero === 1047 ? 'Dinheiro na entrega, troco para 150,00' : 'Dinheiro na entrega' }),
 });
 
 const periodo = (id: string, desde: string, entregas: EntregaResumo[], antes: number): Periodo => ({

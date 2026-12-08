@@ -492,3 +492,29 @@ Em lotes, do mais barato e urgente ao mais trabalhoso. Os lotes 1 e 2 cabem ante
 - UX-59, UX-64 e UX-70 (buscas e atalhos);
 - UX-67 (depende de confirmar se os proprietários ficam mesmo fora de Funcionários);
 - UX-68 (abas acima do título em Produtos, que pede reorganizar os cabeçalhos das três abas).
+
+### Lote 2, entregue em 08/12/2026
+
+- **PED-004 (UX-03).**
+  - O delivery lançado pela equipe só sai com a forma de pagamento combinada; a regra vale no servidor e na tela. No Novo pedido, a pergunta "Como o cliente vai pagar" tem Dinheiro, Pix, Crédito, Débito e Vale, e "Troco para", opcional, no dinheiro.
+  - O troco menor que o total é recusado.
+  - O pedido guarda o combinado na linha do tempo.
+  - No celular do entregador, o cartão mostra o combinado ("Dinheiro na entrega, troco para 150,00") logo abaixo do valor a receber.
+- **PED-005 (UX-39).**
+  - Cada produto tem "Vai para a cozinha", desligado por padrão nas bebidas: os produtos de categorias com "bebida" no nome foram desligados na migração, e os novos seguem a categoria até alguém mexer no interruptor.
+  - O item do pedido guarda o que valia na hora da venda.
+  - A tela da cozinha e as comandas impressas (novo, acréscimo, cancelamento e observação) deixam esses itens de fora.
+  - Um pedido só com eles entra pronto, sem comanda.
+- **MES-002 (UX-34, UX-35 e UX-36).**
+  - "Mesa pediu a conta" marca a mesa (amarela no mapa, que também acende pelo pedido de conta do QR) e manda a **pré-conta** para a fila da Celark do caixa, com itens, produtos, serviço, total e, se houver, o já pago e o que falta.
+  - Um pedido novo na mesa desfaz a marca.
+  - "Receber pagamento" aparece na mesa só para quem tem a permissão do caixa.
+  - Na mesa aberta: "Total dos itens" e "Com o serviço".
+  - No mapa: o total com serviço e o selo **Pronto** na mesa com pedido pronto esperando o garçom.
+  - O mapa acompanha os pedidos ao vivo.
+- **UX-40.** A cozinha toca a campainha quando entra pedido novo e tem um botão "Som ligado / Som desligado", guardado no aparelho.
+- **EST-12 (UX-13).** Com o código certo, a pessoa entra direto na tela inicial, com o aviso "Bom trabalho, Rafael.".
+- **Achado novo, corrigido junto (UX-84):** o botão **Mapa** do celular do entregador nunca abriu o mapa; mostrava "ainda não disponível no protótipo" mesmo com o servidor. Agora abre o endereço no Google Maps. Sem telefone do cliente, o botão "Ligar" aparece apagado, como "Sem telefone".
+- **Saiu do plano:** a UX-49 (o entregador avisar um problema pelo celular), pela decisão D-03 (ENT-004).
+
+**Para valer com o servidor:** reconstruir a API (`docker compose up -d --build api`). Ela roda as migrações 0032 (vai para a cozinha) e 0033 (mesa pediu a conta) ao subir.

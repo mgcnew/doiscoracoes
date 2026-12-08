@@ -1,7 +1,9 @@
 /** Pedidos fictícios do Claude Design (sábado 28/11, 20h40). */
 import type { HistoryEntry, Mesa, Order, OrderItem } from '@/domain/pedidos';
 
-const I = (q: number, nome: string, obs?: string, preco?: number, status?: OrderItem['status']): OrderItem => ({ q, nome, obs, preco, status });
+// PED-005: bebidas não vão para a cozinha.
+const BEBIDA = /coca|guaraná|cerveja|suco|refrigerante|água/i;
+const I = (q: number, nome: string, obs?: string, preco?: number, status?: OrderItem['status']): OrderItem => ({ q, nome, obs, preco, status, ...(BEBIDA.test(nome) && { semCozinha: true }) });
 
 /** Pedidos em andamento (quadro do salão e da cozinha). */
 export const LIVE_ORDERS: Order[] = [
@@ -55,5 +57,6 @@ export const MESAS: Mesa[] = Array.from({ length: 12 }, (_, i) => {
     7: { estado: 'ocupada', total: 146.5, pedidoId: 1049 },
     9: { estado: 'conta', total: 212.3 },
   };
-  return map[n] ? { n, ...map[n] } : { n, estado: 'livre' as const };
+  // 10% de serviço; a mesa 3 tem um pedido pronto para servir.
+  return map[n] ? { n, ...map[n], totalComServico: Math.round(map[n].total * 110) / 100, ...(n === 3 && { prontos: 1 }) } : { n, estado: 'livre' as const };
 });

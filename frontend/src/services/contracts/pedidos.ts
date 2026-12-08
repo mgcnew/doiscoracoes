@@ -32,6 +32,8 @@ export interface NewOrderInput {
   /** Pedidos do cardápio digital e do QR da mesa (MES-001) entram aguardando confirmação. */
   origem?: 'salao' | 'cardapio' | 'mesa';
   pagamento?: string;
+  /** PED-004: como o cliente vai pagar o delivery (ex.: "Dinheiro na entrega, troco para 100,00"). */
+  pagamentoCombinado?: string;
 }
 
 /**
@@ -57,6 +59,8 @@ export interface PedidosService {
   history(): Promise<HistoricoDia>;
   /** Mapa do salão (tela do garçom). */
   mesas(): Promise<Mesa[]>;
+  /** MES-002: o garçom marca que a mesa pediu a conta; a pré-conta sai na Celark do caixa. */
+  pedirConta(mesa: number): Promise<void>;
   motivosRecusa(): Promise<string[]>;
   /** FIN-048: o delivery voltou entregue; o que faltava, com como o cliente pagou (null se já estava pago). */
   entregue(id: number, pagamento: { chave: string; meio: PayMethod } | null): Promise<void>;

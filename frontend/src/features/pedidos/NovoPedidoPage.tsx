@@ -96,6 +96,9 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const [descontoModo, setDescontoModo] = useState<'nenhum' | 'gratis' | 'valor'>('nenhum');
   const [descontoTexto, setDescontoTexto] = useState('');
   const [descontoMotivo, setDescontoMotivo] = useState('');
+  // PED-004: no delivery, como o cliente vai pagar é obrigatório; o entregador vê, com o troco.
+  const [formaPag, setFormaPag] = useState('');
+  const [trocoPara, setTrocoPara] = useState('');
   // C-Q14: consumo de funcionário é balcão para ele, lançado por quem dá desconto (decisão de 03/12/2026).
   const [funcionarios, setFuncionarios] = useState<Array<{ id: string; nome: string }> | null>(null);
   const [consumoDe, setConsumoDe] = useState('');
@@ -225,6 +228,8 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const count = cart.reduce((s, c) => s + c.q, 0);
   const empty = cart.length === 0;
   const bloqueado = type === 'delivery' && !!achado?.bloqueio;
+  const troco = formaPag === 'Dinheiro' ? (parseBRL(trocoPara) ?? null) : null;
+  const combinado = formaPag ? `${formaPag} na entrega${troco ? `, troco para ${brl(troco).replace('R$', '').trim()}` : ''}` : '';
   const where = acrescentarA ? `Acréscimo ao pedido #${acrescentarA}` : type === 'mesa' ? `Mesa ${mesa}` : type === 'balcao' ? `Balcão, ${chamarPor || 'sem nome'}` : `Delivery, ${cliente.nome}`;
 
   const itensDoCarrinho = () =>
@@ -250,6 +255,8 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
       return;
     }
     if (type === 'delivery' && (!cliente.nome.trim() || !cliente.endereco.trim())) return setErro('Informe o nome do cliente e o endereço.');
+    if (type === 'delivery' && !formaPag) return setErro('Escolha como o cliente vai pagar.');
+    if (type === 'delivery' && formaPag === 'Dinheiro' && troco !== null && troco < subtotal + fee - descontoFrete) return setErro('O troco é para um valor menor que o total do pedido.');
     if (descontoFrete > 0 && !descontoMotivo.trim()) return setErro('Informe o motivo do desconto na entrega.');
     if (bloqueado && !liberacao.trim()) return setErro(user.profile === 'proprietario' ? 'Cliente bloqueado: informe o motivo para liberar este pedido.' : 'Cliente bloqueado: só um proprietário libera o pedido.');
     setErro('');
@@ -263,6 +270,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), ...(novoEndereco && cliente.endereco === montarEndereco(novoEndereco.campos) && { cidade: novoEndereco.campos.cidade.trim() || undefined, rotulo: novoEndereco.rotulo }), taxa: fee, motivoTaxa: motivoTaxa.trim() || undefined, ...(descontoFrete > 0 && { descontoEntrega: { valor: descontoFrete, motivo: descontoMotivo.trim() } }) } : undefined,
         itens: itensDoCarrinho(),
         imprimirComanda: print,
+        ...(type === 'delivery' && { pagamentoCombinado: combinado }),
         ...(bloqueado && liberacao.trim() && { liberarBloqueio: liberacao.trim() }),
       });
       setSent(order);
@@ -516,6 +524,24 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         )}
       </div>
       )}
+      {type === 'delivery' && !acrescentarA && (
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-line bg-surface px-4 py-3 md:px-5">
+          <span className={cx('w-full text-14 font-semibold', !formaPag && 'text-wine')}>Como o cliente vai pagar{!formaPag && ' (obrigatório)'}</span>
+          <Chips
+            label="Como o cliente vai pagar"
+            value={formaPag}
+            onChange={setFormaPag}
+            options={[
+              { value: 'Dinheiro', label: 'Dinheiro' },
+              { value: 'Pix', label: 'Pix' },
+              { value: 'Cartão de crédito', label: 'Crédito' },
+              { value: 'Cartão de débito', label: 'Débito' },
+              { value: 'Vale-refeição', label: 'Vale' },
+            ]}
+          />
+          {formaPag === 'Dinheiro' && <MoneyField label="Troco para (opcional)" value={trocoPara} placeholder="100,00" onChange={(e) => setTrocoPara(e.target.value)} wrapperClassName="w-[170px]" />}
+        </div>
+      )}
 
       <div className="flex flex-1 flex-col md:min-h-[360px] md:flex-row md:overflow-hidden">
         <section aria-label="Produtos" className="flex min-w-0 flex-1 flex-col gap-3 px-4 py-4 md:overflow-y-auto md:pr-4 md:pl-5">
@@ -721,7 +747,12 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
 
       {/* Num portal: a animação de entrada da tela prenderia o "fixed" dentro dela. */}
       {!empty && createPortal(
-        <div className="fixed inset-x-0 bottom-[84px] z-20 flex items-center gap-2 border-t border-line bg-surface px-4 py-2.5 md:hidden">
+        <div className="fixed inset-x-0 bottom-[84px] z-20 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-2.5 md:hidden">
+          {erro && (
+            <span role="alert" className="w-full text-13 font-medium text-bad-ink">
+              {erro}
+            </span>
+          )}
           <a href="#comanda" className="flex min-w-0 flex-1 flex-col text-ink no-underline">
             <span className="text-13 text-meta">
               {count} {count === 1 ? 'item' : 'itens'} · ver comanda
@@ -816,6 +847,8 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                 setSent(null);
                 setCart([]);
                 setEditing('');
+                setFormaPag('');
+                setTrocoPara('');
                 // A janela devolve o foco a quem a abriu; no computador, o próximo pedido começa na busca.
                 if (temTeclado()) setTimeout(() => buscaRef.current?.focus());
               }}

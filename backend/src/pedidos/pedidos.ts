@@ -55,6 +55,8 @@ export const novoPedidoSchema = z
     /** C-Q04: desconto ou frete grátis na taxa cobrada; a remuneração continua pela taxa calculada. */
     descontoEntrega: z.object({ valor: z.number().int().positive(), motivo: texto }).nullish(),
     observacao: opcional,
+    /** PED-004: como o cliente combinou pagar (ex.: "Dinheiro na entrega, troco para 100,00"); obrigatório no delivery. */
+    pagamentoCombinado: z.string().trim().min(1).max(120).nullish(),
     /** C-Q14: pedido de balcão que o funcionário leva; vira débito dele pelo preço do cardápio. */
     consumoFuncionarioId: z.uuid().nullish(),
     /** CLI-003: um proprietário libera só este pedido de cliente bloqueado, com motivo. */
@@ -63,6 +65,8 @@ export const novoPedidoSchema = z
   })
   .refine((p) => (p.canal === 'salao') === (p.mesa != null), { message: 'Pedido do salão tem mesa; os outros não', path: ['mesa'] })
   .refine((p) => p.canal !== 'delivery' || (p.clienteNome && p.endereco), { message: 'Delivery precisa do nome do cliente e do endereço', path: ['endereco'] })
+  .refine((p) => p.canal !== 'delivery' || p.pagamentoCombinado, { message: 'Delivery precisa da forma de pagamento combinada com o cliente', path: ['pagamentoCombinado'] })
+  .refine((p) => !p.pagamentoCombinado || p.canal === 'delivery' || p.canal === 'retirada', { message: 'Só delivery e retirada têm pagamento combinado', path: ['pagamentoCombinado'] })
   .refine((p) => !p.consumoFuncionarioId || p.canal === 'balcao', { message: 'Consumo de funcionário é pedido de balcão', path: ['consumoFuncionarioId'] })
   .refine((p) => p.canal === 'delivery' || !p.taxaEntregaCentavos, { message: 'Só delivery tem taxa de entrega', path: ['taxaEntregaCentavos'] });
 export type NovoPedido = z.input<typeof novoPedidoSchema>;
@@ -77,6 +81,8 @@ export interface ItemDoPedido {
   descricao: string;
   /** Comida por peso: gramas pesadas (o prato não vai para a cozinha). */
   pesoGramas: number | null;
+  /** PED-005: aparece na tela da cozinha (as bebidas, não). */
+  vaiCozinha: boolean;
   unitario: number;
   desconto: number;
   descontoMotivo: string | null;
@@ -172,6 +178,7 @@ async function detalhar(db: Kysely<Database>, filtro: (q: ReturnType<typeof base
         quantidadeCancelada: i.quantidade_cancelada,
         descricao: i.descricao,
         pesoGramas: i.peso_gramas,
+        vaiCozinha: i.vai_cozinha,
         unitario: i.unitario_centavos,
         desconto: i.desconto_centavos,
         descontoMotivo: i.desconto_motivo,
@@ -317,7 +324,8 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
 
   const itens = (await calcularLinhas(db, ator, d.canal, d.itens, instante)).map((l, ordem) => ({ ...l, ordem }));
 
-  const soPeso = itens.length > 0 && itens.every((l) => l.peso_gramas);
+  // Só pratos pesados ou itens que não vão para a cozinha (PED-005): o pedido entra pronto.
+  const soPeso = itens.length > 0 && itens.every((l) => l.peso_gramas || l.vai_cozinha === false);
   const id = await db.transaction().execute(async (trx) => {
     const { valor: numero } = await trx
       .updateTable('contador')
@@ -359,11 +367,13 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
         servico_centesimos: d.canal === 'salao' || funcionario ? 0 : await servicoDoCanal(trx, d.canal),
         consumo_funcionario_id: funcionario?.id ?? null,
         cliente_id: clienteId,
+        pagamento_intencao: d.pagamentoCombinado ?? null,
       })
       .returning('id')
       .executeTakeFirstOrThrow();
     await trx.insertInto('pedido_item').values(itens.map((i) => ({ ...i, pedido_id: id }))).execute();
     await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: 'Recebido e enviado para preparo' }).execute();
+    if (d.pagamentoCombinado) await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: `Pagamento combinado: ${d.pagamentoCombinado}` }).execute();
     if (funcionario) await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: `Consumo de ${funcionario.nome}: vai para o saldo dele, descontado no acerto` }).execute();
     if (bloqueio && d.liberarBloqueio) await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: `Cliente bloqueado; pedido liberado: ${d.liberarBloqueio.motivo}` }).execute();
     if (d.canal === 'delivery') {
@@ -598,7 +608,7 @@ export async function cancelarItem(db: Db, ator: Ator, pedidoId: string, itemId:
     }
     // INT-003: a cozinha já recebeu a comanda; o cancelamento sai impresso para ela parar.
     if (p.etapa === 'preparo' || p.etapa === 'pronto') {
-      if (!item.peso_gramas) await registrarComanda(trx, pedidoId, 'cancelamento', { itens: [{ quantidade: qtd, descricao: item.descricao, observacao: null }], aviso: `Cancelado: ${m}` });
+      if (!item.peso_gramas && item.vai_cozinha) await registrarComanda(trx, pedidoId, 'cancelamento', { itens: [{ quantidade: qtd, descricao: item.descricao, observacao: null }], aviso: `Cancelado: ${m}` });
     }
     await registrarAviso(trx, pedidoId, Number(ativos.n) === 0 ? 'cancelado' : 'alterado');
     await sincronizarPedido(trx, pedidoId, ator.id);
@@ -632,7 +642,7 @@ export async function cancelarPedido(db: Db, ator: Ator, pedidoId: string, motiv
     await trx.updateTable('pedido').set({ etapa: 'cancelado', motivo_cancelamento: m, encerrado_em: new Date() }).where('id', '=', pedidoId).execute();
     await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Cancelado: ${m}` }).execute();
     if (p.etapa === 'preparo' || p.etapa === 'pronto') {
-      const itens = await trx.selectFrom('pedido_item').select(['quantidade', 'descricao']).where('pedido_id', '=', pedidoId).orderBy('ordem').execute();
+      const itens = await trx.selectFrom('pedido_item').select(['quantidade', 'descricao']).where('pedido_id', '=', pedidoId).where('peso_gramas', 'is', null).where('vai_cozinha', '=', true).orderBy('ordem').execute();
       await registrarComanda(trx, pedidoId, 'cancelamento', { itens: itens.map((i) => ({ quantidade: i.quantidade, descricao: i.descricao, observacao: null })), aviso: `Pedido inteiro cancelado: ${m}` });
     }
     await registrarAviso(trx, pedidoId, 'cancelado');
@@ -653,7 +663,7 @@ export async function acrescentarItens(db: Db, ator: Ator, pedidoId: string, ite
   const atual = await db.selectFrom('pedido').select(['canal', 'etapa', 'numero']).where('id', '=', pedidoId).executeTakeFirst();
   if (!atual) throw naoEncontrado('Pedido');
   if (atual.canal === 'salao') throw new ErroDeRegra('use_a_comanda', 'Na mesa, os itens novos entram como outro pedido da comanda');
-  const validados = novoPedidoSchema.parse({ canal: atual.canal, clienteNome: 'x', endereco: 'x', itens }).itens;
+  const validados = novoPedidoSchema.parse({ canal: atual.canal, clienteNome: 'x', endereco: 'x', pagamentoCombinado: atual.canal === 'delivery' ? 'x' : undefined, itens }).itens;
   if (validados.some((i) => i.desconto) && !pode(ator, 'ped_desc')) throw semPermissao('Você não tem permissão para dar desconto');
   const linhas = await calcularLinhas(db, ator, atual.canal, validados, instante);
   await db.transaction().execute(async (trx) => {
@@ -669,7 +679,7 @@ export async function acrescentarItens(db: Db, ator: Ator, pedidoId: string, ite
       .values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Acrescentado: ${resumo}${destacar ? (p.etapa === 'entrega' ? ' (com o entregador na rua)' : ' (depois de pronto)') : ''}` })
       .execute();
     if (p.etapa !== 'aguardando') {
-      await registrarComanda(trx, pedidoId, 'acrescimo', { itens: linhas.filter((l) => !l.peso_gramas).map((l) => ({ quantidade: l.quantidade, descricao: l.descricao, observacao: l.observacao ?? null })), aviso: 'Acréscimo ao pedido' }, instante);
+      await registrarComanda(trx, pedidoId, 'acrescimo', { itens: linhas.filter((l) => !l.peso_gramas && l.vai_cozinha !== false).map((l) => ({ quantidade: l.quantidade, descricao: l.descricao, observacao: l.observacao ?? null })), aviso: 'Acréscimo ao pedido' }, instante);
     }
     await registrarAviso(trx, pedidoId, 'alterado');
     await sincronizarPedido(trx, pedidoId, ator.id);
@@ -909,7 +919,7 @@ export async function alterarObservacao(db: Db, ator: Ator, pedidoId: string, it
       .insertInto('pedido_evento')
       .values({ pedido_id: pedidoId, autor_id: ator.id, evento: `Observação de ${item.descricao}: ${obs ?? 'retirada'}${item.observacao ? ` (era "${item.observacao}")` : ''}` })
       .execute();
-    if ((p.etapa === 'preparo' || p.etapa === 'pronto') && !item.peso_gramas) {
+    if ((p.etapa === 'preparo' || p.etapa === 'pronto') && !item.peso_gramas && item.vai_cozinha) {
       await registrarComanda(trx, pedidoId, 'alteracao', { itens: [{ quantidade: ativos, descricao: item.descricao, observacao: obs }], aviso: obs ? 'Observação nova' : 'Observação retirada' }, instante);
     }
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.alterar_observacao', entidade: 'pedido', entidade_id: pedidoId, antes: { item: itemId, observacao: item.observacao }, depois: { item: itemId, observacao: obs } });
@@ -944,6 +954,7 @@ export async function calcularLinhas(db: Db, ator: Ator | null, canal: Canal, it
       // C-12: o produto de um sabor só liga a venda ao estoque.
       produto_id: i.sabores.length === 1 ? (i.sabores[0] ?? null) : null,
       peso_gramas: c.porPeso ? (i.pesoGramas ?? null) : null,
+      vai_cozinha: c.vaiCozinha,
     });
   }
   return linhas;
@@ -1004,7 +1015,10 @@ export async function servicoDoCanal(db: Kysely<Database>, canal: Canal): Promis
 export async function comandaAberta(trx: Kysely<Database>, mesa: number, ator: Ator | null): Promise<string> {
   const servico = await servicoDoCanal(trx, 'salao');
   await trx.insertInto('comanda').values({ mesa, aberta_por: ator?.id ?? null, servico_centesimos: servico }).onConflict((oc) => oc.column('mesa').where('fechada_em', 'is', null).doNothing()).execute();
-  return (await trx.selectFrom('comanda').select('id').where('mesa', '=', mesa).where('fechada_em', 'is', null).executeTakeFirstOrThrow()).id;
+  const { id } = await trx.selectFrom('comanda').select('id').where('mesa', '=', mesa).where('fechada_em', 'is', null).executeTakeFirstOrThrow();
+  // MES-002: pedido novo na mesa desfaz o "pediu a conta".
+  await trx.updateTable('comanda').set({ conta_pedida_em: null, conta_pedida_por: null }).where('id', '=', id).where('conta_pedida_em', 'is not', null).execute();
+  return id;
 }
 
 /** Fecha a comanda que ficou sem pedido válido, sem pagamento e sem devolução (MES-001). */
@@ -1105,6 +1119,7 @@ export async function transferirItem(db: Db, ator: Ator, pedidoId: string, itemI
         observacao: item.observacao,
         produto_id: item.produto_id,
         peso_gramas: item.peso_gramas,
+        vai_cozinha: item.vai_cozinha,
       })
       .execute();
     await trx.updateTable('pedido_item').set({ quantidade_cancelada: item.quantidade_cancelada + qtd }).where('id', '=', itemId).execute();

@@ -6,7 +6,7 @@ import { comandaHtml, type TipoComanda } from '@/domain/impressao';
 import { imprimirHtml } from '@/lib/imprimir';
 
 const CHAVE = 'dc.impressoraComandas';
-const NOME: Record<TipoComanda, string> = { novo: 'Pedido', acrescimo: 'Acréscimo', cancelamento: 'Cancelamento', mudanca_mesa: 'Mudança de mesa', alteracao: 'Alteração' };
+const NOME: Record<TipoComanda, string> = { novo: 'Pedido', acrescimo: 'Acréscimo', cancelamento: 'Cancelamento', mudanca_mesa: 'Mudança de mesa', alteracao: 'Alteração', pre_conta: 'Pré-conta' };
 
 function lerLigada(): boolean {
   try {

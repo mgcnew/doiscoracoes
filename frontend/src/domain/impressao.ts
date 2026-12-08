@@ -6,16 +6,32 @@ export interface Comanda {
   onde: string;
   cliente: string | null;
   hora: string;
-  itens: Array<{ quantidade: number; descricao: string; observacao: string | null }>;
+  itens: Array<{ quantidade: number; descricao: string; observacao: string | null; /** Pré-conta: valor da linha, em centavos. */ total?: number }>;
   observacao: string | null;
   aviso: string | null;
+  /** MES-002: pré-conta da mesa (centavos). */
+  totais?: Array<{ rotulo: string; valor: number }>;
 }
 
-export type TipoComanda = 'novo' | 'acrescimo' | 'cancelamento' | 'mudanca_mesa' | 'alteracao';
+export type TipoComanda = 'novo' | 'acrescimo' | 'cancelamento' | 'mudanca_mesa' | 'alteracao' | 'pre_conta';
 
-const TITULO: Record<TipoComanda, string> = { novo: 'PEDIDO', acrescimo: 'ACRÉSCIMO', cancelamento: 'CANCELAMENTO', mudanca_mesa: 'MUDOU DE MESA', alteracao: 'ALTERAÇÃO' };
+const TITULO: Record<TipoComanda, string> = { novo: 'PEDIDO', acrescimo: 'ACRÉSCIMO', cancelamento: 'CANCELAMENTO', mudanca_mesa: 'MUDOU DE MESA', alteracao: 'ALTERAÇÃO', pre_conta: 'PRÉ-CONTA' };
 
 export function comandaHtml(tipo: TipoComanda, c: Comanda): string {
+  // MES-002: a pré-conta vai para a mesa, com valores; não é comanda da cozinha.
+  if (tipo === 'pre_conta') {
+    const valor = (v: number) => (v / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    return [
+      `<h1>PRÉ-CONTA</h1>`,
+      `<div class="linha"><span class="grande">${escapar(c.onde)}</span><span>${escapar(c.hora)}</span></div>`,
+      '<hr>',
+      ...c.itens.map((i) => `<div class="linha"><span>${i.quantidade}x ${escapar(i.descricao)}</span><span>${i.total !== undefined ? valor(i.total) : ''}</span></div>`),
+      '<hr>',
+      ...(c.totais ?? []).map((t) => `<div class="linha${t.rotulo === 'Total' || t.rotulo === 'Falta' ? ' grande' : ''}"><span>${escapar(t.rotulo)}</span><span>${valor(t.valor)}</span></div>`),
+      '<hr>',
+      '<div class="centro">NÃO É DOCUMENTO FISCAL</div>',
+    ].join('');
+  }
   const itens = c.itens
     .map((i) => `<div class="grande">${i.quantidade}x ${escapar(i.descricao)}</div>${i.observacao ? `<div class="obs">${escapar(i.observacao)}</div>` : ''}`)
     .join('');
