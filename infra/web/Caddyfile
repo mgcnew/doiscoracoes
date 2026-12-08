@@ -1,0 +1,28 @@
+# DOMINIO vem do .env da VPS (ex.: sistema.pizzariadoiscoracoes.com.br). O certificado HTTPS é
+# pedido e renovado sozinho; trocar o domínio é trocar o .env e reiniciar o serviço "web".
+{$DOMINIO} {
+	encode zstd gzip
+
+	# API: o backend não tem o prefixo /api. Os avisos ao vivo (SSE) passam sem buffer.
+	handle_path /api/* {
+		reverse_proxy api:3333
+	}
+
+	handle {
+		root * /srv
+		# Arquivos com hash no nome nunca mudam: cache longo. O index.html sempre é conferido.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@index path / /index.html
+		header @index Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

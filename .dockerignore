@@ -1,0 +1,10 @@
+# Contexto do build das telas (infra/web/Dockerfile): só o necessário.
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+frontend/test-results
+frontend/playwright-report
+backend
+docs
+.git

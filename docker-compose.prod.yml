@@ -1,0 +1,75 @@
+# Homologação e produção na VPS (EST-04). O banco e a API não publicam porta: só o "web"
+# (Caddy, com HTTPS automático) abre a 80 e a 443. Uso na VPS:
+#   docker compose -f docker-compose.prod.yml up -d --build
+# Configuração no .env da VPS (modelo em .env.prod.example; nunca no Git).
+name: doiscoracoes
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: doiscoracoes
+      POSTGRES_USER: doiscoracoes
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      TZ: America/Sao_Paulo
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U doiscoracoes -d doiscoracoes"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://doiscoracoes:${POSTGRES_PASSWORD}@db:5432/doiscoracoes
+      HOST: 0.0.0.0
+      PORT: 3333
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TZ: America/Sao_Paulo
+      # EST-10: atrás do Caddy, o endereço real de quem chama vem do cabeçalho do proxy.
+      CONFIAR_PROXY: "true"
+      # FOT-001: endereço público da API (a Meta busca a foto do entregador por ele).
+      URL_PUBLICA: https://${DOMINIO:?defina DOMINIO no .env}/api
+      GOOGLE_MAPS_CHAVE: ${GOOGLE_MAPS_CHAVE:-}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_NUMERO_ID: ${WHATSAPP_NUMERO_ID:-}
+      ARQUIVOS_DIR: /var/lib/doiscoracoes/arquivos
+    volumes:
+      - arquivos:/var/lib/doiscoracoes/arquivos
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3333/saude"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/web/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DOMINIO: ${DOMINIO}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  db-data:
+  arquivos:
+  # Certificados HTTPS: guardar evita pedir certificado novo a cada reinício.
+  caddy-data:
+  caddy-config:

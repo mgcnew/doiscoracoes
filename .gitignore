@@ -1,5 +1,6 @@
 .env
 .env.*
 !.env.example
+!.env.prod.example
 # Documentos anexados localmente (FUN-003): dados pessoais, nunca no Git.
 backend/arquivos/
