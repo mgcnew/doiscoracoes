@@ -43,3 +43,23 @@ Este roteiro é o que falta para a etapa 13, na ordem sugerida. A coluna "quem" 
 - O servidor enxerga o endereço real de quem acessa (base do item 2.3).
 - Primeiro proprietário (Valdeci) criado.
 - Exportação diária do backup preparada; falta só a autorização do Google Drive (3.1).
+
+## Verificação do sistema no ar (08/12/2026)
+
+| O que | Resultado |
+|-------|-----------|
+| Os 297 testes do servidor **dentro da VPS** (Node, PostgreSQL e fuso de lá), num banco temporário e isolado, apagado no fim | ✅ todos passaram (170 s) |
+| Páginas pelo domínio: início, entrar, cardápio, mesa pelo QR, pedidos, cozinha, impressão, rota inexistente | ✅ abrem; os arquivos das telas carregam |
+| API pública: tela de entrada, cardápio do cliente, QR inválido ("Escaneie de novo o QR que está na mesa"), rota que exige login recusada, nome inexistente responde só "Código errado" | ✅ |
+| Entrada, troca do código provisório, telas com login e avisos ao vivo (SSE) passando pelo HTTPS | ✅ na mesma montagem, testada no computador do desenvolvimento antes de publicar |
+| Endereço real de quem acessa chega ao servidor | ✅ |
+| Certificado HTTPS da Let's Encrypt | ✅ válido até 08/03/2027, renovação automática |
+| Reinício da VPS: o sistema volta sozinho | ✅ voltou em 32 s (banco, API e telas) |
+| Backup automático das 3h guardado na VPS | ✅ `auto-2026-12-08` |
+| Folga do servidor | ✅ 8% do disco e 5 GB de memória livres |
+
+**Não deu para verificar sem o proprietário:**
+- as telas com login, feitas por uma pessoa, no domínio (o turno de teste, item 2.5);
+- a impressão na Celark;
+- a rede do restaurante;
+- o Google Drive.
