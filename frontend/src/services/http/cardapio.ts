@@ -1,5 +1,5 @@
 import type { CardapioService } from '../contracts/cardapio';
-import type { Cardapio, ComplementoCardapio, MenuProduct } from '@/domain/cardapio';
+import type { Cardapio, ComplementoCardapio, MenuProduct, PromocaoDoCardapio } from '@/domain/cardapio';
 import type { Catalogo } from '@/domain/produtos';
 import { api } from './client';
 import { SEM_FIDELIDADE, type Fidelidade } from '@/domain/fidelidade';
@@ -8,6 +8,7 @@ export interface CardapioApi {
   catalogo: Catalogo;
   /** CAR-004: ids dos produtos mais pedidos. */
   maisPedidos?: string[];
+  promocoes?: PromocaoDoCardapio[];
   horario: { aberto: boolean; turno: { ate: string } | null; motivo: string | null };
   taxaEntrega: number;
   telefone: string;
@@ -37,6 +38,8 @@ export function produtos(c: Catalogo): MenuProduct[] {
           preco: v.preco / 100,
           ...(v.preco < v.base && { old: v.base / 100, tag: v.promocao?.nome ?? 'Promoção' }),
           ...(!p.disponivel && { off: 'Indisponível agora' }),
+          // CAR-005: do outro turno, aparece no fim e sem pedir ("Só à noite, a partir das 18h").
+          ...(p.foraDoTurno && { hour: p.foraDoTurno }),
           ...(p.foto && { foto: p.foto }),
         });
       }
@@ -77,6 +80,7 @@ export const httpCardapio: CardapioService = {
       avisos: textoDasDatas(r.proximasDatas),
       complementos: complementos(r.catalogo),
       maisPedidos: r.maisPedidos ?? [],
+      promocoes: r.promocoes ?? [],
     };
   },
   async enviarPedido(p) {

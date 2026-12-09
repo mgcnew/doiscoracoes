@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import { Button, Card, Checkbox, DateField, ErrorState, LoadingRows, Modal, MoneyField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
+import { Button, Card, Checkbox, DateField, EscolherFoto, ErrorState, Icon, LoadingRows, Modal, MoneyField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
+import { enderecoDaFoto } from '@/lib/foto';
 import { Logo } from '@/components/layout/Logo';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
@@ -127,7 +128,7 @@ function Promocoes({ inicial, catalogo, abrir, onAbrir }: { inicial: Promocao[];
                     </span>
                     <span className="col-start-1 text-14 text-body md:col-start-auto">
                       {alvoDe(p)}
-                      <span className="block font-semibold text-ink tabular-nums">{p.tipo === 'preco_fixo' ? `por ${brlCentavos(p.valor)}` : `${p.valor / 100}% de desconto`}</span>
+                      <span className="block font-semibold text-ink tabular-nums">{p.tipo === 'divulgacao' ? 'Só divulgação' : p.tipo === 'preco_fixo' ? `por ${brlCentavos(p.valor)}` : `${p.valor / 100}% de desconto`}</span>
                     </span>
                     <span className="col-start-1 text-13 text-meta md:col-start-auto">
                       {vigencia(p)}
@@ -216,7 +217,15 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
   const manterAlvos = de !== null && (de.alvos.length > 1 || de.alvos.some((a) => a.variacaoId === null));
   const [alvoMudou, setAlvoMudou] = useState(false);
   const [titulo, setTitulo] = useState(de ? (abrir.modo === 'duplicar' ? `${de.nome} (cópia)` : de.nome) : '');
-  const [tipo, setTipo] = useState<'preco_fixo' | 'percentual'>(de?.tipo ?? 'preco_fixo');
+  const [tipo, setTipo] = useState<'preco_fixo' | 'percentual' | 'divulgacao'>(de?.tipo ?? 'preco_fixo');
+  const divulgacao = tipo === 'divulgacao';
+  // PRM-001: imagem do carrossel (sobe ao salvar) e para onde o toque leva.
+  const [imagem, setImagem] = useState<{ base64: string; dataUrl: string } | 'tirar' | null>(null);
+  const [escolhendoImagem, setEscolhendoImagem] = useState(false);
+  const imagemAtual = imagem === 'tirar' ? null : (imagem?.dataUrl ?? (abrir.modo === 'editar' ? de?.imagem : null) ?? null);
+  const [linkTipo, setLinkTipo] = useState<'padrao' | 'produto' | 'categoria' | 'nenhum'>(de?.link?.tipo ?? 'padrao');
+  const [linkId, setLinkId] = useState(de?.link?.id ?? '');
+  const produtosDoLink = catalogo.categorias.flatMap((c) => c.produtos.map((p) => ({ value: p.id, label: p.nome })));
   const [valor, setValor] = useState(de ? (de.tipo === 'preco_fixo' ? brlCentavos(de.valor).replace('R$', '').trim() : String(de.valor / 100).replace('.', ',')) : '');
   const [quando, setQuando] = useState<'datas' | 'dias'>(de && de.diasSemana.length > 0 ? 'dias' : 'datas');
   const [dias, setDias] = useState<number[]>(de?.diasSemana ?? []);
@@ -238,11 +247,15 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
 
   const save = async (estado: 'ativa' | 'rascunho') => {
     const hora = /^\d{2}:\d{2}$/;
-    if (!escolhido) return setError('Escolha o produto.');
+    if (!escolhido && !divulgacao) return setError('Escolha o produto.');
     if (!titulo.trim()) return setError('Escreva o texto do destaque.');
-    if (precoPromo === null) return setError(tipo === 'preco_fixo' ? 'Informe o preço da promoção.' : 'Informe o percentual de desconto.');
-    if (tipo === 'percentual' && (numero ?? 0) > 100) return setError('O desconto vai até 100%.');
-    if (precoPromo >= base) return setError('O preço da promoção precisa ser menor que o preço normal.');
+    if (!divulgacao) {
+      if (precoPromo === null) return setError(tipo === 'preco_fixo' ? 'Informe o preço da promoção.' : 'Informe o percentual de desconto.');
+      if (tipo === 'percentual' && (numero ?? 0) > 100) return setError('O desconto vai até 100%.');
+      if (precoPromo >= base) return setError('O preço da promoção precisa ser menor que o preço normal.');
+    }
+    if ((linkTipo === 'produto' || linkTipo === 'categoria') && !linkId) return setError(linkTipo === 'produto' ? 'Escolha o produto para onde o toque leva.' : 'Escolha a categoria para onde o toque leva.');
+    if (divulgacao && linkTipo === 'padrao' && !escolhido) return setError('Escolha um produto ou para onde o toque leva.');
     if (porDias && dias.length === 0) return setError('Escolha pelo menos um dia da semana.');
     if (!porDias && !isValidDate(inicio)) return setError('Data de início no formato dd/mm/aaaa.');
     if (!porDias && fim && !isValidDate(fim)) return setError('Data final no formato dd/mm/aaaa, ou deixe em branco.');
@@ -257,7 +270,7 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
     const dados = {
       nome: titulo.trim(),
       tipo,
-      valor: tipo === 'preco_fixo' ? precoPromo : Math.round((numero ?? 0) * 100),
+      valor: divulgacao ? 0 : tipo === 'preco_fixo' ? (precoPromo ?? 0) : Math.round((numero ?? 0) * 100),
       inicio: porDias ? inicioDias : dataISO(inicio),
       fim: porDias || !fim ? null : dataISO(fim),
       diasSemana: porDias ? [...dias].sort((a, b) => a - b) : [],
@@ -265,11 +278,20 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
       horaFim: horaFim || null,
       canais,
       estado,
-      alvos: manterAlvos && !alvoMudou && de ? de.alvos : [{ produtoId, variacaoId }],
+      alvos: !escolhido ? [] : manterAlvos && !alvoMudou && de ? de.alvos : [{ produtoId, variacaoId }],
+      link: linkTipo === 'padrao' ? null : { tipo: linkTipo, id: linkTipo === 'nenhum' ? null : linkId },
     };
     try {
+      let id = editando?.id;
       if (editando) await services.promocoes.alterar(editando.id, dados);
-      else await services.promocoes.criar(dados);
+      else id = (await services.promocoes.criar(dados)).id;
+      if (id && imagem) {
+        try {
+          await services.fotos.daPromocao(id, imagem === 'tirar' ? null : imagem);
+        } catch {
+          setError('A promoção foi salva, mas a imagem não subiu. Abra a promoção e ponha de novo.');
+        }
+      }
       const quandoTexto = porDias ? `, ${diasDaSemana(dados.diasSemana).toLowerCase()}` : '';
       await onSalva(
         estado === 'rascunho'
@@ -326,12 +348,12 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
             setAlvo(e.target.value);
             setAlvoMudou(true);
           }}
-          options={opcoes}
-          hint={manterAlvos && !alvoMudou ? 'Esta promoção vale para mais de um tamanho ou produto. Escolher aqui deixa só este.' : undefined}
+          options={divulgacao ? [{ value: '', label: 'Nenhum produto', base: 0 }, ...opcoes] : opcoes}
+          hint={divulgacao ? 'Opcional na divulgação: é para onde o toque leva, se você não escolher outro lugar abaixo.' : manterAlvos && !alvoMudou ? 'Esta promoção vale para mais de um tamanho ou produto. Escolher aqui deixa só este.' : undefined}
         />
         <div className="flex flex-col gap-1.5">
           <span className="text-14 font-semibold">Tipo</span>
-          <Segmented<'preco_fixo' | 'percentual'>
+          <Segmented<'preco_fixo' | 'percentual' | 'divulgacao'>
             label="Tipo"
             value={tipo}
             onChange={(t) => {
@@ -341,15 +363,66 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
             options={[
               { value: 'preco_fixo', label: 'Preço fixo' },
               { value: 'percentual', label: 'Desconto em %' },
+              { value: 'divulgacao', label: 'Só divulgação' },
             ]}
           />
+          {divulgacao && <span className="text-13 text-support">Não muda preço nenhum: só aparece no carrossel do cardápio, nos dias e horários escolhidos (ex.: quarta da feijoada).</span>}
         </div>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className={cx('grid grid-cols-2 gap-2.5', divulgacao && 'hidden')}>
           <MoneyField label="Preço normal" value={brlCentavos(base).replace('R$', '').trim()} disabled readOnly className="text-meta" />
           {tipo === 'preco_fixo' ? (
             <MoneyField label="Preço na promoção" value={valor} onChange={(e) => setValor(e.target.value)} />
           ) : (
             <TextField label="Desconto (%)" value={valor} inputMode="decimal" onChange={(e) => setValor(e.target.value)} />
+          )}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-14 font-semibold">
+            Imagem no carrossel <span className="font-normal text-meta">(opcional)</span>
+          </span>
+          <div className="flex items-center gap-3">
+            {imagemAtual ? (
+              <img src={enderecoDaFoto(imagemAtual)} alt="" className="aspect-[2/1] w-[160px] rounded-12 bg-chip object-cover" />
+            ) : (
+              <span className="flex aspect-[2/1] w-[160px] items-center justify-center rounded-12 bg-chip text-meta">
+                <Icon name="camera" size={22} />
+              </span>
+            )}
+            <span className="flex flex-col items-start gap-1">
+              <Button size="sm" icon="camera" onClick={() => setEscolhendoImagem(true)}>
+                {imagemAtual ? 'Trocar imagem' : 'Pôr imagem'}
+              </Button>
+              <span className="text-12 text-meta">Horizontal (2 por 1). Sem imagem, aparece no cartão vinho da casa.</span>
+            </span>
+          </div>
+          <EscolherFoto
+            aberto={escolhendoImagem}
+            titulo="Imagem da promoção"
+            formato="banner"
+            atual={imagemAtual}
+            onClose={() => setEscolhendoImagem(false)}
+            onEscolher={async (base64, dataUrl) => setImagem({ base64, dataUrl })}
+            onTirar={async () => setImagem('tirar')}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <SelectField
+            label="Ao tocar no cardápio, levar para"
+            value={linkTipo}
+            onChange={(e) => {
+              setLinkTipo(e.target.value as typeof linkTipo);
+              setLinkId('');
+            }}
+            options={[
+              { value: 'padrao', label: 'O produto da promoção' },
+              { value: 'produto', label: 'Outro produto' },
+              { value: 'categoria', label: 'Uma categoria' },
+              { value: 'nenhum', label: 'Nada, só o aviso' },
+            ]}
+          />
+          {linkTipo === 'produto' && <SelectField label="Produto" value={linkId} onChange={(e) => setLinkId(e.target.value)} options={[{ value: '', label: 'Escolha' }, ...produtosDoLink]} />}
+          {linkTipo === 'categoria' && (
+            <SelectField label="Categoria" value={linkId} onChange={(e) => setLinkId(e.target.value)} options={[{ value: '', label: 'Escolha' }, ...catalogo.categorias.map((c) => ({ value: c.id, label: c.nome }))]} />
           )}
         </div>
         <div className="flex flex-col gap-1.5">
@@ -428,11 +501,16 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
         <span className="text-13 font-semibold text-meta">Prévia no celular do cliente</span>
         <div aria-hidden className="flex flex-col gap-2 rounded-[28px] border-[6px] border-ink bg-bg p-3">
           <Logo width={96} />
+          {imagemAtual ? (
+            <img src={enderecoDaFoto(imagemAtual)} alt="" className="aspect-[2/1] w-full rounded-14 object-cover" />
+          ) : (
           <div className="flex flex-col gap-[3px] rounded-14 bg-wine p-3 text-white">
             <span className="text-11 font-semibold text-gold-light">{porDias ? (dias.length > 0 ? diasDaSemana(dias) : 'Promoção') : isValidDate(inicio) ? `A partir de ${dataCurta(dataISO(inicio))}` : 'Promoção'}</span>
             <strong className="font-display text-16 leading-[1.2] font-semibold">{titulo || 'Texto do destaque'}</strong>
-            <span className="text-11 text-[#F3D9DB]">Antes {brlCentavos(base)}</span>
+            {!divulgacao && <span className="text-11 text-[#F3D9DB]">Antes {brlCentavos(base)}</span>}
           </div>
+          )}
+          {!divulgacao && (
           <div className="flex items-center gap-2 border-b border-line-2 py-2">
             <span className="size-10 flex-none rounded-10 bg-gold-50" />
             <span className="flex flex-1 flex-col text-12">
@@ -443,6 +521,7 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
             </span>
             <span className="max-w-[90px] truncate rounded-full bg-gold-50 px-1.5 py-0.5 text-[10px] font-bold text-gold-ink">{titulo || 'Promoção'}</span>
           </div>
+          )}
         </div>
       </div>
       </div>

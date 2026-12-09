@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { urlDaFoto } from '../arquivos/fotos.ts';
 import { pode, type Ator } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
-import { montarCatalogo } from '../catalogo/catalogo.ts';
+import { carregarPromocoes, montarCatalogo } from '../catalogo/catalogo.ts';
+import { promocaoValeAgora } from '../catalogo/preco.ts';
 import type { Db } from '../db/index.ts';
 import type { Database, EtapaPedido } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
@@ -13,7 +14,7 @@ import { registrarAviso, registrarComanda } from '../integracoes/eventos.ts';
 import { avisarEquipe } from '../integracoes/push.ts';
 import { calcularTaxaEntrega, regraDeEntrega, rotaDoAmbiente, type CalculaRota } from '../integracoes/rota.ts';
 import { conferirSaldoDoCardapio, produtosSemSaldo, sincronizarPedido } from '../estoque/vendas.ts';
-import { horariosSchema, proximasDatas, situacaoDoHorario, type Horarios } from './horarios.ts';
+import { horariosSchema, proximasDatas, proximoTurno, situacaoDoHorario, type Horarios } from './horarios.ts';
 
 const HORARIOS_PADRAO: Horarios = { turnos: [{ id: 'noite', nome: 'Noite', inicio: '18:00', fim: '23:30' }], dias: {}, especiais: [] };
 
@@ -84,17 +85,44 @@ export async function cardapioPublico(db: Kysely<Database>, canal: 'retirada' | 
   const horario = situacaoDoHorario(h, instante);
   // Horário por produto (decisão de 03/12/2026): aberto, o produto de outro turno some do cardápio.
   // Comida por peso só é vendida no salão e no balcão, depois de pesada: não aparece para o cliente.
-  const turno = turnoDeVenda(horario.turno?.id);
+  // CAR-005 (decisão de 09/12/2026): o turno de agora (ou o próximo, fechado) vem primeiro: no
+  // almoço as refeições, à noite as pizzas. Produto do outro turno aparece no fim da categoria,
+  // marcado e sem pedir ("Só à noite, a partir das 18h"); o pedido continua recusado (C-05).
+  const turno = turnoDeVenda(horario.turno?.id) ?? turnoDeVenda(proximoTurno(h, instante));
+  const inicioDo = (id: string) => h.turnos.find((t) => t.id === id)?.inicio.slice(0, 5).replace(':00', 'h').replace(':', 'h') ?? '';
+  const quando = (id: string) => `${id === 'noite' ? 'Só à noite' : 'Só no almoço'}, a partir das ${inicioDo(id)}`;
+  const foraDoTurno = (turnos: string[]) => !!turno && !turnos.includes(turno);
   // C-Q11: produto controlado sem saldo aparece como indisponível para o cliente.
-  const catalogo = {
-    ...base,
-    categorias: base.categorias
-      .map((c) => ({ ...c, produtos: c.produtos.filter((p) => p.tipo !== 'peso' && (!turno || p.turnos.includes(turno))).map((p) => (semSaldo.has(p.id) ? { ...p, disponivel: false } : p)) }))
-      .filter((c) => c.produtos.length > 0),
-  };
+  const categorias = base.categorias
+    .map((c) => ({
+      ...c,
+      produtos: c.produtos
+        .filter((p) => p.tipo !== 'peso')
+        .map((p) => ({
+          ...(semSaldo.has(p.id) ? { ...p, disponivel: false } : p),
+          ...(foraDoTurno(p.turnos) && { foraDoTurno: quando(p.turnos[0] ?? '') }),
+        }))
+        .sort((a, b) => Number(foraDoTurno(a.turnos)) - Number(foraDoTurno(b.turnos))),
+    }))
+    .filter((c) => c.produtos.length > 0);
+  // Categoria com algo para pedir agora vem antes; a ordem cadastrada vale dentro de cada grupo.
+  const temAgora = (c: (typeof categorias)[number]) => c.produtos.some((p) => !foraDoTurno(p.turnos));
+  const catalogo = { ...base, categorias: [...categorias.filter(temAgora), ...categorias.filter((c) => !temAgora(c))] };
+  // PRM-001: promoções que valem agora no canal, para o carrossel (com ou sem desconto).
+  const promocoes = (await carregarPromocoes(db))
+    .filter((p) => promocaoValeAgora(p, { canal, instante }))
+    .map((p) => ({
+      id: p.id,
+      nome: p.nome,
+      descricao: p.descricao ?? null,
+      tipo: p.tipo,
+      imagem: p.imagem ?? null,
+      link: p.link ?? (p.alvos[0] ? { tipo: 'produto' as const, id: p.alvos[0].produtoId } : { tipo: 'nenhum' as const, id: null }),
+    }));
   const vendaveis = new Set(catalogo.categorias.flatMap((c) => c.produtos.filter((p) => p.disponivel).map((p) => p.id)));
   return {
     catalogo,
+    promocoes,
     /** CAR-004: até 5 produtos, os mais vendidos que o cliente pode pedir agora. */
     maisPedidos: vendidos.filter((id) => vendaveis.has(id)).slice(0, 5),
     horario,

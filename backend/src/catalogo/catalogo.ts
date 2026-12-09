@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { urlDaFoto } from '../arquivos/fotos.ts';
+import { apagarFoto, guardarFoto, urlDaFoto } from '../arquivos/fotos.ts';
 import { itemDoProduto } from '../estoque/itens.ts';
 import { sql, type Kysely } from 'kysely';
 import { pode, type Ator, type Permissao } from '../acesso/permissoes.ts';
@@ -38,6 +38,9 @@ export async function carregarPromocoes(db: Kysely<Database>): Promise<Promocao[
     canais: p.canais,
     estado: p.estado,
     alvos: alvos.filter((a) => a.promocao_id === p.id).map((a) => ({ produtoId: a.produto_id, variacaoId: a.variacao_id })),
+    descricao: p.descricao,
+    imagem: urlDaFoto(p.imagem),
+    link: p.link_tipo ? { tipo: p.link_tipo, id: p.link_id } : null,
   }));
 }
 
@@ -448,8 +451,9 @@ export const promocaoSchema = z
   .object({
     nome: texto,
     descricao: opcional,
-    tipo: z.enum(['percentual', 'preco_fixo']),
-    valor: z.number().int().positive(),
+    tipo: z.enum(['percentual', 'preco_fixo', 'divulgacao']),
+    /** Divulgação: zero (não mexe no preço). */
+    valor: z.number().int().min(0),
     inicio: data,
     fim: data.nullish(),
     diasSemana: z.array(z.number().int().min(0).max(6)).default([]),
@@ -457,25 +461,31 @@ export const promocaoSchema = z
     horaFim: hora.nullish(),
     canais: z.array(z.enum(CANAIS)).min(1),
     estado: z.enum(['ativa', 'rascunho']).default('ativa'),
-    alvos: z.array(z.object({ produtoId: id, variacaoId: id.nullish().transform((v) => v ?? null) })).min(1),
+    /** Na divulgação, os produtos são opcionais (só servem de link padrão). */
+    alvos: z.array(z.object({ produtoId: id, variacaoId: id.nullish().transform((v) => v ?? null) })).default([]),
+    /** PRM-001: ao tocar no carrossel. Sem link: o produto da promoção. */
+    link: z
+      .object({ tipo: z.enum(['produto', 'categoria', 'nenhum']), id: id.nullish().transform((v) => v ?? null) })
+      .nullish()
+      .transform((v) => v ?? null),
   })
+  .refine((p) => p.tipo === 'divulgacao' || p.alvos.length > 0, { message: 'Escolha pelo menos um produto', path: ['alvos'] })
+  .refine((p) => (p.tipo === 'divulgacao' ? p.valor === 0 : p.valor > 0), { message: 'Informe o desconto', path: ['valor'] })
+  .refine((p) => !p.link || (p.link.tipo === 'nenhum') === !p.link.id, { message: 'Escolha para onde o toque leva', path: ['link'] })
   .refine((p) => p.tipo !== 'percentual' || p.valor <= 10_000, { message: 'Percentual até 100%', path: ['valor'] })
   .refine((p) => !p.fim || p.fim >= p.inicio, { message: 'O fim vem depois do início', path: ['fim'] })
   .refine((p) => !p.horaInicio === !p.horaFim, { message: 'Informe o início e o fim do horário', path: ['horaFim'] });
 
 export async function criarPromocao(db: Db, ator: Ator, entrada: z.input<typeof promocaoSchema>) {
   exigir(ator, 'pr_preco');
-  const { alvos, diasSemana, horaInicio, horaFim, fim, ...d } = promocaoSchema.parse(entrada);
+  const { alvos, diasSemana, horaInicio, horaFim, fim, link, ...d } = promocaoSchema.parse(entrada);
   return db.transaction().execute(async (trx) => {
     const p = await trx
       .insertInto('promocao')
-      .values({ ...d, fim: fim ?? null, dias_semana: diasSemana, hora_inicio: horaInicio ?? null, hora_fim: horaFim ?? null })
+      .values({ ...d, fim: fim ?? null, dias_semana: diasSemana, hora_inicio: horaInicio ?? null, hora_fim: horaFim ?? null, link_tipo: link?.tipo ?? null, link_id: link?.id ?? null })
       .returning('id')
       .executeTakeFirstOrThrow();
-    await trx
-      .insertInto('promocao_alvo')
-      .values(alvos.map((a) => ({ promocao_id: p.id, produto_id: a.produtoId, variacao_id: a.variacaoId })))
-      .execute();
+    if (alvos.length) await trx.insertInto('promocao_alvo').values(alvos.map((a) => ({ promocao_id: p.id, produto_id: a.produtoId, variacao_id: a.variacaoId }))).execute();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'promocao.criar', entidade: 'promocao', entidade_id: p.id, depois: entrada });
     return p;
   });
@@ -498,7 +508,7 @@ export async function definirEstadoPromocao(db: Db, ator: Ator, promocaoId: stri
  */
 export async function alterarPromocao(db: Db, ator: Ator, promocaoId: string, entrada: z.input<typeof promocaoSchema>) {
   exigir(ator, 'pr_preco');
-  const { alvos, diasSemana, horaInicio, horaFim, fim, estado, ...d } = promocaoSchema.parse(entrada);
+  const { alvos, diasSemana, horaInicio, horaFim, fim, estado, link, ...d } = promocaoSchema.parse(entrada);
   return db.transaction().execute(async (trx) => {
     const antes = await trx.selectFrom('promocao').selectAll().where('id', '=', promocaoId).forUpdate().executeTakeFirst();
     if (!antes) throw naoEncontrado('Promoção');
@@ -506,11 +516,11 @@ export async function alterarPromocao(db: Db, ator: Ator, promocaoId: string, en
     const novoEstado = antes.estado === 'pausada' ? 'pausada' : estado;
     await trx
       .updateTable('promocao')
-      .set({ ...d, estado: novoEstado, fim: fim ?? null, dias_semana: diasSemana, hora_inicio: horaInicio ?? null, hora_fim: horaFim ?? null })
+      .set({ ...d, estado: novoEstado, fim: fim ?? null, dias_semana: diasSemana, hora_inicio: horaInicio ?? null, hora_fim: horaFim ?? null, link_tipo: link?.tipo ?? null, link_id: link?.id ?? null })
       .where('id', '=', promocaoId)
       .execute();
     await trx.deleteFrom('promocao_alvo').where('promocao_id', '=', promocaoId).execute();
-    await trx.insertInto('promocao_alvo').values(alvos.map((a) => ({ promocao_id: promocaoId, produto_id: a.produtoId, variacao_id: a.variacaoId }))).execute();
+    if (alvos.length) await trx.insertInto('promocao_alvo').values(alvos.map((a) => ({ promocao_id: promocaoId, produto_id: a.produtoId, variacao_id: a.variacaoId }))).execute();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'promocao.alterar', entidade: 'promocao', entidade_id: promocaoId, antes, depois: entrada });
     return { id: promocaoId };
   });
@@ -552,6 +562,20 @@ export async function excluirPromocao(db: Db, ator: Ator, promocaoId: string) {
 }
 
 /** Promoções para a tela de administração, com a situação de agora (agendada, encerrada…). */
+/** PRM-001: imagem do carrossel; `entrada` nula tira. Quem altera preços cuida dela. */
+export async function trocarImagemDaPromocao(db: Db, dir: string, ator: Ator, promocaoId: string, entrada: unknown | null) {
+  exigir(ator, 'pr_preco');
+  const antes = await db.selectFrom('promocao').select('imagem').where('id', '=', promocaoId).executeTakeFirst();
+  if (!antes) throw naoEncontrado('Promoção');
+  const arquivo = entrada === null ? null : await guardarFoto(dir, entrada);
+  await db.transaction().execute(async (trx) => {
+    await trx.updateTable('promocao').set({ imagem: arquivo }).where('id', '=', promocaoId).execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: arquivo ? 'promocao.imagem' : 'promocao.tirar_imagem', entidade: 'promocao', entidade_id: promocaoId, antes, depois: { imagem: arquivo } });
+  });
+  await apagarFoto(dir, antes.imagem);
+  return { foto: urlDaFoto(arquivo) };
+}
+
 export async function listarPromocoes(db: Kysely<Database>, instante = new Date()) {
   return (await carregarPromocoes(db)).map((p) => ({ ...p, situacao: situacao(p, instante) }));
 }

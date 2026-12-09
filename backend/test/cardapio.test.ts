@@ -279,19 +279,43 @@ describe('cliente no atendimento (CLI-001, CLI-002)', () => {
 });
 
 describe('horário por produto e datas especiais (C-Q16.1)', () => {
-  it('produto só do almoço some do cardápio da noite e o pedido é recusado sem gastar número', async () => {
-    const refeicoes = await criarCategoria(db, dono, { nome: 'Refeições' });
+  it('CAR-005: à noite, o produto só do almoço vem no fim, marcado, e o pedido é recusado sem gastar número', async () => {
+    const refeicoes = await criarCategoria(db, dono, { nome: 'Refeições', ordem: -1 });
     const pf = (await criarProduto(db, dono, { categoriaId: refeicoes.id, nome: 'Prato feito', tipo: 'item', turnos: ['almoco'], precos: [{ tamanhoId: null, centavos: 2500 }] })).id;
     const { catalogo } = await cardapioPublico(db, 'retirada', quartaNoite);
-    const ids = catalogo.categorias.flatMap((c) => c.produtos.map((p) => p.id));
-    expect(ids).not.toContain(pf);
-    expect(ids).toContain(calabresa);
-    expect(catalogo.categorias.map((c) => c.nome)).not.toContain('Refeições');
+    // Cadastrada antes, mas sem nada para pedir à noite: vai para depois das pizzas.
+    expect(catalogo.categorias.map((c) => c.nome)).toEqual(['Pizzas', 'Refeições']);
+    const prato = catalogo.categorias[1]!.produtos.find((p) => p.id === pf);
+    expect(prato).toMatchObject({ foraDoTurno: 'Só no almoço, a partir das 11h' });
+    expect(catalogo.categorias[0]!.produtos.every((p) => !('foraDoTurno' in p))).toBe(true);
+    // No almoço (quarta 12h), as refeições vêm primeiro e a pizza da noite vem marcada.
+    await db.updateTable('produto').set({ turnos: ['noite'] }).where('id', '=', calabresa).execute();
+    const almoco = (await cardapioPublico(db, 'retirada', new Date('2026-12-02T15:00:00Z'))).catalogo;
+    expect(almoco.categorias.map((c) => c.nome)).toEqual(['Refeições', 'Pizzas']);
+    expect(almoco.categorias[1]!.produtos.find((p) => p.id === calabresa)).toMatchObject({ foraDoTurno: 'Só à noite, a partir das 18h' });
     const antes = (await db.selectFrom('contador').select('valor').where('nome', '=', 'pedido').executeTakeFirstOrThrow()).valor;
     await expect(criarPedidoDoCardapio(db, pedido({ modo: 'retirada', endereco: null, itens: [{ quantidade: 1, sabores: [pf] }] }), quartaNoite)).rejects.toMatchObject({ code: 'fora_do_turno' });
     expect((await db.selectFrom('contador').select('valor').where('nome', '=', 'pedido').executeTakeFirstOrThrow()).valor).toBe(antes);
     // A equipe vende assim mesmo.
     await expect(criarPedido(db, camila, { canal: 'balcao', itens: [{ quantidade: 1, sabores: [pf] }] }, quartaNoite)).resolves.toBeTruthy();
+  });
+
+  it('PRM-001: divulgação de quarta vai para o carrossel com link para a categoria e não mexe no preço', async () => {
+    const { criarPromocao } = await import('../src/catalogo/catalogo.ts');
+    const refeicoes = await criarCategoria(db, dono, { nome: 'Feijoadas' });
+    await criarPromocao(db, dono, { nome: 'Quarta da feijoada', tipo: 'divulgacao', valor: 0, inicio: '2026-12-01', diasSemana: [3], canais: ['retirada', 'delivery'], link: { tipo: 'categoria', id: refeicoes.id } });
+    await criarPromocao(db, dono, { nome: 'Calabresa mais barata', tipo: 'preco_fixo', valor: 5490, inicio: '2026-12-01', canais: ['delivery'], alvos: [{ produtoId: calabresa }] });
+    await expect(criarPromocao(db, dono, { nome: 'Sem desconto', tipo: 'percentual', valor: 0, inicio: '2026-12-01', canais: ['delivery'], alvos: [{ produtoId: calabresa }] })).rejects.toThrow();
+    const quarta = await cardapioPublico(db, 'delivery', quartaNoite);
+    expect(quarta.promocoes.map((p) => [p.nome, p.tipo, p.link])).toEqual([
+      ['Quarta da feijoada', 'divulgacao', { tipo: 'categoria', id: refeicoes.id }],
+      ['Calabresa mais barata', 'preco_fixo', { tipo: 'produto', id: calabresa }],
+    ]);
+    const variacao = quarta.catalogo.categorias.flatMap((c) => c.produtos).find((p) => p.id === calabresa)!.variacoes[0]!;
+    expect(variacao).toMatchObject({ base: 6490, preco: 5490, promocao: { nome: 'Calabresa mais barata' } });
+    // Quinta: a divulgação de quarta não aparece.
+    const quinta = await cardapioPublico(db, 'delivery', new Date('2026-12-03T23:00:00Z'));
+    expect(quinta.promocoes.map((p) => p.nome)).toEqual(['Calabresa mais barata']);
   });
 
   it('avisa as datas especiais dos próximos 7 dias', async () => {

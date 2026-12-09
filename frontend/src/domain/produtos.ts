@@ -47,6 +47,8 @@ export interface Produto {
   estoqueQuantidade?: number;
   turnos: Turno[];
   variacoes: Variacao[];
+  /** CAR-005 (cardápio público): produto do outro turno, com o aviso para o cliente. */
+  foraDoTurno?: string;
   /** FOT-001: foto do produto (endereço na API, ou data: na demonstração). */
   foto?: string | null;
 }
@@ -124,10 +126,17 @@ export interface NovoProduto extends Omit<DadosProduto, 'tipo' | 'categoriaId'> 
 
 export type SituacaoPromocao = 'ativa' | 'pausada' | 'rascunho' | 'agendada' | 'encerrada';
 
+/** PRM-001: para onde o toque no carrossel do cardápio leva; nulo = o produto da promoção. */
+export interface LinkDaPromocao {
+  tipo: 'produto' | 'categoria' | 'nenhum';
+  id: string | null;
+}
+
 export interface Promocao {
   id: string;
   nome: string;
-  tipo: 'percentual' | 'preco_fixo';
+  /** "divulgacao": sem desconto, só aparece no carrossel (PRM-001). */
+  tipo: 'percentual' | 'preco_fixo' | 'divulgacao';
   /** Percentual em centésimos de ponto (1000 = 10%); preço fixo em centavos. */
   valor: number;
   /** aaaa-mm-dd */
@@ -142,11 +151,15 @@ export interface Promocao {
   /** Pelas datas: agendada antes do início, encerrada depois do fim. */
   situacao: SituacaoPromocao;
   alvos: Array<{ produtoId: string; variacaoId: string | null }>;
+  descricao?: string | null;
+  /** Imagem do carrossel (endereço /fotos/... ou data: na demonstração). */
+  imagem?: string | null;
+  link?: LinkDaPromocao | null;
 }
 
 export interface NovaPromocao {
   nome: string;
-  tipo: 'percentual' | 'preco_fixo';
+  tipo: 'percentual' | 'preco_fixo' | 'divulgacao';
   valor: number;
   inicio: string;
   fim: string | null;
@@ -158,6 +171,7 @@ export interface NovaPromocao {
   canais: Canal[];
   estado: 'ativa' | 'rascunho';
   alvos: Array<{ produtoId: string; variacaoId: string | null }>;
+  link?: LinkDaPromocao | null;
 }
 
 /** "Calabresa, Grande" ou só o nome no item de preço único. */

@@ -1,4 +1,6 @@
+import { useEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from '@/components/ui';
+import type { PromocaoDoCardapio } from '@/domain/cardapio';
 import { enderecoDaFoto } from '@/lib/foto';
 import { cx } from '@/lib/cx';
 import { brl } from '@/lib/format';
@@ -244,6 +246,98 @@ export function MeusPedidos({
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/**
+ * PRM-001: promoções que valem agora, acima da busca. Mais de uma: passa sozinho a cada 5 s
+ * (para quando a pessoa mexe ou pede menos movimento) e dá para arrastar. Com imagem, a imagem;
+ * sem, o cartão vinho da casa. O toque leva ao produto ou à categoria escolhidos na promoção.
+ */
+export function CarrosselDePromocoes({ promocoes, onAbrir }: { promocoes: PromocaoDoCardapio[]; onAbrir: (p: PromocaoDoCardapio) => void }) {
+  const trilho = useRef<HTMLDivElement>(null);
+  const [atual, setAtual] = useState(0);
+  const [parado, setParado] = useState(false);
+  const varios = promocoes.length > 1;
+
+  const ir = (i: number) => {
+    const t = trilho.current;
+    if (!t) return;
+    t.scrollTo({ left: i * t.clientWidth, behavior: 'smooth' });
+  };
+  useEffect(() => {
+    if (!varios || parado || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const id = setInterval(() => ir((atual + 1) % promocoes.length), 5000);
+    return () => clearInterval(id);
+  }, [atual, parado, varios, promocoes.length]);
+
+  if (!promocoes.length) return null;
+  return (
+    <section aria-roledescription="carrossel" aria-label="Promoções" className="flex flex-col gap-2 px-4 pt-3" onPointerDown={() => setParado(true)} onFocus={() => setParado(true)}>
+      <div
+        ref={trilho}
+        onScroll={(e) => {
+          const t = e.currentTarget;
+          setAtual(Math.round(t.scrollLeft / Math.max(1, t.clientWidth)));
+        }}
+        className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto rounded-18"
+      >
+        {promocoes.map((p, i) => {
+          const comLink = p.link.tipo !== 'nenhum';
+          const chamada = p.link.tipo === 'produto' ? 'Pedir agora' : p.link.tipo === 'categoria' ? 'Ver opções' : '';
+          const imagem = enderecoDaFoto(p.imagem);
+          const conteudo = imagem ? (
+            <span className="relative block w-full">
+              <img src={imagem} alt={p.nome} className="aspect-[2/1] w-full object-cover" loading={i ? 'lazy' : 'eager'} />
+              {comLink && <span className="absolute right-3 bottom-3 rounded-full bg-surface px-3 py-1.5 text-13 font-bold text-wine shadow-pop">{chamada}</span>}
+            </span>
+          ) : (
+            <span className="relative flex min-h-[124px] w-full items-center justify-between gap-3 overflow-hidden bg-wine px-4 py-4 text-left text-white">
+              <span className="relative flex flex-col gap-1">
+                <span className="text-13 font-semibold text-gold-light">{p.tipo === 'divulgacao' ? 'Destaque' : 'Promoção'}</span>
+                <strong className="font-display text-[21px] leading-[1.15] font-semibold">{p.nome}</strong>
+                {p.descricao && <span className="text-13 text-[#F3D9DB]">{p.descricao}</span>}
+              </span>
+              {comLink && <span className="relative flex h-11 flex-none items-center rounded-12 bg-surface px-3.5 font-bold text-wine">{chamada}</span>}
+              <svg aria-hidden viewBox="0 0 100 100" className="absolute -right-6 -bottom-[34px] size-[130px] opacity-[.14]" fill="none" stroke="#F4C870">
+                <circle cx="50" cy="50" r="46" strokeWidth="6" />
+                <path d="M50 50L50 4M50 50L90 73M50 50L10 73" strokeWidth="5" />
+              </svg>
+            </span>
+          );
+          return (
+            <div key={p.id} role="group" aria-roledescription="slide" aria-label={`${i + 1} de ${promocoes.length}: ${p.nome}`} className="w-full flex-none snap-center">
+              {comLink ? (
+                <button type="button" onClick={() => onAbrir(p)} aria-label={`${p.nome}. ${chamada}`} className="block w-full border-0 bg-transparent p-0">
+                  {conteudo}
+                </button>
+              ) : (
+                conteudo
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {varios && (
+        <div className="flex justify-center gap-1.5">
+          {promocoes.map((p, i) => (
+            <button
+              key={p.id}
+              type="button"
+              aria-label={`Ir para a promoção ${i + 1}`}
+              aria-current={i === atual}
+              onClick={() => {
+                setParado(true);
+                ir(i);
+              }}
+              className="flex h-6 min-w-6 items-center justify-center border-0 bg-transparent p-0"
+            >
+              <span className={cx('h-1.5 rounded-full transition-[width,background-color] duration-300', i === atual ? 'w-5 bg-wine' : 'w-1.5 bg-dash')} />
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

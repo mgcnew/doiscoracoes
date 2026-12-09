@@ -11,4 +11,6 @@ export interface FotoPronta {
 export interface FotosService {
   daPessoa(pessoaId: string, foto: FotoPronta | null): Promise<string | null>;
   doProduto(produtoId: string, foto: FotoPronta | null): Promise<string | null>;
+  /** PRM-001: imagem da promoção no carrossel do cardápio. */
+  daPromocao(promocaoId: string, foto: FotoPronta | null): Promise<string | null>;
 }

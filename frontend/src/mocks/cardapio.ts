@@ -32,6 +32,12 @@ export const MENU_COMPLEMENTOS: ComplementoCardapio[] = [
   { id: 'cebola', tipo: 'adicional', nome: 'Cebola extra', categorias: ['pizzas'], precos: [{ tamanhoId: null, preco: 2 }] },
 ];
 
+/** PRM-001: carrossel da demonstração: uma promoção com desconto e uma divulgação que leva à categoria. */
+export const MENU_PROMOCOES: NonNullable<Cardapio['promocoes']> = [
+  { id: 'pr-calabresa', nome: 'Calabresa Tradicional por R$ 54,90', descricao: 'Antes R$ 64,90. Só no delivery e na retirada.', tipo: 'preco_fixo', imagem: null, link: { tipo: 'produto', id: 'calabresa' } },
+  { id: 'pr-almoco', nome: 'Almoço caseiro todo dia', descricao: 'Prato do dia e marmitex, das 11h às 15h.', tipo: 'divulgacao', imagem: null, link: { tipo: 'categoria', id: 'refeicoes' } },
+];
+
 export const MENU_CATS: Cardapio['categorias'] = [
   { id: 'pizzas', label: 'Pizzas' },
   { id: 'bebidas', label: 'Bebidas' },

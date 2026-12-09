@@ -129,7 +129,8 @@ export interface PromocaoTable {
   id: Generated<string>;
   nome: string;
   descricao: string | null;
-  tipo: 'percentual' | 'preco_fixo';
+  /** PRM-001: "divulgacao" não muda preço (valor zero), só aparece no carrossel do cardápio. */
+  tipo: 'percentual' | 'preco_fixo' | 'divulgacao';
   valor: number;
   /** `date` lido como texto "aaaa-mm-dd", sem fuso. */
   inicio: string;
@@ -141,6 +142,11 @@ export interface PromocaoTable {
   canais: Canal[];
   estado: Generated<'ativa' | 'pausada' | 'rascunho'>;
   criado_em: ColumnType<Date, never, never>;
+  /** PRM-001: imagem do carrossel (arquivo em /fotos). */
+  imagem: ColumnType<string | null, string | null | undefined, string | null>;
+  /** Ao tocar: nulo = produto da promoção; 'nenhum' = só o aviso. */
+  link_tipo: ColumnType<'produto' | 'categoria' | 'nenhum' | null, 'produto' | 'categoria' | 'nenhum' | null | undefined, 'produto' | 'categoria' | 'nenhum' | null>;
+  link_id: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface PromocaoAlvoTable {

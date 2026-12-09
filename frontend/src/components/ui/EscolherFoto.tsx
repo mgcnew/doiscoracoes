@@ -9,7 +9,7 @@ interface Props {
   aberto: boolean;
   titulo: string;
   /** "pessoa": quadrado, mostrado em círculo; "produto": 4:3. */
-  formato: 'pessoa' | 'produto';
+  formato: keyof typeof FORMATOS;
   /** Foto atual, para mostrar e poder tirar. */
   atual?: string | null;
   onClose: () => void;
@@ -23,6 +23,8 @@ const FORMATOS = {
   pessoa: { previa: [256, 256], saida: [512, 512] },
   // 800×600 basta para a tela do celular com folga (Retina) e carrega rápido no 4G.
   produto: { previa: [296, 222], saida: [800, 600] },
+  // PRM-001: imagem da promoção no carrossel do cardápio, horizontal 2:1.
+  banner: { previa: [296, 148], saida: [1600, 800] },
 } as const;
 
 /**

@@ -5,6 +5,11 @@ import type { Catalogo } from '@/domain/produtos';
 export const fotosDemo = new Map<string, string>();
 
 export const mockFotos: FotosService = {
+  async daPromocao(id, foto) {
+    if (foto) fotosDemo.set(`promo-${id}`, foto.dataUrl);
+    else fotosDemo.delete(`promo-${id}`);
+    return foto?.dataUrl ?? null;
+  },
   async daPessoa(id, foto) {
     if (foto) fotosDemo.set(id, foto.dataUrl);
     else fotosDemo.delete(id);

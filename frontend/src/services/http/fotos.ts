@@ -7,4 +7,5 @@ const enviar = async (caminho: string, foto: { base64: string } | null) =>
 export const httpFotos: FotosService = {
   daPessoa: (id, foto) => enviar(`/pessoas/${id}/foto`, foto),
   doProduto: (id, foto) => enviar(`/produtos/${id}/foto`, foto),
+  daPromocao: (id, foto) => enviar(`/promocoes/${id}/imagem`, foto),
 };

@@ -208,6 +208,18 @@ test.describe('pedidos', () => {
     await expect(page.getByRole('listitem').filter({ hasText: 'Explorador' })).toContainText('3 de 5');
   });
 
+  test('cardápio do cliente: carrossel de promoções leva ao produto ou à categoria (PRM-001)', async ({ page }) => {
+    await page.goto('/cardapio');
+    const carrossel = page.getByRole('region', { name: 'Promoções' });
+    await expect(carrossel.getByRole('group')).toHaveCount(2);
+    await carrossel.getByRole('button', { name: /Calabresa Tradicional por R\$ 54,90\. Pedir agora/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Calabresa' })).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Fechar' }).click();
+    await carrossel.getByRole('button', { name: 'Ir para a promoção 2' }).click();
+    await carrossel.getByRole('button', { name: /Almoço caseiro todo dia\. Ver opções/ }).click();
+    await expect(page.getByRole('group', { name: 'Categorias' }).getByRole('button', { name: /Refeições/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   test('QR da mesa: monta a pizza no mesmo painel do cardápio', async ({ page }) => {
     await page.goto('/mesa/demo-mesa-3');
     await page.getByRole('button', { name: 'Escolher o tamanho de Frango com catupiry' }).click();

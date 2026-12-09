@@ -64,6 +64,26 @@ export function situacaoDoHorario(h: Horarios, instante: Date): Situacao {
 }
 
 /**
+ * CAR-005: fechado agora, o próximo turno de hoje (pelo início); depois do último, o primeiro de
+ * amanhã. Serve para o cardápio já priorizar o que vai abrir.
+ */
+export function proximoTurno(h: Horarios, instante: Date): string | undefined {
+  const { data, diaSemana, hora } = horaLocal(instante);
+  const m = minutos(hora.slice(0, 5));
+  const hoje = turnosDoDia(h, data, diaSemana)
+    .map((id) => h.turnos.find((t) => t.id === id))
+    .filter((t): t is NonNullable<typeof t> => !!t)
+    .sort((a, b) => minutos(a.inicio) - minutos(b.inicio));
+  const depois = hoje.find((t) => minutos(t.inicio) > m);
+  if (depois) return depois.id;
+  const amanha = new Date(Date.parse(`${data}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  return turnosDoDia(h, amanha, (diaSemana + 1) % 7)
+    .map((id) => h.turnos.find((t) => t.id === id))
+    .filter((t): t is NonNullable<typeof t> => !!t)
+    .sort((a, b) => minutos(a.inicio) - minutos(b.inicio))[0]?.id;
+}
+
+/**
  * Aviso do cardápio (decisão de 03/12/2026): as datas especiais de hoje até `dias` adiante, com os
  * turnos que abrem (vazio = fechado), para o cliente saber antes.
  */

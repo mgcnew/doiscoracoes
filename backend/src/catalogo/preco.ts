@@ -10,8 +10,9 @@ export const FUSO = 'America/Sao_Paulo';
 export interface Promocao {
   id: string;
   nome: string;
-  tipo: 'percentual' | 'preco_fixo';
-  /** Percentual em centésimos de ponto (1000 = 10%); preço fixo em centavos. */
+  /** PRM-001: "divulgacao" não mexe no preço; só aparece no carrossel do cardápio. */
+  tipo: 'percentual' | 'preco_fixo' | 'divulgacao';
+  /** Percentual em centésimos de ponto (1000 = 10%); preço fixo em centavos; divulgação, zero. */
   valor: number;
   inicio: string;
   fim: string | null;
@@ -22,6 +23,11 @@ export interface Promocao {
   estado: 'ativa' | 'pausada' | 'rascunho';
   /** Variação nula: vale para todas as variações do produto. */
   alvos: Array<{ produtoId: string; variacaoId: string | null }>;
+  descricao?: string | null;
+  /** PRM-001: imagem do carrossel (endereço /fotos/...). */
+  imagem?: string | null;
+  /** Ao tocar no carrossel: nulo = o produto da promoção. */
+  link?: { tipo: 'produto' | 'categoria' | 'nenhum'; id: string | null } | null;
 }
 
 export interface Contexto {
@@ -80,6 +86,7 @@ export function promocaoValeAgora(p: Promocao, ctx: Contexto): boolean {
 
 /** Preço com a promoção. Nunca sobe o preço: um "preço fixo" acima do preço normal não vale. */
 export function precoComPromocao(base: number, p: Pick<Promocao, 'tipo' | 'valor'>): number {
+  if (p.tipo === 'divulgacao') return base;
   if (p.tipo === 'preco_fixo') return Math.min(base, p.valor);
   return Math.max(0, base - Math.round((base * p.valor) / 10_000));
 }
@@ -95,7 +102,7 @@ export function melhorPreco(alvo: { produtoId: string; variacaoId: string }, bas
   let melhor: PrecoEfetivo = { base, preco: base, promocao: null };
   for (const p of promocoes) {
     const acerta = p.alvos.some((a) => a.produtoId === alvo.produtoId && (a.variacaoId === null || a.variacaoId === alvo.variacaoId));
-    if (!acerta || !promocaoValeAgora(p, ctx)) continue;
+    if (p.tipo === 'divulgacao' || !acerta || !promocaoValeAgora(p, ctx)) continue;
     const preco = precoComPromocao(base, p);
     if (preco < melhor.preco) melhor = { base, preco, promocao: { id: p.id, nome: p.nome } };
   }

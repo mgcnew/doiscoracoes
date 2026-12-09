@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Db } from '../db/index.ts';
 import { lerFoto } from '../arquivos/fotos.ts';
 import { trocarFotoDaPessoa, trocarFotoDoProduto } from '../arquivos/fotosCadastro.ts';
+import { trocarImagemDaPromocao } from '../catalogo/catalogo.ts';
 import { naoEncontrado } from '../erros.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 
@@ -27,5 +28,7 @@ export function rotasFotos(app: FastifyInstance, db: Db, arquivosDir: string): v
   app.put('/pessoas/:id/foto', envio, async (request) => trocarFotoDaPessoa(db, arquivosDir, ator(request), id(request), request.body));
   app.delete('/pessoas/:id/foto', auth, async (request) => trocarFotoDaPessoa(db, arquivosDir, ator(request), id(request), null));
   app.put('/produtos/:id/foto', envio, async (request) => trocarFotoDoProduto(db, arquivosDir, ator(request), id(request), request.body));
+  app.put('/promocoes/:id/imagem', envio, async (request) => trocarImagemDaPromocao(db, arquivosDir, ator(request), id(request), request.body));
+  app.delete('/promocoes/:id/imagem', auth, async (request) => trocarImagemDaPromocao(db, arquivosDir, ator(request), id(request), null));
   app.delete('/produtos/:id/foto', auth, async (request) => trocarFotoDoProduto(db, arquivosDir, ator(request), id(request), null));
 }

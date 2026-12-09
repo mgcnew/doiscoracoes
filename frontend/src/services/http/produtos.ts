@@ -50,7 +50,8 @@ export const httpPromocoes: PromocoesService = {
     await api('POST', `/promocoes/${id}/estado`, { estado });
   },
   async criar(p) {
-    await api('POST', '/promocoes', { ...p, horaInicio: p.horaInicio ?? undefined, horaFim: p.horaFim ?? undefined });
+    const r = await api<{ id: string }>('POST', '/promocoes', { ...p, horaInicio: p.horaInicio ?? undefined, horaFim: p.horaFim ?? undefined });
+    return { id: r.id };
   },
   async alterar(id, p) {
     await api('PUT', `/promocoes/${id}`, { ...p, horaInicio: p.horaInicio ?? undefined, horaFim: p.horaFim ?? undefined });

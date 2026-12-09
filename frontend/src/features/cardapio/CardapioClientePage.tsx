@@ -4,10 +4,10 @@ import { Avatar, Button, Checkbox, ErrorState, Icon, LoadingRows, Radio, Segment
 import { Logo } from '@/components/layout/Logo';
 import { services } from '@/services';
 import { useResource } from '@/hooks/useResource';
-import { chaveDoItem, descricaoDoItem, nomeDoItem, precoDoItem, type Acompanhamento, type Cardapio, type ItemCarrinho, type MenuCat, type MenuProduct } from '@/domain/cardapio';
+import { chaveDoItem, descricaoDoItem, precoDoItem, type Acompanhamento, type Cardapio, type ItemCarrinho, type MenuCat, type MenuProduct, type PromocaoDoCardapio } from '@/domain/cardapio';
 import { MontarNoCardapio, type GrupoDoCardapio } from './MontarNoCardapio';
 import { combina } from '@/lib/busca';
-import { BarraDoCardapio, CategoriasComIcone, MaisPedidos, MeusPedidos, type AbaDoCardapio } from './PartesDoCardapio';
+import { BarraDoCardapio, CarrosselDePromocoes, CategoriasComIcone, MaisPedidos, MeusPedidos, type AbaDoCardapio } from './PartesDoCardapio';
 import { alternarFavorito, atualizarEtapas, ETAPAS_FINAIS, guardarPedido, lerFavoritos, lerPedidos, type PedidoDoAparelho } from './doAparelho';
 import { iconeDaCategoria } from './iconeDaCategoria';
 import { AlbumDoCliente } from './AlbumDoCliente';
@@ -54,7 +54,6 @@ const carrinhoInicial = (produtos: Cardapio['produtos']): ItemCarrinho[] => ['po
 function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const { produtos, categorias, cliente, telefoneRestaurante, aberto, ateHora } = cardapio;
   const byId = (id: string) => produtos.find((p) => p.id === id);
-  const destaque = produtos.find((p) => p.old && !p.off && !p.hour);
   const [screen, setScreen] = useState<Screen>(cliente.nome ? 'menu' : 'nome');
   const [nome, setNome] = useState(cliente.nome);
   const [cat, setCat] = useState<MenuCat>(categorias[0]?.id ?? '');
@@ -140,6 +139,17 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const maisPedidos = (cardapio.maisPedidos ?? []).map((id) => todosOsGrupos.find((g) => g.id === id)).filter((g): g is GrupoDoCardapio => !!g);
   const emAndamento = meusPedidos.filter((p) => !ETAPAS_FINAIS.includes(p.etapa)).length;
   const favoritar = (id: string) => setFavoritos(alternarFavorito(id));
+  /** PRM-001: produto abre o painel de montar; categoria rola até ela já escolhida. */
+  const abrirPromocao = (p: PromocaoDoCardapio) => {
+    if (p.link.tipo === 'produto') {
+      const g = todosOsGrupos.find((x) => x.id === p.link.id);
+      if (g) setMontando({ grupo: g });
+    } else if (p.link.tipo === 'categoria' && p.link.id && categorias.some((c) => c.id === p.link.id)) {
+      setBusca('');
+      setCat(p.link.id);
+      requestAnimationFrame(() => document.getElementById('categorias-do-cardapio')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+  };
   const [busca, setBusca] = useState('');
   // FID-001: o álbum é lido ao abrir a aba, pelas chaves dos pedidos deste celular.
   const [album, setAlbum] = useState<Fidelidade | null>(null);
@@ -304,6 +314,8 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 Não é {shown}?
               </button>
             </div>
+            {/* PRM-001: promoções que valem agora, acima da busca. */}
+            <CarrosselDePromocoes promocoes={cardapio.promocoes ?? []} onAbrir={abrirPromocao} />
             {/* CAR-004: busca em todo o cardápio (nome e descrição), sem acento. */}
             <div className="sticky top-0 z-10 bg-bg/95 px-4 pt-3 pb-2 backdrop-blur">
               <div className="relative">
@@ -347,26 +359,10 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
               </section>
             ) : (
               <>
-            {destaque && (
-              <div className="relative mx-4 mt-3 flex items-center justify-between gap-3 overflow-hidden rounded-18 bg-wine px-4 py-4 text-white">
-                <div className="relative flex flex-col gap-1">
-                  <span className="text-13 font-semibold text-gold-light">Promoção</span>
-                  <strong className="font-display text-[21px] leading-[1.15] font-semibold">
-                    {nomeDoItem(destaque)} por {brl(destaque.preco)}
-                  </strong>
-                  {destaque.old && <span className="text-13 text-[#F3D9DB]">Antes {brl(destaque.old)}</span>}
+            <MaisPedidos grupos={maisPedidos} icone={iconeDoGrupo} qtd={qtdDe} podePedir={aberto} onAbrir={(g) => setMontando({ grupo: g })} onAdicionar={add} />
+                <div id="categorias-do-cardapio" className="scroll-mt-16">
+                  <CategoriasComIcone categorias={categorias} atual={cat} icone={iconeDaCategoria} onEscolher={setCat} />
                 </div>
-                <button type="button" onClick={() => add(destaque.id)} className="relative h-11 flex-none rounded-12 border-0 bg-surface px-3.5 font-bold text-wine">
-                  Adicionar
-                </button>
-                <svg aria-hidden viewBox="0 0 100 100" className="absolute -right-6 -bottom-[34px] size-[130px] opacity-[.14]" fill="none" stroke="#F4C870">
-                  <circle cx="50" cy="50" r="46" strokeWidth="6" />
-                  <path d="M50 50L50 4M50 50L90 73M50 50L10 73" strokeWidth="5" />
-                </svg>
-              </div>
-            )}
-                <MaisPedidos grupos={maisPedidos} icone={iconeDoGrupo} qtd={qtdDe} podePedir={aberto} onAbrir={(g) => setMontando({ grupo: g })} onAdicionar={add} />
-                <CategoriasComIcone categorias={categorias} atual={cat} icone={iconeDaCategoria} onEscolher={setCat} />
             {cat === 'refeicoes' && (
               <p className="mx-4 mt-1 mb-0 rounded-12 bg-chip px-3 py-2.5 text-14 text-body">
                 As refeições são servidas no almoço, das 11h às 15h. Dá para ver, mas não pedir agora.

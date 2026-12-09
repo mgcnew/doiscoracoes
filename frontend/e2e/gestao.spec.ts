@@ -72,6 +72,24 @@ test.describe('gestão', () => {
     await expect(campanhas.filter({ hasText: 'Marguerita média por R$ 44,90' })).toContainText('Rascunho');
   });
 
+  test('promoções: só divulgação com link para uma categoria (PRM-001)', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/promocoes');
+    await page.getByRole('button', { name: 'Nova promoção' }).click();
+    const form = page.getByRole('dialog');
+    await form.getByLabel('Texto do destaque').fill('Quarta da feijoada');
+    await form.getByRole('button', { name: 'Só divulgação' }).click();
+    await expect(form.getByLabel('Preço na promoção')).toBeHidden();
+    await escolher(page, form.getByLabel('Produto', { exact: true }), 'Nenhum produto');
+    await form.getByRole('button', { name: 'Dias da semana' }).click();
+    await form.getByRole('button', { name: 'Qua', exact: true }).click();
+    await escolher(page, form.getByLabel('Ao tocar no cardápio, levar para'), 'Uma categoria');
+    await form.getByRole('button', { name: 'Ativar promoção' }).click();
+    await expect(form.getByRole('alert')).toContainText('Escolha a categoria');
+    await escolher(page, form.getByLabel('Categoria', { exact: true }), 'Refeições');
+    await form.getByRole('button', { name: 'Ativar promoção' }).click();
+    await expect(page.getByRole('region', { name: 'Campanhas' }).getByRole('listitem').filter({ hasText: 'Quarta da feijoada' })).toContainText('Só divulgação');
+  });
+
   test('clientes: cadastrar com restrição', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/clientes');
     await page.getByRole('button', { name: 'Cadastrar cliente' }).click();

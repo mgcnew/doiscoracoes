@@ -105,6 +105,19 @@ export interface Cardapio {
   complementos?: ComplementoCardapio[];
   /** CAR-004: até 5 produtos (o id do grupo), os mais vendidos dos últimos 30 dias. */
   maisPedidos?: string[];
+  /** PRM-001: promoções que valem agora, para o carrossel do topo. */
+  promocoes?: PromocaoDoCardapio[];
+}
+
+/** PRM-001: um slide do carrossel. Sem imagem, a tela desenha o cartão da casa. */
+export interface PromocaoDoCardapio {
+  id: string;
+  nome: string;
+  descricao: string | null;
+  tipo: 'percentual' | 'preco_fixo' | 'divulgacao';
+  imagem: string | null;
+  /** Para onde o toque leva: produto (abre o painel), categoria (vai até ela) ou nada. */
+  link: { tipo: 'produto' | 'categoria' | 'nenhum'; id: string | null };
 }
 
 /** O que o cliente envia (FIN-035: o pagamento é intenção). */
