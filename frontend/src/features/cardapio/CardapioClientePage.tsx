@@ -6,6 +6,9 @@ import { services } from '@/services';
 import { useResource } from '@/hooks/useResource';
 import { chaveDoItem, descricaoDoItem, nomeDoItem, precoDoItem, type Acompanhamento, type Cardapio, type ItemCarrinho, type MenuCat, type MenuProduct } from '@/domain/cardapio';
 import { MontarNoCardapio, type GrupoDoCardapio } from './MontarNoCardapio';
+import { BarraDoCardapio, CategoriasComIcone, MaisPedidos, MeusPedidos, type AbaDoCardapio } from './PartesDoCardapio';
+import { alternarFavorito, atualizarEtapas, ETAPAS_FINAIS, guardarPedido, lerFavoritos, lerPedidos, type PedidoDoAparelho } from './doAparelho';
+import { iconeDaCategoria } from './iconeDaCategoria';
 import { brl, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { iniciaisDe } from '@/domain/equipe';
@@ -68,6 +71,12 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const [taxaDoEndereco, setTaxaDoEndereco] = useState<{ taxa: number } | { foraDaArea: true } | { foraDaCidade: true } | null>(null);
   const [whatsapp, setWhatsapp] = useState(false);
   const [chave, setChave] = useState(novaChave);
+  // CAR-004: abas de baixo; pedidos e favoritos guardados neste celular.
+  const [aba, setAba] = useState<AbaDoCardapio>('cardapio');
+  const [meusPedidos, setMeusPedidos] = useState<PedidoDoAparelho[]>(lerPedidos);
+  const [favoritos, setFavoritos] = useState<string[]>(lerFavoritos);
+  /** O pedido aberto na tela de acompanhamento (o recém-feito ou um da aba Pedidos). */
+  const [seguindo, setSeguindo] = useState<{ chave: string; modo: 'delivery' | 'retirada' } | null>(null);
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [pay, setPay] = useState<Pay>('dinheiro');
@@ -83,12 +92,12 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
     if (screen !== 'ok' || !order) return;
     const t = setInterval(() => {
       void services.cardapio
-        .acompanhar(chave)
+        .acompanhar(seguindo?.chave ?? chave)
         .then(setOrder)
         .catch(() => undefined);
     }, 15_000);
     return () => clearInterval(t);
-  }, [screen, order, chave]);
+  }, [screen, order, chave, seguindo]);
 
   const complementos = cardapio.complementos;
   /** Põe no carrinho: igual a uma linha que já está, soma; `trocar` substitui a linha alterada. */
@@ -121,6 +130,47 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
     return p ? grupos(produtos.filter((x) => x.cat === p.cat)).find((g) => g.id === (p.grupo ?? p.id)) : undefined;
   };
   const count = cart.reduce((t, c) => t + c.q, 0);
+  const todosOsGrupos = grupos(produtos);
+  const nomeDaCategoria = (id: string) => categorias.find((c) => c.id === id)?.label ?? '';
+  const iconeDoGrupo = (g: GrupoDoCardapio) => iconeDaCategoria(nomeDaCategoria(g.linhas[0]?.cat ?? ''));
+  // CAR-004: os mais pedidos (até 5), na ordem do servidor.
+  const maisPedidos = (cardapio.maisPedidos ?? []).map((id) => todosOsGrupos.find((g) => g.id === id)).filter((g): g is GrupoDoCardapio => !!g);
+  const emAndamento = meusPedidos.filter((p) => !ETAPAS_FINAIS.includes(p.etapa)).length;
+  const favoritar = (id: string) => setFavoritos(alternarFavorito(id));
+
+  // Ao abrir Pedidos ou Histórico, relê a etapa dos pedidos que ainda não terminaram.
+  useEffect(() => {
+    if (aba !== 'pedidos' && aba !== 'historico') return;
+    const abertos = lerPedidos().filter((p) => !ETAPAS_FINAIS.includes(p.etapa)).slice(0, 10);
+    if (!abertos.length) return;
+    let vivo = true;
+    void Promise.all(abertos.map((p) => services.cardapio.acompanhar(p.chave).then((a) => [p.chave, a.etapa] as const, () => null))).then((r) => {
+      if (vivo) setMeusPedidos(atualizarEtapas(Object.fromEntries(r.filter((x): x is readonly [string, string] => !!x))));
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [aba]);
+
+  const acompanharPedido = async (p: PedidoDoAparelho) => {
+    try {
+      setOrder(await services.cardapio.acompanhar(p.chave));
+      setSeguindo({ chave: p.chave, modo: p.modo });
+      setMode(p.modo === 'delivery' ? 'entrega' : 'retirada');
+      setScreen('ok');
+    } catch {
+      setErro('Não foi possível abrir o pedido agora. Tente de novo.');
+    }
+  };
+  /** Histórico: o que ainda existe e está à venda volta ao carrinho, e segue para a finalização. */
+  const pedirDeNovo = (p: PedidoDoAparelho) => {
+    const vende = (id?: string) => !id || produtos.some((x) => x.id === id && !x.off && !x.hour);
+    const validos = p.itens.filter((i) => vende(i.id) && vende(i.segundo)).map((i) => ({ ...i, complementos: i.complementos.filter((c) => complementos?.some((x) => x.id === c)) }));
+    validos.forEach((i) => juntar(i));
+    setErro(validos.length < p.itens.length ? `${p.itens.length - validos.length} item(ns) do pedido #${p.numero} não estão à venda agora e ficaram de fora.` : '');
+    setScreen(validos.length ? 'checkout' : 'menu');
+    if (!validos.length) setAba('cardapio');
+  };
   const endereco = cliente.enderecos.find((a) => a.id === addr);
   const fee = mode === 'entrega' ? (endereco?.taxa ?? (taxaDoEndereco && 'taxa' in taxaDoEndereco ? taxaDoEndereco.taxa : (cardapio.taxaEntrega ?? 0))) : 0;
   const foraDaArea = mode === 'entrega' && !endereco && !!taxaDoEndereco && ('foraDaArea' in taxaDoEndereco || 'foraDaCidade' in taxaDoEndereco);
@@ -164,6 +214,21 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
         whatsapp,
       });
       setOrder(o);
+      // CAR-004: fica em Pedidos neste celular; a próxima compra ganha outra chave.
+      setMeusPedidos(
+        guardarPedido({
+          chave,
+          numero: o.numero,
+          modo: o.modo,
+          em: Date.now(),
+          total: o.total,
+          etapa: o.etapa,
+          itens: cart,
+          resumo: cart.map((c) => `${c.q}× ${descricaoDoItem(produtos, complementos, c)}`),
+        }),
+      );
+      setSeguindo({ chave, modo: o.modo });
+      setChave(novaChave());
       setErro('');
       setScreen('ok');
     } catch (e) {
@@ -213,6 +278,8 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
             <div className="px-4 pt-1.5 empty:hidden">
               <AvisoDatas avisos={cardapio.avisos} />
             </div>
+            {aba === 'cardapio' && (
+              <>
             <div className="flex flex-col gap-0.5 px-4 pt-1.5">
               <h1 className="m-0 font-display text-24 font-semibold">Olá, {shown}</h1>
               <button type="button" onClick={() => setScreen('nome')} className="min-h-8 self-start border-0 bg-transparent p-0 text-14 font-semibold text-wine">
@@ -237,35 +304,51 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 </svg>
               </div>
             )}
-            <div role="group" aria-label="Categorias" className="no-scrollbar flex gap-2 overflow-x-auto px-4 pt-3.5 pb-1.5">
-              {categorias.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={c.id === cat}
-                  onClick={() => setCat(c.id)}
-                  className={cx(
-                    'h-10 flex-none rounded-full border px-4 text-14',
-                    c.id === cat ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink',
-                  )}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
+                <MaisPedidos grupos={maisPedidos} icone={iconeDoGrupo} qtd={qtdDe} podePedir={aberto} onAbrir={(g) => setMontando({ grupo: g })} onAdicionar={add} />
+                <CategoriasComIcone categorias={categorias} atual={cat} icone={iconeDaCategoria} onEscolher={setCat} />
             {cat === 'refeicoes' && (
               <p className="mx-4 mt-1 mb-0 rounded-12 bg-chip px-3 py-2.5 text-14 text-body">
                 As refeições são servidas no almoço, das 11h às 15h. Dá para ver, mas não pedir agora.
               </p>
             )}
             {/* Celular: uma coluna, a foto à direita e a descrição embaixo do nome. Tela larga: duas colunas. */}
-            <div className="flex flex-col px-4 pt-1 pb-28 lg:grid lg:grid-cols-2 lg:gap-x-8">
+            <div className="flex flex-col px-4 pt-1 pb-44 lg:grid lg:grid-cols-2 lg:gap-x-8">
               {grupos(produtos.filter((p) => p.cat === cat)).map((g) => (
-                <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setMontando({ grupo: g })} />
+                <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setMontando({ grupo: g })} favorito={favoritos.includes(g.id)} onFavoritar={() => favoritar(g.id)} />
               ))}
             </div>
+              </>
+            )}
+            {(aba === 'pedidos' || aba === 'historico') && (
+              <MeusPedidos tipo={aba} lista={meusPedidos} onAcompanhar={(p) => void acompanharPedido(p)} onPedirDeNovo={pedirDeNovo} onCardapio={() => setAba('cardapio')} />
+            )}
+            {aba === 'favoritos' && (
+              <section className="flex flex-col px-4 pt-4 pb-44">
+                <h1 className="m-0 font-display text-24 font-semibold">Favoritos</h1>
+                <p className="m-0 mb-1 text-14 text-support">Toque no coração de um produto para guardar aqui. Fica salvo neste celular.</p>
+                {todosOsGrupos.filter((g) => favoritos.includes(g.id)).length === 0 ? (
+                  <div className="mt-2 flex flex-col items-center gap-3 rounded-16 border border-dashed border-line bg-surface px-5 py-8 text-center">
+                    <span className="flex size-14 items-center justify-center rounded-full bg-wine-50 text-wine">
+                      <Icon name="coracao" size={26} />
+                    </span>
+                    <span className="font-semibold">Nenhum favorito ainda.</span>
+                    <button type="button" onClick={() => setAba('cardapio')} className="min-h-11 rounded-12 border-0 bg-wine px-4 font-semibold text-white">
+                      Ver o cardápio
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col lg:grid lg:grid-cols-2 lg:gap-x-8">
+                    {todosOsGrupos
+                      .filter((g) => favoritos.includes(g.id))
+                      .map((g) => (
+                        <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setMontando({ grupo: g })} favorito onFavoritar={() => favoritar(g.id)} />
+                      ))}
+                  </div>
+                )}
+              </section>
+            )}
             {cart.length > 0 && (
-              <div className="fixed inset-x-3 bottom-5 z-20 mx-auto max-w-[456px] md:absolute">
+              <div className="fixed inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-20 mx-auto max-w-[456px] md:absolute">
                 <button
                   type="button"
                   onClick={() => setScreen('checkout')}
@@ -279,6 +362,14 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 </button>
               </div>
             )}
+            <BarraDoCardapio
+              aba={aba}
+              emAndamento={emAndamento}
+              onTrocar={(a) => {
+                setAba(a);
+                window.scrollTo({ top: 0 });
+              }}
+            />
           </>
         )}
 
@@ -486,7 +577,18 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
         )}
 
         {screen === 'ok' && order && (
-          <div className="flex flex-1 flex-col gap-[18px] px-6 py-10">
+          <div className="flex flex-1 flex-col gap-[18px] px-6 pt-3 pb-10">
+            <button
+              type="button"
+              onClick={() => {
+                setScreen('menu');
+                setAba('pedidos');
+              }}
+              className="-ml-3 flex min-h-11 items-center gap-1 self-start border-0 bg-transparent px-2 font-semibold text-wine"
+            >
+              <Icon name="chevronEsquerda" size={20} />
+              Seus pedidos
+            </button>
             <span aria-hidden className="flex size-[60px] items-center justify-center rounded-full bg-ok-bg text-ok-ink">
               <Icon name="ok" size={30} />
             </span>
@@ -635,13 +737,53 @@ function Quantidade({ nome, q, onMais, onMenos }: { nome: string; q: number; onM
 }
 
 /** Foto no formato em que foi enquadrada (4:3), à direita do cartão. */
+/** Coração: sobre a foto (canto) ou sozinho, quando o produto não tem foto. */
+export function BotaoFavorito({ nome, ativo, onClick, sobreFoto }: { nome: string; ativo: boolean; onClick: () => void; sobreFoto?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={ativo}
+      aria-label={ativo ? `Tirar ${nome} dos favoritos` : `Favoritar ${nome}`}
+      onClick={onClick}
+      className={cx(
+        'flex size-11 items-center justify-center border-0 bg-transparent p-0',
+        sobreFoto && 'absolute -top-2 -right-2',
+        ativo ? 'text-wine' : sobreFoto ? 'text-white' : 'text-meta',
+      )}
+    >
+      <span className={cx('flex size-8 items-center justify-center rounded-full transition-transform active:scale-90', sobreFoto && 'bg-black/35 backdrop-blur-sm', sobreFoto && ativo && 'bg-white')}>
+        <Icon name="coracao" size={18} className={cx(ativo && 'fill-current')} />
+      </span>
+    </button>
+  );
+}
+
 function FotoDoCartao({ foto, off }: { foto?: string; off: boolean }) {
   const src = enderecoDaFoto(foto);
   if (!src) return null;
   return <img src={src} alt="" aria-hidden loading="lazy" className={cx('aspect-[4/3] w-24 flex-none rounded-12 lg:w-28 bg-chip object-cover', off && 'opacity-50 grayscale')} />;
 }
 
-export function CartaoProduto({ grupo: g, qtd, onMais, onMenos, onAbrir, podePedir = true }: { grupo: GrupoDoCardapio; qtd: (id: string) => number; onMais: (id: string) => void; onMenos: (id: string) => void; onAbrir: () => void; podePedir?: boolean }) {
+export function CartaoProduto({
+  grupo: g,
+  qtd,
+  onMais,
+  onMenos,
+  onAbrir,
+  podePedir = true,
+  favorito,
+  onFavoritar,
+}: {
+  grupo: GrupoDoCardapio;
+  qtd: (id: string) => number;
+  onMais: (id: string) => void;
+  onMenos: (id: string) => void;
+  onAbrir: () => void;
+  podePedir?: boolean;
+  /** CAR-004: coração dos favoritos (guardados no celular). */
+  favorito?: boolean;
+  onFavoritar?: () => void;
+}) {
   const tamanhos = g.linhas.length > 1 || !!g.linhas[0]?.tamanho;
   const vendaveis = g.linhas.filter((p) => !bloqueada(p));
   const off = vendaveis.length === 0;
@@ -675,7 +817,10 @@ export function CartaoProduto({ grupo: g, qtd, onMais, onMenos, onAbrir, podePed
         )}
       </button>
       <div className="flex flex-none flex-col items-end gap-2">
-        <FotoDoCartao foto={g.foto} off={off} />
+        <div className="relative">
+          <FotoDoCartao foto={g.foto} off={off} />
+          {onFavoritar && <BotaoFavorito nome={g.nome} ativo={!!favorito} onClick={onFavoritar} sobreFoto={!!enderecoDaFoto(g.foto)} />}
+        </div>
         {!off && podePedir &&
           (tamanhos ? (
             <button
@@ -698,7 +843,6 @@ export function CartaoProduto({ grupo: g, qtd, onMais, onMenos, onAbrir, podePed
     </article>
   );
 }
-
 
 /** C-Q16.1: aviso discreto das datas especiais da próxima semana (decisão de 03/12/2026). */
 export function AvisoDatas({ avisos }: { avisos?: string[] }) {

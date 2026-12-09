@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/acesso/pessoas.ts';
 import type { Ator } from '../src/acesso/permissoes.ts';
-import { acompanhar, cardapioPublico, criarPedidoDoCardapio, definirHorarios, horarios } from '../src/cardapio/cardapio.ts';
+import { acompanhar, cardapioPublico, criarPedidoDoCardapio, definirHorarios, horarios, maisPedidos } from '../src/cardapio/cardapio.ts';
 import { situacaoDoHorario, type Horarios } from '../src/cardapio/horarios.ts';
 import { criarCategoria, criarProduto, criarTamanho, definirDisponivel } from '../src/catalogo/catalogo.ts';
 import { adicionarEndereco, alterarEnderecoDoCliente, bloquearCliente, cadastrarCliente, definirCredito, listarClientes, removerEnderecoDoCliente } from '../src/clientes/clientes.ts';
@@ -124,6 +124,26 @@ describe('pedido do cardápio (C-05, C-Q10, FIN-035)', () => {
     expect(c.horario.aberto).toBe(true);
     expect(c.taxaEntrega).toBe(800);
     expect(JSON.stringify(c.catalogo)).toContain('Calabresa');
+  });
+});
+
+describe('mais pedidos (CAR-004)', () => {
+  it('últimos 30 dias, todos os canais; meio a meio conta metade; esperando confirmação e indisponível não entram', async () => {
+    const pizzas = (await db.selectFrom('categoria').select('id').where('nome', '=', 'Pizzas').executeTakeFirstOrThrow()).id;
+    const portuguesa = (await criarProduto(db, dono, { categoriaId: pizzas, nome: 'Portuguesa', tipo: 'pizza', precos: [{ tamanhoId: grande, centavos: 7290 }] })).id;
+    await criarPedido(db, camila, { canal: 'balcao', itens: [{ quantidade: 3, sabores: [coca] }] }, quartaNoite);
+    await criarPedido(db, camila, { canal: 'salao', mesa: 2, itens: [{ quantidade: 2, sabores: [calabresa], tamanhoId: grande }] }, quartaNoite);
+    // Meio a meio: 1,5 calabresa no total contra 0,5 portuguesa (a mais) e 0,5 de calabresa.
+    await criarPedido(db, camila, { canal: 'balcao', itens: [{ quantidade: 1, sabores: [portuguesa, calabresa], tamanhoId: grande }] }, quartaNoite);
+    // Esperando a confirmação da equipe: não conta.
+    await criarPedidoDoCardapio(db, { ...pedido(), itens: [{ quantidade: 10, sabores: [portuguesa], tamanhoId: grande }] }, quartaNoite);
+    // Mais de 30 dias antes: fora.
+    await criarPedido(db, camila, { canal: 'balcao', itens: [{ quantidade: 9, sabores: [portuguesa], tamanhoId: grande }] }, new Date('2026-10-20T23:00:00Z'));
+
+    const depois = new Date(quartaNoite.getTime() + 60 * 60 * 1000);
+    expect(await maisPedidos(db, depois)).toEqual([coca, calabresa, portuguesa]);
+    await definirDisponivel(db, dono, coca, false);
+    expect((await cardapioPublico(db, 'delivery', depois)).maisPedidos).toEqual([calabresa, portuguesa]);
   });
 });
 

@@ -103,6 +103,8 @@ export interface Cardapio {
   avisos?: string[];
   /** CAR-003: bordas e adicionais disponíveis. */
   complementos?: ComplementoCardapio[];
+  /** CAR-004: até 5 produtos (o id do grupo), os mais vendidos dos últimos 30 dias. */
+  maisPedidos?: string[];
 }
 
 /** O que o cliente envia (FIN-035: o pagamento é intenção). */

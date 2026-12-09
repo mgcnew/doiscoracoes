@@ -5,6 +5,8 @@ import { api } from './client';
 
 export interface CardapioApi {
   catalogo: Catalogo;
+  /** CAR-004: ids dos produtos mais pedidos. */
+  maisPedidos?: string[];
   horario: { aberto: boolean; turno: { ate: string } | null; motivo: string | null };
   taxaEntrega: number;
   telefone: string;
@@ -73,6 +75,7 @@ export const httpCardapio: CardapioService = {
       taxaEntrega: r.taxaEntrega / 100,
       avisos: textoDasDatas(r.proximasDatas),
       complementos: complementos(r.catalogo),
+      maisPedidos: r.maisPedidos ?? [],
     };
   },
   async enviarPedido(p) {

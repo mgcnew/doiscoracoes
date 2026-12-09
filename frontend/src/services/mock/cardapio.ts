@@ -14,7 +14,7 @@ export const mockCardapio: CardapioService = {
       const foto = fotosDemo.get(p.id.split('|')[0] ?? p.id);
       return foto ? { ...p, foto } : p;
     });
-    return { produtos, categorias: MENU_CATS, cliente: MENU_CLIENTE, telefoneRestaurante: RESTAURANTE_TEL, aberto: true, ateHora: '23:30', taxaEntrega: null, complementos: MENU_COMPLEMENTOS };
+    return { produtos, categorias: MENU_CATS, cliente: MENU_CLIENTE, telefoneRestaurante: RESTAURANTE_TEL, aberto: true, ateHora: '23:30', taxaEntrega: null, complementos: MENU_COMPLEMENTOS, maisPedidos: ['calabresa', 'portuguesa', 'b1', 'mussarela', 'frango'] };
   },
   async enviarPedido(p) {
     const ja = enviados.get(p.chave);

@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Button, Checkbox, Modal, Radio, SAIDA_DA_JANELA_MS, Segmented, Stepper, TextArea, TextField } from '@/components/ui';
+import { Button, Modal, Radio, SAIDA_DA_JANELA_MS, Segmented, Stepper, TextArea, TextField } from '@/components/ui';
 import { complementosDe, precoDoComplemento, precoDoItem, type ComplementoCardapio, type ItemCarrinho, type MenuProduct } from '@/domain/cardapio';
 import { chaveDeBusca } from '@/lib/busca';
 import { enderecoDaFoto } from '@/lib/foto';
 import { cx } from '@/lib/cx';
+import { EscolherComBusca } from './EscolherComBusca';
 import { brl } from '@/lib/format';
 
 /** As linhas de um produto do cardápio: uma por tamanho na pizza, uma só no item de preço único. */
@@ -92,10 +93,12 @@ export function MontarNoCardapio({
     setTimeout(() => onPronto(pronto), SAIDA_DA_JANELA_MS);
   };
 
-  const titulo = (texto: string, obrigatorio?: boolean) => (
+  const titulo = (texto: string, obrigatorio?: boolean, nota?: string) => (
     <span className="flex items-center justify-between gap-2">
       <span className="text-15 font-bold">{texto}</span>
-      {obrigatorio && <span className="rounded-full bg-chip px-2 py-0.5 text-12 font-semibold text-body">Obrigatório</span>}
+      {(obrigatorio || nota) && (
+        <span className={cx('rounded-full px-2 py-0.5 text-12 font-semibold', obrigatorio ? 'bg-wine-50 text-wine' : 'bg-chip text-body')}>{obrigatorio ? 'Obrigatório' : nota}</span>
+      )}
     </span>
   );
 
@@ -191,33 +194,29 @@ export function MontarNoCardapio({
       )}
 
       {linha && bordas.length > 0 && (
-        <div role="radiogroup" aria-label="Borda" className="flex flex-col">
-          {titulo('Borda')}
-          <Radio name={`borda-${grupo.id}`} checked={!borda} onChange={() => setEscolhidos((e) => e.filter((x) => !bordas.some((b) => b.id === x)))} className="border-b border-line-3">
-            <span className="font-semibold">Sem borda</span>
-          </Radio>
-          {bordas.map((b) => (
-            <Radio key={b.id} name={`borda-${grupo.id}`} checked={borda === b.id} onChange={() => setEscolhidos((e) => [...e.filter((x) => !bordas.some((y) => y.id === x)), b.id])} className="border-b border-line-3 last:border-b-0">
-              <span className="flex flex-1 items-center justify-between gap-2">
-                <span className="font-semibold">{b.nome}</span>
-                <span className="text-14">+ {brl(precoDoComplemento(b, linha.tamanhoId) ?? 0)}</span>
-              </span>
-            </Radio>
-          ))}
+        <div className="flex flex-col gap-2">
+          {titulo('Borda', false, 'Opcional, só uma')}
+          <EscolherComBusca
+            rotulo="Borda"
+            placeholder="Sem borda: toque para escolher"
+            max={1}
+            opcoes={bordas.map((b) => ({ id: b.id, nome: b.nome, preco: precoDoComplemento(b, linha.tamanhoId) ?? 0 }))}
+            escolhidos={borda ? [borda] : []}
+            onMudar={(ids) => setEscolhidos((e) => [...e.filter((x) => !bordas.some((b) => b.id === x)), ...ids])}
+          />
         </div>
       )}
 
       {linha && adicionais.length > 0 && (
-        <div role="group" aria-label="Adicionais" className="flex flex-col">
-          {titulo('Adicionais')}
-          {adicionais.map((a) => (
-            <Checkbox key={a.id} checked={escolhidos.includes(a.id)} onChange={(v) => setEscolhidos((e) => (v ? [...e, a.id] : e.filter((x) => x !== a.id)))} className="border-b border-line-3 last:border-b-0">
-              <span className="flex flex-1 items-center justify-between gap-2">
-                <span className="font-semibold">{a.nome}</span>
-                <span className="text-14">+ {brl(precoDoComplemento(a, linha.tamanhoId) ?? 0)}</span>
-              </span>
-            </Checkbox>
-          ))}
+        <div className="flex flex-col gap-2">
+          {titulo('Adicionais', false, 'Opcional')}
+          <EscolherComBusca
+            rotulo="Adicionais"
+            placeholder="Buscar adicional (ex.: bacon)"
+            opcoes={adicionais.map((a) => ({ id: a.id, nome: a.nome, preco: precoDoComplemento(a, linha.tamanhoId) ?? 0 }))}
+            escolhidos={escolhidos.filter((x) => adicionais.some((a) => a.id === x))}
+            onMudar={(ids) => setEscolhidos((e) => [...e.filter((x) => !adicionais.some((a) => a.id === x)), ...ids])}
+          />
         </div>
       )}
 

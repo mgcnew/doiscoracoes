@@ -10,6 +10,8 @@ import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { AvisoDatas, CartaoProduto, grupos } from '@/features/cardapio/CardapioClientePage';
 import { MontarNoCardapio, type GrupoDoCardapio } from '@/features/cardapio/MontarNoCardapio';
+import { CategoriasComIcone } from '@/features/cardapio/PartesDoCardapio';
+import { iconeDaCategoria } from '@/features/cardapio/iconeDaCategoria';
 import { useTitulo } from '@/hooks/useTitulo';
 
 type Aba = 'cardapio' | 'carrinho' | 'conta';
@@ -194,19 +196,7 @@ function MesaCliente({ codigo, inicial }: { codigo: string; inicial: MesaDoClien
 
         {aba === 'cardapio' && (
           <>
-            <div role="group" aria-label="Categorias" className="no-scrollbar flex gap-2 overflow-x-auto px-4 pt-3 pb-1.5">
-              {categorias.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={c.id === cat}
-                  onClick={() => setCat(c.id)}
-                  className={cx('h-10 flex-none rounded-full border px-4 text-14', c.id === cat ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink')}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
+            <CategoriasComIcone categorias={categorias} atual={cat} icone={iconeDaCategoria} onEscolher={setCat} />
             <div className="flex flex-col px-4 pt-1 pb-48">
               {grupos(produtos.filter((p) => p.cat === cat)).map((g) => (
                 <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setMontando({ grupo: g })} podePedir={aberto} />

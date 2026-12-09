@@ -56,9 +56,31 @@ export async function definirConfirmacaoAutomatica(db: Db, ator: Ator, ligada: b
   });
 }
 
+/**
+ * CAR-004: os mais pedidos dos últimos 30 dias, em todos os canais (decisão de 09/12/2026).
+ * Conta a quantidade vendida menos a cancelada; no meio a meio, cada sabor conta metade.
+ * Pedidos recusados, cancelados ou ainda esperando confirmação não entram.
+ */
+export async function maisPedidos(db: Kysely<Database>, instante = new Date(), dias = 30): Promise<string[]> {
+  const desde = new Date(instante.getTime() - dias * 24 * 60 * 60 * 1000);
+  const r = await sql<{ produto_id: string }>`
+    select v.produto_id
+      from pedido_item i
+      join pedido p on p.id = i.pedido_id
+      cross join lateral unnest(i.variacoes) as s(variacao_id)
+      join variacao v on v.id = s.variacao_id::uuid
+     where p.criado_em >= ${desde} and p.criado_em <= ${instante}
+       and p.etapa not in ('recusado', 'cancelado', 'aguardando')
+       and i.quantidade > i.quantidade_cancelada
+     group by v.produto_id
+     order by sum((i.quantidade - i.quantidade_cancelada)::numeric / greatest(cardinality(i.variacoes), 1)) desc, v.produto_id
+     limit 20`.execute(db);
+  return r.rows.map((x) => x.produto_id);
+}
+
 /** Cardápio público (sem login, FIN-034): o catálogo do canal, se está aberto e o que o cliente precisa saber. */
 export async function cardapioPublico(db: Kysely<Database>, canal: 'retirada' | 'delivery' | 'salao', instante = new Date()) {
-  const [base, semSaldo, h] = await Promise.all([montarCatalogo(db, { canal, instante }), produtosSemSaldo(db), horarios(db)]);
+  const [base, semSaldo, h, vendidos] = await Promise.all([montarCatalogo(db, { canal, instante }), produtosSemSaldo(db), horarios(db), maisPedidos(db, instante)]);
   const horario = situacaoDoHorario(h, instante);
   // Horário por produto (decisão de 03/12/2026): aberto, o produto de outro turno some do cardápio.
   // Comida por peso só é vendida no salão e no balcão, depois de pesada: não aparece para o cliente.
@@ -70,8 +92,11 @@ export async function cardapioPublico(db: Kysely<Database>, canal: 'retirada' | 
       .map((c) => ({ ...c, produtos: c.produtos.filter((p) => p.tipo !== 'peso' && (!turno || p.turnos.includes(turno))).map((p) => (semSaldo.has(p.id) ? { ...p, disponivel: false } : p)) }))
       .filter((c) => c.produtos.length > 0),
   };
+  const vendaveis = new Set(catalogo.categorias.flatMap((c) => c.produtos.filter((p) => p.disponivel).map((p) => p.id)));
   return {
     catalogo,
+    /** CAR-004: até 5 produtos, os mais vendidos que o cliente pode pedir agora. */
+    maisPedidos: vendidos.filter((id) => vendaveis.has(id)).slice(0, 5),
     horario,
     /** C-Q16.1: datas especiais dos próximos 7 dias, para o aviso no topo do cardápio. */
     proximasDatas: proximasDatas(h, instante),

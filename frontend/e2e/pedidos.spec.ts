@@ -126,8 +126,12 @@ test.describe('pedidos', () => {
     await painel.locator('label').filter({ hasText: /^Tradicional/ }).click();
     await painel.getByRole('button', { name: 'Meio a meio' }).click();
     await painel.locator('label').filter({ hasText: /^Portuguesa/ }).click();
-    await painel.locator('label').filter({ hasText: /^Borda de catupiry/ }).click();
-    await painel.locator('label').filter({ hasText: /^Bacon/ }).click();
+    // CAR-004: borda e adicionais por busca, com sugestões.
+    await painel.getByRole('combobox', { name: 'Borda' }).click();
+    await painel.getByRole('option', { name: /Borda de catupiry/ }).click();
+    await painel.getByRole('combobox', { name: 'Adicionais' }).fill('bac');
+    await painel.getByRole('option', { name: /Bacon/ }).click();
+    await expect(painel.getByRole('list', { name: 'Adicionais escolhidos' })).toContainText('Bacon');
     await painel.getByLabel('Observação').fill('sem cebola');
     // Meio a meio pelo sabor mais caro (Portuguesa 72,90) + borda 12,00 + bacon 6,00.
     await painel.getByRole('button', { name: 'Adicionar · R$ 90,90' }).click();
@@ -153,7 +157,30 @@ test.describe('pedidos', () => {
     await page.getByRole('button', { name: 'Mais um Coca-Cola 2 L' }).click();
     await page.getByRole('button', { name: 'Um a menos de Coca-Cola 2 L' }).click();
     await page.getByRole('button', { name: 'Tirar Coca-Cola 2 L' }).click();
-    await expect(page.getByRole('button', { name: 'Adicionar Coca-Cola 2 L' })).toBeVisible();
+    // A Coca também está no "Mais pedidos": o botão do cartão da categoria é o último.
+    await expect(page.getByRole('button', { name: 'Adicionar Coca-Cola 2 L' }).last()).toBeVisible();
+  });
+
+  test('cardápio do cliente: mais pedidos, favoritos e o pedido em Pedidos (CAR-004)', async ({ page }) => {
+    await page.goto('/cardapio');
+    const mais = page.getByRole('region', { name: 'Mais pedidos' });
+    await expect(mais.getByRole('listitem')).toHaveCount(5);
+    await expect(mais.getByRole('listitem').first()).toContainText('Calabresa');
+    await mais.getByRole('button', { name: 'Adicionar Coca-Cola 2 L' }).or(mais.getByRole('button', { name: /Coca-Cola 2 L: 1 no carrinho/ })).click();
+
+    await page.getByRole('button', { name: 'Favoritar Mussarela' }).click();
+    await page.getByRole('navigation', { name: 'Cardápio' }).getByRole('button', { name: 'Favoritos' }).click();
+    await expect(page.getByRole('heading', { name: 'Favoritos' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ver Mussarela' })).toBeVisible();
+
+    await page.getByRole('navigation', { name: 'Cardápio' }).getByRole('button', { name: 'Cardápio' }).click();
+    await page.getByRole('button', { name: /Ver carrinho/ }).click();
+    await page.getByRole('button', { name: /^Fazer pedido/ }).click();
+    await expect(page.getByText(/Pedido #\d+ enviado/)).toBeVisible();
+    await page.getByRole('button', { name: 'Seus pedidos' }).click();
+    await expect(page.getByRole('heading', { name: 'Seus pedidos' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Acompanhar' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Cardápio' }).getByLabel('1 em andamento')).toBeVisible();
   });
 
   test('QR da mesa: monta a pizza no mesmo painel do cardápio', async ({ page }) => {
@@ -161,7 +188,8 @@ test.describe('pedidos', () => {
     await page.getByRole('button', { name: 'Escolher o tamanho de Frango com catupiry' }).click();
     const painel = page.getByRole('dialog');
     await painel.locator('label').filter({ hasText: /^Broto/ }).click();
-    await painel.locator('label').filter({ hasText: /^Borda de cheddar/ }).click();
+    await painel.getByRole('combobox', { name: 'Borda' }).fill('ched');
+    await painel.getByRole('option', { name: /Borda de cheddar/ }).click();
     await painel.getByRole('button', { name: 'Adicionar · R$ 57,90' }).click();
     await expect(page.getByRole('button', { name: 'Frango com catupiry: 1 no carrinho, escolher tamanho' })).toBeVisible();
   });

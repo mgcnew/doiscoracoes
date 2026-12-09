@@ -29,6 +29,12 @@ export const ICONS = {
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 11v5M12 8h.01',
   infoAlerta: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 8v5M12 16h.01',
   relogio: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 2',
+  /** Favoritos do cardápio; cheio com `fill-current`. */
+  coracao: 'M12 20.5s-8-4.6-8-10.6A4.4 4.4 0 0 1 12 7.4a4.4 4.4 0 0 1 8 2.5c0 6-8 10.6-8 10.6z',
+  /** Fatia de pizza: a aba Cardápio do cliente. */
+  fatia: 'M12 21.5 3.2 6.6a17 17 0 0 1 17.6 0zM4.6 9.2a14 14 0 0 1 14.8 0M10 12.5h.01M14 11.5h.01M12 16h.01',
+  /** Histórico: relógio com a seta de voltar. */
+  historico: 'M3 12a9 9 0 1 0 2.6-6.4M3 4v4h4M12 7v5l3 2',
   carregando: 'M21 12a9 9 0 1 1-6.2-8.6',
   sino: 'M6 16v-5a6 6 0 1 1 12 0v5l2 2H4zM10 21h4',
   calendario: 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4',
