@@ -59,14 +59,18 @@ export function MaisPedidos({
 }) {
   if (!grupos.length) return null;
   return (
-    <section aria-labelledby="mais-pedidos" className="flex flex-col gap-2 pt-5">
-      <div className="flex items-baseline justify-between gap-2 px-4">
-        <h2 id="mais-pedidos" className="m-0 font-display text-20 font-semibold">
-          Mais pedidos
-        </h2>
-        <span className="text-13 text-support">Nos últimos 30 dias</span>
+    // Faixa de destaque: fundo dourado claro de ponta a ponta, cartões brancos por cima.
+    <section aria-labelledby="mais-pedidos" className="mt-5 flex flex-col gap-3 bg-gold-50/70 py-4">
+      <div className="flex items-end justify-between gap-2 px-4">
+        <span className="flex flex-col">
+          <h2 id="mais-pedidos" className="m-0 font-display text-22 leading-tight font-semibold">
+            Mais pedidos
+          </h2>
+          <span className="text-13 text-gold-ink">Os favoritos da casa nos últimos 30 dias</span>
+        </span>
       </div>
-      <ul className="no-scrollbar m-0 flex list-none snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 md:grid md:grid-cols-5 md:overflow-visible">
+      {/* Carrossel até o cardápio ficar largo (computador); lá, os 5 lado a lado. */}
+      <ul className="no-scrollbar m-0 flex list-none snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pt-0.5 pb-2 lg:grid lg:grid-cols-5 lg:overflow-visible">
         {grupos.map((g, i) => {
           const vendaveis = g.linhas.filter((l) => !l.off && !l.hour);
           const pizza = g.linhas.some((l) => l.tamanho);
@@ -75,43 +79,44 @@ export function MaisPedidos({
           const noCarrinho = g.linhas.reduce((t, l) => t + qtd(l.id), 0);
           const foto = enderecoDaFoto(g.foto);
           return (
-            <li key={g.id} className="w-[150px] flex-none snap-start md:w-auto">
-              <article className="flex flex-col gap-1.5">
-                <div className="relative">
-                  {/* A foto também abre o produto; o nome logo abaixo é o botão para quem usa leitor de tela. */}
-                  <button type="button" tabIndex={-1} aria-hidden onClick={() => onAbrir(g)} className="block w-full overflow-hidden rounded-14 border-0 bg-chip p-0">
-                    {foto ? (
-                      <img src={foto} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" />
-                    ) : (
-                      <span className="flex aspect-[4/3] w-full items-center justify-center bg-gold-50">
-                        <img src={icone(g)} alt="" className="size-[64%] object-contain" />
-                      </span>
-                    )}
-                  </button>
-                  <span aria-hidden className="pointer-events-none absolute top-1.5 left-1.5 rounded-full bg-ink/80 px-2 py-0.5 text-12 font-bold text-white tabular-nums">
+            <li key={g.id} className="flex w-[172px] flex-none snap-start lg:w-auto">
+              <article className="flex w-full flex-col overflow-hidden rounded-18 bg-surface shadow-[0_6px_18px_rgba(34,27,27,.08),0_1px_2px_rgba(34,27,27,.06)]">
+                <button type="button" onClick={() => onAbrir(g)} aria-label={`Ver ${g.nome}`} className="relative block w-full border-0 bg-transparent p-0">
+                  {foto ? (
+                    <img src={foto} alt="" loading="lazy" className="aspect-[4/3] w-full object-cover" />
+                  ) : (
+                    <span className="flex aspect-[4/3] w-full items-center justify-center bg-[radial-gradient(circle_at_50%_60%,#fff_0%,var(--color-gold-50)_70%)]">
+                      <img src={icone(g)} alt="" className="size-[70%] object-contain drop-shadow-[0_6px_8px_rgba(34,27,27,.12)]" />
+                    </span>
+                  )}
+                  <span aria-hidden className={cx('absolute top-2 left-2 flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-13 font-bold tabular-nums shadow-sm', i === 0 ? 'bg-gold text-ink' : 'bg-surface/95 text-ink')}>
                     {i + 1}º
                   </span>
-                  {podePedir && vendaveis.length > 0 && (
-                    <button
-                      type="button"
-                      aria-label={noCarrinho ? `${g.nome}: ${noCarrinho} no carrinho, pôr mais` : pizza ? `Escolher ${g.nome}` : `Adicionar ${g.nome}`}
-                      onClick={() => (pizza || !unica ? onAbrir(g) : onAdicionar(unica.id))}
-                      className={cx(
-                        'absolute right-1.5 bottom-1.5 flex h-10 min-w-10 items-center justify-center rounded-full border-0 px-2.5 text-14 font-bold shadow-pop transition-transform active:scale-90',
-                        noCarrinho ? 'bg-wine text-white' : 'bg-surface text-wine',
-                      )}
-                    >
-                      {noCarrinho ? noCarrinho : <Icon name="novo" size={18} strokeWidth={2.4} />}
-                    </button>
-                  )}
-                </div>
-                <button type="button" onClick={() => onAbrir(g)} className="flex flex-col items-start gap-0.5 border-0 bg-transparent p-0 text-left">
-                  <span className="line-clamp-2 text-14 leading-snug font-semibold text-ink">{g.nome}</span>
-                  <span className="text-13 text-body">
-                    {pizza ? 'a partir de ' : ''}
-                    <strong className="font-bold text-ink">{brl(desde)}</strong>
-                  </span>
                 </button>
+                <div className="flex flex-1 flex-col gap-2 p-3 pt-2.5">
+                  <button type="button" onClick={() => onAbrir(g)} className="flex-1 border-0 bg-transparent p-0 text-left">
+                    <span className="line-clamp-2 text-15 leading-snug font-semibold text-ink">{g.nome}</span>
+                  </button>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex flex-col leading-tight">
+                      {pizza && <span className="text-12 text-support">a partir de</span>}
+                      <strong className="text-16 font-bold text-ink tabular-nums">{brl(desde)}</strong>
+                    </span>
+                    {podePedir && vendaveis.length > 0 && (
+                      <button
+                        type="button"
+                        aria-label={noCarrinho ? `${g.nome}: ${noCarrinho} no carrinho, pôr mais` : pizza ? `Escolher ${g.nome}` : `Adicionar ${g.nome}`}
+                        onClick={() => (pizza || !unica ? onAbrir(g) : onAdicionar(unica.id))}
+                        className={cx(
+                          'flex size-10 flex-none items-center justify-center rounded-full border-0 text-15 font-bold transition-transform active:scale-90',
+                          noCarrinho ? 'bg-wine text-white' : 'bg-wine-50 text-wine',
+                        )}
+                      >
+                        {noCarrinho ? noCarrinho : <Icon name="novo" size={20} strokeWidth={2.4} />}
+                      </button>
+                    )}
+                  </div>
+                </div>
               </article>
             </li>
           );
