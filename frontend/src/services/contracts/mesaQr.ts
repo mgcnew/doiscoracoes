@@ -1,5 +1,5 @@
 import type { Acompanhamento } from '@/domain/cardapio';
-import type { AvisosDasMesas, ChamadosDaMesa, CodigoDaMesa, MesaDoCliente } from '@/domain/mesaQr';
+import type { AvisosDasMesas, ChamadosDaMesa, CodigoDaMesa, ItensDoQr, MesaDoCliente } from '@/domain/mesaQr';
 
 /**
  * QR Code na mesa (MES-001). As três primeiras são do celular do cliente, sem login: o código
@@ -7,7 +7,7 @@ import type { AvisosDasMesas, ChamadosDaMesa, CodigoDaMesa, MesaDoCliente } from
  */
 export interface MesaQrService {
   abrir(codigo: string): Promise<MesaDoCliente>;
-  pedir(codigo: string, pedido: { chave: string; itens: Array<{ id: string; q: number; nome: string; preco: number }>; observacao: string }): Promise<Acompanhamento>;
+  pedir(codigo: string, pedido: { chave: string; itens: ItensDoQr; observacao: string }): Promise<Acompanhamento>;
   chamar(codigo: string, tipo: 'garcom' | 'conta'): Promise<ChamadosDaMesa>;
   /** Etapa de um pedido que este celular mandou, pela chave dele. */
   acompanhar(chave: string): Promise<Acompanhamento>;

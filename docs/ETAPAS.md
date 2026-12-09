@@ -79,6 +79,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 08/12/2026 | 13 | Avisos à equipe (AVI-001, parte 1): pedido novo do cardápio para quem confirma, pronto para o garçom da mesa (ou o caixa no balcão e no delivery), mesa pediu a conta para o caixa; fixos com som repetido a cada 30 s até "Vi", pronto some em 15 s; número no sino (antes fixo em 4), no menu (Pedidos esperando) e no título da aba; tela sempre acesa no caixa e na cozinha |
 | 08/12/2026 | 13 | Notificações do celular (AVI-001, parte 2): o sistema virou aplicativo instalável (ícone, tela cheia) e manda os avisos da equipe e do QR da mesa mesmo com o celular bloqueado; cada pessoa ativa no menu dela, com teste; chaves geradas na VPS |
 | 09/12/2026 | 13 | Cardápio do cliente mais profissional (CAR-002): um cartão por pizza com Broto e Tradicional, pôr e tirar no cartão, foto no formato do cadastro, duas colunas no computador; cadastro sugere "Pizza, por tamanho" em categoria de pizza |
+| 09/12/2026 | 13 | Pizza completa no cardápio (CAR-003): o cliente monta tamanho, meio a meio, borda, adicionais e observação num painel, também pelo QR da mesa, e altera no carrinho; o cadastro aceita foto no produto novo, troca categoria e tipo ao editar e mostra o que o cliente pode escolher |
 
 ## Pendências deixadas pelas etapas
 

@@ -58,7 +58,11 @@ export const mockProdutos: ProdutosService = {
   async definirDisponivel(id, disponivel) {
     mudar(id, (p) => ({ ...p, disponivel }));
   },
-  async salvar(id, dados, precos) {
+  async salvar(id, { categoriaId, ...dados }, precos) {
+    if (categoriaId) {
+      const p = catalogo.categorias.flatMap((c) => c.produtos).find((x) => x.id === id);
+      if (p) catalogo = { ...catalogo, categorias: catalogo.categorias.map((c) => ({ ...c, produtos: c.id === categoriaId ? [...c.produtos.filter((x) => x.id !== id), p] : c.produtos.filter((x) => x.id !== id) })) };
+    }
     mudar(id, (p) => ({
       ...p,
       ...dados,
@@ -89,5 +93,6 @@ export const mockProdutos: ProdutosService = {
       })),
     };
     catalogo = { ...catalogo, categorias: catalogo.categorias.map((c) => (c.id === n.categoriaId ? { ...c, produtos: [...c.produtos, produto] } : c)) };
+    return { id };
   },
 };

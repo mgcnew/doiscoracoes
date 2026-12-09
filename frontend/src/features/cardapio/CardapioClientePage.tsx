@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { Avatar, Button, Checkbox, ErrorState, Icon, LoadingRows, Modal, Radio, Segmented, TextField } from '@/components/ui';
+import { Avatar, Button, Checkbox, ErrorState, Icon, LoadingRows, Radio, Segmented, TextField } from '@/components/ui';
 import { Logo } from '@/components/layout/Logo';
 import { services } from '@/services';
 import { useResource } from '@/hooks/useResource';
-import { nomeDoItem, type Acompanhamento, type Cardapio, type MenuCat, type MenuProduct } from '@/domain/cardapio';
+import { chaveDoItem, descricaoDoItem, nomeDoItem, precoDoItem, type Acompanhamento, type Cardapio, type ItemCarrinho, type MenuCat, type MenuProduct } from '@/domain/cardapio';
+import { MontarNoCardapio, type GrupoDoCardapio } from './MontarNoCardapio';
 import { brl, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { iniciaisDe } from '@/domain/equipe';
@@ -21,20 +22,6 @@ const PAY_LABEL: Record<Pay, string> = {
   dinheiro: 'Dinheiro',
   cartao: 'Cartão',
 };
-
-export function PizzaThumb({ off, foto }: { off: boolean; foto?: string }) {
-  // FOT-001: com foto, ela no lugar do desenho; cinza quando o produto não está à venda agora.
-  const src = enderecoDaFoto(foto);
-  if (src) return <img src={src} alt="" aria-hidden loading="lazy" className={cx('aspect-[4/3] w-[104px] flex-none rounded-12 bg-chip object-cover', off && 'opacity-50 grayscale')} />;
-  return (
-    <span aria-hidden className={cx('flex size-16 flex-none items-center justify-center rounded-14', off ? 'bg-chip text-dash' : 'bg-gold-50 text-focus')}>
-      <svg viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="currentColor">
-        <circle cx="20" cy="20" r="15" strokeWidth="2.5" />
-        <path d="M20 20V5M20 20l13 7.5M20 20L7 27.5" strokeWidth="2" />
-      </svg>
-    </span>
-  );
-}
 
 /**
  * Cardápio digital do cliente (link público, artboard celular 390).
@@ -56,7 +43,7 @@ export function CardapioClientePage() {
 
 const novaChave = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `c-${Date.now()}-${Math.random().toString(36).slice(2)}-pedido`);
 /** Carrinho de exemplo do design (só no simulado, quando esses produtos existem). */
-const carrinhoInicial = (produtos: Cardapio['produtos']) => ['portuguesa|tradicional', 'b1'].filter((id) => produtos.some((p) => p.id === id)).map((id) => ({ id, q: 1 }));
+const carrinhoInicial = (produtos: Cardapio['produtos']): ItemCarrinho[] => ['portuguesa|tradicional', 'b1'].filter((id) => produtos.some((p) => p.id === id)).map((id) => ({ id, complementos: [], obs: '', q: 1 }));
 
 function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const { produtos, categorias, cliente, telefoneRestaurante, aberto, ateHora } = cardapio;
@@ -65,7 +52,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const [screen, setScreen] = useState<Screen>(cliente.nome ? 'menu' : 'nome');
   const [nome, setNome] = useState(cliente.nome);
   const [cat, setCat] = useState<MenuCat>(categorias[0]?.id ?? '');
-  const [cart, setCart] = useState<Array<{ id: string; q: number }>>(() => carrinhoInicial(produtos));
+  const [cart, setCart] = useState<ItemCarrinho[]>(() => carrinhoInicial(produtos));
   const [mode, setMode] = useState<'entrega' | 'retirada'>('entrega');
   const [addr, setAddr] = useState(cliente.enderecos[0]?.id ?? '');
   // CLI-004, CLI-005: endereços com nome, em campos com o CEP, guardados neste celular.
@@ -88,8 +75,8 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const [troco, setTroco] = useState('R$ 100,00');
   const [telError, setTelError] = useState('');
   const [order, setOrder] = useState<Acompanhamento | null>(null);
-  // FOT-001: a foto ampliada, ao tocar nela.
-  const [vendo, setVendo] = useState<GrupoDoCardapio | null>(null);
+  // CAR-003: o painel de montar o item; `chave` é a linha do carrinho que está sendo alterada.
+  const [montando, setMontando] = useState<{ grupo: GrupoDoCardapio; inicial?: ItemCarrinho; chave?: string } | null>(null);
 
   // Acompanhamento: relê a etapa a cada 15 s enquanto a tela de confirmação está aberta.
   useEffect(() => {
@@ -103,10 +90,36 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
     return () => clearInterval(t);
   }, [screen, order, chave]);
 
-  const add = (id: string) => setCart((c) => (c.some((x) => x.id === id) ? c.map((x) => (x.id === id ? { ...x, q: x.q + 1 } : x)) : [...c, { id, q: 1 }]));
-  const menos = (id: string) => setCart((c) => c.flatMap((x) => (x.id !== id ? [x] : x.q > 1 ? [{ ...x, q: x.q - 1 }] : [])));
-  const qtdDe = (id: string) => cart.find((x) => x.id === id)?.q ?? 0;
-  const sub = cart.reduce((t, c) => t + (byId(c.id)?.preco ?? 0) * c.q, 0);
+  const complementos = cardapio.complementos;
+  /** Põe no carrinho: igual a uma linha que já está, soma; `trocar` substitui a linha alterada. */
+  const juntar = (item: ItemCarrinho, trocar?: string) =>
+    setCart((c) => {
+      const resto = trocar ? c.filter((x) => chaveDoItem(x) !== trocar) : c;
+      const k = chaveDoItem(item);
+      const igual = resto.find((x) => chaveDoItem(x) === k);
+      if (igual) return resto.map((x) => (x === igual ? { ...x, q: Math.min(20, x.q + item.q) } : x));
+      if (!trocar) return [...resto, item];
+      // Alterar mantém a posição da linha no carrinho.
+      const i = c.findIndex((x) => chaveDoItem(x) === trocar);
+      const lista = [...resto];
+      lista.splice(Math.max(0, i), 0, item);
+      return lista;
+    });
+  const add = (id: string) => juntar({ id, complementos: [], obs: '', q: 1 });
+  /** − no cartão: tira primeiro do item sem observação, depois do último com observação. */
+  const menos = (id: string) =>
+    setCart((c) => {
+      const alvo = c.find((x) => x.id === id && !x.obs && !x.complementos.length && !x.segundo) ?? [...c].reverse().find((x) => x.id === id);
+      return c.flatMap((x) => (x !== alvo ? [x] : x.q > 1 ? [{ ...x, q: x.q - 1 }] : []));
+    });
+  const mudarQtd = (k: string, d: number) => setCart((c) => c.flatMap((x) => (chaveDoItem(x) !== k ? [x] : x.q + d > 0 ? [{ ...x, q: Math.min(20, x.q + d) }] : [])));
+  const qtdDe = (id: string) => cart.reduce((t, x) => t + (x.id === id ? x.q : 0), 0);
+  const precoDe = (c: ItemCarrinho) => precoDoItem(produtos, complementos, c);
+  const sub = cart.reduce((t, c) => t + precoDe(c) * c.q, 0);
+  const grupoDe = (id: string) => {
+    const p = byId(id);
+    return p ? grupos(produtos.filter((x) => x.cat === p.cat)).find((g) => g.id === (p.grupo ?? p.id)) : undefined;
+  };
   const count = cart.reduce((t, c) => t + c.q, 0);
   const endereco = cliente.enderecos.find((a) => a.id === addr);
   const fee = mode === 'entrega' ? (endereco?.taxa ?? (taxaDoEndereco && 'taxa' in taxaDoEndereco ? taxaDoEndereco.taxa : (cardapio.taxaEntrega ?? 0))) : 0;
@@ -147,15 +160,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
         ...(!endereco && meu && { cidade: campos.cidade.trim() || undefined, enderecoRotulo: meu.rotulo }),
         pagamento: pay,
         trocoPara: pay === 'dinheiro' ? parseBRL(troco.replace(/^R\$\s?/, '')) : null,
-        itens: cart.map((c) => {
-          const p = byId(c.id);
-          return {
-            id: c.id,
-            q: c.q,
-            nome: p ? nomeDoItem(p) : c.id,
-            preco: p?.preco ?? 0,
-          };
-        }),
+        itens: cart.map((c) => ({ ...c, nome: descricaoDoItem(produtos, complementos, c), preco: precoDe(c) })),
         whatsapp,
       });
       setOrder(o);
@@ -256,7 +261,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
             {/* Celular: uma coluna, a foto à direita e a descrição embaixo do nome. Tela larga: duas colunas. */}
             <div className="flex flex-col px-4 pt-1 pb-28 lg:grid lg:grid-cols-2 lg:gap-x-8">
               {grupos(produtos.filter((p) => p.cat === cat)).map((g) => (
-                <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setVendo(g)} />
+                <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setMontando({ grupo: g })} />
               ))}
             </div>
             {cart.length > 0 && (
@@ -294,30 +299,32 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
               <section className="rounded-16 border border-line bg-surface px-3.5 py-1">
                 {cart.length === 0 && <p className="m-0 py-4 text-center text-14 text-meta">O carrinho está vazio.</p>}
                 {cart.map((c) => {
-                  const p = byId(c.id);
-                  if (!p) return null;
+                  const k = chaveDoItem(c);
+                  const nomeItem = descricaoDoItem(produtos, complementos, c);
+                  const g = grupoDe(c.id);
                   return (
-                    <div key={c.id} className="flex items-center gap-2.5 border-b border-line-3 py-2.5">
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="font-semibold">{nomeDoItem(p)}</span>
-                        <span className="text-13 text-meta">{brl(p.preco * c.q)}</span>
+                    <div key={k} className="flex items-center gap-2.5 border-b border-line-3 py-2.5">
+                      <span className="flex min-w-0 flex-1 flex-col items-start">
+                        <span className="font-semibold">{nomeItem}</span>
+                        {c.obs && <span className="text-13 text-support">Obs.: {c.obs}</span>}
+                        <span className="text-13 text-meta">{brl(precoDe(c) * c.q)}</span>
+                        {g && (
+                          <button type="button" aria-label={`Alterar ${nomeItem}`} onClick={() => setMontando({ grupo: g, inicial: c, chave: k })} className="tap min-h-8 border-0 bg-transparent p-0 text-13 font-semibold text-wine">
+                            Alterar
+                          </button>
+                        )}
                       </span>
                       <span className="flex items-center rounded-12 border-[1.5px] border-field">
                         <button
                           type="button"
-                          aria-label={c.q === 1 ? `Remover ${nomeDoItem(p)}` : 'Menos um'}
-                          onClick={() => setCart(c.q === 1 ? cart.filter((x) => x.id !== c.id) : cart.map((x) => (x.id === c.id ? { ...x, q: x.q - 1 } : x)))}
-                          className="flex h-10 w-11 items-center justify-center border-0 bg-transparent text-ink"
+                          aria-label={c.q === 1 ? `Remover ${nomeItem}` : 'Menos um'}
+                          onClick={() => mudarQtd(k, -1)}
+                          className="flex h-11 w-11 items-center justify-center border-0 bg-transparent text-ink"
                         >
-                          <Icon name="menos" size={16} />
+                          <Icon name={c.q === 1 ? 'lixeira' : 'menos'} size={16} />
                         </button>
                         <span className="min-w-[22px] text-center font-bold">{c.q}</span>
-                        <button
-                          type="button"
-                          aria-label="Mais um"
-                          onClick={() => add(c.id)}
-                          className="flex h-10 w-11 items-center justify-center border-0 bg-transparent text-ink"
-                        >
+                        <button type="button" aria-label="Mais um" onClick={() => mudarQtd(k, 1)} className="flex h-11 w-11 items-center justify-center border-0 bg-transparent text-ink">
                           <Icon name="novo" size={16} />
                         </button>
                       </span>
@@ -571,22 +578,27 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
           }
         />
       )}
-      {vendo && <DetalheDoProduto grupo={vendo} qtd={qtdDe} onMais={add} onMenos={menos} onFechar={() => setVendo(null)} />}
+      {montando && (
+        <MontarNoCardapio
+          key={montando.chave ?? montando.grupo.id}
+          grupo={montando.grupo}
+          produtos={produtos}
+          complementos={complementos}
+          inicial={montando.inicial}
+          podePedir={aberto}
+          onFechar={() => setMontando(null)}
+          onPronto={(item) => {
+            juntar(item, montando.chave);
+            setMontando(null);
+          }}
+        />
+      )}
     </div>
   );
 }
 
-/** Um cartão do cardápio: o produto, com as linhas de cada tamanho quando é pizza por tamanho. */
-export interface GrupoDoCardapio {
-  id: string;
-  nome: string;
-  desc: string;
-  foto?: string;
-  linhas: MenuProduct[];
-}
-
 /** Junta os tamanhos da mesma pizza num cartão só, na ordem em que aparecem. */
-function grupos(lista: MenuProduct[]): GrupoDoCardapio[] {
+export function grupos(lista: MenuProduct[]): GrupoDoCardapio[] {
   const saida: GrupoDoCardapio[] = [];
   for (const p of lista) {
     const id = p.grupo ?? p.id;
@@ -629,7 +641,7 @@ function FotoDoCartao({ foto, off }: { foto?: string; off: boolean }) {
   return <img src={src} alt="" aria-hidden loading="lazy" className={cx('aspect-[4/3] w-[112px] flex-none rounded-12 bg-chip object-cover', off && 'opacity-50 grayscale')} />;
 }
 
-function CartaoProduto({ grupo: g, qtd, onMais, onMenos, onAbrir }: { grupo: GrupoDoCardapio; qtd: (id: string) => number; onMais: (id: string) => void; onMenos: (id: string) => void; onAbrir: () => void }) {
+export function CartaoProduto({ grupo: g, qtd, onMais, onMenos, onAbrir, podePedir = true }: { grupo: GrupoDoCardapio; qtd: (id: string) => number; onMais: (id: string) => void; onMenos: (id: string) => void; onAbrir: () => void; podePedir?: boolean }) {
   const tamanhos = g.linhas.length > 1 || !!g.linhas[0]?.tamanho;
   const vendaveis = g.linhas.filter((p) => !bloqueada(p));
   const off = vendaveis.length === 0;
@@ -664,7 +676,7 @@ function CartaoProduto({ grupo: g, qtd, onMais, onMenos, onAbrir }: { grupo: Gru
       </button>
       <div className="flex flex-none flex-col items-end gap-2">
         <FotoDoCartao foto={g.foto} off={off} />
-        {!off &&
+        {!off && podePedir &&
           (tamanhos ? (
             <button
               type="button"
@@ -687,41 +699,6 @@ function CartaoProduto({ grupo: g, qtd, onMais, onMenos, onAbrir }: { grupo: Gru
   );
 }
 
-/** Ao tocar: a foto grande, a descrição e cada tamanho com − quantidade +. */
-function DetalheDoProduto({ grupo: g, qtd, onMais, onMenos, onFechar }: { grupo: GrupoDoCardapio; qtd: (id: string) => number; onMais: (id: string) => void; onMenos: (id: string) => void; onFechar: () => void }) {
-  const total = g.linhas.reduce((t, p) => t + qtd(p.id) * p.preco, 0);
-  return (
-    <Modal
-      open
-      onClose={onFechar}
-      variant="sheet"
-      title={g.nome}
-      footer={
-        <Button variant="primary" size="lg" block onClick={onFechar}>
-          {total ? `Pronto, ${brl(total)} no carrinho` : 'Voltar ao cardápio'}
-        </Button>
-      }
-    >
-      {enderecoDaFoto(g.foto) && <img src={enderecoDaFoto(g.foto)} alt={g.nome} className="aspect-[4/3] w-full rounded-14 bg-chip object-cover" />}
-      {g.desc && <p className="m-0 text-body">{g.desc}</p>}
-      <div className="flex flex-col">
-        {g.linhas.map((p) => (
-          <div key={p.id} className="flex min-h-14 items-center gap-3 border-t border-line-3 py-2 first:border-t-0">
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="font-semibold">{p.tamanho ?? 'Preço'}</span>
-              <span className="flex items-center gap-2 text-14">
-                <strong className="font-bold">{brl(p.preco)}</strong>
-                {p.old && <span className="text-13 text-meta line-through">{brl(p.old)}</span>}
-                {(p.off ?? p.hour) && <span className="text-13 font-semibold text-bad-ink">{p.off ?? p.hour}</span>}
-              </span>
-            </span>
-            {!bloqueada(p) && <Quantidade nome={nomeDoItem(p)} q={qtd(p.id)} onMais={() => onMais(p.id)} onMenos={() => onMenos(p.id)} />}
-          </div>
-        ))}
-      </div>
-    </Modal>
-  );
-}
 
 /** C-Q16.1: aviso discreto das datas especiais da próxima semana (decisão de 03/12/2026). */
 export function AvisoDatas({ avisos }: { avisos?: string[] }) {

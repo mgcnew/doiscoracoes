@@ -1,4 +1,4 @@
-import type { MenuProduct } from './cardapio';
+import type { ComplementoCardapio, MenuProduct, PedidoCardapio } from './cardapio';
 
 /** MES-001: o que o celular do cliente vê ao escanear o QR da mesa. Valores em reais. */
 export interface MesaDoCliente {
@@ -12,7 +12,12 @@ export interface MesaDoCliente {
   /** Sem comanda aberta, a mesa ainda não tem conta. */
   conta: ContaDaMesa | null;
   chamados: ChamadosDaMesa;
+  /** CAR-003: bordas e adicionais, como no cardápio do cliente. */
+  complementos?: ComplementoCardapio[];
 }
+
+/** Itens do pedido pelo QR: os mesmos do cardápio do cliente (pizza montada e observação). */
+export type ItensDoQr = PedidoCardapio['itens'];
 
 export interface LinhaDaConta {
   descricao: string;

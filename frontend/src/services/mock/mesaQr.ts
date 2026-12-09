@@ -44,13 +44,14 @@ export const mockMesaQr: MesaQrService = {
       telefoneRestaurante: c.telefoneRestaurante,
       conta: pedidos.length ? { itens, aguardando: linhas(true), produtos, servico, servicoPercentual: 10, total: produtos + servico, pago: 0, falta: produtos + servico } : null,
       chamados: abertosDa(mesa),
+      complementos: c.complementos,
     };
   },
   async pedir(codigo, p) {
     const mesa = mesaDo(codigo);
     let numero = enviados.get(p.chave);
     if (!numero) {
-      const o = await mockPedidos.create({ tipo: 'mesa', mesa, origem: 'mesa', imprimirComanda: false, itens: p.itens.map((i) => ({ q: i.q, nome: i.nome, preco: i.preco, ...(p.observacao && { obs: p.observacao }) })) });
+      const o = await mockPedidos.create({ tipo: 'mesa', mesa, origem: 'mesa', imprimirComanda: false, itens: p.itens.map((i) => ({ q: i.q, nome: i.nome, preco: i.preco, ...((i.obs?.trim() || p.observacao) && { obs: [i.obs?.trim(), p.observacao].filter(Boolean).join('; ') }) })) });
       numero = o.id;
       enviados.set(p.chave, numero);
     }

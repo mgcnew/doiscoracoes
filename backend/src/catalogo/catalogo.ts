@@ -322,8 +322,10 @@ export const alteracaoProdutoSchema = z
     estoqueQuantidade: z.number().int().positive(),
     turnos: z.array(z.enum(['almoco', 'noite'])).min(1),
     ordem: z.number().int(),
-    /** Preço único ↔ por peso: os dois têm um preço só, sem tamanho. Pizza não troca. */
-    tipo: z.enum(['item', 'peso']),
+    /** CAR-003 (d): qualquer troca de tipo; preço único ↔ pizza exige os preços novos juntos. */
+    tipo: z.enum(['pizza', 'item', 'peso']),
+    /** Os preços na mesma operação, para tipo e preços nunca ficarem em desacordo. */
+    precos: precosSchema,
   })
   .partial();
 
@@ -333,7 +335,9 @@ export async function alterarProduto(db: Db, ator: Ator, produtoId: string, entr
   return db.transaction().execute(async (trx) => {
     const antes = await trx.selectFrom('produto').selectAll().where('id', '=', produtoId).forUpdate().executeTakeFirst();
     if (!antes) throw naoEncontrado('Produto');
-    if (d.tipo && d.tipo !== antes.tipo && antes.tipo === 'pizza') throw new ErroDeRegra('tipo_invalido', 'Pizza tem preço por tamanho: cadastre outro produto para vender por unidade ou por peso');
+    const tipo = d.tipo ?? antes.tipo;
+    if ((tipo === 'pizza') !== (antes.tipo === 'pizza') && !d.precos) throw new ErroDeRegra('precos_obrigatorios', 'Ao trocar entre pizza e preço único, informe os preços novos');
+    if (d.precos) conferirPrecos(tipo, d.precos);
     // EST-002: ligou o controle sem escolher o item: cria o item com o nome do produto.
     const semItem = d.estoqueItemId === null || (d.estoqueItemId === undefined && !antes.estoque_item_id);
     if (d.controlaEstoque && semItem && (d.tipo ?? antes.tipo) === 'item') {
@@ -343,7 +347,7 @@ export async function alterarProduto(db: Db, ator: Ator, produtoId: string, entr
     const depois = await trx
       .updateTable('produto')
       .set({
-        ...(d.tipo && antes.tipo !== 'pizza' && { tipo: d.tipo }),
+        ...(d.tipo && { tipo: d.tipo }),
         ...(d.categoriaId && { categoria_id: d.categoriaId }),
         ...(d.nome && { nome: d.nome }),
         ...(d.descricao !== undefined && { descricao: d.descricao }),
@@ -359,6 +363,7 @@ export async function alterarProduto(db: Db, ator: Ator, produtoId: string, entr
       .returningAll()
       .executeTakeFirstOrThrow();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'produto.alterar', entidade: 'produto', entidade_id: produtoId, antes, depois });
+    if (d.precos) await gravarPrecos(trx, ator, produtoId, d.precos);
     return depois;
   });
 }
@@ -374,21 +379,25 @@ export async function definirPrecos(db: Db, ator: Ator, produtoId: string, entra
     const produto = await trx.selectFrom('produto').select(['tipo']).where('id', '=', produtoId).forUpdate().executeTakeFirst();
     if (!produto) throw naoEncontrado('Produto');
     conferirPrecos(produto.tipo, precos);
-    const antes = await trx.selectFrom('variacao').selectAll().where('produto_id', '=', produtoId).execute();
-    for (const x of precos) {
-      const existente = antes.find((v) => v.tamanho_id === x.tamanhoId);
-      if (existente) {
-        await trx.updateTable('variacao').set({ preco_centavos: x.centavos, ativo: true }).where('id', '=', existente.id).execute();
-      } else {
-        await trx.insertInto('variacao').values({ produto_id: produtoId, tamanho_id: x.tamanhoId, preco_centavos: x.centavos }).execute();
-      }
-    }
-    const saem = antes.filter((v) => !precos.some((x) => x.tamanhoId === v.tamanho_id)).map((v) => v.id);
-    if (saem.length) await trx.updateTable('variacao').set({ ativo: false }).where('id', 'in', saem).execute();
-    const depois = await trx.selectFrom('variacao').selectAll().where('produto_id', '=', produtoId).execute();
-    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'produto.precos', entidade: 'produto', entidade_id: produtoId, antes, depois });
-    return depois;
+    return gravarPrecos(trx, ator, produtoId, precos);
   });
+}
+
+async function gravarPrecos(trx: Kysely<Database>, ator: Ator, produtoId: string, precos: z.output<typeof precosSchema>) {
+  const antes = await trx.selectFrom('variacao').selectAll().where('produto_id', '=', produtoId).execute();
+  for (const x of precos) {
+    const existente = antes.find((v) => v.tamanho_id === x.tamanhoId);
+    if (existente) {
+      await trx.updateTable('variacao').set({ preco_centavos: x.centavos, ativo: true }).where('id', '=', existente.id).execute();
+    } else {
+      await trx.insertInto('variacao').values({ produto_id: produtoId, tamanho_id: x.tamanhoId, preco_centavos: x.centavos }).execute();
+    }
+  }
+  const saem = antes.filter((v) => !precos.some((x) => x.tamanhoId === v.tamanho_id)).map((v) => v.id);
+  if (saem.length) await trx.updateTable('variacao').set({ ativo: false }).where('id', 'in', saem).execute();
+  const depois = await trx.selectFrom('variacao').selectAll().where('produto_id', '=', produtoId).execute();
+  await registrarAuditoria(trx, { autor_id: ator.id, acao: 'produto.precos', entidade: 'produto', entidade_id: produtoId, antes, depois });
+  return depois;
 }
 
 /** Liga ou desliga no cardápio (C-12): não mexe no estoque. */

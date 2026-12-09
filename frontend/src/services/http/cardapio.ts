@@ -1,5 +1,5 @@
 import type { CardapioService } from '../contracts/cardapio';
-import type { Cardapio, MenuProduct } from '@/domain/cardapio';
+import type { Cardapio, ComplementoCardapio, MenuProduct } from '@/domain/cardapio';
 import type { Catalogo } from '@/domain/produtos';
 import { api } from './client';
 
@@ -29,7 +29,7 @@ export function produtos(c: Catalogo): MenuProduct[] {
           id: v.tamanho ? `${p.id}|${v.tamanho.id}` : p.id,
           cat: cat.id,
           nome: p.nome,
-          ...(v.tamanho && { grupo: p.id, tamanho: v.tamanho.nome }),
+          ...(v.tamanho && { grupo: p.id, tamanho: v.tamanho.nome, tamanhoId: v.tamanho.id }),
           desc: p.descricao ?? '',
           preco: v.preco / 100,
           ...(v.preco < v.base && { old: v.base / 100, tag: v.promocao?.nome ?? 'Promoção' }),
@@ -40,6 +40,17 @@ export function produtos(c: Catalogo): MenuProduct[] {
     }
   }
   return lista;
+}
+
+/** CAR-003: bordas e adicionais ligados, em reais. */
+export const complementos = (c: Catalogo): ComplementoCardapio[] =>
+  (c.complementos ?? []).filter((x) => x.disponivel).map((x) => ({ id: x.id, tipo: x.tipo, nome: x.nome, categorias: x.categorias, precos: x.precos.map((p) => ({ tamanhoId: p.tamanhoId, preco: p.centavos / 100 })) }));
+
+/** Item do carrinho no formato do servidor: sabores, tamanho, bordas e adicionais, observação. */
+export function itemParaApi(i: { id: string; segundo?: string; complementos?: string[]; obs?: string; q: number }) {
+  const [produtoId, tamanhoId] = i.id.split('|');
+  const segundo = i.segundo?.split('|')[0];
+  return { quantidade: i.q, sabores: segundo ? [produtoId, segundo] : [produtoId], tamanhoId: tamanhoId || null, complementos: i.complementos ?? [], observacao: i.obs?.trim() || null };
 }
 
 /** C-Q16.1: "25/12, Natal: fechado". */
@@ -61,6 +72,7 @@ export const httpCardapio: CardapioService = {
       ateHora: r.horario.turno?.ate ?? null,
       taxaEntrega: r.taxaEntrega / 100,
       avisos: textoDasDatas(r.proximasDatas),
+      complementos: complementos(r.catalogo),
     };
   },
   async enviarPedido(p) {
@@ -78,10 +90,7 @@ export const httpCardapio: CardapioService = {
         pagamento: p.pagamento,
         trocoPara: p.trocoPara ? Math.round(p.trocoPara * 100) : null,
         whatsapp: p.whatsapp,
-        itens: p.itens.map((i) => {
-          const [produtoId, tamanhoId] = i.id.split('|');
-          return { quantidade: i.q, sabores: [produtoId], tamanhoId: tamanhoId || null };
-        }),
+        itens: p.itens.map(itemParaApi),
       },
       null,
     );

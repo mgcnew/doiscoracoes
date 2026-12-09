@@ -117,24 +117,53 @@ test.describe('pedidos', () => {
     await expect(page.getByRole('link', { name: 'Ligar para o restaurante, (35) 3221-4080' })).toHaveAttribute('href', 'tel:3532214080');
   });
 
-  test('cardápio do cliente: pizza por tamanho num cartão só, pôr e tirar', async ({ page }) => {
+  test('cardápio do cliente: monta a pizza meio a meio com borda, adicional e observação, e altera no carrinho', async ({ page }) => {
     await page.goto('/cardapio');
     await page.getByRole('button', { name: 'Escolher o tamanho de Calabresa' }).click();
     const painel = page.getByRole('dialog');
-    await painel.getByRole('button', { name: 'Adicionar Calabresa, Tradicional' }).click();
-    await painel.getByRole('button', { name: 'Mais um Calabresa, Tradicional' }).click();
-    await painel.getByRole('button', { name: 'Adicionar Calabresa, Broto' }).click();
-    await painel.getByRole('button', { name: 'Um a menos de Calabresa, Tradicional' }).click();
-    await painel.getByRole('button', { name: 'Tirar Calabresa, Broto' }).click();
-    await painel.getByRole('button', { name: 'Pronto, R$ 54,90 no carrinho' }).click();
+    await painel.getByRole('button', { name: 'Adicionar' }).click();
+    await expect(painel.getByRole('alert')).toHaveText('Escolha o tamanho.');
+    await painel.locator('label').filter({ hasText: /^Tradicional/ }).click();
+    await painel.getByRole('button', { name: 'Meio a meio' }).click();
+    await painel.locator('label').filter({ hasText: /^Portuguesa/ }).click();
+    await painel.locator('label').filter({ hasText: /^Borda de catupiry/ }).click();
+    await painel.locator('label').filter({ hasText: /^Bacon/ }).click();
+    await painel.getByLabel('Observação').fill('sem cebola');
+    // Meio a meio pelo sabor mais caro (Portuguesa 72,90) + borda 12,00 + bacon 6,00.
+    await painel.getByRole('button', { name: 'Adicionar · R$ 90,90' }).click();
     await expect(page.getByRole('button', { name: 'Calabresa: 1 no carrinho, escolher tamanho' })).toBeVisible();
 
-    // Item de preço único: − quantidade + direto no cartão.
+    await page.getByRole('button', { name: /Ver carrinho/ }).click();
+    const nome = 'Meio Calabresa e meio Portuguesa, Tradicional + Borda de catupiry, Bacon';
+    await expect(page.getByText(nome)).toBeVisible();
+    await expect(page.getByText('Obs.: sem cebola')).toBeVisible();
+    await page.getByRole('button', { name: `Alterar ${nome}` }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Inteira' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Salvar · R$ 72,90' }).click();
+    await expect(page.getByText('Calabresa, Tradicional + Borda de catupiry, Bacon')).toBeVisible();
+
+    // Portuguesa 72,90 + Coca 14,00 do carrinho de exemplo + a calabresa montada.
+    await page.getByRole('button', { name: 'Fazer pedido, R$ 167,80' }).click();
+    await expect(page.getByText(/Pedido #\d+/)).toBeVisible();
+  });
+
+  test('cardápio do cliente: item de preço único com − e + no cartão', async ({ page }) => {
+    await page.goto('/cardapio');
     await page.getByRole('button', { name: 'Bebidas', exact: true }).click();
     await page.getByRole('button', { name: 'Mais um Coca-Cola 2 L' }).click();
     await page.getByRole('button', { name: 'Um a menos de Coca-Cola 2 L' }).click();
     await page.getByRole('button', { name: 'Tirar Coca-Cola 2 L' }).click();
     await expect(page.getByRole('button', { name: 'Adicionar Coca-Cola 2 L' })).toBeVisible();
+  });
+
+  test('QR da mesa: monta a pizza no mesmo painel do cardápio', async ({ page }) => {
+    await page.goto('/mesa/demo-mesa-3');
+    await page.getByRole('button', { name: 'Escolher o tamanho de Frango com catupiry' }).click();
+    const painel = page.getByRole('dialog');
+    await painel.locator('label').filter({ hasText: /^Broto/ }).click();
+    await painel.locator('label').filter({ hasText: /^Borda de cheddar/ }).click();
+    await painel.getByRole('button', { name: 'Adicionar · R$ 57,90' }).click();
+    await expect(page.getByRole('button', { name: 'Frango com catupiry: 1 no carrinho, escolher tamanho' })).toBeVisible();
   });
 
   test('receber pagamento: parcial, desfazer, serviço removido, troco e fechar a mesa', async ({ page }) => {

@@ -26,9 +26,29 @@ test.describe('gestão', () => {
     await page.getByRole('button', { name: 'Novo produto' }).click();
     await page.getByRole('button', { name: 'Pizza, por tamanho' }).click();
     await page.getByLabel('Nome').fill('Bacon com milho');
+    // CAR-003 (d): cada tamanho com "vende"; ligado sem preço avisa.
     await page.getByLabel('Preço grande').fill('68,90');
     await page.getByRole('button', { name: 'Cadastrar produto' }).click();
+    await expect(page.getByRole('alert')).toContainText('Preço média: informe o valor ou desligue "Vende" neste tamanho.');
+    await page.getByRole('switch', { name: 'Vende Média' }).click();
+    await expect(page.getByRole('region', { name: 'O que o cliente pode escolher' })).toContainText('Bordas: Borda de catupiry, Borda de cheddar.');
+    await page.getByRole('button', { name: 'Cadastrar produto' }).click();
     await expect(page.getByRole('row', { name: /Bacon com milho/ })).toContainText('R$ 68,90');
+  });
+
+  test('produtos: ao editar, troca a categoria e passa de preço único a pizza por tamanho', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/produtos');
+    await page.getByRole('tab', { name: /Refeições/ }).click();
+    await page.getByRole('button', { name: 'Editar Marmitex grande' }).filter({ visible: true }).first().click();
+    const painel = page.getByRole('dialog');
+    await escolher(page, painel.getByLabel('Categoria'), 'Pizzas');
+    await painel.getByRole('button', { name: 'Pizza, por tamanho' }).click();
+    await expect(painel.getByText('Passa a ter um preço por tamanho: preencha abaixo. Os pedidos antigos não mudam.')).toBeVisible();
+    await painel.getByLabel('Preço média').fill('39,90');
+    await painel.getByLabel('Preço grande').fill('54,90');
+    await painel.getByRole('button', { name: 'Salvar alterações' }).click();
+    await page.getByRole('tab', { name: /Pizzas/ }).click();
+    await expect(page.getByRole('row', { name: /Marmitex grande/ })).toContainText(/Média\s*R\$ 39,90/);
   });
 
   test('promoções: pausar e salvar rascunho', async ({ page }) => {

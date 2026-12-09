@@ -81,7 +81,7 @@ describe('comida por peso (decisões de 04/12/2026)', () => {
 });
 
 describe('trocar unidade por peso no cadastro', () => {
-  it('produto de preço único passa a ser por peso, e o preço vira o do quilo; pizza não troca', async () => {
+  it('produto de preço único passa a ser por peso, e o preço vira o do quilo; pizza só troca com os preços novos', async () => {
     const { alterarProduto } = await import('../src/catalogo/catalogo.ts');
     await alterarProduto(db, dono, coca, { tipo: 'peso' });
     const p = await criarPedido(db, paulo, { canal: 'balcao', itens: [{ quantidade: 1, sabores: [coca], pesoGramas: 500 }] }, almoco);
@@ -90,6 +90,21 @@ describe('trocar unidade por peso no cadastro', () => {
     const { criarTamanho } = await import('../src/catalogo/catalogo.ts');
     const g = (await criarTamanho(db, dono, { nome: 'Grande' })).id;
     const pizza = (await criarProduto(db, dono, { categoriaId: pizzas.id, nome: 'Calabresa', tipo: 'pizza', precos: [{ tamanhoId: g, centavos: 6490 }] })).id;
-    await expect(alterarProduto(db, dono, pizza, { tipo: 'peso' })).rejects.toMatchObject({ code: 'tipo_invalido' });
+    await expect(alterarProduto(db, dono, pizza, { tipo: 'peso' })).rejects.toMatchObject({ code: 'precos_obrigatorios' });
+    await expect(alterarProduto(db, dono, pizza, { tipo: 'item', precos: [{ tamanhoId: g, centavos: 100 }] })).rejects.toMatchObject({ code: 'preco_unico' });
+  });
+
+  it('CAR-003 (d): item de preço único vira pizza por tamanho e muda de categoria ao editar', async () => {
+    const { alterarProduto, criarTamanho, montarCatalogo } = await import('../src/catalogo/catalogo.ts');
+    const almocoCat = await criarCategoria(db, dono, { nome: 'Almoço' });
+    const pizzas = await criarCategoria(db, dono, { nome: 'Pizza salgadas' });
+    const broto = (await criarTamanho(db, dono, { nome: 'Broto' })).id;
+    const trad = (await criarTamanho(db, dono, { nome: 'Tradicional' })).id;
+    const mussarela = (await criarProduto(db, dono, { categoriaId: almocoCat.id, nome: 'Pizza mussarela', tipo: 'item', precos: [{ tamanhoId: null, centavos: 4200 }] })).id;
+    await alterarProduto(db, dono, mussarela, { categoriaId: pizzas.id, nome: 'Mussarela', tipo: 'pizza', precos: [{ tamanhoId: broto, centavos: 3990 }, { tamanhoId: trad, centavos: 5490 }] });
+    const c = await montarCatalogo(db, { canal: 'delivery', instante: almoco });
+    const p = c.categorias.find((x) => x.id === pizzas.id)!.produtos.find((x) => x.id === mussarela)!;
+    expect(p.tipo).toBe('pizza');
+    expect(p.variacoes.map((v) => [v.tamanho?.nome, v.base])).toEqual([['Broto', 3990], ['Tradicional', 5490]]);
   });
 });

@@ -82,3 +82,8 @@ O preço é sempre conferido pelo servidor (C-Q13, PRC-003). A cozinha recebe a 
 Consequência já prevista no servidor: no meio a meio, as bordas e os adicionais oferecidos são os da categoria do **primeiro sabor** (o que o cliente abriu), e o preço do segundo sabor é o do mesmo tamanho.
 
 Registrado no Documento Mestre como CAR-003.
+
+## 5. Situação
+
+Implementado em 09/12/2026: A1 a A4 e B1 a B4 resolvidos como na proposta (seção 2). A5 ficou com o atalho "Cadastrar bordas e adicionais" dentro do produto. Falta cadastrar na produção as bordas e os adicionais (Produtos → Bordas e adicionais) e corrigir a "Pizza mussarela", que agora pode ser feito editando o produto.
+

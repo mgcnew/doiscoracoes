@@ -1,12 +1,12 @@
 /** Cardápio digital do cliente (link público). Preços do cardápio, com promoção ativa. */
-import type { Cardapio, MenuCat, MenuProduct } from '@/domain/cardapio';
+import type { Cardapio, ComplementoCardapio, MenuCat, MenuProduct } from '@/domain/cardapio';
 
 const P = (id: string, cat: MenuCat, nome: string, desc: string, preco: number, extra: Partial<MenuProduct> = {}): MenuProduct => ({ id, cat, nome, desc, preco, ...extra });
 
 // Pizzas em dois tamanhos, como no restaurante (Broto e Tradicional): uma linha por tamanho, agrupadas no cartão.
 const pizza = (id: string, nome: string, desc: string, broto: number, tradicional: number, extra: Partial<MenuProduct> = {}, extraTradicional: Partial<MenuProduct> = {}): MenuProduct[] => [
-  P(`${id}|broto`, 'pizzas', nome, desc, broto, { grupo: id, tamanho: 'Broto', ...extra }),
-  P(`${id}|tradicional`, 'pizzas', nome, desc, tradicional, { grupo: id, tamanho: 'Tradicional', ...extra, ...extraTradicional }),
+  P(`${id}|broto`, 'pizzas', nome, desc, broto, { grupo: id, tamanho: 'Broto', tamanhoId: 'broto', ...extra }),
+  P(`${id}|tradicional`, 'pizzas', nome, desc, tradicional, { grupo: id, tamanho: 'Tradicional', tamanhoId: 'tradicional', ...extra, ...extraTradicional }),
 ];
 
 export const MENU: MenuProduct[] = [
@@ -21,6 +21,15 @@ export const MENU: MenuProduct[] = [
   P('b3', 'bebidas', 'Suco de laranja 500 ml', 'Natural, feito na hora.', 9.9),
   P('r1', 'refeicoes', 'Prato do dia', 'Arroz, feijão, salada e mistura do dia.', 26.9, { hour: 'Das 11h às 15h' }),
   P('r2', 'refeicoes', 'Marmitex grande', 'Arroz, feijão, farofa, salada e duas misturas.', 24.9, { hour: 'Das 11h às 15h' }),
+];
+
+/** CAR-003: bordas com preço por tamanho e adicionais de preço único, para as pizzas. */
+export const MENU_COMPLEMENTOS: ComplementoCardapio[] = [
+  { id: 'borda-catupiry', tipo: 'borda', nome: 'Borda de catupiry', categorias: ['pizzas'], precos: [{ tamanhoId: 'broto', preco: 8 }, { tamanhoId: 'tradicional', preco: 12 }] },
+  { id: 'borda-cheddar', tipo: 'borda', nome: 'Borda de cheddar', categorias: ['pizzas'], precos: [{ tamanhoId: 'broto', preco: 8 }, { tamanhoId: 'tradicional', preco: 12 }] },
+  { id: 'bacon', tipo: 'adicional', nome: 'Bacon', categorias: ['pizzas'], precos: [{ tamanhoId: null, preco: 6 }] },
+  { id: 'ovo', tipo: 'adicional', nome: 'Ovo', categorias: ['pizzas'], precos: [{ tamanhoId: null, preco: 3 }] },
+  { id: 'cebola', tipo: 'adicional', nome: 'Cebola extra', categorias: ['pizzas'], precos: [{ tamanhoId: null, preco: 2 }] },
 ];
 
 export const MENU_CATS: Cardapio['categorias'] = [

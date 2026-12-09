@@ -10,11 +10,12 @@ export const httpProdutos: ProdutosService = {
     await api('POST', `/produtos/${id}/disponibilidade`, { disponivel });
   },
   async salvar(id, dados, precos) {
-    await api('PATCH', `/produtos/${id}`, dados);
-    await api('PUT', `/produtos/${id}/precos`, precos);
+    // Tipo, categoria e preços numa operação só (CAR-003 d).
+    await api('PATCH', `/produtos/${id}`, { ...dados, precos });
   },
   async criar(produto) {
-    await api('POST', '/produtos', produto);
+    const r = await api<{ id: string }>('POST', '/produtos', produto);
+    return { id: r.id };
   },
   estrutura: () => api<EstruturaCatalogo>('GET', '/catalogo/estrutura'),
   async criarCategoria(nome) {

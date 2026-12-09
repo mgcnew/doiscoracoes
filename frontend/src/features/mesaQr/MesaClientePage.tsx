@@ -4,11 +4,12 @@ import { Button, ErrorState, Icon, LoadingRows, Segmented, Stepper, TextArea } f
 import { Logo } from '@/components/layout/Logo';
 import { services } from '@/services';
 import { useResource } from '@/hooks/useResource';
-import { nomeDoItem, type Acompanhamento } from '@/domain/cardapio';
+import { chaveDoItem, descricaoDoItem, precoDoItem, type Acompanhamento, type ItemCarrinho } from '@/domain/cardapio';
 import type { ContaDaMesa, MesaDoCliente } from '@/domain/mesaQr';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
-import { AvisoDatas, PizzaThumb } from '@/features/cardapio/CardapioClientePage';
+import { AvisoDatas, CartaoProduto, grupos } from '@/features/cardapio/CardapioClientePage';
+import { MontarNoCardapio, type GrupoDoCardapio } from '@/features/cardapio/MontarNoCardapio';
 import { useTitulo } from '@/hooks/useTitulo';
 
 type Aba = 'cardapio' | 'carrinho' | 'conta';
@@ -62,7 +63,8 @@ function MesaCliente({ codigo, inicial }: { codigo: string; inicial: MesaDoClien
   const [mesa, setMesa] = useState(inicial);
   const [aba, setAba] = useState<Aba>('cardapio');
   const [cat, setCat] = useState(inicial.categorias[0]?.id ?? '');
-  const [cart, setCart] = useState<Array<{ id: string; q: number }>>([]);
+  const [cart, setCart] = useState<ItemCarrinho[]>([]);
+  const [montando, setMontando] = useState<{ grupo: GrupoDoCardapio; inicial?: ItemCarrinho; chave?: string } | null>(null);
   const [obs, setObs] = useState('');
   const [chave, setChave] = useState(novaChave);
   const [enviando, setEnviando] = useState(false);
@@ -74,8 +76,27 @@ function MesaCliente({ codigo, inicial }: { codigo: string; inicial: MesaDoClien
   const { produtos, categorias, aberto, chamados } = mesa;
   const byId = (id: string) => produtos.find((p) => p.id === id);
   const count = cart.reduce((s, c) => s + c.q, 0);
-  const sub = cart.reduce((s, c) => s + (byId(c.id)?.preco ?? 0) * c.q, 0);
-  const add = (id: string) => setCart((c) => (c.some((x) => x.id === id) ? c.map((x) => (x.id === id ? { ...x, q: x.q + 1 } : x)) : [...c, { id, q: 1 }]));
+  const complementos = mesa.complementos;
+  const precoDe = (c: ItemCarrinho) => precoDoItem(produtos, complementos, c);
+  const sub = cart.reduce((s, c) => s + precoDe(c) * c.q, 0);
+  // CAR-003: o mesmo carrinho do cardápio do cliente (itens iguais somam; Alterar troca a linha).
+  const juntar = (item: ItemCarrinho, trocar?: string) =>
+    setCart((c) => {
+      const resto = trocar ? c.filter((x) => chaveDoItem(x) !== trocar) : c;
+      const igual = resto.find((x) => chaveDoItem(x) === chaveDoItem(item));
+      return igual ? resto.map((x) => (x === igual ? { ...x, q: Math.min(20, x.q + item.q) } : x)) : [...resto, item];
+    });
+  const add = (id: string) => juntar({ id, complementos: [], obs: '', q: 1 });
+  const menos = (id: string) =>
+    setCart((c) => {
+      const alvo = c.find((x) => x.id === id && !x.obs && !x.complementos.length && !x.segundo) ?? [...c].reverse().find((x) => x.id === id);
+      return c.flatMap((x) => (x !== alvo ? [x] : x.q > 1 ? [{ ...x, q: x.q - 1 }] : []));
+    });
+  const qtdDe = (id: string) => cart.reduce((t, x) => t + (x.id === id ? x.q : 0), 0);
+  const grupoDe = (id: string) => {
+    const p = byId(id);
+    return p ? grupos(produtos.filter((x) => x.cat === p.cat)).find((g) => g.id === (p.grupo ?? p.id)) : undefined;
+  };
 
   // Conta, chamados e os pedidos deste celular se atualizam sozinhos enquanto a página está aberta.
   const atualizar = useCallback(async () => {
@@ -102,7 +123,7 @@ function MesaCliente({ codigo, inicial }: { codigo: string; inicial: MesaDoClien
     setEnviando(true);
     setErro('');
     try {
-      await services.mesaQr.pedir(codigo, { chave, observacao: obs, itens: cart.map((c) => ({ id: c.id, q: c.q, nome: byId(c.id)?.nome ?? c.id, preco: byId(c.id)?.preco ?? 0 })) });
+      await services.mesaQr.pedir(codigo, { chave, observacao: obs, itens: cart.map((c) => ({ ...c, nome: descricaoDoItem(produtos, complementos, c), preco: precoDe(c) })) });
       guardarEnviados(codigo, [...lerEnviados(codigo).filter((k) => k !== chave), chave]);
       setCart([]);
       setObs('');
@@ -187,41 +208,9 @@ function MesaCliente({ codigo, inicial }: { codigo: string; inicial: MesaDoClien
               ))}
             </div>
             <div className="flex flex-col px-4 pt-1 pb-48">
-              {produtos
-                .filter((p) => p.cat === cat)
-                .map((p) => {
-                  const blocked = !!(p.off || p.hour) || !aberto;
-                  const q = cart.find((x) => x.id === p.id)?.q ?? 0;
-                  const tag = p.off ?? p.hour ?? p.tag;
-                  return (
-                    <div key={p.id} className="flex gap-3 border-b border-line-2 py-3.5">
-                      <PizzaThumb off={!!(p.off || p.hour)} foto={p.foto} />
-                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className={cx('text-16 font-semibold', p.off || p.hour ? 'text-meta' : 'text-ink')}>{nomeDoItem(p)}</span>
-                        <span className="text-13 text-support">{p.desc}</span>
-                        <span className="mt-1 flex flex-wrap items-center gap-2">
-                          <strong className="font-bold">{brl(p.preco)}</strong>
-                          {p.old && <span className="text-13 text-meta line-through">{brl(p.old)}</span>}
-                          {tag && (
-                            <span title={tag} className={cx('max-w-[20ch] truncate rounded-full px-2 py-0.5 text-12 font-bold', p.off ? 'bg-bad-bg text-bad-ink' : p.hour ? 'bg-chip text-body' : 'bg-gold-50 text-gold-ink')}>
-                              {tag}
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                      {!blocked && (
-                        <button
-                          type="button"
-                          aria-label={`Adicionar ${nomeDoItem(p)}${q ? `, ${q} no pedido` : ''}`}
-                          onClick={() => add(p.id)}
-                          className={cx('h-11 min-w-11 self-center rounded-12 text-20 font-bold', q ? 'border-0 bg-wine text-white' : 'border-[1.5px] border-wine bg-surface text-wine')}
-                        >
-                          {q || '+'}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
+              {grupos(produtos.filter((p) => p.cat === cat)).map((g) => (
+                <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setMontando({ grupo: g })} podePedir={aberto} />
+              ))}
             </div>
           </>
         )}
@@ -237,20 +226,27 @@ function MesaCliente({ codigo, inicial }: { codigo: string; inicial: MesaDoClien
             <section className="rounded-16 border border-line bg-surface px-3.5 py-1">
               {cart.length === 0 && <p className="m-0 py-4 text-center text-14 text-meta">Nada escolhido ainda.</p>}
               {cart.map((c) => {
-                const p = byId(c.id);
-                if (!p) return null;
+                const k = chaveDoItem(c);
+                const nomeItem = descricaoDoItem(produtos, complementos, c);
+                const g = grupoDe(c.id);
                 return (
-                  <div key={c.id} className="flex items-center gap-2.5 border-b border-line-3 py-2.5 last:border-b-0">
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="font-semibold">{nomeDoItem(p)}</span>
-                      <span className="text-13 text-meta">{brl(p.preco * c.q)}</span>
+                  <div key={k} className="flex items-center gap-2.5 border-b border-line-3 py-2.5 last:border-b-0">
+                    <span className="flex min-w-0 flex-1 flex-col items-start">
+                      <span className="font-semibold">{nomeItem}</span>
+                      {c.obs && <span className="text-13 text-support">Obs.: {c.obs}</span>}
+                      <span className="text-13 text-meta">{brl(precoDe(c) * c.q)}</span>
+                      {g && (
+                        <button type="button" aria-label={`Alterar ${nomeItem}`} onClick={() => setMontando({ grupo: g, inicial: c, chave: k })} className="tap min-h-8 border-0 bg-transparent p-0 text-13 font-semibold text-wine">
+                          Alterar
+                        </button>
+                      )}
                     </span>
-                    <Stepper label={nomeDoItem(p)} size="sm" min={0} max={20} value={c.q} onChange={(q) => setCart(q === 0 ? cart.filter((x) => x.id !== c.id) : cart.map((x) => (x.id === c.id ? { ...x, q } : x)))} />
+                    <Stepper label={nomeItem} size="sm" min={0} max={20} value={c.q} onChange={(q) => setCart(q === 0 ? cart.filter((x) => chaveDoItem(x) !== k) : cart.map((x) => (chaveDoItem(x) === k ? { ...x, q } : x)))} />
                   </div>
                 );
               })}
             </section>
-            <TextArea label="Alguma observação?" value={obs} maxLength={300} rows={2} placeholder="Ex.: refrigerante bem gelado, sem cebola" onChange={(e) => setObs(e.target.value)} />
+            <TextArea label="Observação para o pedido todo" value={obs} maxLength={300} rows={2} placeholder="Ex.: refrigerante bem gelado, sem cebola" onChange={(e) => setObs(e.target.value)} />
             <p className="m-0 text-14 text-body">O pedido vai para a conta da mesa {mesa.mesa}. O garçom confirma antes de ir para a cozinha.</p>
             {erro && (
               <span role="alert" className="text-14 font-semibold text-bad-ink">
@@ -264,6 +260,22 @@ function MesaCliente({ codigo, inicial }: { codigo: string; inicial: MesaDoClien
         )}
 
         {aba === 'conta' && <Conta conta={mesa.conta} mesa={mesa.mesa} />}
+
+        {montando && (
+          <MontarNoCardapio
+            key={montando.chave ?? montando.grupo.id}
+            grupo={montando.grupo}
+            produtos={produtos}
+            complementos={complementos}
+            inicial={montando.inicial}
+            podePedir={aberto}
+            onFechar={() => setMontando(null)}
+            onPronto={(item) => {
+              juntar(item, montando.chave);
+              setMontando(null);
+            }}
+          />
+        )}
 
         {aviso && (
           <div role="status" className="fixed inset-x-3 top-4 z-30 mx-auto flex max-w-[456px] items-center gap-2 rounded-14 bg-ink px-4 py-3 text-15 font-semibold text-white shadow-pop md:absolute">

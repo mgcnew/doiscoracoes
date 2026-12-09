@@ -52,26 +52,26 @@ export function ProdutosPage() {
         />
       </div>
       {/* Cada aba busca o próprio dado ao abrir; voltar a Produtos relê o catálogo com o que mudou. */}
-      {aba === 'produtos' ? <ProdutosAba /> : <EstruturaCatalogoAba aba={aba} />}
+      {aba === 'produtos' ? <ProdutosAba onComplementos={() => setAba('complementos')} /> : <EstruturaCatalogoAba aba={aba} />}
     </Page>
   );
 }
 
-function ProdutosAba() {
+function ProdutosAba({ onComplementos }: { onComplementos: () => void }) {
   const load = useCallback(() => services.produtos.catalogo(), []);
   const catalogo = useResource(load);
   return (
     <>
       {catalogo.status === 'loading' && <LoadingRows label="Carregando produtos" />}
       {catalogo.status === 'error' && <ErrorState title="Não foi possível carregar os produtos" onRetry={catalogo.reload} />}
-      {catalogo.status === 'ready' && <Produtos inicial={catalogo.data} />}
+      {catalogo.status === 'ready' && <Produtos inicial={catalogo.data} onComplementos={onComplementos} />}
     </>
   );
 }
 
 type Selecao = { tipo: 'editar'; id: string } | { tipo: 'novo' };
 
-function Produtos({ inicial }: { inicial: Catalogo }) {
+function Produtos({ inicial, onComplementos }: { inicial: Catalogo; onComplementos: () => void }) {
   const toast = useToast();
   const [catalogo, setCatalogo] = useState(inicial);
   const [cat, setCat] = useState(inicial.categorias[0]?.id ?? '');
@@ -237,6 +237,7 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
           key="novo"
           catalogo={catalogo}
           categoriaInicial={cat}
+          onComplementos={onComplementos}
           onClose={() => setSel(null)}
           onSalvo={async (nome) => {
             await recarregar();
@@ -251,6 +252,7 @@ function Produtos({ inicial }: { inicial: Catalogo }) {
           catalogo={catalogo}
           produto={editando}
           onFotoMudou={recarregar}
+          onComplementos={onComplementos}
           onClose={() => setSel(null)}
           onSalvo={async (nome) => {
             await recarregar();
@@ -271,8 +273,11 @@ function EditPanel({
   onClose,
   onSalvo,
   onFotoMudou,
+  onComplementos,
 }: {
   catalogo: Catalogo;
+  /** Atalho para a aba Bordas e adicionais. */
+  onComplementos: () => void;
   produto?: Produto;
   categoriaInicial?: string;
   onClose: () => void;
@@ -282,8 +287,13 @@ function EditPanel({
 }) {
   const toast = useToast();
   const [foto, setFoto] = useState(false);
+  // CAR-003 (d): no cadastro novo, a foto escolhida espera o produto existir e sobe logo depois.
+  const [fotoNova, setFotoNova] = useState<{ base64: string; dataUrl: string } | null>(null);
   const novo = !produto;
-  const [categoriaId, setCategoriaId] = useState(categoriaInicial ?? catalogo.categorias[0]?.id ?? '');
+  // Ao editar, começa na categoria em que o produto está.
+  const [categoriaId, setCategoriaId] = useState(
+    (produto && catalogo.categorias.find((c) => c.produtos.some((x) => x.id === produto.id))?.id) ?? categoriaInicial ?? catalogo.categorias[0]?.id ?? '',
+  );
   // Produto novo numa categoria de pizza já vem como pizza por tamanho (Broto, Tradicional...).
   const ehDePizza = (id: string | undefined) => /pizza/i.test(catalogo.categorias.find((c) => c.id === id)?.nome ?? '');
   const [tipo, setTipo] = useState<'pizza' | 'item' | 'peso'>(produto?.tipo ?? (ehDePizza(categoriaInicial ?? catalogo.categorias[0]?.id) ? 'pizza' : 'item'));
@@ -293,6 +303,10 @@ function EditPanel({
   // Um campo por tamanho na pizza; a chave '' é o preço único do item.
   const [precos, setPrecos] = useState<Record<string, string>>(() =>
     Object.fromEntries((produto?.variacoes ?? []).map((v) => [v.tamanho?.id ?? '', brlInput(v.base / 100)])),
+  );
+  // Pizza: cada tamanho com "vende" ligado ou não; ligado sem preço é erro.
+  const [vende, setVende] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(catalogo.tamanhos.map((t) => [t.id, novo || !produto.variacoes.some((v) => v.tamanho) ? true : produto.variacoes.some((v) => v.tamanho?.id === t.id)])),
   );
   const [turnos, setTurnos] = useState<Turno[]>(produto?.turnos ?? ['almoco', 'noite']);
   const [estoque, setEstoque] = useState(produto?.controlaEstoque ?? false);
@@ -308,18 +322,26 @@ function EditPanel({
   const [busy, setBusy] = useState(false);
 
   const campos = tipo === 'pizza' ? catalogo.tamanhos.map((t) => ({ key: t.id, label: `Preço ${t.nome.toLowerCase()}` })) : [{ key: '', label: tipo === 'peso' ? 'Preço do quilo' : 'Preço' }];
+  // O que o cliente vai poder escolher nesta pizza (bordas e adicionais da categoria).
+  const opcoes = (catalogo.complementos ?? []).filter((c) => c.disponivel && c.categorias.includes(categoriaId));
+  const bordas = opcoes.filter((c) => c.tipo === 'borda').map((c) => c.nome);
+  const adicionais = opcoes.filter((c) => c.tipo === 'adicional').map((c) => c.nome);
 
   const save = async () => {
     if (!nome.trim()) return setError('O produto precisa de um nome.');
     const lista: PrecoDe[] = [];
     for (const c of campos) {
+      if (tipo === 'pizza' && !vende[c.key]) continue;
       const texto = (precos[c.key] ?? '').trim();
-      if (!texto) continue;
+      if (!texto) {
+        if (tipo === 'pizza') return setError(`${c.label}: informe o valor ou desligue "Vende" neste tamanho.`);
+        continue;
+      }
       const v = parseBRL(texto);
       if (v === null || v <= 0) return setError(`${c.label}: informe um valor válido.`);
       lista.push({ tamanhoId: c.key || null, centavos: Math.round(v * 100) });
     }
-    if (lista.length === 0) return setError(tipo === 'pizza' ? 'Informe o preço de pelo menos um tamanho.' : 'Informe o preço.');
+    if (lista.length === 0) return setError(tipo === 'pizza' ? (catalogo.tamanhos.length ? 'Ligue pelo menos um tamanho e informe o preço.' : 'Cadastre os tamanhos em Categorias e tamanhos.') : 'Informe o preço.');
     if (turnos.length === 0) return setError('Escolha pelo menos um horário de venda.');
     const qtd = parseBRL(estoqueQtd);
     if (estoque && estoqueItem && (qtd === null || qtd <= 0)) return setError('Informe quantas unidades do estoque cada venda tira.');
@@ -333,11 +355,19 @@ function EditPanel({
       vaiCozinha: cozinha,
       estoqueItemId: estoque ? estoqueItem || null : null,
       estoqueQuantidade: Math.round((estoque && estoqueItem ? (qtd ?? 1) : 1) * 1000),
-      ...(tipo !== 'pizza' && { tipo }),
     };
     try {
-      if (produto) await services.produtos.salvar(produto.id, dados, lista);
-      else await services.produtos.criar({ ...dados, categoriaId, tipo, precos: lista });
+      if (produto) await services.produtos.salvar(produto.id, { ...dados, categoriaId, tipo }, lista);
+      else {
+        const { id } = await services.produtos.criar({ ...dados, categoriaId, tipo, precos: lista });
+        if (fotoNova) {
+          try {
+            await services.fotos.doProduto(id, fotoNova);
+          } catch {
+            toast.show({ message: 'Produto cadastrado, mas a foto não subiu. Abra o produto e ponha de novo.' });
+          }
+        }
+      }
       await onSalvo(dados.nome);
     } catch (e) {
       toast.show({ message: msg(e) });
@@ -360,101 +390,117 @@ function EditPanel({
         </Button>
       }
     >
-      {!novo ? (
-        <div className="flex items-center gap-3.5">
-          <Miniatura foto={produto.foto} tamanho={96} />
-          <div className="flex flex-col items-start gap-1">
-            <Button size="sm" icon="camera" onClick={() => setFoto(true)}>
-              {produto.foto ? 'Trocar foto' : 'Pôr foto'}
-            </Button>
-            <span className="text-13 text-meta">Aparece no cardápio do cliente e no Novo pedido.</span>
-          </div>
-          <EscolherFoto
-            aberto={foto}
-            titulo={`Foto de ${produto.nome}`}
-            formato="produto"
-            atual={produto.foto}
-            onClose={() => setFoto(false)}
-            onEscolher={async (base64, dataUrl) => {
-              await services.fotos.doProduto(produto.id, { base64, dataUrl });
-              await onFotoMudou?.();
-              toast.show({ message: `Foto de ${produto.nome} salva.` });
-            }}
-            onTirar={async () => {
-              await services.fotos.doProduto(produto.id, null);
-              await onFotoMudou?.();
-              toast.show({ message: `Foto de ${produto.nome} retirada.` });
-            }}
-          />
+      <div className="flex items-center gap-3.5">
+        <Miniatura foto={fotoNova?.dataUrl ?? produto?.foto} tamanho={96} />
+        <div className="flex flex-col items-start gap-1">
+          <Button size="sm" icon="camera" onClick={() => setFoto(true)}>
+            {fotoNova || produto?.foto ? 'Trocar foto' : 'Pôr foto'}
+          </Button>
+          <span className="text-13 text-meta">{novo && fotoNova ? 'Sobe junto ao cadastrar.' : 'Aparece no cardápio do cliente e no Novo pedido.'}</span>
         </div>
-      ) : (
-        <span className="text-13 text-meta">Depois de cadastrar, abra o produto para pôr a foto.</span>
-      )}
-      {novo && (
-        <>
-          <SelectField label="Categoria" value={categoriaId} onChange={(e) => {
-            setCategoriaId(e.target.value);
-            // Sem mexer no interruptor, a categoria decide: bebida não vai para a cozinha.
-            if (!cozinhaMexida) setCozinha(!(tipo !== 'pizza' && ehBebida(e.target.value)));
-            if (!tipoMexido) setTipo(ehDePizza(e.target.value) ? 'pizza' : 'item');
-          }} options={catalogo.categorias.map((c) => ({ value: c.id, label: c.nome }))} />
-          <div className="flex flex-col gap-1.5">
-            <span className="text-14 font-semibold">Como é vendido</span>
-            <Segmented<'pizza' | 'item' | 'peso'>
-              label="Como é vendido"
-              value={tipo}
-              onChange={(v) => {
-                setTipo(v);
-                setTipoMexido(true);
-              }}
-              options={[
-                { value: 'item', label: 'Preço único' },
-                { value: 'pizza', label: 'Pizza, por tamanho' },
-                { value: 'peso', label: 'Por peso (kg)' },
-              ]}
-            />
-            <span className="text-13 text-support">
-              {tipo === 'pizza'
-                ? `Um preço para cada tamanho (${catalogo.tamanhos.map((t) => t.nome).join(', ') || 'cadastre os tamanhos em Categorias e tamanhos'}); dá para pedir meio a meio, com borda e adicionais.`
+        <EscolherFoto
+          aberto={foto}
+          titulo={novo ? 'Foto do produto' : `Foto de ${produto.nome}`}
+          formato="produto"
+          atual={fotoNova?.dataUrl ?? produto?.foto}
+          onClose={() => setFoto(false)}
+          onEscolher={async (base64, dataUrl) => {
+            if (novo) return setFotoNova({ base64, dataUrl });
+            await services.fotos.doProduto(produto.id, { base64, dataUrl });
+            await onFotoMudou?.();
+            toast.show({ message: `Foto de ${produto.nome} salva.` });
+          }}
+          onTirar={async () => {
+            if (novo) return setFotoNova(null);
+            await services.fotos.doProduto(produto.id, null);
+            await onFotoMudou?.();
+            toast.show({ message: `Foto de ${produto.nome} retirada.` });
+          }}
+        />
+      </div>
+      <SelectField
+        label="Categoria"
+        value={categoriaId}
+        onChange={(e) => {
+          setCategoriaId(e.target.value);
+          // Sem mexer no interruptor, a categoria decide: bebida não vai para a cozinha.
+          if (!cozinhaMexida) setCozinha(!(tipo !== 'pizza' && ehBebida(e.target.value)));
+          if (!tipoMexido) setTipo(ehDePizza(e.target.value) ? 'pizza' : 'item');
+        }}
+        options={catalogo.categorias.map((c) => ({ value: c.id, label: c.nome }))}
+      />
+      <div className="flex flex-col gap-1.5">
+        <span className="text-14 font-semibold">Como é vendido</span>
+        <Segmented<'pizza' | 'item' | 'peso'>
+          label="Como é vendido"
+          value={tipo}
+          onChange={(v) => {
+            setTipo(v);
+            setTipoMexido(true);
+          }}
+          options={[
+            { value: 'item', label: 'Preço único' },
+            { value: 'pizza', label: 'Pizza, por tamanho' },
+            { value: 'peso', label: 'Por peso (kg)' },
+          ]}
+        />
+        <span className="text-13 text-support">
+          {tipo === 'pizza'
+            ? 'Um preço para cada tamanho; o cliente escolhe o tamanho, meio a meio, borda, adicionais e observação.'
+            : tipo === 'peso'
+              ? 'O preço é o do quilo; quem pesa digita o peso.'
+              : 'Um preço só, com − e + direto no cardápio. Para pizza com tamanhos, escolha "Pizza, por tamanho".'}
+        </span>
+        {!novo && tipo !== produto.tipo && (
+          <span className="text-13 text-warn-ink">
+            {tipo === 'pizza'
+              ? 'Passa a ter um preço por tamanho: preencha abaixo. Os pedidos antigos não mudam.'
+              : produto.tipo === 'pizza'
+                ? 'Os preços por tamanho saem e fica um preço só. Os pedidos antigos não mudam.'
                 : tipo === 'peso'
-                  ? 'O preço é o do quilo; quem pesa digita o peso.'
-                  : 'Um preço só. Para pizza com tamanhos, escolha "Pizza, por tamanho".'}
-            </span>
-          </div>
-        </>
-      )}
-      {/* Ao editar, preço único e por peso trocam entre si (o preço passa a ser o do quilo, ou o contrário). */}
-      {!novo && tipo !== 'pizza' && (
-        <div className="flex flex-col gap-1.5">
-          <span className="text-14 font-semibold">Como é vendido</span>
-          <Segmented<'pizza' | 'item' | 'peso'>
-            label="Como é vendido"
-            value={tipo}
-            onChange={setTipo}
-            options={[
-              { value: 'item', label: 'Preço único' },
-              { value: 'peso', label: 'Por peso (kg)' },
-            ]}
-          />
-          {tipo !== produto.tipo && (
-            <span className="text-13 text-warn-ink">{tipo === 'peso' ? 'O preço abaixo passa a ser o do quilo.' : 'O preço abaixo passa a ser o de cada unidade.'}</span>
-          )}
-        </div>
-      )}
+                  ? 'O preço abaixo passa a ser o do quilo.'
+                  : 'O preço abaixo passa a ser o de cada unidade.'}
+          </span>
+        )}
+      </div>
       <TextField label="Nome" value={nome} onChange={(ev) => setNome(ev.target.value)} />
       <TextField label="Descrição" value={descricao} onChange={(ev) => setDescricao(ev.target.value)} placeholder="Opcional, aparece no cardápio" />
-      <div className="grid grid-cols-2 gap-2.5">
-        {campos.map((c) => (
-          <MoneyField
-            key={c.key}
-            label={c.label}
-            value={precos[c.key] ?? ''}
-            placeholder={tipo === 'pizza' ? 'Não vende' : undefined}
-            onChange={(ev) => setPrecos({ ...precos, [c.key]: ev.target.value })}
-          />
-        ))}
-      </div>
-      {tipo === 'pizza' && <span className="-mt-2 text-13 text-support">Deixe em branco o tamanho que não é vendido.</span>}
+      {tipo === 'pizza' ? (
+        <div role="group" aria-label="Preço por tamanho" className="flex flex-col gap-1.5">
+          <span className="text-14 font-semibold">Preço por tamanho</span>
+          {catalogo.tamanhos.length === 0 && <span className="text-13 text-warn-ink">Nenhum tamanho cadastrado: cadastre em Categorias e tamanhos.</span>}
+          {catalogo.tamanhos.map((t) => (
+            <div key={t.id} className="flex items-center gap-3 rounded-12 border border-line-2 px-3 py-2">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="font-semibold">{t.nome}</span>
+                <span className="text-13 text-support">{vende[t.id] ? 'Vende neste tamanho' : 'Não vende neste tamanho'}</span>
+              </span>
+              {vende[t.id] && (
+                <MoneyField label={`Preço ${t.nome.toLowerCase()}`} value={precos[t.id] ?? ''} onChange={(ev) => setPrecos({ ...precos, [t.id]: ev.target.value })} wrapperClassName="w-[140px]" />
+              )}
+              <Switch checked={!!vende[t.id]} onChange={(v) => setVende({ ...vende, [t.id]: v })} label={`Vende ${t.nome}`} />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-2.5">
+          {campos.map((c) => (
+            <MoneyField key={c.key} label={c.label} value={precos[c.key] ?? ''} onChange={(ev) => setPrecos({ ...precos, [c.key]: ev.target.value })} />
+          ))}
+        </div>
+      )}
+      {tipo === 'pizza' && (
+        <section aria-label="O que o cliente pode escolher" className="flex flex-col gap-1 rounded-12 bg-chip px-3 py-2.5 text-13 text-body">
+          <span className="text-14 font-semibold text-ink">O que o cliente pode escolher</span>
+          <span>Tamanho e meio a meio com qualquer outro sabor do mesmo tamanho.</span>
+          <span>{bordas.length ? `Bordas: ${bordas.join(', ')}.` : 'Nenhuma borda para esta categoria.'}</span>
+          <span>{adicionais.length ? `Adicionais: ${adicionais.join(', ')}.` : 'Nenhum adicional para esta categoria.'}</span>
+          <span>Observação para a cozinha.</span>
+          <button type="button" onClick={onComplementos} className="tap self-start border-0 bg-transparent p-0 text-14 font-semibold text-wine">
+            Cadastrar bordas e adicionais
+          </button>
+        </section>
+      )}
       <div role="group" aria-label="Horário de venda" className="flex flex-col gap-1.5">
         <span className="text-14 font-semibold">Horário de venda</span>
         <div className="flex flex-wrap gap-1.5">

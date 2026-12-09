@@ -1,6 +1,6 @@
 import { fotosDemo } from './fotos';
 import type { CardapioService } from '../contracts/cardapio';
-import { MENU, MENU_CATS, MENU_CLIENTE, RESTAURANTE_TEL } from '@/mocks/cardapio';
+import { MENU, MENU_CATS, MENU_CLIENTE, MENU_COMPLEMENTOS, RESTAURANTE_TEL } from '@/mocks/cardapio';
 import { mockPedidos } from './pedidos';
 
 const PAGAMENTO = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão' } as const;
@@ -14,7 +14,7 @@ export const mockCardapio: CardapioService = {
       const foto = fotosDemo.get(p.id.split('|')[0] ?? p.id);
       return foto ? { ...p, foto } : p;
     });
-    return { produtos, categorias: MENU_CATS, cliente: MENU_CLIENTE, telefoneRestaurante: RESTAURANTE_TEL, aberto: true, ateHora: '23:30', taxaEntrega: null };
+    return { produtos, categorias: MENU_CATS, cliente: MENU_CLIENTE, telefoneRestaurante: RESTAURANTE_TEL, aberto: true, ateHora: '23:30', taxaEntrega: null, complementos: MENU_COMPLEMENTOS };
   },
   async enviarPedido(p) {
     const ja = enviados.get(p.chave);
@@ -24,7 +24,7 @@ export const mockCardapio: CardapioService = {
       tipo: p.modo === 'delivery' ? 'delivery' : 'balcao',
       chamarPor: p.modo === 'retirada' ? p.nome : undefined,
       cliente: { nome: p.nome, tel: p.telefone, endereco: p.endereco, taxa: p.modo === 'delivery' ? (endereco?.taxa ?? 0) : 0 },
-      itens: p.itens.map((i) => ({ q: i.q, nome: i.nome, preco: i.preco })),
+      itens: p.itens.map((i) => ({ q: i.q, nome: i.nome, preco: i.preco, ...(i.obs?.trim() && { obs: i.obs.trim() }) })),
       imprimirComanda: false,
       origem: 'cardapio',
       pagamento: `${PAGAMENTO[p.pagamento]} na ${p.modo === 'delivery' ? 'entrega' : 'retirada'}${p.pagamento === 'dinheiro' && p.trocoPara ? `, troco para R$ ${p.trocoPara.toFixed(2).replace('.', ',')}` : ''}`,

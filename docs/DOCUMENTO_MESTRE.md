@@ -66,6 +66,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.49 | 08/12/2026 | Avisos à equipe, na tela e com som, e notificações com o celular bloqueado antes da virada (AVI-001) |
 | 1.50 | 09/12/2026 | Cardápio do cliente com um cartão por produto, pizza por tamanho (Broto e Tradicional) escolhida num painel, pôr e tirar no próprio cartão, foto no formato do cadastro e duas colunas na tela grande; no cadastro, o tipo do produto segue a categoria (CAR-002) |
 | 1.51 | 09/12/2026 | Auditoria do cadastro e da venda de pizzas (docs/AUDITORIA_PIZZAS_E_CARDAPIO.md) e decisões do proprietário sobre meio a meio e observação no cardápio do cliente (CAR-003) |
+| 1.52 | 09/12/2026 | CAR-003 implementada: painel de montar a pizza no cardápio do cliente e no QR da mesa (tamanho, meio a meio, borda, adicionais, observação), carrinho com Alterar; cadastro com foto já no produto novo, categoria e tipo também ao editar e "vende neste tamanho" |
 
 ### Limites de integridade desta versão
 

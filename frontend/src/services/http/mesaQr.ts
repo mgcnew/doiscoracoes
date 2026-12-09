@@ -1,7 +1,7 @@
 import type { MesaQrService } from '../contracts/mesaQr';
 import type { AvisosDasMesas, ChamadosDaMesa, CodigoDaMesa } from '@/domain/mesaQr';
 import { api } from './client';
-import { paraAcompanhamento, produtos, textoDasDatas, type AcompanhamentoApi, type CardapioApi } from './cardapio';
+import { complementos, itemParaApi, paraAcompanhamento, produtos, textoDasDatas, type AcompanhamentoApi, type CardapioApi } from './cardapio';
 
 interface LinhaApi {
   descricao: string;
@@ -40,6 +40,7 @@ export const httpMesaQr: MesaQrService = {
         falta: r.conta.falta / 100,
       },
       chamados: r.chamados,
+      complementos: complementos(r.catalogo),
     };
   },
   async pedir(codigo, p) {
@@ -49,10 +50,7 @@ export const httpMesaQr: MesaQrService = {
       {
         chave: p.chave,
         observacao: p.observacao.trim() || null,
-        itens: p.itens.map((i) => {
-          const [produtoId, tamanhoId] = i.id.split('|');
-          return { quantidade: i.q, sabores: [produtoId], tamanhoId: tamanhoId || null };
-        }),
+        itens: p.itens.map(itemParaApi),
       },
       null,
     );

@@ -10,7 +10,8 @@ export interface ProdutosService {
   catalogo(): Promise<Catalogo>;
   definirDisponivel(id: string, disponivel: boolean): Promise<void>;
   salvar(id: string, dados: DadosProduto, precos: PrecoDe[]): Promise<void>;
-  criar(produto: NovoProduto): Promise<void>;
+  /** Devolve o id, para a foto escolhida no cadastro subir logo depois. */
+  criar(produto: NovoProduto): Promise<{ id: string }>;
 
   /** Categorias, tamanhos, bordas e adicionais, inclusive desativados (administração). */
   estrutura(): Promise<EstruturaCatalogo>;
