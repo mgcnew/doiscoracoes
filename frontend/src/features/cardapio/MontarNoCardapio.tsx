@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Checkbox, Modal, Radio, Segmented, Stepper, TextArea, TextField } from '@/components/ui';
+import { Button, Checkbox, Modal, Radio, SAIDA_DA_JANELA_MS, Segmented, Stepper, TextArea, TextField } from '@/components/ui';
 import { complementosDe, precoDoComplemento, precoDoItem, type ComplementoCardapio, type ItemCarrinho, type MenuProduct } from '@/domain/cardapio';
 import { chaveDeBusca } from '@/lib/busca';
 import { enderecoDaFoto } from '@/lib/foto';
@@ -54,6 +54,10 @@ export function MontarNoCardapio({
   const [obs, setObs] = useState(inicial?.obs ?? '');
   const [q, setQ] = useState(inicial?.q ?? 1);
   const [erro, setErro] = useState('');
+  // "Adicionar" fecha com a mesma animação do X; a foto pequena amplia ao tocar.
+  const [fechando, setFechando] = useState(false);
+  const [fotoGrande, setFotoGrande] = useState(false);
+  const foto = enderecoDaFoto(grupo.foto);
 
   // Outra metade: qualquer sabor no mesmo tamanho (decisão de 09/12/2026), menos o próprio.
   const tamanhoId = linha?.tamanhoId;
@@ -82,7 +86,10 @@ export function MontarNoCardapio({
   const pronto = () => {
     if (!item) return setErro('Escolha o tamanho.');
     if (meio && !segundo) return setErro('Escolha o sabor da outra metade, ou peça a pizza inteira.');
-    onPronto({ ...item, q });
+    if (fechando) return;
+    setFechando(true);
+    const pronto = { ...item, q };
+    setTimeout(() => onPronto(pronto), SAIDA_DA_JANELA_MS);
   };
 
   const titulo = (texto: string, obrigatorio?: boolean) => (
@@ -96,6 +103,7 @@ export function MontarNoCardapio({
     <Modal
       open
       onClose={onFechar}
+      fechando={fechando}
       variant="sheet"
       width={520}
       title={grupo.nome}
@@ -115,8 +123,22 @@ export function MontarNoCardapio({
         )
       }
     >
-      {enderecoDaFoto(grupo.foto) && <img src={enderecoDaFoto(grupo.foto)} alt={grupo.nome} className="aspect-[4/3] w-full rounded-14 bg-chip object-cover" />}
-      {grupo.desc && <p className="m-0 text-body">{grupo.desc}</p>}
+      {foto && fotoGrande ? (
+        <button type="button" aria-label="Diminuir a foto" onClick={() => setFotoGrande(false)} className="border-0 bg-transparent p-0">
+          <img src={foto} alt={grupo.nome} className="aspect-[4/3] w-full rounded-14 bg-chip object-cover" />
+        </button>
+      ) : (
+        (foto || grupo.desc) && (
+          <div className="flex items-start gap-3">
+            {foto && (
+              <button type="button" aria-label="Ver a foto maior" onClick={() => setFotoGrande(true)} className="flex-none border-0 bg-transparent p-0">
+                <img src={foto} alt={grupo.nome} className="aspect-[4/3] w-[128px] rounded-12 bg-chip object-cover" />
+              </button>
+            )}
+            {grupo.desc && <p className="m-0 text-body">{grupo.desc}</p>}
+          </div>
+        )
+      )}
 
       {pizza && (
         <div role="radiogroup" aria-label="Tamanho" className="flex flex-col">

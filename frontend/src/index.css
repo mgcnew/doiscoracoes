@@ -236,7 +236,101 @@
     dc-aparecer 0s linear 300ms both,
     dc-pulse 1.4s ease-in-out 300ms infinite;
 }
+/*
+ * Janelas (Modal): o fundo escurece aos poucos e o painel entra deslizando: de baixo na folha do
+ * celular, do lado no painel de cadastro, com leve zoom na janela centralizada. Ao fechar, o
+ * caminho inverso, mais rápido. Sem "forwards" na entrada, para não deixar transformação presa.
+ */
+/* Só a cor do fundo: com opacidade, o painel por cima ficaria transparente no caminho. */
+@keyframes dc-fundo-entra {
+  from {
+    background-color: transparent;
+  }
+}
+@keyframes dc-fundo-sai {
+  to {
+    background-color: transparent;
+  }
+}
+@keyframes dc-some {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dc-surge {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dc-folha-entra {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes dc-folha-sai {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes dc-lado-entra {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes dc-lado-sai {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes dc-janela-entra {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@keyframes dc-janela-sai {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@utility animate-dc-fundo-entra {
+  animation: dc-fundo-entra 240ms ease-out;
+}
+@utility animate-dc-fundo-sai {
+  animation: dc-fundo-sai 200ms ease-in forwards;
+}
+@utility animate-dc-folha-entra {
+  animation: dc-folha-entra 340ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+@utility animate-dc-folha-sai {
+  animation: dc-folha-sai 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@utility animate-dc-lado-entra {
+  animation: dc-lado-entra 300ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+@utility animate-dc-lado-sai {
+  animation: dc-lado-sai 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@utility animate-dc-janela-entra {
+  animation: dc-janela-entra 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@utility animate-dc-janela-sai {
+  animation: dc-janela-sai 160ms ease-in forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  [class*='animate-dc-folha'],
+  [class*='animate-dc-lado'],
+  [class*='animate-dc-janela'] {
+    animation-name: dc-surge;
+    animation-duration: 120ms;
+  }
+  [class*='animate-dc-folha-sai'],
+  [class*='animate-dc-lado-sai'],
+  [class*='animate-dc-janela-sai'] {
+    animation-name: dc-some;
+  }
   .animate-dc-spin,
   .dc-tela > * {
     animation: none;

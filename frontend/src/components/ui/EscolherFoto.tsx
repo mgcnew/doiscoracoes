@@ -21,7 +21,8 @@ interface Props {
 const FORMATOS = {
   // Prévia que cabe na janela até no celular estreito.
   pessoa: { previa: [256, 256], saida: [512, 512] },
-  produto: { previa: [296, 222], saida: [1200, 900] },
+  // 800×600 basta para a tela do celular com folga (Retina) e carrega rápido no 4G.
+  produto: { previa: [296, 222], saida: [800, 600] },
 } as const;
 
 /**

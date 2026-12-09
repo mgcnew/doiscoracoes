@@ -12,7 +12,7 @@ export { DateField, Calendario } from './DateField';
 export { ComboField } from './ComboField';
 export { Segmented, Chips, Switch, Stepper, Checkbox, Radio, PayPicker } from './Selectors';
 export type { PayOption } from './Selectors';
-export { Modal, SummaryRow } from './Modal';
+export { Modal, SAIDA_DA_JANELA_MS, SummaryRow } from './Modal';
 export { ToastProvider, useToast } from './Toast';
 export { EmptyState, LoadingRows, ErrorState } from './States';
 export { Avatar } from './Avatar';

@@ -638,7 +638,7 @@ function Quantidade({ nome, q, onMais, onMenos }: { nome: string; q: number; onM
 function FotoDoCartao({ foto, off }: { foto?: string; off: boolean }) {
   const src = enderecoDaFoto(foto);
   if (!src) return null;
-  return <img src={src} alt="" aria-hidden loading="lazy" className={cx('aspect-[4/3] w-[112px] flex-none rounded-12 bg-chip object-cover', off && 'opacity-50 grayscale')} />;
+  return <img src={src} alt="" aria-hidden loading="lazy" className={cx('aspect-[4/3] w-24 flex-none rounded-12 lg:w-28 bg-chip object-cover', off && 'opacity-50 grayscale')} />;
 }
 
 export function CartaoProduto({ grupo: g, qtd, onMais, onMenos, onAbrir, podePedir = true }: { grupo: GrupoDoCardapio; qtd: (id: string) => number; onMais: (id: string) => void; onMenos: (id: string) => void; onAbrir: () => void; podePedir?: boolean }) {
