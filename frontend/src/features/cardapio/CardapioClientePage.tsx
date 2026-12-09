@@ -4,7 +4,7 @@ import { Avatar, Button, Checkbox, ErrorState, Icon, LoadingRows, Modal, Radio, 
 import { Logo } from '@/components/layout/Logo';
 import { services } from '@/services';
 import { useResource } from '@/hooks/useResource';
-import type { Acompanhamento, Cardapio, MenuCat } from '@/domain/cardapio';
+import { nomeDoItem, type Acompanhamento, type Cardapio, type MenuCat, type MenuProduct } from '@/domain/cardapio';
 import { brl, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { iniciaisDe } from '@/domain/equipe';
@@ -25,7 +25,7 @@ const PAY_LABEL: Record<Pay, string> = {
 export function PizzaThumb({ off, foto }: { off: boolean; foto?: string }) {
   // FOT-001: com foto, ela no lugar do desenho; cinza quando o produto não está à venda agora.
   const src = enderecoDaFoto(foto);
-  if (src) return <img src={src} alt="" aria-hidden loading="lazy" className={cx('size-20 flex-none rounded-14 bg-chip object-cover', off && 'opacity-50 grayscale')} />;
+  if (src) return <img src={src} alt="" aria-hidden loading="lazy" className={cx('aspect-[4/3] w-[104px] flex-none rounded-12 bg-chip object-cover', off && 'opacity-50 grayscale')} />;
   return (
     <span aria-hidden className={cx('flex size-16 flex-none items-center justify-center rounded-14', off ? 'bg-chip text-dash' : 'bg-gold-50 text-focus')}>
       <svg viewBox="0 0 40 40" width="40" height="40" fill="none" stroke="currentColor">
@@ -56,7 +56,7 @@ export function CardapioClientePage() {
 
 const novaChave = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `c-${Date.now()}-${Math.random().toString(36).slice(2)}-pedido`);
 /** Carrinho de exemplo do design (só no simulado, quando esses produtos existem). */
-const carrinhoInicial = (produtos: Cardapio['produtos']) => ['g2', 'b1'].filter((id) => produtos.some((p) => p.id === id)).map((id) => ({ id, q: 1 }));
+const carrinhoInicial = (produtos: Cardapio['produtos']) => ['portuguesa|tradicional', 'b1'].filter((id) => produtos.some((p) => p.id === id)).map((id) => ({ id, q: 1 }));
 
 function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const { produtos, categorias, cliente, telefoneRestaurante, aberto, ateHora } = cardapio;
@@ -89,7 +89,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const [telError, setTelError] = useState('');
   const [order, setOrder] = useState<Acompanhamento | null>(null);
   // FOT-001: a foto ampliada, ao tocar nela.
-  const [vendo, setVendo] = useState<(typeof produtos)[number] | null>(null);
+  const [vendo, setVendo] = useState<GrupoDoCardapio | null>(null);
 
   // Acompanhamento: relê a etapa a cada 15 s enquanto a tela de confirmação está aberta.
   useEffect(() => {
@@ -104,6 +104,8 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   }, [screen, order, chave]);
 
   const add = (id: string) => setCart((c) => (c.some((x) => x.id === id) ? c.map((x) => (x.id === id ? { ...x, q: x.q + 1 } : x)) : [...c, { id, q: 1 }]));
+  const menos = (id: string) => setCart((c) => c.flatMap((x) => (x.id !== id ? [x] : x.q > 1 ? [{ ...x, q: x.q - 1 }] : [])));
+  const qtdDe = (id: string) => cart.find((x) => x.id === id)?.q ?? 0;
   const sub = cart.reduce((t, c) => t + (byId(c.id)?.preco ?? 0) * c.q, 0);
   const count = cart.reduce((t, c) => t + c.q, 0);
   const endereco = cliente.enderecos.find((a) => a.id === addr);
@@ -150,7 +152,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
           return {
             id: c.id,
             q: c.q,
-            nome: p?.nome ?? c.id,
+            nome: p ? nomeDoItem(p) : c.id,
             preco: p?.preco ?? 0,
           };
         }),
@@ -168,7 +170,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
 
   return (
     <div className="flex min-h-dvh justify-center bg-bg md:py-8">
-      <div className="relative flex w-full max-w-[480px] flex-col bg-bg md:min-h-[844px] md:overflow-hidden md:rounded-22 md:border md:border-line md:shadow-pop">
+      <div className={cx('relative flex w-full max-w-[480px] flex-col bg-bg md:min-h-[844px] md:overflow-hidden md:rounded-22 md:border md:border-line md:shadow-pop', screen === 'menu' && 'lg:max-w-[1040px]')}>
         {screen === 'nome' && (
           <div className="flex flex-1 flex-col justify-center gap-[18px] px-6 py-7">
             <Logo width={260} className="self-center" />
@@ -217,7 +219,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 <div className="relative flex flex-col gap-1">
                   <span className="text-13 font-semibold text-gold-light">Promoção</span>
                   <strong className="font-display text-[21px] leading-[1.15] font-semibold">
-                    {destaque.nome} por {brl(destaque.preco)}
+                    {nomeDoItem(destaque)} por {brl(destaque.preco)}
                   </strong>
                   {destaque.old && <span className="text-13 text-[#F3D9DB]">Antes {brl(destaque.old)}</span>}
                 </div>
@@ -251,57 +253,11 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 As refeições são servidas no almoço, das 11h às 15h. Dá para ver, mas não pedir agora.
               </p>
             )}
-            <div className="flex flex-col px-4 pt-1 pb-28">
-              {produtos
-                .filter((p) => p.cat === cat)
-                .map((p) => {
-                  const blocked = !!(p.off || p.hour);
-                  const q = cart.find((x) => x.id === p.id)?.q ?? 0;
-                  const tag = p.off ?? p.hour ?? p.tag;
-                  return (
-                    <div key={p.id} className="flex gap-3 border-b border-line-2 py-3.5">
-                      {p.foto ? (
-                        <button type="button" aria-label={`Ver a foto de ${p.nome}`} onClick={() => setVendo(p)} className="flex-none self-start rounded-14 border-0 bg-transparent p-0">
-                          <PizzaThumb off={blocked} foto={p.foto} />
-                        </button>
-                      ) : (
-                        <PizzaThumb off={blocked} />
-                      )}
-                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className={cx('text-16 font-semibold', blocked ? 'text-meta' : 'text-ink')}>{p.nome}</span>
-                        <span className="text-13 text-support">{p.desc}</span>
-                        <span className="mt-1 flex flex-wrap items-center gap-2">
-                          <strong className={cx('font-bold', blocked ? 'text-meta' : 'text-ink')}>{brl(p.preco)}</strong>
-                          {p.old && <span className="text-13 text-meta line-through">{brl(p.old)}</span>}
-                          {tag && (
-                            <span
-                              title={tag}
-                              className={cx(
-                                'max-w-[20ch] truncate rounded-full px-2 py-0.5 text-12 font-bold',
-                                p.off ? 'bg-bad-bg text-bad-ink' : p.hour ? 'bg-chip text-body' : 'bg-gold-50 text-gold-ink',
-                              )}
-                            >
-                              {tag}
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                      {!blocked && (
-                        <button
-                          type="button"
-                          aria-label={`Adicionar ${p.nome}${q ? `, ${q} no carrinho` : ''}`}
-                          onClick={() => add(p.id)}
-                          className={cx(
-                            'h-11 min-w-11 self-center rounded-12 text-20 font-bold',
-                            q ? 'border-0 bg-wine text-white' : 'border-[1.5px] border-wine bg-surface text-wine',
-                          )}
-                        >
-                          {q || '+'}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
+            {/* Celular: uma coluna, a foto à direita e a descrição embaixo do nome. Tela larga: duas colunas. */}
+            <div className="flex flex-col px-4 pt-1 pb-28 lg:grid lg:grid-cols-2 lg:gap-x-8">
+              {grupos(produtos.filter((p) => p.cat === cat)).map((g) => (
+                <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setVendo(g)} />
+              ))}
             </div>
             {cart.length > 0 && (
               <div className="fixed inset-x-3 bottom-5 z-20 mx-auto max-w-[456px] md:absolute">
@@ -343,13 +299,13 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                   return (
                     <div key={c.id} className="flex items-center gap-2.5 border-b border-line-3 py-2.5">
                       <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="font-semibold">{p.nome}</span>
+                        <span className="font-semibold">{nomeDoItem(p)}</span>
                         <span className="text-13 text-meta">{brl(p.preco * c.q)}</span>
                       </span>
                       <span className="flex items-center rounded-12 border-[1.5px] border-field">
                         <button
                           type="button"
-                          aria-label={c.q === 1 ? `Remover ${p.nome}` : 'Menos um'}
+                          aria-label={c.q === 1 ? `Remover ${nomeDoItem(p)}` : 'Menos um'}
                           onClick={() => setCart(c.q === 1 ? cart.filter((x) => x.id !== c.id) : cart.map((x) => (x.id === c.id ? { ...x, q: x.q - 1 } : x)))}
                           className="flex h-10 w-11 items-center justify-center border-0 bg-transparent text-ink"
                         >
@@ -615,25 +571,155 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
           }
         />
       )}
-      {vendo && (
-        <Modal open onClose={() => setVendo(null)} variant="sheet" title={vendo.nome} subtitle={brl(vendo.preco)}>
-          <img src={enderecoDaFoto(vendo.foto)} alt={vendo.nome} className="aspect-[4/3] w-full rounded-14 bg-chip object-cover" />
-          {vendo.desc && <p className="m-0 text-body">{vendo.desc}</p>}
-          {!(vendo.off || vendo.hour) && (
-            <Button
-              variant="primary"
-              size="lg"
-              onClick={() => {
-                add(vendo.id);
-                setVendo(null);
-              }}
-            >
-              Adicionar, {brl(vendo.preco)}
-            </Button>
-          )}
-        </Modal>
-      )}
+      {vendo && <DetalheDoProduto grupo={vendo} qtd={qtdDe} onMais={add} onMenos={menos} onFechar={() => setVendo(null)} />}
     </div>
+  );
+}
+
+/** Um cartão do cardápio: o produto, com as linhas de cada tamanho quando é pizza por tamanho. */
+export interface GrupoDoCardapio {
+  id: string;
+  nome: string;
+  desc: string;
+  foto?: string;
+  linhas: MenuProduct[];
+}
+
+/** Junta os tamanhos da mesma pizza num cartão só, na ordem em que aparecem. */
+function grupos(lista: MenuProduct[]): GrupoDoCardapio[] {
+  const saida: GrupoDoCardapio[] = [];
+  for (const p of lista) {
+    const id = p.grupo ?? p.id;
+    const g = saida.find((x) => x.id === id);
+    if (g) g.linhas.push(p);
+    else saida.push({ id, nome: p.nome, desc: p.desc, ...(p.foto && { foto: p.foto }), linhas: [p] });
+  }
+  return saida;
+}
+
+const bloqueada = (p: MenuProduct) => !!(p.off || p.hour);
+
+/** − quantidade +, para pôr e tirar sem ir ao carrinho. */
+function Quantidade({ nome, q, onMais, onMenos }: { nome: string; q: number; onMais: () => void; onMenos: () => void }) {
+  if (!q)
+    return (
+      <button type="button" aria-label={`Adicionar ${nome}`} onClick={onMais} className="flex h-11 min-w-11 items-center justify-center rounded-12 border-[1.5px] border-wine bg-surface text-wine">
+        <Icon name="novo" size={20} />
+      </button>
+    );
+  return (
+    <span className="flex h-11 items-center rounded-12 bg-wine text-white">
+      <button type="button" aria-label={q === 1 ? `Tirar ${nome}` : `Um a menos de ${nome}`} onClick={onMenos} className="flex h-11 w-11 items-center justify-center border-0 bg-transparent text-white">
+        <Icon name={q === 1 ? 'lixeira' : 'menos'} size={17} />
+      </button>
+      <span aria-live="polite" className="min-w-5 text-center font-bold tabular-nums">
+        {q}
+      </span>
+      <button type="button" aria-label={`Mais um ${nome}`} onClick={onMais} className="flex h-11 w-11 items-center justify-center border-0 bg-transparent text-white">
+        <Icon name="novo" size={17} />
+      </button>
+    </span>
+  );
+}
+
+/** Foto no formato em que foi enquadrada (4:3), à direita do cartão. */
+function FotoDoCartao({ foto, off }: { foto?: string; off: boolean }) {
+  const src = enderecoDaFoto(foto);
+  if (!src) return null;
+  return <img src={src} alt="" aria-hidden loading="lazy" className={cx('aspect-[4/3] w-[112px] flex-none rounded-12 bg-chip object-cover', off && 'opacity-50 grayscale')} />;
+}
+
+function CartaoProduto({ grupo: g, qtd, onMais, onMenos, onAbrir }: { grupo: GrupoDoCardapio; qtd: (id: string) => number; onMais: (id: string) => void; onMenos: (id: string) => void; onAbrir: () => void }) {
+  const tamanhos = g.linhas.length > 1 || !!g.linhas[0]?.tamanho;
+  const vendaveis = g.linhas.filter((p) => !bloqueada(p));
+  const off = vendaveis.length === 0;
+  const unica = g.linhas[0];
+  const noCarrinho = g.linhas.reduce((t, p) => t + qtd(p.id), 0);
+  const aviso = off ? (unica?.off ?? unica?.hour) : g.linhas.find((p) => p.tag)?.tag;
+  return (
+    <article className="flex gap-3 border-b border-line-2 py-3.5">
+      <button type="button" onClick={onAbrir} aria-label={`Ver ${g.nome}`} className="flex min-w-0 flex-1 flex-col items-start gap-1 border-0 bg-transparent p-0 text-left">
+        <span className={cx('text-16 font-semibold', off ? 'text-meta' : 'text-ink')}>{g.nome}</span>
+        {g.desc && <span className="line-clamp-2 text-13 text-support">{g.desc}</span>}
+        {tamanhos ? (
+          <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-14">
+            {g.linhas.map((p) => (
+              <span key={p.id} className={cx(bloqueada(p) ? 'text-meta' : 'text-ink')}>
+                {p.tamanho} <strong className="font-bold">{brl(p.preco)}</strong>
+                {p.old && <span className="ml-1 text-12 text-meta line-through">{brl(p.old)}</span>}
+              </span>
+            ))}
+          </span>
+        ) : (
+          unica && (
+            <span className="mt-0.5 flex items-center gap-2">
+              <strong className={cx('font-bold', off ? 'text-meta' : 'text-ink')}>{brl(unica.preco)}</strong>
+              {unica.old && <span className="text-13 text-meta line-through">{brl(unica.old)}</span>}
+            </span>
+          )
+        )}
+        {aviso && (
+          <span className={cx('max-w-full truncate rounded-full px-2 py-0.5 text-12 font-bold', off ? (unica?.off ? 'bg-bad-bg text-bad-ink' : 'bg-chip text-body') : 'bg-gold-50 text-gold-ink')}>{aviso}</span>
+        )}
+      </button>
+      <div className="flex flex-none flex-col items-end gap-2">
+        <FotoDoCartao foto={g.foto} off={off} />
+        {!off &&
+          (tamanhos ? (
+            <button
+              type="button"
+              onClick={onAbrir}
+              aria-label={noCarrinho ? `${g.nome}: ${noCarrinho} no carrinho, escolher tamanho` : `Escolher o tamanho de ${g.nome}`}
+              className={cx('flex h-11 items-center gap-1.5 rounded-12 px-3 text-14 font-semibold', noCarrinho ? 'border-0 bg-wine text-white' : 'border-[1.5px] border-wine bg-surface text-wine')}
+            >
+              {noCarrinho ? `${noCarrinho} no carrinho` : (
+                <>
+                  <Icon name="novo" size={18} />
+                  Escolher
+                </>
+              )}
+            </button>
+          ) : (
+            unica && <Quantidade nome={g.nome} q={qtd(unica.id)} onMais={() => onMais(unica.id)} onMenos={() => onMenos(unica.id)} />
+          ))}
+      </div>
+    </article>
+  );
+}
+
+/** Ao tocar: a foto grande, a descrição e cada tamanho com − quantidade +. */
+function DetalheDoProduto({ grupo: g, qtd, onMais, onMenos, onFechar }: { grupo: GrupoDoCardapio; qtd: (id: string) => number; onMais: (id: string) => void; onMenos: (id: string) => void; onFechar: () => void }) {
+  const total = g.linhas.reduce((t, p) => t + qtd(p.id) * p.preco, 0);
+  return (
+    <Modal
+      open
+      onClose={onFechar}
+      variant="sheet"
+      title={g.nome}
+      footer={
+        <Button variant="primary" size="lg" block onClick={onFechar}>
+          {total ? `Pronto, ${brl(total)} no carrinho` : 'Voltar ao cardápio'}
+        </Button>
+      }
+    >
+      {enderecoDaFoto(g.foto) && <img src={enderecoDaFoto(g.foto)} alt={g.nome} className="aspect-[4/3] w-full rounded-14 bg-chip object-cover" />}
+      {g.desc && <p className="m-0 text-body">{g.desc}</p>}
+      <div className="flex flex-col">
+        {g.linhas.map((p) => (
+          <div key={p.id} className="flex min-h-14 items-center gap-3 border-t border-line-3 py-2 first:border-t-0">
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="font-semibold">{p.tamanho ?? 'Preço'}</span>
+              <span className="flex items-center gap-2 text-14">
+                <strong className="font-bold">{brl(p.preco)}</strong>
+                {p.old && <span className="text-13 text-meta line-through">{brl(p.old)}</span>}
+                {(p.off ?? p.hour) && <span className="text-13 font-semibold text-bad-ink">{p.off ?? p.hour}</span>}
+              </span>
+            </span>
+            {!bloqueada(p) && <Quantidade nome={nomeDoItem(p)} q={qtd(p.id)} onMais={() => onMais(p.id)} onMenos={() => onMenos(p.id)} />}
+          </div>
+        ))}
+      </div>
+    </Modal>
   );
 }
 

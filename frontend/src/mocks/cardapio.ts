@@ -3,13 +3,19 @@ import type { Cardapio, MenuCat, MenuProduct } from '@/domain/cardapio';
 
 const P = (id: string, cat: MenuCat, nome: string, desc: string, preco: number, extra: Partial<MenuProduct> = {}): MenuProduct => ({ id, cat, nome, desc, preco, ...extra });
 
+// Pizzas em dois tamanhos, como no restaurante (Broto e Tradicional): uma linha por tamanho, agrupadas no cartão.
+const pizza = (id: string, nome: string, desc: string, broto: number, tradicional: number, extra: Partial<MenuProduct> = {}, extraTradicional: Partial<MenuProduct> = {}): MenuProduct[] => [
+  P(`${id}|broto`, 'pizzas', nome, desc, broto, { grupo: id, tamanho: 'Broto', ...extra }),
+  P(`${id}|tradicional`, 'pizzas', nome, desc, tradicional, { grupo: id, tamanho: 'Tradicional', ...extra, ...extraTradicional }),
+];
+
 export const MENU: MenuProduct[] = [
-  P('g1', 'pizzas', 'Pizza G calabresa', 'Calabresa fatiada, cebola e azeitona. 8 fatias.', 54.9, { old: 64.9, tag: 'Promoção' }),
-  P('g2', 'pizzas', 'Pizza G portuguesa', 'Presunto, ovo, cebola, ervilha e mussarela.', 72.9),
-  P('g3', 'pizzas', 'Pizza G frango com catupiry', 'Frango desfiado e catupiry original.', 69.9),
-  P('g4', 'pizzas', 'Pizza G mussarela', 'Mussarela, tomate e orégano.', 59.9),
-  P('m4', 'pizzas', 'Pizza M atum', 'Atum, cebola e mussarela. 6 fatias.', 54.9, { off: 'Acabou hoje' }),
-  P('m5', 'pizzas', 'Pizza M chocolate', 'Chocolate ao leite e granulado.', 47.9),
+  ...pizza('calabresa', 'Calabresa', 'Calabresa fatiada, cebola e azeitona.', 44.9, 54.9, {}, { old: 64.9, tag: 'Promoção' }),
+  ...pizza('portuguesa', 'Portuguesa', 'Presunto, ovo, cebola, ervilha e mussarela.', 52.9, 72.9),
+  ...pizza('frango', 'Frango com catupiry', 'Frango desfiado e catupiry original.', 49.9, 69.9),
+  ...pizza('mussarela', 'Mussarela', 'Mussarela, tomate e orégano.', 42.9, 59.9),
+  ...pizza('atum', 'Atum', 'Atum, cebola e mussarela.', 49.9, 64.9, { off: 'Acabou hoje' }),
+  ...pizza('chocolate', 'Chocolate', 'Chocolate ao leite e granulado.', 39.9, 47.9),
   P('b1', 'bebidas', 'Coca-Cola 2 L', 'Gelada.', 14.0),
   P('b2', 'bebidas', 'Guaraná 2 L', 'Gelado.', 12.0),
   P('b3', 'bebidas', 'Suco de laranja 500 ml', 'Natural, feito na hora.', 9.9),

@@ -15,7 +15,13 @@ export interface MenuProduct {
   hour?: string;
   /** FOT-001: foto do produto no cartão e ao abrir. */
   foto?: string;
+  /** Pizza por tamanho: as linhas do mesmo sabor têm o mesmo grupo (o produto) e o nome do tamanho. */
+  grupo?: string;
+  tamanho?: string;
 }
+
+/** Nome no carrinho e no pedido: "Calabresa, Tradicional". */
+export const nomeDoItem = (p: Pick<MenuProduct, 'nome' | 'tamanho'>) => (p.tamanho ? `${p.nome}, ${p.tamanho}` : p.nome);
 
 export interface EnderecoCliente {
   id: string;

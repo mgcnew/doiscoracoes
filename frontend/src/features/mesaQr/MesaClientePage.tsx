@@ -4,7 +4,7 @@ import { Button, ErrorState, Icon, LoadingRows, Segmented, Stepper, TextArea } f
 import { Logo } from '@/components/layout/Logo';
 import { services } from '@/services';
 import { useResource } from '@/hooks/useResource';
-import type { Acompanhamento } from '@/domain/cardapio';
+import { nomeDoItem, type Acompanhamento } from '@/domain/cardapio';
 import type { ContaDaMesa, MesaDoCliente } from '@/domain/mesaQr';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
@@ -197,7 +197,7 @@ function MesaCliente({ codigo, inicial }: { codigo: string; inicial: MesaDoClien
                     <div key={p.id} className="flex gap-3 border-b border-line-2 py-3.5">
                       <PizzaThumb off={!!(p.off || p.hour)} foto={p.foto} />
                       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className={cx('text-16 font-semibold', p.off || p.hour ? 'text-meta' : 'text-ink')}>{p.nome}</span>
+                        <span className={cx('text-16 font-semibold', p.off || p.hour ? 'text-meta' : 'text-ink')}>{nomeDoItem(p)}</span>
                         <span className="text-13 text-support">{p.desc}</span>
                         <span className="mt-1 flex flex-wrap items-center gap-2">
                           <strong className="font-bold">{brl(p.preco)}</strong>
@@ -212,7 +212,7 @@ function MesaCliente({ codigo, inicial }: { codigo: string; inicial: MesaDoClien
                       {!blocked && (
                         <button
                           type="button"
-                          aria-label={`Adicionar ${p.nome}${q ? `, ${q} no pedido` : ''}`}
+                          aria-label={`Adicionar ${nomeDoItem(p)}${q ? `, ${q} no pedido` : ''}`}
                           onClick={() => add(p.id)}
                           className={cx('h-11 min-w-11 self-center rounded-12 text-20 font-bold', q ? 'border-0 bg-wine text-white' : 'border-[1.5px] border-wine bg-surface text-wine')}
                         >
@@ -242,10 +242,10 @@ function MesaCliente({ codigo, inicial }: { codigo: string; inicial: MesaDoClien
                 return (
                   <div key={c.id} className="flex items-center gap-2.5 border-b border-line-3 py-2.5 last:border-b-0">
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="font-semibold">{p.nome}</span>
+                      <span className="font-semibold">{nomeDoItem(p)}</span>
                       <span className="text-13 text-meta">{brl(p.preco * c.q)}</span>
                     </span>
-                    <Stepper label={p.nome} size="sm" min={0} max={20} value={c.q} onChange={(q) => setCart(q === 0 ? cart.filter((x) => x.id !== c.id) : cart.map((x) => (x.id === c.id ? { ...x, q } : x)))} />
+                    <Stepper label={nomeDoItem(p)} size="sm" min={0} max={20} value={c.q} onChange={(q) => setCart(q === 0 ? cart.filter((x) => x.id !== c.id) : cart.map((x) => (x.id === c.id ? { ...x, q } : x)))} />
                   </div>
                 );
               })}

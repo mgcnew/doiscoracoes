@@ -284,7 +284,10 @@ function EditPanel({
   const [foto, setFoto] = useState(false);
   const novo = !produto;
   const [categoriaId, setCategoriaId] = useState(categoriaInicial ?? catalogo.categorias[0]?.id ?? '');
-  const [tipo, setTipo] = useState<'pizza' | 'item' | 'peso'>(produto?.tipo ?? 'item');
+  // Produto novo numa categoria de pizza já vem como pizza por tamanho (Broto, Tradicional...).
+  const ehDePizza = (id: string | undefined) => /pizza/i.test(catalogo.categorias.find((c) => c.id === id)?.nome ?? '');
+  const [tipo, setTipo] = useState<'pizza' | 'item' | 'peso'>(produto?.tipo ?? (ehDePizza(categoriaInicial ?? catalogo.categorias[0]?.id) ? 'pizza' : 'item'));
+  const [tipoMexido, setTipoMexido] = useState(!!produto);
   const [nome, setNome] = useState(produto?.nome ?? '');
   const [descricao, setDescricao] = useState(produto?.descricao ?? '');
   // Um campo por tamanho na pizza; a chave '' é o preço único do item.
@@ -393,19 +396,30 @@ function EditPanel({
             setCategoriaId(e.target.value);
             // Sem mexer no interruptor, a categoria decide: bebida não vai para a cozinha.
             if (!cozinhaMexida) setCozinha(!(tipo !== 'pizza' && ehBebida(e.target.value)));
+            if (!tipoMexido) setTipo(ehDePizza(e.target.value) ? 'pizza' : 'item');
           }} options={catalogo.categorias.map((c) => ({ value: c.id, label: c.nome }))} />
           <div className="flex flex-col gap-1.5">
             <span className="text-14 font-semibold">Como é vendido</span>
             <Segmented<'pizza' | 'item' | 'peso'>
               label="Como é vendido"
               value={tipo}
-              onChange={setTipo}
+              onChange={(v) => {
+                setTipo(v);
+                setTipoMexido(true);
+              }}
               options={[
                 { value: 'item', label: 'Preço único' },
                 { value: 'pizza', label: 'Pizza, por tamanho' },
                 { value: 'peso', label: 'Por peso (kg)' },
               ]}
             />
+            <span className="text-13 text-support">
+              {tipo === 'pizza'
+                ? `Um preço para cada tamanho (${catalogo.tamanhos.map((t) => t.nome).join(', ') || 'cadastre os tamanhos em Categorias e tamanhos'}); dá para pedir meio a meio, com borda e adicionais.`
+                : tipo === 'peso'
+                  ? 'O preço é o do quilo; quem pesa digita o peso.'
+                  : 'Um preço só. Para pizza com tamanhos, escolha "Pizza, por tamanho".'}
+            </span>
           </div>
         </>
       )}

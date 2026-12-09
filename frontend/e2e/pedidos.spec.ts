@@ -117,6 +117,26 @@ test.describe('pedidos', () => {
     await expect(page.getByRole('link', { name: 'Ligar para o restaurante, (35) 3221-4080' })).toHaveAttribute('href', 'tel:3532214080');
   });
 
+  test('cardápio do cliente: pizza por tamanho num cartão só, pôr e tirar', async ({ page }) => {
+    await page.goto('/cardapio');
+    await page.getByRole('button', { name: 'Escolher o tamanho de Calabresa' }).click();
+    const painel = page.getByRole('dialog');
+    await painel.getByRole('button', { name: 'Adicionar Calabresa, Tradicional' }).click();
+    await painel.getByRole('button', { name: 'Mais um Calabresa, Tradicional' }).click();
+    await painel.getByRole('button', { name: 'Adicionar Calabresa, Broto' }).click();
+    await painel.getByRole('button', { name: 'Um a menos de Calabresa, Tradicional' }).click();
+    await painel.getByRole('button', { name: 'Tirar Calabresa, Broto' }).click();
+    await painel.getByRole('button', { name: 'Pronto, R$ 54,90 no carrinho' }).click();
+    await expect(page.getByRole('button', { name: 'Calabresa: 1 no carrinho, escolher tamanho' })).toBeVisible();
+
+    // Item de preço único: − quantidade + direto no cartão.
+    await page.getByRole('button', { name: 'Bebidas', exact: true }).click();
+    await page.getByRole('button', { name: 'Mais um Coca-Cola 2 L' }).click();
+    await page.getByRole('button', { name: 'Um a menos de Coca-Cola 2 L' }).click();
+    await page.getByRole('button', { name: 'Tirar Coca-Cola 2 L' }).click();
+    await expect(page.getByRole('button', { name: 'Adicionar Coca-Cola 2 L' })).toBeVisible();
+  });
+
   test('receber pagamento: parcial, desfazer, serviço removido, troco e fechar a mesa', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/pedidos/1049/pagamento');
     await expect(page.getByText('Taxa de serviço (10%)')).toBeVisible();

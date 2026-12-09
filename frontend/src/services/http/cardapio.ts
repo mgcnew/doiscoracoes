@@ -28,7 +28,8 @@ export function produtos(c: Catalogo): MenuProduct[] {
         lista.push({
           id: v.tamanho ? `${p.id}|${v.tamanho.id}` : p.id,
           cat: cat.id,
-          nome: v.tamanho ? `Pizza ${v.tamanho.nome.toLowerCase()} ${p.nome.toLowerCase()}` : p.nome,
+          nome: p.nome,
+          ...(v.tamanho && { grupo: p.id, tamanho: v.tamanho.nome }),
           desc: p.descricao ?? '',
           preco: v.preco / 100,
           ...(v.preco < v.base && { old: v.base / 100, tag: v.promocao?.nome ?? 'Promoção' }),
