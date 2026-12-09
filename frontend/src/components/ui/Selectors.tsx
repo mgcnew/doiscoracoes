@@ -20,7 +20,7 @@ interface SegmentedProps<T extends string> {
 /** Seletor de período em trilho cinza (desktop). */
 export function Segmented<T extends string>({ label, options, value, onChange, className }: SegmentedProps<T>) {
   return (
-    <div role="group" aria-label={label} onKeyDown={setasNoGrupo} className={cx('flex gap-0.5 rounded-12 bg-track p-1', className)}>
+    <div role="group" aria-label={label} onKeyDown={setasNoGrupo} className={cx('flex max-w-full gap-0.5 rounded-12 bg-track p-1', className)}>
       {options.map((o) => {
         const on = o.value === value;
         return (
@@ -30,7 +30,8 @@ export function Segmented<T extends string>({ label, options, value, onChange, c
             aria-pressed={on}
             onClick={() => onChange(o.value)}
             className={cx(
-              'h-9 rounded-9 border-0 px-3.5 text-14 whitespace-nowrap',
+              // Sem espaço (celular estreito), o texto quebra em duas linhas em vez de estourar a tela.
+              'min-h-9 min-w-0 rounded-9 border-0 px-3 py-1 text-center text-14 leading-tight text-balance sm:px-3.5',
               on ? 'bg-surface font-semibold text-ink shadow-seg' : 'bg-transparent font-medium text-body',
             )}
           >
