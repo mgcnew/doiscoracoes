@@ -36,6 +36,30 @@ export const mockCardapio: CardapioService = {
   async taxaEntrega() {
     return { taxa: 8 };
   },
+  /** Demonstração: a Luciana já tem um álbum começado. */
+  async fidelidade(chaves) {
+    void chaves;
+    const dia = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+    return {
+      nome: 'Luciana',
+      selos: 7,
+      adesivos: [
+        { id: 'queijo', pedido: 1052, em: dia(2) },
+        { id: 'forno', pedido: 1048, em: dia(6) },
+        { id: 'dois-coracoes', pedido: 1041, em: dia(13) },
+        { id: 'forno', pedido: 1030, em: dia(20) },
+        { id: 'tomate', pedido: 1022, em: dia(27) },
+        { id: 'entregador', pedido: 1011, em: dia(40) },
+        { id: 'pimenta', pedido: 1003, em: dia(55) },
+      ],
+      trofeus: [
+        { id: 'primeira-fatia', progresso: 1, meta: 1, conquistado: true },
+        { id: 'explorador', progresso: 3, meta: 5, conquistado: false },
+        { id: 'meio-a-meio', progresso: 1, meta: 5, conquistado: false },
+        { id: 'fiel', progresso: 4, meta: 4, conquistado: true },
+      ],
+    };
+  },
   async acompanhar(chave) {
     const r = enviados.get(chave);
     if (!r) throw new Error('Pedido não encontrado');

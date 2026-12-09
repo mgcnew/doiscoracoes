@@ -119,13 +119,14 @@ export function MaisPedidos({
   );
 }
 
-export type AbaDoCardapio = 'cardapio' | 'pedidos' | 'historico' | 'favoritos';
+export type AbaDoCardapio = 'cardapio' | 'pedidos' | 'historico' | 'favoritos' | 'album';
 
 const ABAS: Array<{ id: AbaDoCardapio; label: string; icon: IconName }> = [
   { id: 'cardapio', label: 'Cardápio', icon: 'fatia' },
   { id: 'pedidos', label: 'Pedidos', icon: 'pedidos' },
   { id: 'historico', label: 'Histórico', icon: 'historico' },
   { id: 'favoritos', label: 'Favoritos', icon: 'coracao' },
+  { id: 'album', label: 'Álbum', icon: 'medalha' },
 ];
 
 /** CAR-004: barra de baixo do cardápio do cliente. */

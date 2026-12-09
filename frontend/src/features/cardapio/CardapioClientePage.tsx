@@ -6,9 +6,12 @@ import { services } from '@/services';
 import { useResource } from '@/hooks/useResource';
 import { chaveDoItem, descricaoDoItem, nomeDoItem, precoDoItem, type Acompanhamento, type Cardapio, type ItemCarrinho, type MenuCat, type MenuProduct } from '@/domain/cardapio';
 import { MontarNoCardapio, type GrupoDoCardapio } from './MontarNoCardapio';
+import { combina } from '@/lib/busca';
 import { BarraDoCardapio, CategoriasComIcone, MaisPedidos, MeusPedidos, type AbaDoCardapio } from './PartesDoCardapio';
 import { alternarFavorito, atualizarEtapas, ETAPAS_FINAIS, guardarPedido, lerFavoritos, lerPedidos, type PedidoDoAparelho } from './doAparelho';
 import { iconeDaCategoria } from './iconeDaCategoria';
+import { AlbumDoCliente } from './AlbumDoCliente';
+import type { Fidelidade } from '@/domain/fidelidade';
 import { brl, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { iniciaisDe } from '@/domain/equipe';
@@ -137,6 +140,21 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const maisPedidos = (cardapio.maisPedidos ?? []).map((id) => todosOsGrupos.find((g) => g.id === id)).filter((g): g is GrupoDoCardapio => !!g);
   const emAndamento = meusPedidos.filter((p) => !ETAPAS_FINAIS.includes(p.etapa)).length;
   const favoritar = (id: string) => setFavoritos(alternarFavorito(id));
+  const [busca, setBusca] = useState('');
+  // FID-001: o álbum é lido ao abrir a aba, pelas chaves dos pedidos deste celular.
+  const [album, setAlbum] = useState<Fidelidade | null>(null);
+  useEffect(() => {
+    if (aba !== 'album') return;
+    let vivo = true;
+    void services.cardapio
+      .fidelidade(lerPedidos().map((p) => p.chave))
+      .then((f) => vivo && setAlbum(f))
+      .catch(() => vivo && setAlbum({ nome: null, selos: 0, adesivos: [], trofeus: [] }));
+    return () => {
+      vivo = false;
+    };
+  }, [aba]);
+  const achados = busca.trim() ? todosOsGrupos.filter((g) => combina(`${g.nome} ${g.desc} ${nomeDaCategoria(g.linhas[0]?.cat ?? '')}`, busca)) : [];
 
   // Ao abrir Pedidos ou Histórico, relê a etapa dos pedidos que ainda não terminaram.
   useEffect(() => {
@@ -286,6 +304,49 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 Não é {shown}?
               </button>
             </div>
+            {/* CAR-004: busca em todo o cardápio (nome e descrição), sem acento. */}
+            <div className="sticky top-0 z-10 bg-bg/95 px-4 pt-3 pb-2 backdrop-blur">
+              <div className="relative">
+                <Icon name="busca" size={19} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-meta" />
+                <input
+                  type="search"
+                  aria-label="Buscar no cardápio"
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                  placeholder="Buscar pizza, bebida, ingrediente…"
+                  enterKeyHint="search"
+                  className="h-12 w-full rounded-14 border-[1.5px] border-field bg-surface pr-11 pl-11 text-16 text-ink outline-none placeholder:text-meta focus:border-ink [&::-webkit-search-cancel-button]:hidden"
+                />
+                {busca && (
+                  <button type="button" aria-label="Limpar a busca" onClick={() => setBusca('')} className="absolute top-1/2 right-1 flex size-11 -translate-y-1/2 items-center justify-center border-0 bg-transparent text-support">
+                    <Icon name="fechar" size={18} />
+                  </button>
+                )}
+              </div>
+            </div>
+            {busca.trim() ? (
+              <section aria-label="Resultados da busca" className="flex flex-col px-4 pb-44">
+                <p aria-live="polite" className="m-0 py-1 text-14 text-support">
+                  {achados.length ? `${achados.length} ${achados.length === 1 ? 'resultado' : 'resultados'} para "${busca.trim()}"` : ''}
+                </p>
+                {achados.length === 0 ? (
+                  <div className="mt-2 flex flex-col items-center gap-3 rounded-16 border border-dashed border-line bg-surface px-5 py-8 text-center">
+                    <span className="font-semibold">Nada com "{busca.trim()}".</span>
+                    <span className="text-14 text-support">Tente outra palavra, como um ingrediente ou o tamanho.</span>
+                    <button type="button" onClick={() => setBusca('')} className="min-h-11 rounded-12 border-0 bg-wine px-4 font-semibold text-white">
+                      Ver o cardápio todo
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col lg:grid lg:grid-cols-2 lg:gap-x-8">
+                    {achados.map((g) => (
+                      <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setMontando({ grupo: g })} favorito={favoritos.includes(g.id)} onFavoritar={() => favoritar(g.id)} />
+                    ))}
+                  </div>
+                )}
+              </section>
+            ) : (
+              <>
             {destaque && (
               <div className="relative mx-4 mt-3 flex items-center justify-between gap-3 overflow-hidden rounded-18 bg-wine px-4 py-4 text-white">
                 <div className="relative flex flex-col gap-1">
@@ -319,9 +380,12 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
             </div>
               </>
             )}
+              </>
+            )}
             {(aba === 'pedidos' || aba === 'historico') && (
               <MeusPedidos tipo={aba} lista={meusPedidos} onAcompanhar={(p) => void acompanharPedido(p)} onPedirDeNovo={pedirDeNovo} onCardapio={() => setAba('cardapio')} />
             )}
+            {aba === 'album' && <AlbumDoCliente dados={album} onCardapio={() => setAba('cardapio')} />}
             {aba === 'favoritos' && (
               <section className="flex flex-col px-4 pt-4 pb-44">
                 <h1 className="m-0 font-display text-24 font-semibold">Favoritos</h1>
@@ -366,6 +430,8 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
               aba={aba}
               emAndamento={emAndamento}
               onTrocar={(a) => {
+                // Ao abrir o álbum, mostra o esqueleto até chegar o que vale agora.
+                if (a === 'album') setAlbum(null);
                 setAba(a);
                 window.scrollTo({ top: 0 });
               }}

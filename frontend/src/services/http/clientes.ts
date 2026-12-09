@@ -1,3 +1,4 @@
+import type { Fidelidade } from '@/domain/fidelidade';
 import type { ClientesService } from '../contracts/clientes';
 import type { Customer } from '@/domain/clientes';
 import { brlCentavos } from '@/lib/format';
@@ -105,6 +106,10 @@ export const httpClientes: ClientesService = {
       confirmarTelefone: !!d.confirmarTelefone,
     });
     await recarregar();
+  },
+  async fidelidade(id) {
+    const r = await api<Omit<Fidelidade, 'nome'>>('GET', `/clientes/${id}/fidelidade`);
+    return { nome: null, ...r };
   },
   async definirCredito(id, limite, restricao) {
     await api('PUT', `/clientes/${id}/credito`, { limite, restricaoCredito: restricao });

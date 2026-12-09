@@ -319,7 +319,25 @@
   animation: dc-janela-sai 160ms ease-in forwards;
 }
 
+/* FID-001: adesivo novo no álbum entra "colando": cresce, gira de leve e assenta. */
+@keyframes dc-adesivo {
+  0% {
+    opacity: 0;
+    transform: scale(0.4) rotate(-14deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12) rotate(4deg);
+  }
+}
+@utility animate-dc-adesivo {
+  animation: dc-adesivo 620ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .animate-dc-adesivo {
+    animation: dc-surge 160ms ease-out both;
+  }
   [class*='animate-dc-folha'],
   [class*='animate-dc-lado'],
   [class*='animate-dc-janela'] {

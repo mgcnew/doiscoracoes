@@ -12,6 +12,7 @@ import { ClienteEditar } from './ClienteEditar';
 import type { Customer } from '@/domain/clientes';
 import { brlCentavos } from '@/lib/format';
 import { combina } from '@/lib/busca';
+import { ADESIVOS, imagemDoTrofeu, TROFEUS, type Fidelidade } from '@/domain/fidelidade';
 
 /** Clientes (artboard desktop 1440). A restrição completa só aparece para proprietários e gerentes. */
 /** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
@@ -261,6 +262,42 @@ function SituacaoCliente({ c }: { c: Customer }) {
  * Restrição, contatos, preferências e últimos pedidos. No celular, em cartões abaixo da lista;
  * no desktop, sem cartões, dentro da janela lateral.
  */
+/** FID-001: o álbum do cliente, para quem atende no balcão ou na mesa. */
+function FidelidadeNaFicha({ id }: { id: string }) {
+  const [f, setF] = useState<Fidelidade | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    void services.clientes
+      .fidelidade(id)
+      .then((r) => vivo && setF(r))
+      .catch(() => undefined);
+    return () => {
+      vivo = false;
+    };
+  }, [id]);
+  if (!f) return null;
+  const adesivos = new Set(f.adesivos.map((a) => a.id)).size;
+  const trofeus = f.trofeus.filter((t) => t.conquistado);
+  return (
+    <section aria-label="Fidelidade" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-16 border border-gold-band bg-gold-50 px-4 py-3">
+      <span className="flex items-center gap-2 font-semibold">
+        <Icon name="medalha" size={20} className="text-gold-ink" />
+        {f.selos} {f.selos === 1 ? 'selo' : 'selos'} <span className="font-normal text-support">nos últimos 12 meses</span>
+      </span>
+      <span className="text-14 text-body">
+        Adesivos {adesivos}/{ADESIVOS.length}
+      </span>
+      {trofeus.length > 0 && (
+        <span className="flex items-center gap-1">
+          {trofeus.map((t) => (
+            <img key={t.id} src={imagemDoTrofeu(t.id)} alt={TROFEUS[t.id].nome} title={TROFEUS[t.id].nome} className="size-8 object-contain" />
+          ))}
+        </span>
+      )}
+    </section>
+  );
+}
+
 function FichaCliente({ c, privileged, dono, cartoes }: { c: Customer; privileged: boolean; dono: boolean; cartoes?: boolean }) {
   const bloco = cartoes ? 'flex flex-col gap-2.5 rounded-18 border border-line bg-surface p-[18px]' : 'flex flex-col gap-2.5 border-t border-line-2 pt-4';
   const toast = useToast();
@@ -278,6 +315,7 @@ function FichaCliente({ c, privileged, dono, cartoes }: { c: Customer; privilege
   };
   return (
     <>
+      <FidelidadeNaFicha id={c.id} />
       {c.bloqueio && (
         <div role="note" className="flex flex-wrap items-start gap-3 rounded-16 border border-[#E8B9B4] bg-bad-bg p-4">
           <Icon name="cadeado" size={20} className="text-bad-ink" />

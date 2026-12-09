@@ -2,6 +2,7 @@ import type { CardapioService } from '../contracts/cardapio';
 import type { Cardapio, ComplementoCardapio, MenuProduct } from '@/domain/cardapio';
 import type { Catalogo } from '@/domain/produtos';
 import { api } from './client';
+import { SEM_FIDELIDADE, type Fidelidade } from '@/domain/fidelidade';
 
 export interface CardapioApi {
   catalogo: Catalogo;
@@ -103,6 +104,11 @@ export const httpCardapio: CardapioService = {
     const q = new URLSearchParams({ endereco, ...(cidade && { cidade }) });
     const r = await api<{ taxa: number } | { foraDaArea: true } | { foraDaCidade: true }>('GET', `/publico/taxa?${q.toString()}`, undefined, null);
     return 'taxa' in r ? { taxa: r.taxa / 100 } : r;
+  },
+  async fidelidade(chaves) {
+    if (!chaves.length) return SEM_FIDELIDADE;
+    const r = await api<Fidelidade | { nome: null }>('POST', '/publico/fidelidade', { chaves: chaves.slice(0, 30) }, null);
+    return 'selos' in r ? r : SEM_FIDELIDADE;
   },
   async acompanhar(chave) {
     return paraAcompanhamento(await api<AcompanhamentoApi>('GET', `/publico/pedidos/${encodeURIComponent(chave)}`, undefined, null));

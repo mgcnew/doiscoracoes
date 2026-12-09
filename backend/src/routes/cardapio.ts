@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { acompanhar, cardapioPublico, criarPedidoDoCardapio, definirConfirmacaoAutomatica, definirHorarios, horarios } from '../cardapio/cardapio.ts';
 import { parametro } from '../pedidos/pedidos.ts';
 import { situacaoDoHorario } from '../cardapio/horarios.ts';
+import { fidelidadeNaFicha, fidelidadePelasChaves } from '../fidelidade/fidelidade.ts';
 import { adicionarEndereco, alterarCliente, alterarEnderecoDoCliente, removerEnderecoDoCliente, cadastrarCliente, clienteDoTelefone, definirCredito, paginaDeClientes, bloquearCliente } from '../clientes/clientes.ts';
 import type { Db } from '../db/index.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
@@ -22,6 +23,8 @@ export function rotasCardapio(app: FastifyInstance, db: Db): void {
     return cardapioPublico(db, canal);
   });
   app.post('/publico/pedidos', async (request, reply) => reply.code(201).send(await criarPedidoDoCardapio(db, request.body as never)));
+  // FID-001: selos, adesivos e troféus de quem tem a chave de um pedido.
+  app.post('/publico/fidelidade', async (request) => fidelidadePelasChaves(db, request.body));
   app.get('/publico/pedidos/:chave', async (request) => acompanhar(db, z.object({ chave: z.string().min(16).max(100) }).parse(request.params).chave));
 
   app.get('/configuracoes/horarios', auth, async () => {
@@ -40,6 +43,7 @@ export function rotasCardapio(app: FastifyInstance, db: Db): void {
   });
   app.post('/clientes', auth, async (request, reply) => reply.code(201).send(await cadastrarCliente(db, ator(request), request.body as never)));
   // Novo pedido (CLI-001): o cliente deste telefone, com endereços e fiado.
+  app.get('/clientes/:id/fidelidade', auth, async (request) => fidelidadeNaFicha(db, ator(request), z.object({ id: z.uuid() }).parse(request.params).id));
   app.get('/clientes/por-telefone', auth, async (request) => ({ cliente: await clienteDoTelefone(db, ator(request), z.object({ telefone: z.string() }).parse(request.query).telefone) }));
   app.patch('/clientes/:id', auth, async (request, reply) => {
     await alterarCliente(db, ator(request), idSchema.parse(request.params).id, request.body);

@@ -183,6 +183,31 @@ test.describe('pedidos', () => {
     await expect(page.getByRole('navigation', { name: 'Cardápio' }).getByLabel('1 em andamento')).toBeVisible();
   });
 
+  test('cardápio do cliente: busca em todo o cardápio, sem acento (CAR-004)', async ({ page }) => {
+    await page.goto('/cardapio');
+    const busca = page.getByRole('searchbox', { name: 'Buscar no cardápio' });
+    await busca.fill('catupiri');
+    await expect(page.getByText('Nada com "catupiri".')).toBeVisible();
+    await busca.fill('CATUPIRY');
+    await expect(page.getByRole('region', { name: 'Resultados da busca' })).toContainText('Frango com catupiry');
+    await busca.fill('gelada');
+    await expect(page.getByText('1 resultado para "gelada"')).toBeVisible();
+    await page.getByRole('button', { name: 'Limpar a busca' }).click();
+    await expect(page.getByRole('region', { name: 'Mais pedidos' })).toBeVisible();
+  });
+
+  test('cardápio do cliente: álbum com selos, adesivos e troféus (FID-001)', async ({ page }) => {
+    await page.goto('/cardapio');
+    await page.getByRole('navigation', { name: 'Cardápio' }).getByRole('button', { name: 'Álbum' }).click();
+    await expect(page.getByRole('heading', { name: 'Álbum de Luciana' })).toBeVisible();
+    await expect(page.getByText('selos nos últimos 12 meses')).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: 'Adesivos colecionados' })).toHaveAttribute('aria-valuenow', '6');
+    await expect(page.getByRole('img', { name: 'Queijo puxa-puxa' })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Adesivo ainda não encontrado' })).toHaveCount(6);
+    await expect(page.getByRole('listitem').filter({ hasText: 'Fiel da casa' })).toContainText('Conquistado');
+    await expect(page.getByRole('listitem').filter({ hasText: 'Explorador' })).toContainText('3 de 5');
+  });
+
   test('QR da mesa: monta a pizza no mesmo painel do cardápio', async ({ page }) => {
     await page.goto('/mesa/demo-mesa-3');
     await page.getByRole('button', { name: 'Escolher o tamanho de Frango com catupiry' }).click();

@@ -33,6 +33,8 @@ export const ICONS = {
   coracao: 'M12 20.5s-8-4.6-8-10.6A4.4 4.4 0 0 1 12 7.4a4.4 4.4 0 0 1 8 2.5c0 6-8 10.6-8 10.6z',
   /** Fatia de pizza: a aba Cardápio do cliente. */
   fatia: 'M12 21.5 3.2 6.6a17 17 0 0 1 17.6 0zM4.6 9.2a14 14 0 0 1 14.8 0M10 12.5h.01M14 11.5h.01M12 16h.01',
+  /** Álbum de fidelidade: medalha com fita. */
+  medalha: 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12M8.6 13.9 7 21l5-2.8 5 2.8-1.6-7.1M12 6.5l1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2L8.8 8.8 11 8.5z',
   /** Histórico: relógio com a seta de voltar. */
   historico: 'M3 12a9 9 0 1 0 2.6-6.4M3 4v4h4M12 7v5l3 2',
   carregando: 'M21 12a9 9 0 1 1-6.2-8.6',

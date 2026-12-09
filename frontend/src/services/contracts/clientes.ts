@@ -1,3 +1,4 @@
+import type { Fidelidade } from '@/domain/fidelidade';
 import type { AlteracaoCliente, Customer } from '@/domain/clientes';
 
 export interface NovoCliente {
@@ -33,6 +34,8 @@ export interface ClientesService {
   alterar(id: string, dados: AlteracaoCliente): Promise<void>;
   /** C-Q06, C-Q15: limite do fiado em centavos (null = sem limite) e restrição de crédito. */
   definirCredito(id: string, limite: number | null, restricao: boolean): Promise<void>;
+  /** FID-001: selos, adesivos e troféus do cliente (na ficha). */
+  fidelidade(id: string): Promise<Fidelidade>;
   /** CLI-004: endereço novo do cliente (montado dos campos com CEP). */
   adicionarEndereco(id: string, e: { rotulo: string; endereco: string; preferido: boolean }): Promise<void>;
   /** CLI-005: corrigir ou tirar um endereço salvo; muda o cadastro do cliente. */
