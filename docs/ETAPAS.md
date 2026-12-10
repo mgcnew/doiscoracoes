@@ -83,6 +83,8 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 09/12/2026 | 13 | Cardápio do cliente (CAR-004): Mais pedidos dos últimos 30 dias, categorias com desenhos feitos na Dreamina, barra com Pedidos, Histórico e Favoritos guardados no celular, borda e adicionais por busca; janelas abrem suavemente |
 | 09/12/2026 | 13 | Busca no cardápio e fidelidade colecionável (FID-001): selo por pedido concluído de R$ 40 ou mais, adesivo surpresa da coleção de 12 e quatro troféus, na aba Álbum do cardápio e na ficha do cliente; sem prêmio por enquanto |
 | 09/12/2026 | 13 | Cardápio pelo turno (CAR-005) e promoções no carrossel do cardápio com imagem, link para produto ou categoria e o tipo "Só divulgação" (PRM-001) |
+| 09/12/2026 | 13 | Fidelidade (FID-002): coleção de 24 adesivos, 11 datas comemorativas com adesivo de edição limitada na semana da data, adesivo favorito no topo do cardápio e comemoração da conquista estilo Duolingo. Desenhos feitos na Dreamina pela CLI (canvas Ícones do cardápio 2 Corações) |
+| 10/12/2026 | 13 | Cardápio lembra o nome e o telefone no celular (não pergunta mais o nome a cada visita) e o álbum só abre por pedido aceito pelo restaurante (FID-003) |
 
 ## Pendências deixadas pelas etapas
 
@@ -91,6 +93,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 5 | ~~Esconder o produto fora do turno de venda~~ — feito em 03/12/2026: some do cardápio digital; a equipe vende com aviso (HOR-001) | — |
 | 5 | ~~Cadastrar bordas, adicionais, categorias e tamanhos pela tela~~ — feito em 03/12/2026 (Produtos e cardápio, abas "Categorias e tamanhos" e "Bordas e adicionais") | — |
 | 5 | ~~"Onde aparece" da promoção (banner, etiqueta ou aviso ao abrir o cardápio)~~ — decidido em 05/12/2026 (PRC-004 e): o selo da oferta no cardápio digital mostra o nome da promoção | — |
+| 13 | ~~Desenhos dos 23 adesivos novos da FID-002~~ — feitos em 10/12/2026 na Dreamina, em duas folhas recortadas para `frontend/public/colecao/` | — |
 | 5 | ~~Novo pedido e Mesas usam a lista antiga~~ — com a API, leem o catálogo único por um adaptador (uma linha por pizza e tamanho). O cardápio do cliente continua na lista antiga | Etapa 11 |
 | 6b | ~~Na tela: transferir só um item para outra mesa e acrescentar itens em pedido de balcão ou delivery já enviado~~ — feito em 04/12/2026 (PED-002, `30f649c`): "Levar para outra mesa" em cada item da mesa e "Acrescentar itens" no quadro | — |
 | 6b | ~~Desconto em bebidas e itens de preço único~~ — resolvido em 05/12/2026 de outro jeito (PRC-005): o desconto passou a ser dado na conta toda, no Receber pagamento | — |

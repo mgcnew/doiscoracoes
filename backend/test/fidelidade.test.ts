@@ -3,7 +3,7 @@ import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/ace
 import type { Ator } from '../src/acesso/permissoes.ts';
 import { criarCategoria, criarProduto, criarTamanho } from '../src/catalogo/catalogo.ts';
 import { createDb } from '../src/db/index.ts';
-import { adesivoDoPedido, fidelidadeNaFicha, fidelidadePelasChaves } from '../src/fidelidade/fidelidade.ts';
+import { adesivoDoPedido, ADESIVOS, dataComemorativa, fidelidadeNaFicha, fidelidadePelasChaves, proximasDatas } from '../src/fidelidade/fidelidade.ts';
 import { criarPedido } from '../src/pedidos/pedidos.ts';
 import { cadastrarCliente } from '../src/clientes/clientes.ts';
 import { sql } from 'kysely';
@@ -36,9 +36,10 @@ beforeEach(async () => {
 });
 
 /** Pedido do cliente, já concluído na data pedida. */
-async function concluido(dias: number, itens: Parameters<typeof criarPedido>[2]['itens'], telefone = '35998124470') {
+async function concluido(dias: number | Date, itens: Parameters<typeof criarPedido>[2]['itens'], telefone = '35998124470') {
   const p = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Luciana Souza', clienteTelefone: telefone, itens });
-  await db.updateTable('pedido').set({ etapa: 'concluido', criado_em: sql`${diasAtras(dias)}` as never, chave_publica: `chave-do-pedido-${p.id}` }).where('id', '=', p.id).execute();
+  const em = typeof dias === 'number' ? diasAtras(dias) : dias;
+  await db.updateTable('pedido').set({ etapa: 'concluido', criado_em: sql`${em}` as never, chave_publica: `chave-do-pedido-${p.id}` }).where('id', '=', p.id).execute();
   return p;
 }
 
@@ -64,8 +65,45 @@ describe('fidelidade colecionável (FID-001)', () => {
   it('sem a chave de um pedido do cliente, nada aparece; a equipe vê na ficha', async () => {
     const p = await concluido(1, [{ quantidade: 1, sabores: [sabores[0]!], tamanhoId: grande }]);
     expect(await fidelidadePelasChaves(db, { chaves: ['chave-que-nao-existe-1234'] }, agora)).toEqual({ nome: null });
+    // FID-003: pedido com o telefone dela que o restaurante ainda não aceitou, ou recusou, não mostra o álbum.
+    const intruso = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Outra pessoa', clienteTelefone: '35998124470', itens: [{ quantidade: 1, sabores: [coca] }] });
+    for (const etapa of ['aguardando', 'recusado', 'cancelado'] as const) {
+      await db.updateTable('pedido').set({ etapa, chave_publica: 'chave-de-quem-digitou-o-telefone' }).where('id', '=', intruso.id).execute();
+      expect(await fidelidadePelasChaves(db, { chaves: ['chave-de-quem-digitou-o-telefone'] }, agora)).toEqual({ nome: null });
+    }
     const ficha = await fidelidadeNaFicha(db, camila, (await db.selectFrom('pedido').select('cliente_id').where('id', '=', p.id).executeTakeFirstOrThrow()).cliente_id!);
     expect(ficha.selos).toBe(1);
     expect(ficha.trofeus.find((t) => t.id === 'explorador')).toMatchObject({ progresso: 1, meta: 5, conquistado: false });
+  });
+
+  it('datas comemorativas: semana da data, Carnaval de sábado a terça, a mais perto quando se cruzam (FID-002)', () => {
+    const dia = (t: string) => Date.parse(`${t}T00:00:00Z`) / 86_400_000;
+    expect(ADESIVOS).toHaveLength(24);
+    expect(dataComemorativa(dia('2026-12-21'))).toEqual({ id: 'natal', ano: 2026 });
+    expect(dataComemorativa(dia('2026-12-27'))).toEqual({ id: 'natal', ano: 2026 });
+    expect(dataComemorativa(dia('2026-12-28'))).toEqual({ id: 'reveillon', ano: 2026 });
+    expect(dataComemorativa(dia('2027-01-03'))).toEqual({ id: 'reveillon', ano: 2026 });
+    expect(dataComemorativa(dia('2026-02-14'))).toEqual({ id: 'carnaval', ano: 2026 });
+    expect(dataComemorativa(dia('2026-02-18'))).toBeNull(); // Quarta de cinzas
+    expect(dataComemorativa(dia('2026-04-05'))).toEqual({ id: 'pascoa', ano: 2026 });
+    expect(dataComemorativa(dia('2026-05-04'))).toEqual({ id: 'maes', ano: 2026 }); // 10/05 é o 2º domingo
+    expect(dataComemorativa(dia('2026-12-15'))).toBeNull();
+    // 2028: o Natal cai numa segunda e o Réveillon no domingo da mesma semana.
+    expect(dataComemorativa(dia('2028-12-27'))).toEqual({ id: 'natal', ano: 2028 });
+    expect(dataComemorativa(dia('2028-12-29'))).toEqual({ id: 'reveillon', ano: 2028 });
+    const datas = Object.fromEntries(proximasDatas(agora).map((d) => [d.id, `${d.de} ${d.ate}`]));
+    expect(datas.natal).toBe('2026-12-21 2026-12-27');
+    expect(datas.carnaval).toBe('2027-02-06 2027-02-09');
+  });
+
+  it('o primeiro pedido com selo na semana da data ganha o adesivo dela; os seguintes, um comum', async () => {
+    const primeiro = await concluido(new Date('2026-12-22T22:00:00Z'), [{ quantidade: 1, sabores: [sabores[0]!], tamanhoId: grande }]);
+    const segundo = await concluido(new Date('2026-12-24T22:00:00Z'), [{ quantidade: 1, sabores: [sabores[1]!], tamanhoId: grande }]);
+    const f = await fidelidadePelasChaves(db, { chaves: [`chave-do-pedido-${segundo.id}`] }, new Date('2026-12-26T12:00:00Z'));
+    if (!('selos' in f)) throw new Error('sem fidelidade');
+    expect(f.adesivos).toEqual([
+      { id: adesivoDoPedido(segundo.id), pedido: segundo.numero, em: '2026-12-24T22:00:00.000Z' },
+      { id: 'natal', ano: 2026, pedido: primeiro.numero, em: '2026-12-22T22:00:00.000Z' },
+    ]);
   });
 });

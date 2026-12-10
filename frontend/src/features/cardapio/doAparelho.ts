@@ -22,6 +22,7 @@ export interface PedidoDoAparelho {
 }
 
 const PEDIDOS = 'dc.cardapio.pedidos';
+const CLIENTE = 'dc.cardapio.cliente';
 const FAVORITOS = 'dc.cardapio.favoritos';
 export const ETAPAS_FINAIS = ['concluido', 'recusado', 'cancelado'];
 
@@ -76,3 +77,17 @@ export const textoDaEtapa = (etapa: string, modo: 'delivery' | 'retirada') =>
     recusado: 'Não foi aceito pelo restaurante',
     cancelado: 'Cancelado',
   })[etapa] ?? 'Enviado';
+
+/**
+ * FID-003: nome (desde a entrada) e telefone (desde o primeiro pedido) guardados neste celular,
+ * para não perguntar de novo. Só o próprio celular lê; o servidor não mostra nada pelo telefone.
+ */
+export function lerCliente(): { nome: string; telefone: string } {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(CLIENTE) ?? '{}') as { nome?: unknown; telefone?: unknown };
+    return { nome: typeof v.nome === 'string' ? v.nome : '', telefone: typeof v.telefone === 'string' ? v.telefone : '' };
+  } catch {
+    return { nome: '', telefone: '' };
+  }
+}
+export const guardarCliente = (c: { nome: string; telefone: string }) => gravar(CLIENTE, c);

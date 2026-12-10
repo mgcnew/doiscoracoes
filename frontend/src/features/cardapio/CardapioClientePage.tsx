@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Avatar, Button, Checkbox, ErrorState, Icon, LoadingRows, Radio, Segmented, TextField } from '@/components/ui';
 import { Logo } from '@/components/layout/Logo';
@@ -8,10 +8,12 @@ import { chaveDoItem, descricaoDoItem, precoDoItem, type Acompanhamento, type Ca
 import { MontarNoCardapio, type GrupoDoCardapio } from './MontarNoCardapio';
 import { combina } from '@/lib/busca';
 import { BarraDoCardapio, CarrosselDePromocoes, CategoriasComIcone, MaisPedidos, MeusPedidos, type AbaDoCardapio } from './PartesDoCardapio';
-import { alternarFavorito, atualizarEtapas, ETAPAS_FINAIS, guardarPedido, lerFavoritos, lerPedidos, type PedidoDoAparelho } from './doAparelho';
+import { alternarFavorito, atualizarEtapas, ETAPAS_FINAIS, guardarCliente, guardarPedido, lerCliente, lerFavoritos, lerPedidos, type PedidoDoAparelho } from './doAparelho';
 import { iconeDaCategoria } from './iconeDaCategoria';
 import { AlbumDoCliente } from './AlbumDoCliente';
-import type { Fidelidade } from '@/domain/fidelidade';
+import { ConquistaNova } from './ConquistaNova';
+import { novasConquistas, type Conquista } from './conquistas';
+import { imagemDoAdesivo, nomeDoAdesivo, SEM_FIDELIDADE, type Fidelidade } from '@/domain/fidelidade';
 import { brl, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { iniciaisDe } from '@/domain/equipe';
@@ -54,8 +56,10 @@ const carrinhoInicial = (produtos: Cardapio['produtos']): ItemCarrinho[] => ['po
 function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const { produtos, categorias, cliente, telefoneRestaurante, aberto, ateHora } = cardapio;
   const byId = (id: string) => produtos.find((p) => p.id === id);
-  const [screen, setScreen] = useState<Screen>(cliente.nome ? 'menu' : 'nome');
-  const [nome, setNome] = useState(cliente.nome);
+  // FID-003: quem já entrou neste celular vai direto ao cardápio, com o nome e o telefone guardados.
+  const [guardado] = useState(lerCliente);
+  const [screen, setScreen] = useState<Screen>(cliente.nome || guardado.nome ? 'menu' : 'nome');
+  const [nome, setNome] = useState(cliente.nome || guardado.nome);
   const [cat, setCat] = useState<MenuCat>(categorias[0]?.id ?? '');
   const [cart, setCart] = useState<ItemCarrinho[]>(() => carrinhoInicial(produtos));
   const [mode, setMode] = useState<'entrega' | 'retirada'>('entrega');
@@ -82,7 +86,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [pay, setPay] = useState<Pay>('dinheiro');
-  const [tel, setTel] = useState(cliente.telefone);
+  const [tel, setTel] = useState(cliente.telefone || guardado.telefone);
   const [troco, setTroco] = useState('R$ 100,00');
   const [telError, setTelError] = useState('');
   const [order, setOrder] = useState<Acompanhamento | null>(null);
@@ -151,19 +155,41 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
     }
   };
   const [busca, setBusca] = useState('');
-  // FID-001: o álbum é lido ao abrir a aba, pelas chaves dos pedidos deste celular.
+  // FID-001: o álbum é lido pelas chaves dos pedidos deste celular, ao abrir o cardápio (para a
+  // comemoração e o adesivo favorito) e de novo a cada vez que a aba Álbum abre.
   const [album, setAlbum] = useState<Fidelidade | null>(null);
+  const [comemorar, setComemorar] = useState<Conquista[]>([]);
+  const albumLido = useRef(false);
   useEffect(() => {
-    if (aba !== 'album') return;
+    if (screen !== 'menu' || (aba !== 'album' && albumLido.current)) return;
     let vivo = true;
     void services.cardapio
       .fidelidade(lerPedidos().map((p) => p.chave))
-      .then((f) => vivo && setAlbum(f))
-      .catch(() => vivo && setAlbum({ nome: null, selos: 0, adesivos: [], trofeus: [] }));
+      .then((f) => {
+        if (!vivo) return;
+        albumLido.current = true;
+        setAlbum(f);
+        // FID-002: conquista nova desde a última visita abre a comemoração.
+        const novas = novasConquistas(f);
+        if (novas.length) setComemorar(novas);
+      })
+      .catch(() => vivo && setAlbum(SEM_FIDELIDADE));
     return () => {
       vivo = false;
     };
-  }, [aba]);
+  }, [aba, screen]);
+  // FID-002: adesivo favorito, escolhido no álbum e guardado neste celular; aparece no topo.
+  const [favorito, setFavorito] = useState(lerAdesivoFavorito);
+  const escolherFavorito = (id: string) => {
+    const novo = id === favorito ? '' : id;
+    setFavorito(novo);
+    try {
+      window.localStorage.setItem(ADESIVO_FAVORITO, novo);
+    } catch {
+      /* sem armazenamento: vale só nesta visita */
+    }
+  };
+  const favoritoNoTopo = favorito && album?.adesivos.some((a) => a.id === favorito) ? favorito : '';
   const achados = busca.trim() ? todosOsGrupos.filter((g) => combina(`${g.nome} ${g.desc} ${nomeDaCategoria(g.linhas[0]?.cat ?? '')}`, busca)) : [];
 
   // Ao abrir Pedidos ou Histórico, relê a etapa dos pedidos que ainda não terminaram.
@@ -242,6 +268,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
         whatsapp,
       });
       setOrder(o);
+      guardarCliente({ nome: nome.trim(), telefone: tel });
       // CAR-004: fica em Pedidos neste celular; a próxima compra ganha outra chave.
       setMeusPedidos(
         guardarPedido({
@@ -285,7 +312,21 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
               className="h-14 text-17"
               wrapperClassName="[&>label]:text-15"
             />
-            <Button variant="primary" size="lg" onClick={() => setScreen('menu')}>
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => {
+                // Outro nome é outra pessoa: o telefone guardado não vale mais.
+                const antes = lerCliente();
+                const novo = nome.trim();
+                if (novo) {
+                  const mesmo = novo.toLowerCase() === antes.nome.trim().toLowerCase();
+                  guardarCliente({ nome: novo, telefone: mesmo ? antes.telefone : '' });
+                  if (!mesmo && antes.nome) setTel('');
+                }
+                setScreen('menu');
+              }}
+            >
               Ver cardápio
             </Button>
             <p className="m-0 text-center text-13 text-meta">Telefone e endereço só são pedidos no final.</p>
@@ -296,11 +337,26 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
           <>
             <header className="flex items-center justify-between gap-2.5 px-4 pt-3.5 pb-1.5">
               <Logo width={120} />
+              <span className="flex items-center gap-1.5">
+              {favoritoNoTopo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAba('album');
+                    window.scrollTo({ top: 0 });
+                  }}
+                  aria-label={`Seu adesivo favorito: ${nomeDoAdesivo(favoritoNoTopo)}. Abrir o álbum`}
+                  className="-my-1 flex size-10 items-center justify-center rounded-full border-0 bg-transparent p-0"
+                >
+                  <img src={imagemDoAdesivo(favoritoNoTopo)} alt="" className="size-9 object-contain drop-shadow-[0_1px_2px_rgb(0_0_0/.18)]" />
+                </button>
+              )}
               <span
                 className={cx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-13 font-semibold', aberto ? 'bg-ok-bg text-ok-ink' : 'bg-chip text-body')}
               >
                 <span aria-hidden className={cx('size-[7px] rounded-full', aberto ? 'bg-ok' : 'bg-dash')} />
                 {aberto ? `Aberto até ${(ateHora ?? '').replace(':', 'h')}` : 'Fechado agora'}
+              </span>
               </span>
             </header>
             <div className="px-4 pt-1.5 empty:hidden">
@@ -381,7 +437,18 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
             {(aba === 'pedidos' || aba === 'historico') && (
               <MeusPedidos tipo={aba} lista={meusPedidos} onAcompanhar={(p) => void acompanharPedido(p)} onPedirDeNovo={pedirDeNovo} onCardapio={() => setAba('cardapio')} />
             )}
-            {aba === 'album' && <AlbumDoCliente dados={album} onCardapio={() => setAba('cardapio')} />}
+            {aba === 'album' && <AlbumDoCliente dados={album} onCardapio={() => setAba('cardapio')} favorito={favorito} onFavorito={escolherFavorito} />}
+            {comemorar.length > 0 && (
+              <ConquistaNova
+                lista={comemorar}
+                onFim={() => setComemorar([])}
+                onAlbum={() => {
+                  setComemorar([]);
+                  setAba('album');
+                  window.scrollTo({ top: 0 });
+                }}
+              />
+            )}
             {aba === 'favoritos' && (
               <section className="flex flex-col px-4 pt-4 pb-44">
                 <h1 className="m-0 font-display text-24 font-semibold">Favoritos</h1>
@@ -426,8 +493,6 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
               aba={aba}
               emAndamento={emAndamento}
               onTrocar={(a) => {
-                // Ao abrir o álbum, mostra o esqueleto até chegar o que vale agora.
-                if (a === 'album') setAlbum(null);
                 setAba(a);
                 window.scrollTo({ top: 0 });
               }}
@@ -703,7 +768,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
               <Button
                 className="h-[52px] rounded-14"
                 onClick={() => {
-                  setScreen('nome');
+                  setScreen('menu');
                   setCart(carrinhoInicial(produtos));
                   setChave(novaChave());
                   setOrder(null);
@@ -915,4 +980,13 @@ export function AvisoDatas({ avisos }: { avisos?: string[] }) {
       <span>{avisos.join(' · ')}</span>
     </p>
   );
+}
+
+const ADESIVO_FAVORITO = 'dc.cardapio.adesivo.favorito';
+function lerAdesivoFavorito() {
+  try {
+    return window.localStorage.getItem(ADESIVO_FAVORITO) ?? '';
+  } catch {
+    return '';
+  }
 }

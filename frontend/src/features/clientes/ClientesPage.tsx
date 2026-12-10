@@ -12,7 +12,7 @@ import { ClienteEditar } from './ClienteEditar';
 import type { Customer } from '@/domain/clientes';
 import { brlCentavos } from '@/lib/format';
 import { combina } from '@/lib/busca';
-import { ADESIVOS, imagemDoTrofeu, TROFEUS, type Fidelidade } from '@/domain/fidelidade';
+import { ADESIVOS, DATAS, ehDeData, imagemDoTrofeu, TROFEUS, type Fidelidade } from '@/domain/fidelidade';
 
 /** Clientes (artboard desktop 1440). A restrição completa só aparece para proprietários e gerentes. */
 /** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
@@ -276,7 +276,8 @@ function FidelidadeNaFicha({ id }: { id: string }) {
     };
   }, [id]);
   if (!f) return null;
-  const adesivos = new Set(f.adesivos.map((a) => a.id)).size;
+  const adesivos = new Set(f.adesivos.filter((a) => !ehDeData(a.id)).map((a) => a.id)).size;
+  const datas = new Set(f.adesivos.filter((a) => ehDeData(a.id)).map((a) => a.id)).size;
   const trofeus = f.trofeus.filter((t) => t.conquistado);
   return (
     <section aria-label="Fidelidade" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-16 border border-gold-band bg-gold-50 px-4 py-3">
@@ -287,6 +288,11 @@ function FidelidadeNaFicha({ id }: { id: string }) {
       <span className="text-14 text-body">
         Adesivos {adesivos}/{ADESIVOS.length}
       </span>
+      {datas > 0 && (
+        <span className="text-14 text-body">
+          Datas especiais {datas}/{DATAS.length}
+        </span>
+      )}
       {trofeus.length > 0 && (
         <span className="flex items-center gap-1">
           {trofeus.map((t) => (

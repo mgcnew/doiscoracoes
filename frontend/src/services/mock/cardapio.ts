@@ -1,3 +1,4 @@
+import { DATAS, hojeSP } from '@/domain/fidelidade';
 import { fotosDemo } from './fotos';
 import type { CardapioService } from '../contracts/cardapio';
 import { MENU, MENU_CATS, MENU_CLIENTE, MENU_COMPLEMENTOS, MENU_PROMOCOES, RESTAURANTE_TEL } from '@/mocks/cardapio';
@@ -44,14 +45,18 @@ export const mockCardapio: CardapioService = {
       nome: 'Luciana',
       selos: 7,
       adesivos: [
+        { id: 'azeitona', pedido: 1055, em: dia(1) },
         { id: 'queijo', pedido: 1052, em: dia(2) },
         { id: 'forno', pedido: 1048, em: dia(6) },
         { id: 'dois-coracoes', pedido: 1041, em: dia(13) },
         { id: 'forno', pedido: 1030, em: dia(20) },
         { id: 'tomate', pedido: 1022, em: dia(27) },
         { id: 'entregador', pedido: 1011, em: dia(40) },
+        { id: 'cliente', ano: 2026, pedido: 1007, em: dia(48) },
         { id: 'pimenta', pedido: 1003, em: dia(55) },
       ],
+      // A semana do Natal liberada agora, para a demonstração mostrar a vaga em destaque.
+      datas: DATAS.map((d) => (d.id === 'natal' ? { id: d.id, de: hojeSP(), ate: hojeSP(new Date(Date.now() + 6 * 86_400_000)) } : { id: d.id, de: '2027-06-07', ate: '2027-06-13' })),
       trofeus: [
         { id: 'primeira-fatia', progresso: 1, meta: 1, conquistado: true },
         { id: 'explorador', progresso: 3, meta: 5, conquistado: false },
