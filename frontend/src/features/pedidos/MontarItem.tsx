@@ -132,6 +132,12 @@ export function MontarItem({
             if (id) setSabor1(id);
           }}
         />
+        {/* Ingredientes do sabor, como no cardápio do cliente. */}
+        {[sabor1, ...(meio ? [sabor2] : [])].map((id) => pizzas.find((p) => p.id === id)).filter((p) => p?.descricao).map((p) => (
+          <p key={p?.id} className="m-0 -mt-2 text-13 text-meta">
+            <span className="font-semibold text-body">{p?.nome}:</span> {p?.descricao}
+          </p>
+        ))}
         <Checkbox checked={meio} onChange={setMeio}>
           Meio a meio
         </Checkbox>

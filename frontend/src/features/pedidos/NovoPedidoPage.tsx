@@ -605,7 +605,10 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                   <span className="flex w-full items-start gap-2.5">
                     {/* FOT-001: a foto ajuda a achar o produto de olho. */}
                     {p.foto && <img src={enderecoDaFoto(p.foto)} alt="" aria-hidden loading="lazy" className={cx('h-[42px] w-14 flex-none rounded-8 bg-chip object-cover', f.off && 'opacity-50 grayscale')} />}
-                    <span className="text-15 leading-[1.3] font-semibold">{p.nome}</span>
+                    <span className="flex flex-col gap-0.5">
+                      <span className="text-15 leading-[1.3] font-semibold">{p.nome}</span>
+                      {p.desc && <span className="line-clamp-2 text-13 leading-snug font-normal text-meta">{p.desc}</span>}
+                    </span>
                   </span>
                   <span className="flex w-full items-center justify-between gap-1.5">
                     <span className="font-bold">

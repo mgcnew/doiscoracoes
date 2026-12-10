@@ -8,6 +8,8 @@ export interface CatalogProduct {
   id: string;
   cat: CatalogCat;
   nome: string;
+  /** Ingredientes, como no cardápio do cliente. */
+  desc?: string;
   preco: number;
   flag: CatalogFlag;
   /** Produto de um turno só (horário por produto). */
@@ -37,6 +39,7 @@ export function catalogoPlano(c: CatalogoCompleto, turnoAgora: 'almoco' | 'noite
           id: v.tamanho ? `${p.id}|${v.tamanho.id}` : p.id,
           cat: grupo,
           nome: v.tamanho ? `Pizza ${v.tamanho.nome === 'Média' ? 'M' : v.tamanho.nome === 'Grande' ? 'G' : v.tamanho.nome} ${p.nome.toLowerCase()}` : p.nome,
+          ...(p.descricao && { desc: p.descricao }),
           preco: v.preco / 100,
           // Fora do turno do produto: marcado, mas a equipe vende (decisão de 03/12/2026).
           flag: !p.disponivel ? 'indisp' : turnoAgora && !p.turnos.includes(turnoAgora) ? 'horario' : '',
