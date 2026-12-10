@@ -22,6 +22,8 @@ export interface Notificacao {
   tag: string;
   /** Fixo: fica na tela do celular até a pessoa tocar (pedido novo, conta, chamado). */
   fixo: boolean;
+  /** AVI-003: o tipo do aviso; com o celular bloqueado, o som é o do aparelho e muda a vibração. */
+  som?: 'pedido' | 'conta' | 'garcom' | 'pronto';
 }
 
 /** Envia para uma inscrição. Erro com `statusCode` 404 ou 410: o aparelho saiu, a inscrição é apagada. */
@@ -111,7 +113,7 @@ export function montarAviso(e: EventoAvisoEquipe): { para: (p: Pessoa) => boolea
     case 'pedido_novo':
       return {
         para: confirmaPedidos,
-        n: { titulo: `Pedido novo #${e.numero} pelo cardápio`, texto: `${e.onde}${e.cliente ? `, ${e.cliente}` : ''}. Confirme ou recuse.`, url: `/pedidos?pedido=${e.numero}`, tag: `novo-${e.numero}`, fixo: true },
+        n: { titulo: `Pedido novo #${e.numero} pelo cardápio`, texto: `${e.onde}${e.cliente ? `, ${e.cliente}` : ''}. Confirme ou recuse.`, url: `/pedidos?pedido=${e.numero}`, tag: `novo-${e.numero}`, fixo: true, som: 'pedido' },
       };
     case 'pronto':
       return {
@@ -122,19 +124,20 @@ export function montarAviso(e: EventoAvisoEquipe): { para: (p: Pessoa) => boolea
           url: e.canal === 'salao' && e.mesa != null ? `/mesas/${e.mesa}` : `/pedidos?pedido=${e.numero}`,
           tag: `pronto-${e.numero}`,
           fixo: false,
+          som: 'pronto',
         },
       };
     case 'conta':
       return {
         para: ehCaixa,
-        n: { titulo: `Mesa ${e.mesa} pediu a conta`, texto: `Total com serviço: ${reais(e.total)}.`, url: e.pedido ? `/pedidos/${e.pedido}/pagamento` : `/mesas/${e.mesa}`, tag: `conta-${e.mesa}`, fixo: true },
+        n: { titulo: `Mesa ${e.mesa} pediu a conta`, texto: `Total com serviço: ${reais(e.total)}.`, url: e.pedido ? `/pedidos/${e.pedido}/pagamento` : `/mesas/${e.mesa}`, tag: `conta-${e.mesa}`, fixo: true, som: 'conta' },
       };
     case 'chamado':
       return e.chamado === 'conta'
-        ? { para: ehCaixa, n: { titulo: `Mesa ${e.mesa} pediu a conta pelo QR`, texto: 'Toque para ver a mesa.', url: `/mesas/${e.mesa}`, tag: `conta-${e.mesa}`, fixo: true } }
-        : { para: atendeMesa, n: { titulo: `Mesa ${e.mesa} chamou o garçom`, texto: 'Pelo QR da mesa.', url: `/mesas/${e.mesa}`, tag: `chamado-${e.mesa}`, fixo: true } };
+        ? { para: ehCaixa, n: { titulo: `Mesa ${e.mesa} pediu a conta pelo QR`, texto: 'Toque para ver a mesa.', url: `/mesas/${e.mesa}`, tag: `conta-${e.mesa}`, fixo: true, som: 'conta' } }
+        : { para: atendeMesa, n: { titulo: `Mesa ${e.mesa} chamou o garçom`, texto: 'Pelo QR da mesa.', url: `/mesas/${e.mesa}`, tag: `chamado-${e.mesa}`, fixo: true, som: 'garcom' } };
     case 'pedido_qr':
-      return { para: atendeMesa, n: { titulo: `Mesa ${e.mesa} pediu pelo QR`, texto: `Pedido #${e.numero}: confirme para ir à cozinha.`, url: `/mesas/${e.mesa}`, tag: `qr-${e.numero}`, fixo: true } };
+      return { para: atendeMesa, n: { titulo: `Mesa ${e.mesa} pediu pelo QR`, texto: `Pedido #${e.numero}: confirme para ir à cozinha.`, url: `/mesas/${e.mesa}`, tag: `qr-${e.numero}`, fixo: true, som: 'pedido' } };
   }
 }
 

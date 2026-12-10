@@ -12,7 +12,7 @@ import { avisosStore, lerVistos, marcarVisto } from '@/lib/avisosStore';
 import { services } from '@/services';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
-import { tocarAviso } from '@/lib/som';
+import { tocarAviso, type SomDoAviso } from '@/lib/som';
 
 const SOM = 'dc.avisos.som';
 const somLigado = () => {
@@ -83,7 +83,9 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
       if (novos.length) {
         setAberto(true);
         // O som lido na hora: quem desligou em outra aba também fica em silêncio aqui.
-        if (somLigado()) tocarAviso();
+        // AVI-003: o som do tipo mais urgente que chegou (garçom, conta, pedido).
+        const chegaram = a.chamados.filter((c) => novos.includes(c.id));
+        if (somLigado()) tocarAviso(chegaram.some((c) => c.tipo === 'garcom') ? 'garcom' : chegaram.some((c) => c.tipo === 'conta') ? 'conta' : 'pedido');
       }
       setAvisos(a);
     } catch {
@@ -100,7 +102,7 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
     novos.forEach((a) => avisosStore.registrar(a));
     setProntos((p) => [...novos, ...p]);
     setAberto(true);
-    if (somLigado()) tocarAviso();
+    if (somLigado()) tocarAviso('pronto');
     const t = setTimeout(() => setProntos((p) => p.filter((x) => !novos.includes(x))), PRONTO_MS);
     return () => clearTimeout(t);
   }, [orders, user, pronto]);
@@ -116,19 +118,22 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
   useEffect(() => {
     if (!pronto) return;
     const ids = new Set(fixos.map((a) => a.id));
-    const chegou = fixosConhecidos.current ? fixos.some((a) => !fixosConhecidos.current?.has(a.id)) : false;
+    const chegaram = fixosConhecidos.current ? fixos.filter((a) => !fixosConhecidos.current?.has(a.id)) : [];
     fixosConhecidos.current = ids;
     fixos.forEach((a) => avisosStore.registrar(a));
-    if (chegou) {
+    if (chegaram.length) {
       setAberto(true);
-      if (somLigado()) tocarAviso();
+      if (somLigado()) tocarAviso(chegaram.some((a) => a.tipo === 'conta') ? 'conta' : 'pedido');
     }
   }, [fixos, pronto]);
+  // AVI-003: enquanto houver aviso esperando, repete a cada 30 s o som do mais urgente.
+  const garcons = chamados.filter((c) => c.tipo === 'garcom').length;
+  const somQueRepete: SomDoAviso | null = garcons ? 'garcom' : fixos.some((a) => a.tipo === 'conta') ? 'conta' : fixos.length ? 'pedido' : null;
   useEffect(() => {
-    if (!fixos.length) return;
-    const t = setInterval(() => somLigado() && tocarAviso(), REPETIR_MS);
+    if (!somQueRepete) return;
+    const t = setInterval(() => somLigado() && tocarAviso(somQueRepete), REPETIR_MS);
     return () => clearInterval(t);
-  }, [fixos.length]);
+  }, [somQueRepete]);
 
   const vi = (id: string) => {
     marcarVisto(id);

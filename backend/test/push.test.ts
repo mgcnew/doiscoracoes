@@ -4,7 +4,7 @@ import type { Ator } from '../src/acesso/permissoes.ts';
 import { criarPedidoDoCardapio, definirHorarios } from '../src/cardapio/cardapio.ts';
 import { criarCategoria, criarProduto, criarTamanho } from '../src/catalogo/catalogo.ts';
 import { createDb } from '../src/db/index.ts';
-import { definirEnviadorPush, enviarAvisoEquipe, enviarTeste, inscrever } from '../src/integracoes/push.ts';
+import { definirEnviadorPush, enviarAvisoEquipe, enviarTeste, inscrever, montarAviso } from '../src/integracoes/push.ts';
 import { criarPedido, mudarEtapa } from '../src/pedidos/pedidos.ts';
 import { limparBanco, testDatabaseUrl } from './db.ts';
 
@@ -82,5 +82,16 @@ describe('notificações do celular (AVI-001 g)', () => {
   it('sem as chaves VAPID, nada é enviado', async () => {
     definirEnviadorPush(null);
     expect(await enviarAvisoEquipe(db, { tipo: 'chamado', mesa: 3, chamado: 'garcom' })).toBe(0);
+  });
+});
+
+describe('cada tipo de aviso com o seu som e vibração (AVI-003)', () => {
+  it('pedido novo, conta, garçom e pronto saem marcados', () => {
+    expect(montarAviso({ tipo: 'pedido_novo', numero: 1, onde: 'Delivery', cliente: null }).n.som).toBe('pedido');
+    expect(montarAviso({ tipo: 'pedido_qr', mesa: 5, numero: 2 }).n.som).toBe('pedido');
+    expect(montarAviso({ tipo: 'conta', mesa: 5, total: 7690, pedido: 3 }).n.som).toBe('conta');
+    expect(montarAviso({ tipo: 'chamado', mesa: 5, chamado: 'conta' }).n.som).toBe('conta');
+    expect(montarAviso({ tipo: 'chamado', mesa: 5, chamado: 'garcom' }).n.som).toBe('garcom');
+    expect(montarAviso({ tipo: 'pronto', numero: 4, canal: 'balcao', mesa: null, criadoPor: null, itens: 'Pizza' }).n.som).toBe('pronto');
   });
 });

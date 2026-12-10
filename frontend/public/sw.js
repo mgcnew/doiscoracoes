@@ -3,6 +3,14 @@
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
+// AVI-003: com o celular bloqueado o som é o do aparelho; cada tipo de aviso vibra de um jeito.
+const VIBRACAO = {
+  pedido: [200, 100, 200],
+  conta: [80, 60, 80, 60, 320],
+  garcom: [400, 150, 400, 150, 400],
+  pronto: [160],
+};
+
 self.addEventListener('push', (e) => {
   let d = {};
   try {
@@ -18,7 +26,7 @@ self.addEventListener('push', (e) => {
       requireInteraction: Boolean(d.fixo),
       icon: '/icone-192.png',
       badge: '/icone-192.png',
-      vibrate: [200, 100, 200],
+      vibrate: VIBRACAO[d.som] || VIBRACAO.pedido,
       data: { url: d.url || '/' },
     }),
   );

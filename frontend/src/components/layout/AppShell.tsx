@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Avatar, EscolherFoto, Icon, IconButton, Modal, Tooltip } from "@/components/ui";
 import { BOTTOM_TABS } from "@/domain/access";
-import { moduloDoCaminho, podeVer } from "@/domain/user";
+import { moduloDoCaminho, podeVer, tem } from "@/domain/user";
 import { useUser, useSession } from "@/app/session";
 import { services } from "@/services";
 import { cx } from "@/lib/cx";
@@ -12,6 +12,7 @@ import { AlertsDialog } from "./AlertsDialog";
 import { Atalhos } from "./Atalhos";
 import { AvisosDasMesas } from "./AvisosDasMesas";
 import { NotificacoesDoAparelho } from "./NotificacoesDoAparelho";
+import { SonsDosAvisos } from "./SonsDosAvisos";
 import { useMenuRecolhido } from "./useMenuRecolhido";
 import { useScrollFades } from "@/hooks/useScrollFades";
 import { useTitulo } from "@/hooks/useTitulo";
@@ -500,6 +501,7 @@ export function AppShell() {
           </p>
         )}
         <NotificacoesDoAparelho />
+        {(tem(user, 'ped_criar') || tem(user, 'cx_proprio')) && <SonsDosAvisos />}
         <button
           type="button"
           onClick={() => {

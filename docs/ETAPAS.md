@@ -88,6 +88,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 10/12/2026 | 13 | Número da pizza em tudo e borda padrão (CAR-006); cardápio noturno subido na VPS pela lista do proprietário: 56 salgadas, 9 doces e 5 bordas (Catupiry já marcada nas salgadas), pizzas de teste desativadas. Script `backend/src/cli/cardapio-noturno.ts`, que pode rodar de novo sem duplicar |
 | 10/12/2026 | 13 | Novo pedido em lista (uma linha por sabor, tamanhos como botões, abas pelas categorias reais); busca na página de Produtos, na linha dos botões; fotos com dica da proporção, colar e por link (FOT-002) |
 | 10/12/2026 | 13 | Tela de entrada dividida e leve (apresentação com a ilustração do balcão e o caminho do pedido animado); limpar e lembrar mais tarde nos avisos do sino, por pessoa (AVI-002) |
+| 10/12/2026 | 13 | Som diferente para pedido novo, conta, chamado do garçom e pizza pronta; vibração por tipo no celular bloqueado; "Sons dos avisos" no menu da pessoa (AVI-003) |
 
 ## Pendências deixadas pelas etapas
 
