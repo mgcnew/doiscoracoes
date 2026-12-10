@@ -1,5 +1,5 @@
 import type { PainelService } from '../contracts/painel';
-import type { Alert, BarKind, LiveOrder, PainelData, PeriodKey, SalesPeriod } from '@/domain/painel';
+import type { Alert, AvisoOculto, BarKind, LiveOrder, PainelData, PeriodKey, SalesPeriod } from '@/domain/painel';
 import { api } from './client';
 
 /** Como o backend devolve (`backend/src/relatorios`). Valores em centavos. */
@@ -34,7 +34,8 @@ interface PainelApi {
     entregas: { naRua: number; entregadores: number };
   };
   emAndamento: Array<{ numero: number; onde: string; quem: string; itens: string; valor: number | null; etapa: string; desde: string }>;
-  alertas: Array<{ tipo: string; titulo: string; texto: string; para: string }>;
+  alertas: Array<{ tipo: string; titulo: string; texto: string; para: string; itens?: string[] }>;
+  ocultos?: AvisoOculto[];
   financeiro: null | {
     periodo: PeriodoApi;
     contas: { vencidas: ContaApi[]; proximas: ContaApi[]; total: number; ate: string };
@@ -148,7 +149,8 @@ async function carregar(): Promise<PainelData> {
       const e = ETAPA[o.etapa] ?? { texto: o.etapa, tone: 'neutral' as const };
       return { id: String(o.numero), numero: `#${o.numero}`, tipo: o.onde, quem: o.quem, itens: o.itens, valor: reais(o.valor ?? 0), situacao: e.texto, tempo: `há ${min} min`, tempoCurto: `${min} min`, tone: e.tone };
     }),
-    alerts: base.alertas.map((x) => ({ title: x.titulo, text: x.texto, textShort: x.texto, action: 'Ver', to: x.para, ...(ALERTA[x.tipo] ?? { icon: 'alerta', tone: 'warning' }) })),
+    ocultos: base.ocultos ?? [],
+    alerts: base.alertas.map((x) => ({ tipo: x.tipo, itens: x.itens ?? [], title: x.titulo, text: x.texto, textShort: x.texto, action: 'Ver', to: x.para, ...(ALERTA[x.tipo] ?? { icon: 'alerta', tone: 'warning' }) })),
     bills: {
       ate: f ? ddmm(f.contas.ate) : '',
       ateCurto: f ? ddmm(f.contas.ate) : '',
@@ -185,5 +187,8 @@ export const httpPainel: PainelService = {
     const conta = contas.find((c) => c.recebePix) ?? contas[0];
     if (!conta) throw new Error('Cadastre uma conta em Financeiro, Contas bancárias.');
     await api('POST', `/financeiro/contas-financeiras/${conta.id}/saldo-informado`, { valor: Math.round(valor * 100) });
+  },
+  async ocultarAvisos(e) {
+    return (await api<{ ocultos: AvisoOculto[] }>('PUT', '/avisos/ocultos', { avisos: e.avisos ?? [], mostrar: e.mostrar ?? [] })).ocultos;
   },
 };

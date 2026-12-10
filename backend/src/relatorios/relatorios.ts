@@ -11,6 +11,7 @@ import { recebiveis } from '../financeiro/maquininha.ts';
 import { disponivelParaRepasse } from '../financeiro/repasses.ts';
 import { situacaoDaValidade } from '../compras/compras.ts';
 import { parametro, pedidosEmAndamento } from '../pedidos/pedidos.ts';
+import { avisosOcultos } from './avisosOcultos.ts';
 import { inicioDoDia, maisVendidos, recebimentosEntre, resumir, somarDias, vendasEntre, type Venda } from './vendas.ts';
 
 const veFinanceiro = (ator: Ator) => pode(ator, 'fin_ver');
@@ -137,7 +138,7 @@ export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePerio
     db
       .selectFrom('item_estoque as i')
       .leftJoin('movimento_estoque as m', 'm.item_id', 'i.id')
-      .select(['i.nome', 'i.minimo_mil', 'i.validade', sql<number>`coalesce(sum(m.quantidade_mil), 0)::int`.as('saldo')])
+      .select(['i.id', 'i.nome', 'i.minimo_mil', 'i.validade', sql<number>`coalesce(sum(m.quantidade_mil), 0)::int`.as('saldo')])
       .where('i.ativo', '=', true)
       .groupBy('i.id')
       .execute(),
@@ -145,9 +146,10 @@ export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePerio
   ]);
   const ativos = emAndamento.filter((p) => ['aguardando', 'preparo', 'pronto', 'entrega'].includes(p.etapa));
   const abaixo = baixoEstoque.filter((i) => i.minimo_mil > 0 && i.saldo < i.minimo_mil);
-  const alertas: Array<{ tipo: string; titulo: string; texto: string; para: string }> = [];
+  /** AVI-002: `itens` diz o que há no aviso; limpo, ele só volta quando entrar um item novo. */
+  const alertas: Array<{ tipo: string; titulo: string; texto: string; para: string; itens: string[] }> = [];
   const aguardando = ativos.filter((p) => p.etapa === 'aguardando');
-  if (aguardando.length) alertas.push({ tipo: 'pedidos', titulo: `${aguardando.length} ${aguardando.length === 1 ? 'pedido espera' : 'pedidos esperam'} confirmação`, texto: 'Do cardápio digital.', para: '/pedidos' });
+  if (aguardando.length) alertas.push({ tipo: 'pedidos', titulo: `${aguardando.length} ${aguardando.length === 1 ? 'pedido espera' : 'pedidos esperam'} confirmação`, texto: 'Do cardápio digital.', para: '/pedidos', itens: aguardando.map((p) => String(p.numero)) });
   // FIN-024: aviso de validade, sem bloquear a venda (decisão de 03/12/2026).
   const validade = baixoEstoque.map((i) => ({ ...i, situacao: situacaoDaValidade(i.validade, horaLocal(instante).data, avisoDias) })).filter((i) => i.situacao === 'perto' || i.situacao === 'vencida');
   if (validade.length) {
@@ -157,9 +159,10 @@ export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePerio
       titulo: vencidos ? `${vencidos} ${vencidos === 1 ? 'item vencido' : 'itens vencidos'} no estoque` : `${validade.length} ${validade.length === 1 ? 'item vence' : 'itens vencem'} em breve`,
       texto: validade.slice(0, 3).map((i) => i.nome).join(', '),
       para: '/estoque',
+      itens: validade.map((i) => `${i.id}:${i.situacao}`),
     });
   }
-  if (abaixo.length) alertas.push({ tipo: 'estoque', titulo: `${abaixo.length} ${abaixo.length === 1 ? 'item abaixo' : 'itens abaixo'} do mínimo`, texto: abaixo.slice(0, 3).map((i) => i.nome).join(', '), para: '/estoque' });
+  if (abaixo.length) alertas.push({ tipo: 'estoque', titulo: `${abaixo.length} ${abaixo.length === 1 ? 'item abaixo' : 'itens abaixo'} do mínimo`, texto: abaixo.slice(0, 3).map((i) => i.nome).join(', '), para: '/estoque', itens: abaixo.map((i) => i.id) });
 
   const operacional = {
     agora: {
@@ -179,6 +182,7 @@ export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePerio
       desde: p.preparoEm ?? p.criadoEm,
     })),
     alertas,
+    ocultos: await avisosOcultos(db, ator.id, instante),
   };
   if (!veFinanceiro(ator)) return { ...operacional, financeiro: null };
 
@@ -224,11 +228,11 @@ export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePerio
     .map((c) => c.ultimoInformado)
     .filter((x): x is NonNullable<typeof x> => !!x)
     .sort((a, b) => b.em.getTime() - a.em.getTime())[0];
-  if (vencidas.length) alertas.push({ tipo: 'contas', titulo: `${vencidas.length} ${vencidas.length === 1 ? 'conta vencida' : 'contas vencidas'}`, texto: vencidas.slice(0, 2).map((c) => c.fornecedor).join(', '), para: '/financeiro' });
-  if (difCaixa.length) alertas.push({ tipo: 'caixa', titulo: `${difCaixa.length} ${difCaixa.length === 1 ? 'fechamento de caixa' : 'fechamentos de caixa'} com diferença`, texto: 'Esperando a sua ciência.', para: '/caixa' });
+  if (vencidas.length) alertas.push({ tipo: 'contas', titulo: `${vencidas.length} ${vencidas.length === 1 ? 'conta vencida' : 'contas vencidas'}`, texto: vencidas.slice(0, 2).map((c) => c.fornecedor).join(', '), para: '/financeiro', itens: vencidas.map((c) => c.id) });
+  if (difCaixa.length) alertas.push({ tipo: 'caixa', titulo: `${difCaixa.length} ${difCaixa.length === 1 ? 'fechamento de caixa' : 'fechamentos de caixa'} com diferença`, texto: 'Esperando a sua ciência.', para: '/caixa', itens: difCaixa.map((t) => t.id) });
   const atrasados = receb2.filter((x) => x.atrasado);
-  if (atrasados.length) alertas.push({ tipo: 'maquininha', titulo: 'Repasse da maquininha atrasado', texto: `${atrasados.length} ${atrasados.length === 1 ? 'venda' : 'vendas'} passaram do prazo.`, para: '/financeiro' });
-  if (devem.v > 0) alertas.push({ tipo: 'entregadores', titulo: 'Entregadores com valor a devolver', texto: `${(devem.v / 100).toFixed(2).replace('.', ',')} ainda com eles.`, para: '/entregas' });
+  if (atrasados.length) alertas.push({ tipo: 'maquininha', titulo: 'Repasse da maquininha atrasado', texto: `${atrasados.length} ${atrasados.length === 1 ? 'venda' : 'vendas'} passaram do prazo.`, para: '/financeiro', itens: atrasados.map((x) => x.id) });
+  if (devem.v > 0) alertas.push({ tipo: 'entregadores', titulo: 'Entregadores com valor a devolver', texto: `${(devem.v / 100).toFixed(2).replace('.', ',')} ainda com eles.`, para: '/entregas', itens: [`valor:${devem.v}`] });
 
   return {
     ...operacional,

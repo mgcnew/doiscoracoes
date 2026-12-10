@@ -105,10 +105,10 @@ export const PAINEL: PainelData = {
     { id: '1047', numero: '#1047', tipo: 'Delivery', quem: 'Ana Paula S., Rua das Acácias, 214', itens: '2 pizzas G, Guaraná 2 L', valor: 126.0, situacao: 'Em entrega', tempo: 'com Marcos desde 20h22', tempoCurto: 'desde 20h22', tone: 'neutral' },
   ],
   alerts: [
-    { title: 'Conta vencida', text: 'Gás Fácil Distribuidora, R$ 640,00. Venceu quinta, 26/11.', textShort: 'Gás Fácil, R$ 640,00, desde 26/11', action: 'Ver conta', to: '/financeiro/contas', icon: 'alerta', tone: 'danger' },
-    { title: 'Estoque baixo', text: 'Mussarela 3,200 kg e Coca-Cola 2 L com 6 unidades.', textShort: 'Mussarela e Coca-Cola 2 L', action: 'Ver estoque', to: '/estoque', icon: 'estoque', tone: 'warning' },
-    { title: 'Nota fiscal para conferir', text: 'Compra da Distribuidora Serra Bebidas chegou às 16h12.', textShort: 'Distribuidora Serra Bebidas', action: 'Conferir compra', to: '/compras/nota-fiscal', icon: 'nota', tone: 'info' },
-    { title: 'Caixa da tarde com diferença', text: 'Juliana fechou com R$ 12,00 a menos e registrou justificativa.', textShort: 'Juliana, R$ 12,00 a menos, justificado', action: 'Ver fechamento', to: '/caixa', icon: 'caixa', tone: 'neutral' },
+    { tipo: 'contas', itens: ['gas-facil'], title: 'Conta vencida', text: 'Gás Fácil Distribuidora, R$ 640,00. Venceu quinta, 26/11.', textShort: 'Gás Fácil, R$ 640,00, desde 26/11', action: 'Ver conta', to: '/financeiro/contas', icon: 'alerta', tone: 'danger' },
+    { tipo: 'estoque', itens: ['mussarela', 'coca-2l'], title: 'Estoque baixo', text: 'Mussarela 3,200 kg e Coca-Cola 2 L com 6 unidades.', textShort: 'Mussarela e Coca-Cola 2 L', action: 'Ver estoque', to: '/estoque', icon: 'estoque', tone: 'warning' },
+    { tipo: 'nota', itens: ['nf-serra'], title: 'Nota fiscal para conferir', text: 'Compra da Distribuidora Serra Bebidas chegou às 16h12.', textShort: 'Distribuidora Serra Bebidas', action: 'Conferir compra', to: '/compras/nota-fiscal', icon: 'nota', tone: 'info' },
+    { tipo: 'caixa', itens: ['caixa-tarde'], title: 'Caixa da tarde com diferença', text: 'Juliana fechou com R$ 12,00 a menos e registrou justificativa.', textShort: 'Juliana, R$ 12,00 a menos, justificado', action: 'Ver fechamento', to: '/caixa', icon: 'caixa', tone: 'neutral' },
   ],
   bills: {
     ate: 'quarta, 02/12',

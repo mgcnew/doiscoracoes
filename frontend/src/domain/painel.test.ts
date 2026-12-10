@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { barHeight, faltaCobrir, melhorBarra, recebimentosComPercentual, resultadoGerencial, ticketMedio } from './painel';
+import { avisoEscondido, barHeight, faltaCobrir, melhorBarra, recebimentosComPercentual, resultadoGerencial, ticketMedio } from './painel';
+import type { Alert } from './painel';
 
 describe('regras do painel', () => {
   it('ticket médio', () => {
@@ -43,5 +44,22 @@ describe('contas a pagar do painel', () => {
   it('soma só as contas a vencer, como no design (R$ 9.878,55)', () => {
     // FIN-017, REL-006: as vencidas entram no total.
     expect(totalContas(PAINEL.bills.groups)).toBeCloseTo(9878.55 + 640, 2);
+  });
+});
+
+describe('avisos escondidos no sino (AVI-002)', () => {
+  const conta: Alert = { tipo: 'contas', itens: ['a', 'b'], title: '2 contas vencidas', text: '', textShort: '', action: '', to: '/', icon: 'alerta', tone: 'danger' };
+  const agora = Date.parse('2026-12-10T20:00:00Z');
+  it('limpo some até entrar um item novo; resolvido não faz voltar', () => {
+    const ocultos = [{ tipo: 'contas', itens: ['a', 'b'], ate: null }];
+    expect(avisoEscondido({ ...conta }, ocultos, agora)).toBe(true);
+    expect(avisoEscondido({ ...conta, itens: ['b'] }, ocultos, agora)).toBe(true);
+    expect(avisoEscondido({ ...conta, itens: ['b', 'c'] }, ocultos, agora)).toBe(false);
+    expect(avisoEscondido({ ...conta, tipo: 'estoque' }, ocultos, agora)).toBe(false);
+  });
+  it('adiado volta na hora marcada', () => {
+    const ocultos = [{ tipo: 'contas', itens: ['a', 'b'], ate: '2026-12-10T21:00:00Z' }];
+    expect(avisoEscondido({ ...conta }, ocultos, agora)).toBe(true);
+    expect(avisoEscondido({ ...conta }, ocultos, Date.parse('2026-12-10T21:00:01Z'))).toBe(false);
   });
 });

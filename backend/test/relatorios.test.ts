@@ -10,6 +10,7 @@ import { cancelarItem, cancelarPedido, criarPedido, mudarEtapa } from '../src/pe
 import { janela, painel, relatorioCaixa, relatorioServico, relatorioVendas } from '../src/relatorios/relatorios.ts';
 import { abrirCaixa, fecharCaixa } from '../src/caixa/caixa.ts';
 import { limparBanco, testDatabaseUrl } from './db.ts';
+import { ocultarAvisos } from '../src/relatorios/avisosOcultos.ts';
 
 const db = createDb(testDatabaseUrl());
 afterAll(() => db.destroy());
@@ -156,3 +157,31 @@ describe('outras datas no Início', () => {
     expect(mes.financeiro?.periodo.barras).toHaveLength(5);
   });
 });
+
+describe('limpar e lembrar mais tarde no sino (AVI-002)', () => {
+  it('cada aviso diz seus itens; o escondido vale para a pessoa e o adiado expira', async () => {
+    const agora = new Date('2026-12-02T15:00:00Z');
+    const [conta] = await criarContaPagar(db, dono, { fornecedor: 'Gás Fácil', categoria: 'Gás e energia', valor: 64000, vencimento: '2026-11-20' }, agora);
+    if (!conta) throw new Error('sem conta');
+    const antes = await painel(db, dono, 'hoje', agora);
+    const contas = antes.alertas.find((a) => a.tipo === 'contas');
+    expect(contas?.itens).toEqual([conta.id]);
+    expect(antes.ocultos).toEqual([]);
+
+    await ocultarAvisos(db, dono, { avisos: [{ tipo: 'contas', itens: contas?.itens ?? [], ate: null }] }, agora);
+    expect((await painel(db, dono, 'hoje', agora)).ocultos).toEqual([{ tipo: 'contas', itens: [conta.id], ate: null }]);
+    // De cada pessoa: o gerente continua sem nada escondido.
+    expect((await painel(db, gerente, 'hoje', agora)).ocultos).toEqual([]);
+
+    // Adiado por 1 hora: vale até a hora, depois some da lista e o aviso volta.
+    const umaHora = new Date(agora.getTime() + 3600_000).toISOString();
+    await ocultarAvisos(db, dono, { avisos: [{ tipo: 'caixa', itens: ['x'], ate: umaHora }] }, agora);
+    expect((await painel(db, dono, 'hoje', agora)).ocultos.map((o) => o.tipo).sort()).toEqual(['caixa', 'contas']);
+    expect((await painel(db, dono, 'hoje', new Date(agora.getTime() + 2 * 3600_000))).ocultos.map((o) => o.tipo)).toEqual(['contas']);
+
+    // Mostrar de novo.
+    await ocultarAvisos(db, dono, { mostrar: ['contas', 'caixa'] }, agora);
+    expect((await painel(db, dono, 'hoje', agora)).ocultos).toEqual([]);
+  });
+});
+

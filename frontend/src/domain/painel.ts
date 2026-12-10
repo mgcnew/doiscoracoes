@@ -69,6 +69,9 @@ export interface LiveOrder {
 }
 
 export interface Alert {
+  /** AVI-002: o tipo do aviso (contas, estoque, caixa...) e o que há nele, para limpar e adiar. */
+  tipo?: string;
+  itens?: string[];
   title: string;
   text: string;
   textShort: string;
@@ -122,6 +125,8 @@ export interface PainelData {
   pipeline: PipelineStage[];
   orders: LiveOrder[];
   alerts: Alert[];
+  /** AVI-002: o que esta pessoa limpou ou adiou no sino. */
+  ocultos?: AvisoOculto[];
   bills: { ate: string; ateCurto: string; groups: BillGroup[] };
   projecao: Projection;
   /** REL-004: falso quando a pessoa não tem "Ver financeiro e relatórios". */
@@ -163,3 +168,18 @@ export function melhorBarra(bars: SalesBar[]): SalesBar | undefined {
     .filter((b) => typeof b.value === 'number')
     .reduce<SalesBar | undefined>((a, b) => (a === undefined || (b.value ?? 0) > (a.value ?? 0) ? b : a), undefined);
 }
+
+/** AVI-002: aviso do sino limpo (ate nulo) ou adiado até `ate`. */
+export interface AvisoOculto {
+  tipo: string;
+  itens: string[];
+  ate: string | null;
+}
+
+/** Escondido no sino: limpo ou adiado, e sem item novo desde então. */
+export function avisoEscondido(a: Alert, ocultos: AvisoOculto[] = [], agora = Date.now()): boolean {
+  const o = a.tipo ? ocultos.find((x) => x.tipo === a.tipo) : undefined;
+  if (!o || (o.ate && Date.parse(o.ate) <= agora)) return false;
+  return (a.itens ?? []).every((i) => o.itens.includes(i));
+}
+

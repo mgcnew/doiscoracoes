@@ -1,4 +1,4 @@
-import type { PainelData, PeriodKey, SalesPeriod } from '@/domain/painel';
+import type { AvisoOculto, PainelData, PeriodKey, SalesPeriod } from '@/domain/painel';
 
 /** Painel dos proprietários. Futuro: GET agregado por período, em tempo real. */
 export interface PainelService {
@@ -10,4 +10,6 @@ export interface PainelService {
   getPeriodo(de: string, ate: string): Promise<SalesPeriod>;
   /** Saldo informado manualmente (estimativa; não é o saldo do banco). */
   informarSaldo(valor: number): Promise<void>;
+  /** AVI-002: limpar ou adiar avisos do sino, ou mostrar de novo (tipos em `mostrar`). Devolve os escondidos de agora. */
+  ocultarAvisos(e: { avisos?: AvisoOculto[]; mostrar?: string[] }): Promise<AvisoOculto[]>;
 }

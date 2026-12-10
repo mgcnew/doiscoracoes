@@ -38,6 +38,7 @@ import {
   PERIOD_LABEL,
   type PeriodKey,
   type SalesPeriod,
+  avisoEscondido,
 } from '@/domain/painel';
 import { brl, int, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
@@ -166,7 +167,8 @@ function HeaderBlock({ data, name }: { data: PainelData; name: string }) {
       title={`${data.saudacao}, ${name}`}
       actions={
         <div className="hidden flex-wrap gap-2.5 md:flex">
-          <IconButton icon="sino" label={`Avisos (${data.alerts.length})`} dot onClick={openAlerts} />
+          {/* AVI-002: o número conta só os que a pessoa não limpou nem adiou. */}
+          <IconButton icon="sino" label={`Avisos (${data.alerts.filter((a) => !avisoEscondido(a, data.ocultos)).length})`} dot={data.alerts.some((a) => !avisoEscondido(a, data.ocultos))} onClick={openAlerts} />
           <ButtonLink to="/caixa" variant="quiet" icon="caixa">
             Caixa do turno
           </ButtonLink>

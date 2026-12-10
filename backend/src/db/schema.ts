@@ -796,7 +796,17 @@ export interface FuncionarioDocumentoTable {
   arquivado_por: string | null;
 }
 
+/** AVI-002: aviso do sino limpo (ate nulo) ou adiado pela pessoa. */
+export interface AvisoOcultoTable {
+  pessoa_id: string;
+  tipo: string;
+  itens: ColumnType<string[], string[] | undefined, string[]>;
+  ate: Date | null;
+  criado_em: ColumnType<Date, never, never>;
+}
+
 export interface Database {
+  aviso_oculto: AvisoOcultoTable;
   auditoria: AuditoriaTable;
   pessoa: PessoaTable;
   pessoa_permissao: PessoaPermissaoTable;

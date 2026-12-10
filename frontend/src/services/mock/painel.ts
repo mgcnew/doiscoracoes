@@ -22,4 +22,10 @@ export const mockPainel: PainelService = {
   async informarSaldo(valor) {
     data = { ...data, projecao: { ...data.projecao, saldoInformado: valor, saldoInformadoEm: 'agora' } };
   },
+  /** Demonstração: os avisos escondidos ficam em memória até recarregar. */
+  async ocultarAvisos(e) {
+    const ficam = (data.ocultos ?? []).filter((o) => !(e.mostrar ?? []).includes(o.tipo) && !(e.avisos ?? []).some((a) => a.tipo === o.tipo));
+    data = { ...data, ocultos: [...ficam, ...(e.avisos ?? [])].filter((o) => !o.ate || Date.parse(o.ate) > Date.now()) };
+    return data.ocultos ?? [];
+  },
 };
