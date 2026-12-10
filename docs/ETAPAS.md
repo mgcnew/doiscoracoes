@@ -89,6 +89,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 10/12/2026 | 13 | Novo pedido em lista (uma linha por sabor, tamanhos como botões, abas pelas categorias reais); busca na página de Produtos, na linha dos botões; fotos com dica da proporção, colar e por link (FOT-002) |
 | 10/12/2026 | 13 | Tela de entrada dividida e leve (apresentação com a ilustração do balcão e o caminho do pedido animado); limpar e lembrar mais tarde nos avisos do sino, por pessoa (AVI-002) |
 | 10/12/2026 | 13 | Som diferente para pedido novo, conta, chamado do garçom e pizza pronta; vibração por tipo no celular bloqueado; "Sons dos avisos" no menu da pessoa (AVI-003) |
+| 10/12/2026 | 13 | Pedidos por tamanho de tela: computador com o quadro de quatro colunas (rolagem por coluna); tela média (768 a 1023 px) sempre na tabela; tabela sem rolagem lateral, levando Pagamento, Itens, Etapa e Tempo para baixo de outra coluna quando falta espaço; celular com uma faixa por etapa e os pedidos deslizando para o lado (decisões do proprietário) |
 
 ## Pendências deixadas pelas etapas
 

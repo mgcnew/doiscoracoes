@@ -71,6 +71,10 @@ function PedidosPageConteudo() {
       // Sem armazenamento (janela anônima): vale só até sair da tela.
     }
   };
+  // Tela média (tablet, notebook pequeno): o quadro não cabe em quatro colunas, então é sempre a
+  // tabela. No celular e no computador, a pessoa escolhe (decisão de 10/12/2026).
+  const media = useTelaMedia();
+  const vendo: Visao = media ? 'tabela' : visao;
   // Na tabela, as etapas viram filtro (no quadro, cada uma tem a sua coluna).
   const [etapa, setEtapa] = useState<'todas' | OrderStage>('todas');
   const [ordem, setOrdem] = useState<Ordem>({ campo: 'etapa', crescente: true });
@@ -120,7 +124,7 @@ function PedidosPageConteudo() {
       largo.removeEventListener('change', medir);
       obs.disconnect();
     };
-  }, [visao]);
+  }, [vendo]);
 
   const [voltando, setVoltando] = useState<Order | null>(null);
   const [trocando, setTrocando] = useState<Order | null>(null);
@@ -224,7 +228,7 @@ function PedidosPageConteudo() {
             })}
           </div>
           </FiltroResponsivo>
-          {visao === 'tabela' && (
+          {vendo === 'tabela' && (
             <FiltroResponsivo
               label="Etapa"
               value={etapa}
@@ -253,19 +257,21 @@ function PedidosPageConteudo() {
             </FiltroResponsivo>
           )}
         </div>
-        <Segmented
-          label="Forma de ver os pedidos"
-          value={visao}
-          onChange={trocarVisao}
-          options={[
-            { value: 'quadro', label: 'Quadro' },
-            { value: 'tabela', label: 'Tabela' },
-          ]}
-        />
+        {!media && (
+          <Segmented
+            label="Forma de ver os pedidos"
+            value={visao}
+            onChange={trocarVisao}
+            options={[
+              { value: 'quadro', label: 'Quadro' },
+              { value: 'tabela', label: 'Tabela' },
+            ]}
+          />
+        )}
       </div>
 
-      {/* Quadro: as quatro etapas sempre numa linha a partir do tablet: estreitam até 220 px e, se ainda não couber, o quadro rola para o lado. No celular, uma embaixo da outra. */}
-      {visao === 'tabela' ? (
+      {/* Quadro: no computador, as quatro etapas numa linha, cada coluna rolando por dentro. No celular, uma faixa por etapa, com os pedidos deslizando para o lado. */}
+      {vendo === 'tabela' ? (
         <TabelaPedidos
           pedidos={naTabela}
           ordem={ordem}
@@ -277,7 +283,7 @@ function PedidosPageConteudo() {
         <div
           ref={quadro}
           style={alturaDoQuadro ?? undefined}
-          className="grid items-start gap-3.5 md:grid-cols-2 lg:-mx-1 lg:grid-cols-none lg:auto-cols-[minmax(200px,1fr)] lg:grid-flow-col lg:items-stretch lg:overflow-x-auto lg:px-1 lg:pb-1"
+          className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-5 lg:-mx-1 lg:grid-cols-none lg:grid-flow-col lg:auto-cols-[minmax(200px,1fr)] lg:items-stretch lg:gap-3.5 lg:overflow-x-auto lg:px-1 lg:pb-1"
         >
           {LIVE_STAGES.map((s) => {
             const cards = visible.filter((o) => o.stage === s.id);
@@ -590,7 +596,7 @@ const VARIANTE_NO_QUADRO: Partial<Record<Order['stage'], 'dark' | 'successSoft' 
 
 function ColunaDoQuadro({ titulo, tone, total, children }: { titulo: string; tone: Tone; total: number; children: ReactNode }) {
   return (
-    <section aria-label={titulo} className="flex flex-col gap-3 lg:min-h-0">
+    <section aria-label={titulo} className="flex min-w-0 flex-col gap-3 lg:min-h-0">
       {/* A etapa é uma etiqueta colorida; a coluna não tem fundo, os cartões ficam sobre a página. */}
       <div className="flex flex-none items-center justify-between gap-2 px-0.5">
         <h2 className={cx('m-0 inline-flex items-center gap-2 rounded-full px-3 py-1 text-14 font-semibold', ETIQUETA[tone])}>
@@ -599,8 +605,24 @@ function ColunaDoQuadro({ titulo, tone, total, children }: { titulo: string; ton
         </h2>
         <span className="text-14 font-semibold text-support tabular-nums">{total}</span>
       </div>
-      <div className="no-scrollbar -mx-1 flex min-h-0 flex-1 flex-col gap-3 px-1 pb-1 lg:overflow-y-auto lg:overscroll-contain">{children}</div>
+      {/* Celular: os pedidos da etapa deslizam para o lado, e o próximo aparece pela metade na borda. */}
+      <div className="no-scrollbar flex min-h-0 flex-1 gap-3 max-md:-mx-4 max-md:items-start max-md:snap-x max-md:snap-mandatory max-md:scroll-px-4 max-md:overflow-x-auto max-md:px-4 max-md:pb-1 max-md:[&>*]:w-[86%] max-md:[&>*]:max-w-[340px] max-md:[&>*]:flex-none max-md:[&>*]:snap-start md:-mx-1 md:flex-col md:px-1 md:pb-1 lg:overflow-y-auto lg:overscroll-contain">
+        {children}
+      </div>
     </section>
   );
+}
+
+/** Entre 768 e 1023 px: o quadro não cabe em quatro colunas e a tela fica na tabela. */
+function useTelaMedia() {
+  const consulta = '(min-width: 768px) and (max-width: 1023.98px)';
+  const [media, setMedia] = useState(() => typeof window !== 'undefined' && window.matchMedia(consulta).matches);
+  useEffect(() => {
+    const m = window.matchMedia(consulta);
+    const mudar = () => setMedia(m.matches);
+    m.addEventListener('change', mudar);
+    return () => m.removeEventListener('change', mudar);
+  }, []);
+  return media;
 }
 

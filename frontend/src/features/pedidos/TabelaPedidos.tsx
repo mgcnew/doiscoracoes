@@ -41,10 +41,10 @@ interface Acoes {
  */
 export function TabelaPedidos({ pedidos, ordem, onOrdem, vazio, acoes }: { pedidos: Order[]; ordem: Ordem; onOrdem: (o: Ordem) => void; vazio: string; acoes: Acoes }) {
   const lista = ordenar(pedidos, ordem);
-  const cabecalho = (rotulo: string, campo: Ordem['campo'], direita?: boolean) => {
+  const cabecalho = (rotulo: string, campo: Ordem['campo'], direita?: boolean, extra?: string) => {
     const ativo = ordem.campo === campo;
     return (
-      <th scope="col" aria-sort={ativo ? (ordem.crescente ? 'ascending' : 'descending') : 'none'} className={cx('border-b border-line-2 px-2 py-3 text-13 font-semibold text-meta', direita ? 'text-right' : 'text-left')}>
+      <th scope="col" aria-sort={ativo ? (ordem.crescente ? 'ascending' : 'descending') : 'none'} className={cx('border-b border-line-2 px-2 py-3 text-13 font-semibold text-meta', direita ? 'text-right' : 'text-left', extra)}>
         <button
           type="button"
           onClick={() => onOrdem(ativo && campo !== 'etapa' ? { campo, crescente: !ordem.crescente } : { campo, crescente: campo !== 'total' })}
@@ -59,22 +59,24 @@ export function TabelaPedidos({ pedidos, ordem, onOrdem, vazio, acoes }: { pedid
 
   return (
     <>
-      <Card as="section" aria-label="Pedidos em andamento" className="min-w-0 overflow-x-auto px-3 py-1.5 max-md:hidden">
-        <table className="w-full min-w-[940px] border-collapse text-14">
+      {/* Sem rolagem para o lado: conforme a tabela estreita, Pagamento, Itens e Tempo saem da linha e
+          vão para baixo de outra coluna (decisão de 10/12/2026). A rolagem fica só para o caso extremo. */}
+      <Card as="section" aria-label="Pedidos em andamento" className="@container min-w-0 overflow-x-auto px-3 py-1.5 max-md:hidden">
+        <table className="w-full min-w-[520px] border-collapse text-14">
           <thead>
             <tr>
               <th scope="col" className="border-b border-line-2 px-2 py-3 text-left text-13 font-semibold text-meta">
                 Pedido
               </th>
-              {cabecalho('Etapa', 'etapa')}
+              {cabecalho('Etapa', 'etapa', false, '@max-[760px]:hidden')}
               <th scope="col" className="border-b border-line-2 px-2 py-3 text-left text-13 font-semibold whitespace-nowrap text-meta">
                 Onde e quem
               </th>
-              <th scope="col" className="border-b border-line-2 px-2 py-3 text-left text-13 font-semibold text-meta">
+              <th scope="col" className="border-b border-line-2 px-2 py-3 text-left text-13 font-semibold text-meta @max-[780px]:hidden">
                 Itens
               </th>
-              {cabecalho('Tempo', 'tempo')}
-              <th scope="col" className="border-b border-line-2 px-2 py-3 text-left text-13 font-semibold text-meta">
+              {cabecalho('Tempo', 'tempo', false, '@max-[640px]:hidden')}
+              <th scope="col" className="border-b border-line-2 px-2 py-3 text-left text-13 font-semibold text-meta @max-[940px]:hidden">
                 Pagamento
               </th>
               {cabecalho('Total', 'total', true)}
@@ -130,7 +132,8 @@ function AcaoPrincipal({ o, acoes }: { o: Order; acoes: Acoes }) {
   const step = nextStep(o);
   const extras = extrasDoPedido(o, step, { onAlterar: acoes.onAlterar?.(o), onCancel: acoes.onCancel?.(o), onVoltou: acoes.onVoltou?.(o), onTrocar: acoes.onTrocar?.(o) });
   return (
-    <span className="flex items-center justify-end gap-1.5">
+    // Tabela estreita: os botões quebram em duas linhas em vez de empurrar a tabela para o lado.
+    <span className="flex flex-wrap items-center justify-end gap-1.5 @max-[760px]:max-w-[220px]">
       {o.stage === 'aguardando' && (
         <Button size="sm" variant="danger" onClick={() => acoes.onRefuse(o)}>
           Recusar
@@ -152,26 +155,39 @@ function Linha({ o, acoes }: { o: Order; acoes: Acoes }) {
       <td className="border-b border-line-3 px-2 py-2.5 align-middle">
         <strong className="font-bold">#{o.id}</strong>
         {o.alterado && <span className="ml-1.5 rounded-full bg-warn-bg px-2 py-0.5 text-12 font-bold text-warn-ink">Alterado</span>}
+        {/* Sem as colunas Etapa e Tempo: vêm embaixo do número. */}
+        <span className="mt-0.5 block text-13 @min-[760px]:hidden">
+          <Etapa o={o} />
+        </span>
+        <span className="mt-0.5 block text-13 @min-[640px]:hidden">
+          <Tempo o={o} />
+        </span>
       </td>
-      <td className="border-b border-line-3 px-2 py-2.5">
+      <td className="border-b border-line-3 px-2 py-2.5 @max-[760px]:hidden">
         <Etapa o={o} />
       </td>
       <td className="min-w-[150px] border-b border-line-3 px-2 py-2.5">
         <span className="flex flex-col gap-0.5">
           <span className={cx('self-start rounded-full px-2 py-0.5 text-12 font-bold', TYPE_TAG[o.tipo])}>{o.onde}</span>
           <span className="text-13 text-support">{o.quem}</span>
+          {/* Sem a coluna Itens: o resumo vem embaixo de quem pediu. */}
+          <span className="line-clamp-2 text-13 text-body @min-[780px]:hidden">{resumoDosItens(o)}</span>
         </span>
       </td>
-      <td className="max-w-[200px] min-w-[140px] border-b border-line-3 px-2 py-2.5">
+      <td className="max-w-[200px] min-w-[140px] border-b border-line-3 px-2 py-2.5 @max-[780px]:hidden">
         <span className="block truncate" title={resumoDosItens(o)}>
           {resumoDosItens(o)}
         </span>
       </td>
-      <td className="border-b border-line-3 px-2 py-2.5">
+      <td className="border-b border-line-3 px-2 py-2.5 @max-[640px]:hidden">
         <Tempo o={o} />
       </td>
-      <td className="max-w-[170px] min-w-[130px] border-b border-line-3 px-2 py-2.5 text-13 text-support">{o.pag}</td>
-      <td className="border-b border-line-3 px-2 py-2.5 text-right font-bold whitespace-nowrap">{brl(o.total)}</td>
+      <td className="max-w-[170px] min-w-[130px] border-b border-line-3 px-2 py-2.5 text-13 text-support @max-[940px]:hidden">{o.pag}</td>
+      <td className="border-b border-line-3 px-2 py-2.5 text-right whitespace-nowrap">
+        <strong className="font-bold">{brl(o.total)}</strong>
+        {/* Sem a coluna Pagamento: a forma vem embaixo do total. */}
+        <span className="block max-w-[160px] text-12 font-normal whitespace-normal text-support @min-[940px]:hidden">{o.pag}</span>
+      </td>
       <td className={cx('sticky right-0 border-b border-line-3 px-2 py-2.5 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]', o.stage === 'aguardando' ? 'bg-[#FDF6E9]' : 'bg-surface group-hover:bg-[#FBF9F8]')}>
         <AcaoPrincipal o={o} acoes={acoes} />
       </td>
