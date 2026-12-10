@@ -17,7 +17,9 @@ import {
   definirDisponivel,
   definirPrecos,
   montarCatalogo,
+  alterarProduto,
 } from '../src/catalogo/catalogo.ts';
+import { alterarComplemento } from '../src/catalogo/estrutura.ts';
 import { createDb } from '../src/db/index.ts';
 import { criarPedido } from '../src/pedidos/pedidos.ts';
 import { acessoTeste, limparBanco, testDatabaseUrl } from './db.ts';
@@ -125,6 +127,46 @@ describe('preço de um item (seção 5.1)', () => {
   it('produto desligado no cardápio não entra em canal nenhum (C-Q11)', async () => {
     await definirDisponivel(db, dono, ids.calabresa, false);
     await expect(calcularItem(db, { canal: 'salao', sabores: [ids.calabresa], tamanhoId: ids.m }, noite)).rejects.toMatchObject({ code: 'indisponivel' });
+  });
+});
+
+describe('número da pizza e borda padrão (CAR-006)', () => {
+  it('ordena pelo número, mostra "19 · Calabresa" no pedido e recusa número repetido', async () => {
+    await alterarProduto(db, dono, ids.calabresa, { numero: 19 });
+    await alterarProduto(db, dono, ids.mussarela, { numero: 1 });
+    const cat = await montarCatalogo(db, { canal: 'salao', instante: noite });
+    expect(cat.categorias.find((c) => c.id === ids.pizzas)?.produtos.map((p) => [p.numero, p.nome])).toEqual([
+      [1, 'Mussarela'],
+      [19, 'Calabresa'],
+    ]);
+    const item = await calcularItem(db, { canal: 'salao', sabores: [ids.calabresa, ids.mussarela], tamanhoId: ids.g }, noite);
+    expect(item.descricao).toBe('meio 19 · Calabresa e meio 01 · Mussarela, Grande');
+    await expect(alterarProduto(db, dono, ids.mussarela, { numero: 19 })).rejects.toMatchObject({ code: 'numero_em_uso', message: 'O número 19 já é de Calabresa' });
+    await expect(criarProduto(db, dono, { categoriaId: ids.pizzas, nome: 'Atum', tipo: 'pizza', numero: 1, precos: [{ tamanhoId: ids.g, centavos: 5000 }] })).rejects.toMatchObject({
+      code: 'numero_em_uso',
+    });
+    // Desativado libera o número.
+    await db.updateTable('produto').set({ ativo: false }).where('id', '=', ids.calabresa).execute();
+    await expect(alterarProduto(db, dono, ids.mussarela, { numero: 19 })).resolves.toBeTruthy();
+  });
+
+  it('borda padrão vem no catálogo; bordas na ordem em que foram cadastradas; adicional não pode ser padrão', async () => {
+    const cheddar = await criarComplemento(db, dono, { tipo: 'borda', nome: 'Cheddar', categorias: [ids.pizzas], precos: [{ tamanhoId: null, centavos: 700 }] });
+    const abacaxi = await criarComplemento(db, dono, { tipo: 'borda', nome: 'Abacaxi', padrao: true, categorias: [ids.pizzas], precos: [{ tamanhoId: null, centavos: 0 }] });
+    const cat = await montarCatalogo(db, { canal: 'salao', instante: noite });
+    expect(cat.complementos.filter((c) => c.tipo === 'borda').map((c) => [c.nome, c.padrao])).toEqual([
+      ['Catupiry', false],
+      ['Cheddar', false],
+      ['Abacaxi', true],
+    ]);
+    expect(cheddar.id).toBeTruthy();
+    await expect(criarComplemento(db, dono, { tipo: 'adicional', nome: 'Ovo', padrao: true, categorias: [ids.pizzas], precos: [{ tamanhoId: null, centavos: 300 }] })).rejects.toThrow();
+    await expect(alterarComplemento(db, dono, ids.bacon, { nome: 'Bacon', ativo: true, padrao: true, categorias: [ids.pizzas], precos: [{ tamanhoId: null, centavos: 600 }] })).rejects.toMatchObject({
+      code: 'padrao_so_borda',
+    });
+    await alterarComplemento(db, dono, abacaxi.id, { nome: 'Abacaxi', ativo: true, padrao: false, categorias: [ids.pizzas], precos: [{ tamanhoId: null, centavos: 0 }] });
+    const depois = await montarCatalogo(db, { canal: 'salao', instante: noite });
+    expect(depois.complementos.find((c) => c.id === abacaxi.id)?.padrao).toBe(false);
   });
 });
 

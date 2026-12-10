@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Checkbox, ComboField, Modal, Segmented, SelectField, Stepper, TextField } from '@/components/ui';
-import { precoDoComplemento, type Canal, type Catalogo, type ItemMontado, type Produto } from '@/domain/produtos';
+import { bordaPadrao, precoDoComplemento, type Canal, type Catalogo, type ItemMontado, type Produto } from '@/domain/produtos';
 import { services } from '@/services';
 import { brlCentavos } from '@/lib/format';
 import { chaveDeBusca } from '@/lib/busca';
@@ -55,6 +55,12 @@ export function MontarItem({
   const categoria = pizzas.find((p) => p.id === sabor1)?.categoriaId;
   const complementos = (catalogo.complementos ?? []).filter((c) => c.disponivel && categoria && c.categorias.includes(categoria) && precoDoComplemento(c, tamanhoId) !== null);
   const bordas = complementos.filter((c) => c.tipo === 'borda');
+  // CAR-006: ao escolher o sabor de outra categoria, a borda padrão dela (Catupiry nas salgadas) já vem marcada.
+  const [categoriaVista, setCategoriaVista] = useState<string | null | undefined>(null);
+  if (categoria !== categoriaVista) {
+    setCategoriaVista(categoria);
+    setBorda(bordaPadrao(catalogo.complementos, categoria)?.id ?? '');
+  }
   const extras = complementos.filter((c) => c.tipo === 'adicional');
 
   const sabores = meio && sabor2 ? [sabor1, sabor2] : [sabor1];
@@ -147,7 +153,7 @@ export function MontarItem({
             label="Borda"
             value={borda}
             onChange={(e) => setBorda(e.target.value)}
-            options={[{ value: '', label: 'Sem borda' }, ...bordas.map((b) => ({ value: b.id, label: `${b.nome} · ${brlCentavos(precoDoComplemento(b, tamanhoId) ?? 0)}` }))]}
+            options={[{ value: '', label: 'Sem borda' }, ...bordas.map((b) => ({ value: b.id, label: `${b.nome} · ${precoDoComplemento(b, tamanhoId) ? brlCentavos(precoDoComplemento(b, tamanhoId) ?? 0) : 'inclusa'}` }))]}
           />
         )}
         {extras.length > 0 && (

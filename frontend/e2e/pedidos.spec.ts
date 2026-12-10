@@ -1,4 +1,17 @@
+import type { Page } from '@playwright/test';
 import { test, expect, entrarComo, escolher } from './fixtures';
+
+/**
+ * FID-002: no simulado a Luciana já tem álbum, e a primeira visita comemora o adesivo mais
+ * novo; o teste confere a comemoração e segue para o cardápio.
+ */
+async function abrirCardapio(page: Page) {
+  await page.goto('/cardapio');
+  const comemoracao = page.getByRole('dialog', { name: 'Adesivo novo!' });
+  await expect(comemoracao).toContainText('Azeitona sapeca entrou no seu álbum.');
+  await comemoracao.getByRole('button', { name: 'Continuar' }).click();
+  await expect(comemoracao).toBeHidden();
+}
 
 test.describe('pedidos', () => {
   test('recusar com motivo leva o pedido ao histórico', async ({ page }) => {
@@ -108,7 +121,7 @@ test.describe('pedidos', () => {
   });
 
   test('cardápio do cliente: faz o pedido com o endereço e o telefone do design', async ({ page }) => {
-    await page.goto('/cardapio');
+    await abrirCardapio(page);
     await expect(page.getByText('R$ 54,90').first()).toBeVisible();
     await page.getByRole('button', { name: /Ver carrinho/ }).click();
     await expect(page.getByText('Rua Tiradentes, 1.120')).toBeVisible();
@@ -118,7 +131,7 @@ test.describe('pedidos', () => {
   });
 
   test('cardápio do cliente: monta a pizza meio a meio com borda, adicional e observação, e altera no carrinho', async ({ page }) => {
-    await page.goto('/cardapio');
+    await abrirCardapio(page);
     await page.getByRole('button', { name: 'Escolher o tamanho de Calabresa' }).click();
     const painel = page.getByRole('dialog');
     await painel.getByRole('button', { name: 'Adicionar' }).click();
@@ -126,9 +139,8 @@ test.describe('pedidos', () => {
     await painel.locator('label').filter({ hasText: /^Tradicional/ }).click();
     await painel.getByRole('button', { name: 'Meio a meio' }).click();
     await painel.locator('label').filter({ hasText: /^Portuguesa/ }).click();
-    // CAR-004: borda e adicionais por busca, com sugestões.
-    await painel.getByRole('combobox', { name: 'Borda' }).click();
-    await painel.getByRole('option', { name: /Borda de catupiry/ }).click();
+    // CAR-006: a borda padrão já vem marcada. CAR-004: adicionais por busca, com sugestões.
+    await expect(painel.getByRole('list', { name: 'Borda escolhidos' })).toContainText('Borda de catupiry');
     await painel.getByRole('combobox', { name: 'Adicionais' }).fill('bac');
     await painel.getByRole('option', { name: /Bacon/ }).click();
     await expect(painel.getByRole('list', { name: 'Adicionais escolhidos' })).toContainText('Bacon');
@@ -152,7 +164,7 @@ test.describe('pedidos', () => {
   });
 
   test('cardápio do cliente: item de preço único com − e + no cartão', async ({ page }) => {
-    await page.goto('/cardapio');
+    await abrirCardapio(page);
     await page.getByRole('button', { name: 'Bebidas', exact: true }).click();
     await page.getByRole('button', { name: 'Mais um Coca-Cola 2 L' }).click();
     await page.getByRole('button', { name: 'Um a menos de Coca-Cola 2 L' }).click();
@@ -162,7 +174,7 @@ test.describe('pedidos', () => {
   });
 
   test('cardápio do cliente: mais pedidos, favoritos e o pedido em Pedidos (CAR-004)', async ({ page }) => {
-    await page.goto('/cardapio');
+    await abrirCardapio(page);
     const mais = page.getByRole('region', { name: 'Mais pedidos' });
     await expect(mais.getByRole('listitem')).toHaveCount(5);
     await expect(mais.getByRole('listitem').first()).toContainText('Calabresa');
@@ -184,7 +196,7 @@ test.describe('pedidos', () => {
   });
 
   test('cardápio do cliente: busca em todo o cardápio, sem acento (CAR-004)', async ({ page }) => {
-    await page.goto('/cardapio');
+    await abrirCardapio(page);
     const busca = page.getByRole('searchbox', { name: 'Buscar no cardápio' });
     await busca.fill('catupiri');
     await expect(page.getByText('Nada com "catupiri".')).toBeVisible();
@@ -197,19 +209,22 @@ test.describe('pedidos', () => {
   });
 
   test('cardápio do cliente: álbum com selos, adesivos e troféus (FID-001)', async ({ page }) => {
-    await page.goto('/cardapio');
+    await abrirCardapio(page);
     await page.getByRole('navigation', { name: 'Cardápio' }).getByRole('button', { name: 'Álbum' }).click();
     await expect(page.getByRole('heading', { name: 'Álbum de Luciana' })).toBeVisible();
     await expect(page.getByText('selos nos últimos 12 meses')).toBeVisible();
-    await expect(page.getByRole('progressbar', { name: 'Adesivos colecionados' })).toHaveAttribute('aria-valuenow', '6');
+    await expect(page.getByRole('progressbar', { name: 'Adesivos colecionados' })).toHaveAttribute('aria-valuenow', '7');
     await expect(page.getByRole('img', { name: 'Queijo puxa-puxa' })).toBeVisible();
-    await expect(page.getByRole('img', { name: 'Adesivo ainda não encontrado' })).toHaveCount(6);
+    await expect(page.getByRole('img', { name: 'Adesivo ainda não encontrado' })).toHaveCount(17);
+    // FID-002: datas especiais; o Dia do Cliente ganho e o Natal liberado na demonstração.
+    await expect(page.getByRole('img', { name: 'Dia do Cliente' })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Natal' })).toContainText('Liberado até');
     await expect(page.getByRole('listitem').filter({ hasText: 'Fiel da casa' })).toContainText('Conquistado');
     await expect(page.getByRole('listitem').filter({ hasText: 'Explorador' })).toContainText('3 de 5');
   });
 
   test('cardápio do cliente: carrossel de promoções leva ao produto ou à categoria (PRM-001)', async ({ page }) => {
-    await page.goto('/cardapio');
+    await abrirCardapio(page);
     const carrossel = page.getByRole('region', { name: 'Promoções' });
     await expect(carrossel.getByRole('group')).toHaveCount(2);
     await carrossel.getByRole('button', { name: /Calabresa Tradicional por R\$ 54,90\. Pedir agora/ }).click();

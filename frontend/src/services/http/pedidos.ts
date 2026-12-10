@@ -1,7 +1,7 @@
 import type { PedidosService } from '../contracts/pedidos';
 import type { CatalogoService } from '../contracts/catalogo';
 import { catalogoPlano } from '@/domain/catalogo';
-import type { Catalogo, ItemMontado } from '@/domain/produtos';
+import { comNumeros, type Catalogo, type ItemMontado } from '@/domain/produtos';
 import type { HistoryEntry, Mesa, Order, OrderType } from '@/domain/pedidos';
 import { brlCentavos } from '@/lib/format';
 import { api, tokenStore } from './client';
@@ -395,9 +395,9 @@ export const httpCatalogo: CatalogoService = {
   async getCatalogo() {
     const [c, h] = await Promise.all([api<Catalogo>('GET', '/catalogo?canal=salao'), api<{ agora: { turno: { id: string } | null } }>('GET', '/configuracoes/horarios').catch(() => null)]);
     const turno = h?.agora.turno?.id;
-    return catalogoPlano(c, turno === 'almoco' || turno === 'noite' ? turno : null);
+    return catalogoPlano(comNumeros(c), turno === 'almoco' || turno === 'noite' ? turno : null);
   },
-  completo: () => api<Catalogo>('GET', '/catalogo?canal=salao'),
+  completo: () => api<Catalogo>('GET', '/catalogo?canal=salao').then(comNumeros),
   async preco(canal, item) {
     const r = await api<{ unitario: number; descricao: string }>('POST', '/catalogo/preco', { canal, sabores: item.sabores, tamanhoId: item.tamanhoId, complementos: item.complementos });
     return { unitario: r.unitario, descricao: r.descricao };

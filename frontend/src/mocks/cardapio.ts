@@ -25,7 +25,7 @@ export const MENU: MenuProduct[] = [
 
 /** CAR-003: bordas com preço por tamanho e adicionais de preço único, para as pizzas. */
 export const MENU_COMPLEMENTOS: ComplementoCardapio[] = [
-  { id: 'borda-catupiry', tipo: 'borda', nome: 'Borda de catupiry', categorias: ['pizzas'], precos: [{ tamanhoId: 'broto', preco: 8 }, { tamanhoId: 'tradicional', preco: 12 }] },
+  { id: 'borda-catupiry', tipo: 'borda', nome: 'Borda de catupiry', padrao: true, categorias: ['pizzas'], precos: [{ tamanhoId: 'broto', preco: 8 }, { tamanhoId: 'tradicional', preco: 12 }] },
   { id: 'borda-cheddar', tipo: 'borda', nome: 'Borda de cheddar', categorias: ['pizzas'], precos: [{ tamanhoId: 'broto', preco: 8 }, { tamanhoId: 'tradicional', preco: 12 }] },
   { id: 'bacon', tipo: 'adicional', nome: 'Bacon', categorias: ['pizzas'], precos: [{ tamanhoId: null, preco: 6 }] },
   { id: 'ovo', tipo: 'adicional', nome: 'Ovo', categorias: ['pizzas'], precos: [{ tamanhoId: null, preco: 3 }] },

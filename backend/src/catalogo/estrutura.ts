@@ -41,7 +41,7 @@ export async function estruturaDoCatalogo(db: Kysely<Database>) {
       .orderBy('t.ativo', 'desc')
       .orderBy('t.ordem')
       .execute(),
-    db.selectFrom('complemento').selectAll().orderBy('ativo', 'desc').orderBy('tipo').orderBy('nome').execute(),
+    db.selectFrom('complemento').selectAll().orderBy('ativo', 'desc').orderBy('tipo').orderBy('ordem').orderBy('nome').execute(),
     db.selectFrom('complemento_preco').selectAll().execute(),
     db.selectFrom('complemento_categoria').selectAll().execute(),
   ]);
@@ -54,6 +54,7 @@ export async function estruturaDoCatalogo(db: Kysely<Database>) {
       nome: c.nome,
       ativo: c.ativo,
       disponivel: c.disponivel,
+      padrao: c.padrao,
       precos: precos.filter((p) => p.complemento_id === c.id).map((p) => ({ tamanhoId: p.tamanho_id, centavos: p.preco_centavos })),
       categorias: cats.filter((x) => x.complemento_id === c.id).map((x) => x.categoria_id),
     })),
@@ -114,6 +115,8 @@ export const alteracaoComplementoSchema = z.object({
     .refine((ps) => new Set(ps.map((p) => p.tamanhoId)).size === ps.length, 'Um preço por tamanho'),
   categorias: z.array(z.uuid()).min(1, 'Escolha em quais categorias vale'),
   ativo: z.boolean(),
+  /** CAR-006: só borda; sem valor, fica como está. */
+  padrao: z.boolean().optional(),
 });
 
 /** Borda ou adicional: nome, preços por tamanho, categorias em que vale e se está ativo. Troca tudo de uma vez. */
@@ -124,7 +127,12 @@ export async function alterarComplemento(db: Db, ator: Ator, complementoId: stri
     const antes = await trx.selectFrom('complemento').selectAll().where('id', '=', complementoId).forUpdate().executeTakeFirst();
     if (!antes) throw naoEncontrado('Borda ou adicional');
     const precosAntes = await trx.selectFrom('complemento_preco').selectAll().where('complemento_id', '=', complementoId).execute();
-    await trx.updateTable('complemento').set({ nome: d.nome, ativo: d.ativo }).where('id', '=', complementoId).execute();
+    if (d.padrao && antes.tipo !== 'borda') throw new ErroDeRegra('padrao_so_borda', 'Só borda pode vir marcada');
+    await trx
+      .updateTable('complemento')
+      .set({ nome: d.nome, ativo: d.ativo, ...(d.padrao !== undefined && { padrao: d.padrao }) })
+      .where('id', '=', complementoId)
+      .execute();
     await trx.deleteFrom('complemento_preco').where('complemento_id', '=', complementoId).execute();
     await trx
       .insertInto('complemento_preco')

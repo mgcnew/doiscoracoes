@@ -75,7 +75,7 @@ export const CATALOGO: Catalogo = {
 };
 
 CATALOGO.complementos = [
-  { id: 'catupiry', tipo: 'borda', nome: 'Borda de catupiry', disponivel: true, precos: [{ tamanhoId: 'm', centavos: 800 }, { tamanhoId: 'g', centavos: 1000 }], categorias: ['pizzas'] },
+  { id: 'catupiry', tipo: 'borda', nome: 'Borda de catupiry', disponivel: true, padrao: true, precos: [{ tamanhoId: 'm', centavos: 800 }, { tamanhoId: 'g', centavos: 1000 }], categorias: ['pizzas'] },
   { id: 'cheddar', tipo: 'borda', nome: 'Borda de cheddar', disponivel: true, precos: [{ tamanhoId: 'm', centavos: 800 }, { tamanhoId: 'g', centavos: 1000 }], categorias: ['pizzas'] },
   { id: 'bacon', tipo: 'adicional', nome: 'Bacon', disponivel: true, precos: [{ tamanhoId: null, centavos: 600 }], categorias: ['pizzas'] },
 ];

@@ -111,7 +111,8 @@ export function proximasDatas(instante = new Date()): Fidelidade['datas'] {
   const ano = new Date(hoje * 86_400_000).getUTCFullYear();
   return DATAS.map((id) => {
     for (const a of [ano - 1, ano, ano + 1]) {
-      const d = datasDoAno(a).find((x) => x.id === id)!;
+      const d = datasDoAno(a).find((x) => x.id === id);
+      if (!d) continue;
       const dias = Array.from({ length: d.ate - d.de + 1 }, (_, i) => d.de + i).filter((x) => dataComemorativa(x)?.id === id);
       const de = dias[0] ?? d.de;
       const ate = dias.at(-1) ?? d.ate;

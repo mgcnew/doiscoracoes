@@ -77,7 +77,7 @@ export function EscolherComBusca({
           {selecionadas.map((o) => (
             <li key={o.id} className="flex items-center gap-1 rounded-full bg-wine-50 py-1 pr-1 pl-3 text-14 font-semibold text-wine">
               {o.nome}
-              <span className="font-medium">+ {brl(o.preco)}</span>
+              <span className="font-medium">{o.preco ? `+ ${brl(o.preco)}` : 'Inclusa'}</span>
               <button type="button" aria-label={`Tirar ${o.nome}`} onClick={() => onMudar(escolhidos.filter((x) => x !== o.id))} className="flex size-8 items-center justify-center rounded-full border-0 bg-transparent text-wine hover:bg-white/60">
                 <Icon name="fechar" size={14} />
               </button>
@@ -131,7 +131,7 @@ export function EscolherComBusca({
                   {marcada && <Icon name="ok" size={12} strokeWidth={3} />}
                 </span>
                 <span className="flex-1 font-semibold">{o.nome}</span>
-                <span className="text-14 text-body">+ {brl(o.preco)}</span>
+                <span className="text-14 text-body">{o.preco ? `+ ${brl(o.preco)}` : 'Inclusa'}</span>
               </li>
             );
           })}

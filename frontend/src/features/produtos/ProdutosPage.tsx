@@ -4,7 +4,7 @@ import { Button, ButtonLink, Card, ErrorState, EscolherFoto, FiltroResponsivo, I
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import { TURNO_LABEL, type Catalogo, type PrecoDe, type Produto, type Turno } from '@/domain/produtos';
+import { nomeComNumero, TURNO_LABEL, type Catalogo, type PrecoDe, type Produto, type Turno } from '@/domain/produtos';
 import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { EstruturaCatalogoAba } from './EstruturaCatalogo';
@@ -149,7 +149,7 @@ function Produtos({ inicial, onComplementos }: { inicial: Catalogo; onComplement
               <li key={p.id} className={cx('flex items-center gap-3 border-b border-line-3 py-3 last:border-b-0', !p.disponivel && 'text-meta')}>
                 <Miniatura foto={p.foto} tamanho={52} />
                 <button type="button" onClick={() => setSel({ tipo: 'editar', id: p.id })} className="flex min-w-0 flex-1 flex-col items-start gap-0.5 border-0 bg-transparent p-0 text-left text-ink">
-                  <span className="font-semibold">{p.nome}</span>
+                  <span className="font-semibold">{nomeComNumero(p)}</span>
                   <span className="text-14 text-body tabular-nums">
                     {p.variacoes.map((v) => `${v.tamanho ? `${v.tamanho.nome} ` : ''}${brlCentavos(v.preco)}${p.tipo === 'peso' ? ' o quilo' : ''}`).join(' · ')}
                   </span>
@@ -190,7 +190,7 @@ function Produtos({ inicial, onComplementos }: { inicial: Catalogo; onComplement
                     >
                       <Miniatura foto={p.foto} />
                       <span className="flex flex-col items-start">
-                        <span className="font-semibold">{p.nome}</span>
+                        <span className="font-semibold">{nomeComNumero(p)}</span>
                         {p.descricao && <span className="text-13 text-meta">{p.descricao}</span>}
                       </span>
                     </button>
@@ -300,6 +300,8 @@ function EditPanel({
   const [tipoMexido, setTipoMexido] = useState(!!produto);
   const [nome, setNome] = useState(produto?.nome ?? '');
   const [descricao, setDescricao] = useState(produto?.descricao ?? '');
+  // CAR-006: número no cardápio (01 a 65), único entre os produtos ativos.
+  const [numero, setNumero] = useState(produto?.numero ? String(produto.numero) : '');
   // Um campo por tamanho na pizza; a chave '' é o preço único do item.
   const [precos, setPrecos] = useState<Record<string, string>>(() =>
     Object.fromEntries((produto?.variacoes ?? []).map((v) => [v.tamanho?.id ?? '', brlInput(v.base / 100)])),
@@ -343,6 +345,8 @@ function EditPanel({
     }
     if (lista.length === 0) return setError(tipo === 'pizza' ? (catalogo.tamanhos.length ? 'Ligue pelo menos um tamanho e informe o preço.' : 'Cadastre os tamanhos em Categorias e tamanhos.') : 'Informe o preço.');
     if (turnos.length === 0) return setError('Escolha pelo menos um horário de venda.');
+    const n = numero.trim() ? Number(numero.trim()) : null;
+    if (n !== null && (!Number.isInteger(n) || n < 1 || n > 999)) return setError('Número: use de 1 a 999, ou deixe vazio.');
     const qtd = parseBRL(estoqueQtd);
     if (estoque && estoqueItem && (qtd === null || qtd <= 0)) return setError('Informe quantas unidades do estoque cada venda tira.');
     setError('');
@@ -350,6 +354,7 @@ function EditPanel({
     const dados = {
       nome: nome.trim(),
       descricao: descricao.trim() || null,
+      numero: n,
       turnos,
       controlaEstoque: estoque,
       vaiCozinha: cozinha,
@@ -463,7 +468,17 @@ function EditPanel({
           </span>
         )}
       </div>
-      <TextField label="Nome" value={nome} onChange={(ev) => setNome(ev.target.value)} />
+      <div className="flex gap-3">
+        <TextField
+          label="Número"
+          value={numero}
+          onChange={(ev) => setNumero(ev.target.value.replace(/\D/g, '').slice(0, 3))}
+          inputMode="numeric"
+          placeholder="Ex.: 19"
+          wrapperClassName="w-24 shrink-0"
+        />
+        <TextField label="Nome" value={nome} onChange={(ev) => setNome(ev.target.value)} wrapperClassName="flex-1" />
+      </div>
       <TextField label="Descrição" value={descricao} onChange={(ev) => setDescricao(ev.target.value)} placeholder="Opcional, aparece no cardápio" />
       {tipo === 'pizza' ? (
         <div role="group" aria-label="Preço por tamanho" className="flex flex-col gap-1.5">

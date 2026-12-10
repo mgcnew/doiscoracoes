@@ -92,6 +92,8 @@ export interface ProdutoTable {
   foto: ColumnType<string | null, string | null | undefined, string | null>;
   /** PED-005: aparece na tela da cozinha e na comanda; desligado nas bebidas. */
   vai_cozinha: Generated<boolean>;
+  /** CAR-006: número no cardápio ("19 · Calabresa"); único entre os ativos. */
+  numero: ColumnType<number | null, number | null | undefined, number | null>;
   ordem: Generated<number>;
   ativo: Generated<boolean>;
   criado_em: ColumnType<Date, never, never>;
@@ -112,6 +114,10 @@ export interface ComplementoTable {
   nome: string;
   disponivel: Generated<boolean>;
   ativo: Generated<boolean>;
+  /** CAR-006: borda que já vem marcada (Catupiry nas salgadas); dá para trocar ou tirar. */
+  padrao: Generated<boolean>;
+  /** CAR-006: ordem em que aparece; a nova vai para o fim. */
+  ordem: Generated<number>;
 }
 
 export interface ComplementoPrecoTable {

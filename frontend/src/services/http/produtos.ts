@@ -31,7 +31,7 @@ export const httpProdutos: ProdutosService = {
     await api('PATCH', `/tamanhos/${id}`, mudanca);
   },
   async criarComplemento(tipo, d) {
-    await api('POST', '/complementos', { tipo, nome: d.nome, precos: d.precos, categorias: d.categorias });
+    await api('POST', '/complementos', { tipo, nome: d.nome, padrao: tipo === 'borda' && !!d.padrao, precos: d.precos, categorias: d.categorias });
   },
   async alterarComplemento(id, d) {
     await api('PUT', `/complementos/${id}`, d);

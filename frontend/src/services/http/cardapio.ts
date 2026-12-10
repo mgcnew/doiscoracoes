@@ -1,6 +1,6 @@
 import type { CardapioService } from '../contracts/cardapio';
 import type { Cardapio, ComplementoCardapio, MenuProduct, PromocaoDoCardapio } from '@/domain/cardapio';
-import type { Catalogo } from '@/domain/produtos';
+import { nomeComNumero, type Catalogo } from '@/domain/produtos';
 import { api } from './client';
 import { SEM_FIDELIDADE, type Fidelidade } from '@/domain/fidelidade';
 
@@ -32,7 +32,8 @@ export function produtos(c: Catalogo): MenuProduct[] {
         lista.push({
           id: v.tamanho ? `${p.id}|${v.tamanho.id}` : p.id,
           cat: cat.id,
-          nome: p.nome,
+          // CAR-006: "19 · Calabresa" no cartão, no carrinho e na busca.
+          nome: nomeComNumero(p),
           ...(v.tamanho && { grupo: p.id, tamanho: v.tamanho.nome, tamanhoId: v.tamanho.id }),
           desc: p.descricao ?? '',
           preco: v.preco / 100,
@@ -50,7 +51,7 @@ export function produtos(c: Catalogo): MenuProduct[] {
 
 /** CAR-003: bordas e adicionais ligados, em reais. */
 export const complementos = (c: Catalogo): ComplementoCardapio[] =>
-  (c.complementos ?? []).filter((x) => x.disponivel).map((x) => ({ id: x.id, tipo: x.tipo, nome: x.nome, categorias: x.categorias, precos: x.precos.map((p) => ({ tamanhoId: p.tamanhoId, preco: p.centavos / 100 })) }));
+  (c.complementos ?? []).filter((x) => x.disponivel).map((x) => ({ id: x.id, tipo: x.tipo, nome: x.nome, padrao: !!x.padrao, categorias: x.categorias, precos: x.precos.map((p) => ({ tamanhoId: p.tamanhoId, preco: p.centavos / 100 })) }));
 
 /** Item do carrinho no formato do servidor: sabores, tamanho, bordas e adicionais, observação. */
 export function itemParaApi(i: { id: string; segundo?: string; complementos?: string[]; obs?: string; q: number }) {

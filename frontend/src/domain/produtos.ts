@@ -34,6 +34,8 @@ export interface Variacao {
 
 export interface Produto {
   id: string;
+  /** CAR-006: número no cardápio (01 a 65), ou null. */
+  numero?: number | null;
   nome: string;
   descricao: string | null;
   /** Pizza: preço por tamanho e meio a meio. Item: preço único. */
@@ -65,6 +67,8 @@ export interface Complemento {
   tipo: 'borda' | 'adicional';
   nome: string;
   disponivel: boolean;
+  /** CAR-006: borda que já vem marcada (Catupiry nas salgadas). */
+  padrao?: boolean;
   precos: PrecoDe[];
   categorias: string[];
 }
@@ -84,6 +88,19 @@ export interface ItemMontado {
   /** PRC-001: valor em centavos ou percentual em centésimos de ponto (1000 = 10%). */
   desconto?: { tipo: 'valor' | 'percentual'; valor: number; motivo: string };
 }
+
+/** CAR-006: "19 · Calabresa"; sem número, só o nome (igual ao servidor). */
+export const nomeComNumero = (p: { nome: string; numero?: number | null }) => (p.numero ? `${String(p.numero).padStart(2, '0')} · ${p.nome}` : p.nome);
+
+/** CAR-006: nas telas de venda o nome já vem com o número, e a busca acha pelo número. */
+export const comNumeros = <C extends Catalogo>(c: C): C => ({
+  ...c,
+  categorias: c.categorias.map((cat) => ({ ...cat, produtos: cat.produtos.map((p) => ({ ...p, nome: nomeComNumero(p) })) })),
+});
+
+/** CAR-006: a borda que já vem marcada para a categoria, se houver. */
+export const bordaPadrao = <T extends { tipo: string; padrao?: boolean; categorias: string[] }>(lista: T[] | undefined, categoria: string | undefined) =>
+  categoria ? (lista ?? []).find((c) => c.tipo === 'borda' && c.padrao && c.categorias.includes(categoria)) : undefined;
 
 /** Preço de um complemento no tamanho escolhido, se ele tiver. */
 export function precoDoComplemento(c: Complemento, tamanhoId: string | null): number | null {
@@ -116,6 +133,8 @@ export interface DadosProduto {
   /** Ao editar (CAR-003 d): qualquer tipo e a categoria; os preços vão juntos. */
   tipo?: 'pizza' | 'item' | 'peso';
   categoriaId?: string;
+  /** CAR-006: número no cardápio, único entre os ativos. */
+  numero?: number | null;
 }
 
 export interface NovoProduto extends Omit<DadosProduto, 'tipo' | 'categoriaId'> {
@@ -241,6 +260,8 @@ export interface EstruturaCatalogo {
 }
 export interface DadosComplemento {
   nome: string;
+  /** CAR-006: só borda. */
+  padrao?: boolean;
   precos: PrecoDe[];
   categorias: string[];
   ativo: boolean;

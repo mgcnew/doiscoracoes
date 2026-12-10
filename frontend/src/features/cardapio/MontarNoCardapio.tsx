@@ -51,7 +51,12 @@ export function MontarNoCardapio({
   const [meio, setMeio] = useState(!!inicial?.segundo);
   const [segundo, setSegundo] = useState(inicial?.segundo ?? '');
   const [busca, setBusca] = useState('');
-  const [escolhidos, setEscolhidos] = useState<string[]>(inicial?.complementos ?? []);
+  // CAR-006: a borda padrão da categoria (Catupiry nas salgadas) já vem marcada.
+  const [escolhidos, setEscolhidos] = useState<string[]>(() => {
+    if (inicial) return inicial.complementos;
+    const padrao = complementos?.find((c) => c.tipo === 'borda' && c.padrao && c.categorias.includes(grupo.linhas[0]?.cat ?? ''));
+    return padrao ? [padrao.id] : [];
+  });
   const [obs, setObs] = useState(inicial?.obs ?? '');
   const [q, setQ] = useState(inicial?.q ?? 1);
   const [erro, setErro] = useState('');

@@ -27,6 +27,8 @@ export interface ComplementoCardapio {
   id: string;
   tipo: 'borda' | 'adicional';
   nome: string;
+  /** CAR-006: já vem marcada (Catupiry nas salgadas). */
+  padrao?: boolean;
   /** `tamanhoId` nulo: o mesmo preço em todos os tamanhos. */
   precos: Array<{ tamanhoId: string | null; preco: number }>;
   categorias: string[];

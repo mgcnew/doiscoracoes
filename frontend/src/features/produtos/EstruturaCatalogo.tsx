@@ -222,6 +222,7 @@ function Complementos({ e, recarregar }: { e: EstruturaCatalogo; recarregar: () 
                 <span className="flex min-w-[200px] flex-1 flex-col">
                   <span className="font-semibold">
                     {c.nome}
+                    {c.padrao && <span className="ml-2 rounded-full bg-gold-50 px-2 py-0.5 text-12 font-semibold text-gold-ink">Vem marcada</span>}
                     {!c.ativo && <span className="ml-2 text-13 font-normal text-meta">desativado</span>}
                   </span>
                   <span className="text-13 text-meta">
@@ -290,6 +291,8 @@ function ComplementoForm({
   const pizzas = e.categorias.filter((c) => c.ativo);
   const [categorias, setCategorias] = useState<string[]>(inicial?.categorias ?? pizzas.slice(0, 1).map((c) => c.id));
   const [ativo, setAtivo] = useState(inicial?.ativo ?? true);
+  // CAR-006: borda que já vem marcada no pedido (Catupiry nas salgadas).
+  const [padrao, setPadrao] = useState(inicial?.padrao ?? false);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
 
@@ -310,8 +313,9 @@ function ComplementoForm({
     }
     setSalvando(true);
     try {
-      if (inicial) await services.produtos.alterarComplemento(inicial.id, { nome: nome.trim(), precos, categorias, ativo });
-      else await services.produtos.criarComplemento(tipo, { nome: nome.trim(), precos, categorias });
+      const marcada = tipo === 'borda' ? { padrao } : {};
+      if (inicial) await services.produtos.alterarComplemento(inicial.id, { nome: nome.trim(), precos, categorias, ativo, ...marcada });
+      else await services.produtos.criarComplemento(tipo, { nome: nome.trim(), precos, categorias, ...marcada });
       toast.show({ message: `${nome.trim()} salvo.` });
       onSalvo();
     } catch (err) {
@@ -374,6 +378,15 @@ function ComplementoForm({
           ))}
         </div>
       </div>
+      {tipo === 'borda' && (
+        <div className="flex items-center justify-between gap-4 border-t border-line-3 pt-3">
+          <span className="flex flex-col gap-0.5">
+            <strong className="font-semibold">Vem marcada</strong>
+            <span className="text-13 text-support">Já sai escolhida na pizza dessas categorias; dá para trocar ou tirar.</span>
+          </span>
+          <Switch checked={padrao} onChange={setPadrao} label="Vem marcada" />
+        </div>
+      )}
       {inicial && (
         <div className="flex items-center justify-between gap-4 border-y border-line-3 py-3">
           <span className="flex flex-col gap-0.5">
