@@ -11,6 +11,7 @@ import { cx } from '@/lib/cx';
 import { preCarregar } from '@/app/preCarga';
 import { guardarLembrado, lerLembrado, type Lembrado } from './lembrado';
 import { useTitulo } from '@/hooks/useTitulo';
+import { ApresentacaoDoSistema } from './ApresentacaoDoSistema';
 
 /** nome → pin → (novo → confirma, se o PIN for provisório) → in */
 type Step = 'nome' | 'pin' | 'novo' | 'confirma';
@@ -155,8 +156,11 @@ export function LoginPage() {
   if (signed) return <Navigate to={homePathOf(signed)} replace />;
 
   return (
-    <div className="flex min-h-dvh justify-center bg-login md:items-center md:py-10">
-      <div className="flex w-full max-w-[440px] flex-col md:min-h-[min(760px,calc(100dvh-80px))] md:rounded-22 md:border md:border-line md:bg-login md:shadow-pop">
+    <div className="flex min-h-dvh flex-col bg-login lg:flex-row">
+      {/* No celular, a faixa só aparece no nome: no código, o teclado precisa da tela toda. */}
+      <ApresentacaoDoSistema naFaixa={step === 'nome'} />
+      <main className="flex flex-1 justify-center md:items-center md:py-10 lg:px-8">
+      <div className="flex w-full max-w-[440px] flex-col md:min-h-[min(760px,calc(100dvh-80px))] md:rounded-22 md:border md:border-line md:bg-login md:shadow-pop lg:min-h-[min(720px,calc(100dvh-80px))] lg:border-0 lg:bg-transparent lg:shadow-none">
         {step === 'nome' && (
           <div className="flex flex-1 flex-col gap-[18px] px-5 pt-9 pb-6">
             <Logo width={220} className="self-center" />
@@ -273,6 +277,7 @@ export function LoginPage() {
         )}
 
       </div>
+      </main>
     </div>
   );
 }
