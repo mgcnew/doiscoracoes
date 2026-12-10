@@ -8,7 +8,7 @@ import { useUser } from '@/app/session';
 import { tem } from '@/domain/user';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import { LIVE_STAGES, TYPE_TAG, isLive, matchesSearch, matchesType, nextStep, type Order, type OrderStage, type TypeFilter } from '@/domain/pedidos';
+import { LIVE_STAGES, TYPE_TAG, isLate, isLive, matchesSearch, matchesType, nextStep, type Order, type OrderStage, type TypeFilter } from '@/domain/pedidos';
 import { brl, brlCentavos } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { useCarregando } from '@/hooks/useLive';
@@ -282,9 +282,9 @@ function PedidosPageConteudo() {
           {LIVE_STAGES.map((s) => {
             const cards = visible.filter((o) => o.stage === s.id);
             return (
-              <ColunaDoQuadro key={s.id} titulo={s.title} tone={s.tone} total={cards.length} destaque={s.id === 'aguardando' && cards.length > 0}>
+              <ColunaDoQuadro key={s.id} titulo={s.title} tone={s.tone} total={cards.length}>
                 {cards.length === 0 && (
-                  <p className="m-0 rounded-12 border-[1.5px] border-dashed border-field px-2.5 py-[18px] text-center text-14 text-meta">
+                  <p className="m-0 rounded-14 border border-dashed border-line px-2.5 py-5 text-center text-14 text-meta">
                     {q || filter !== 'todos' ? 'Nenhum pedido com esse filtro.' : s.empty}
                   </p>
                 )}
@@ -464,18 +464,27 @@ function OrderCard({
   onTrocar?: () => void;
 }) {
   const step = nextStep(o);
+  const atrasado = o.stage === 'preparo' && isLate(o);
   // À mostra só a mudança de etapa; o resto fica em "Mais opções", para o quadro caber na tela.
   const [aberto, setAberto] = useState(false);
   const extras = extrasDoPedido(o, step, { onAlterar, onCancel, onVoltou, onTrocar });
   const listaId = `mais-${o.id}`;
 
   return (
-    <article className="flex flex-col gap-2.5 rounded-14 border border-line bg-surface p-3.5">
+    <article
+      className={cx(
+        'flex flex-col gap-2.5 rounded-14 bg-surface p-3.5 shadow-[0_1px_2px_rgb(34_27_27/.05)]',
+        // O que espera confirmação se destaca no próprio cartão, não pintando a coluna.
+        o.stage === 'aguardando' ? 'border-[1.5px] border-warn-line' : 'border border-line',
+      )}
+    >
       {/* Número e horário numa linha; as etiquetas embaixo, livres para quebrar sem cobrir o horário. */}
       <div className="flex flex-col gap-1">
         <div className="flex items-baseline justify-between gap-2">
           <strong className="text-16 font-bold">#{o.id}</strong>
-          <span className="text-13 whitespace-nowrap text-meta">{o.tempo}</span>
+          <span className={cx('text-13 whitespace-nowrap', o.stage === 'aguardando' ? 'font-semibold text-warn-ink' : atrasado ? 'font-semibold text-bad-ink' : 'text-meta')}>
+            {atrasado ? `${o.tempo} · atrasado` : o.tempo}
+          </span>
         </div>
         <span className="flex flex-wrap items-center gap-1.5">
           <span className={cx('rounded-full px-2 py-0.5 text-12 font-bold', TYPE_TAG[o.tipo])}>{o.onde}</span>
@@ -508,7 +517,7 @@ function OrderCard({
             </Tooltip>
           )}
           <Tooltip lado="acima" texto={step.dica} className="flex max-w-full min-w-0 grow-[3]">
-            <Button variant={step.variante} className="w-full min-w-0 px-3" onClick={onAdvance}>
+            <Button variant={VARIANTE_NO_QUADRO[o.stage] ?? 'secondary'} className="w-full min-w-0 px-3" onClick={onAdvance}>
               <span className="truncate">{step.label}</span>
             </Button>
           </Tooltip>
@@ -569,17 +578,28 @@ function OrderCard({
  * vista, e a página fica parada: o título e a contagem ficam no topo. No celular, as etapas ficam
  * uma embaixo da outra e a página rola normalmente.
  */
-function ColunaDoQuadro({ titulo, tone, total, destaque, children }: { titulo: string; tone: Tone; total: number; destaque: boolean; children: ReactNode }) {
+const ETIQUETA: Partial<Record<Tone, string>> = {
+  warning: 'bg-warn-bg text-warn-ink',
+  info: 'bg-info-bg text-info-ink',
+  success: 'bg-ok-bg text-ok-ink',
+  neutral: 'bg-chip text-body',
+};
+
+/** No quadro, só a confirmação é botão cheio; o preparo em verde suave; o resto, neutro. */
+const VARIANTE_NO_QUADRO: Partial<Record<Order['stage'], 'dark' | 'successSoft' | 'secondary'>> = { aguardando: 'dark', preparo: 'successSoft', pronto: 'secondary', entrega: 'secondary' };
+
+function ColunaDoQuadro({ titulo, tone, total, children }: { titulo: string; tone: Tone; total: number; children: ReactNode }) {
   return (
-    <section aria-label={titulo} className={cx('flex flex-col gap-2.5 rounded-18 p-3 lg:min-h-0', destaque ? 'bg-[#FBEFD9]' : 'bg-band')}>
-      <div className="flex flex-none items-center justify-between gap-2 px-1 pt-0.5 pb-1">
-        <h2 className="m-0 flex items-center gap-2 text-15 font-semibold">
-          <Dot tone={tone} className="size-[9px]" />
+    <section aria-label={titulo} className="flex flex-col gap-3 lg:min-h-0">
+      {/* A etapa é uma etiqueta colorida; a coluna não tem fundo, os cartões ficam sobre a página. */}
+      <div className="flex flex-none items-center justify-between gap-2 px-0.5">
+        <h2 className={cx('m-0 inline-flex items-center gap-2 rounded-full px-3 py-1 text-14 font-semibold', ETIQUETA[tone])}>
+          <Dot tone={tone} className="size-[8px]" />
           {titulo}
         </h2>
-        <span className="text-14 font-semibold text-body">{total}</span>
+        <span className="text-14 font-semibold text-support tabular-nums">{total}</span>
       </div>
-      <div className="no-scrollbar -mx-1 flex min-h-0 flex-1 flex-col gap-2.5 px-1 pb-1 lg:overflow-y-auto lg:overscroll-contain">{children}</div>
+      <div className="no-scrollbar -mx-1 flex min-h-0 flex-1 flex-col gap-3 px-1 pb-1 lg:overflow-y-auto lg:overscroll-contain">{children}</div>
     </section>
   );
 }

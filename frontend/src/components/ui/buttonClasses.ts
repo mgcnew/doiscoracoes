@@ -1,7 +1,7 @@
 import { cx } from '@/lib/cx';
 
 /** `info`, `success` e `dark`: as cores das etapas do pedido (Em preparo, Pronto, Em entrega), nos botões que levam a elas. */
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'quiet' | 'info' | 'success' | 'dark';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'quiet' | 'info' | 'success' | 'dark' | 'successSoft';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 const VARIANT: Record<ButtonVariant, string> = {
@@ -14,6 +14,8 @@ const VARIANT: Record<ButtonVariant, string> = {
   info: 'border-0 bg-info-ink text-white hover:bg-[#183f75] hover:text-white',
   success: 'border-0 bg-ok-ink text-white hover:bg-[#124a2c] hover:text-white',
   dark: 'border-0 bg-ink text-white hover:bg-black hover:text-white',
+  // Quadro de pedidos: a ação de rotina em tom suave, para só a mais importante ser cheia.
+  successSoft: 'border-0 bg-ok-bg text-ok-ink hover:bg-[#d4ecde] hover:text-ok-ink',
 };
 
 const SIZE: Record<ButtonSize, string> = {
