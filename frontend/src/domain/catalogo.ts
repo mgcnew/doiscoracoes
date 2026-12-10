@@ -18,6 +18,13 @@ export interface CatalogProduct {
   porPeso?: boolean;
   /** FOT-001: miniatura no botão do produto. */
   foto?: string;
+  /** Novo pedido em lista: uma linha por sabor, com os tamanhos como botões, nas categorias reais. */
+  produtoId?: string;
+  categoriaId?: string;
+  categoriaNome?: string;
+  /** Nome do sabor como no cardápio ("19 · Calabresa"), sem o tamanho. */
+  sabor?: string;
+  tamanho?: string;
 }
 
 export interface Catalogo {
@@ -40,6 +47,11 @@ export function catalogoPlano(c: CatalogoCompleto, turnoAgora: 'almoco' | 'noite
           cat: grupo,
           nome: v.tamanho ? `Pizza ${v.tamanho.nome === 'Média' ? 'M' : v.tamanho.nome === 'Grande' ? 'G' : v.tamanho.nome} ${p.nome.toLowerCase()}` : p.nome,
           ...(p.descricao && { desc: p.descricao }),
+          produtoId: p.id,
+          categoriaId: cat.id,
+          categoriaNome: cat.nome,
+          sabor: p.nome,
+          ...(v.tamanho && { tamanho: v.tamanho.nome }),
           preco: v.preco / 100,
           // Fora do turno do produto: marcado, mas a equipe vende (decisão de 03/12/2026).
           flag: !p.disponivel ? 'indisp' : turnoAgora && !p.turnos.includes(turnoAgora) ? 'horario' : '',

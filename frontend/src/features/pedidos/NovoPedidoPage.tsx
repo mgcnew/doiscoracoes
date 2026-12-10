@@ -7,7 +7,7 @@ import type { Customer } from '@/domain/clientes';
 import { Page } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import type { CatalogCat, CatalogProduct, Catalogo } from '@/domain/catalogo';
+import type { CatalogProduct, Catalogo } from '@/domain/catalogo';
 import type { Catalogo as CatalogoCompleto, ItemMontado } from '@/domain/produtos';
 import { MontarItem } from './MontarItem';
 import { PesoModal } from './PesoModal';
@@ -172,7 +172,8 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
     );
   }, [querFuncionarios, consumoPedido]);
   const [mesa, setMesa] = useState(() => Number(params.get('mesa')) || 5);
-  const [cat, setCat] = useState<CatalogCat>('G');
+  // Abas pelas categorias reais (Pizza salgadas, Pizza doces, Bebidas...), na ordem do cardápio.
+  const [cat, setCat] = useState('');
   const [q, setQ] = useState('');
   const [cart, setCart] = useState<CartLine[]>(acrescentarA ? [] : INITIAL_CART);
   const [editing, setEditing] = useState('');
@@ -184,7 +185,22 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const add = (id: string, n = 1) =>
     setCart((c) => (c.some((x) => x.id === id) ? c.map((x) => (x.id === id ? { ...x, q: x.q + n } : x)) : [...c, { id, q: n, obs: '' }]));
   const { qtd, termo } = lerBusca(q);
-  const products = produtos.filter((p) => (termo.trim() ? combina(p.nome, termo) : p.cat === cat));
+  const catDe = (p: CatalogProduct) => p.categoriaId ?? p.cat;
+  const abas = produtos.reduce<Array<{ id: string; label: string }>>(
+    (lista, p) => (lista.some((c) => c.id === catDe(p)) ? lista : [...lista, { id: catDe(p), label: p.categoriaNome ?? categorias.find((c) => c.id === p.cat)?.label ?? '' }]),
+    [],
+  );
+  const catAtual = abas.some((c) => c.id === cat) ? cat : (abas[0]?.id ?? '');
+  // Busca pelo número, pelo nome ou pelo ingrediente; sem busca, a categoria escolhida.
+  const products = produtos.filter((p) => (termo.trim() ? combina(`${p.nome} ${p.desc ?? ''}`, termo) : catDe(p) === catAtual));
+  // Uma linha por sabor: os tamanhos da mesma pizza ficam juntos, na ordem do cardápio.
+  const sabores = products.reduce<Array<{ id: string; linhas: CatalogProduct[] }>>((lista, p) => {
+    const id = p.produtoId ?? p.id.split('|')[0] ?? p.id;
+    const g = lista.find((x) => x.id === id);
+    if (g) g.linhas.push(p);
+    else lista.push({ id, linhas: [p] });
+    return lista;
+  }, []);
   // EST-002 (d): "Acabou" ao lançar; até recarregar, o produto acabado aparece indisponível aqui.
   const acabou = useAcabou();
   const flagDe = (p: CatalogProduct) => (acabou.acabou(p.id) ? { tag: 'Acabou', cls: 'bg-bad-bg text-bad-ink', off: true } : flagInfo(p));
@@ -560,15 +576,15 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           {!termo.trim() && (
             // No celular as categorias ficam numa faixa só, que rola: trocar é um toque, sem abrir lista.
             <div role="group" aria-label="Categoria" className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
-              {categorias.map((c) => (
+              {abas.map((c) => (
                 <button
                   key={c.id}
                   type="button"
-                  aria-pressed={c.id === cat}
+                  aria-pressed={c.id === catAtual}
                   onClick={() => setCat(c.id)}
                   className={cx(
                     'h-10 flex-none rounded-full border px-3.5 text-14 whitespace-nowrap',
-                    c.id === cat ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink',
+                    c.id === catAtual ? 'border-ink bg-ink font-semibold text-white' : 'border-line bg-surface font-medium text-ink',
                   )}
                 >
                   {c.label}
@@ -583,60 +599,83 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
             </p>
           )}
           {products.length === 0 && <p className="m-0 py-6 text-center text-14 text-meta">Nenhum produto encontrado.</p>}
-          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
-            {products.map((p, i) => {
-              const f = flagDe(p);
-              const qty = qtyOf(p.id);
-              const marcado = !!termo.trim() && !f.off && (destaque >= 0 ? i === destaque : products.findIndex((x) => !flagDe(x).off) === i);
+          <ul aria-label="Sabores e produtos" className="m-0 flex list-none flex-col overflow-hidden rounded-14 border border-line bg-surface p-0">
+            {sabores.map((g) => {
+              const [base] = g.linhas;
+              if (!base) return null;
+              const marcadoNaLinha = g.linhas.some((p) => {
+                const i = products.indexOf(p);
+                return !!termo.trim() && !flagDe(p).off && (destaque >= 0 ? i === destaque : products.findIndex((x) => !flagDe(x).off) === i);
+              });
+              const tags = [...new Set(g.linhas.map((p) => flagDe(p).tag).filter(Boolean))];
+              const fora = g.linhas.every((p) => flagDe(p).off);
+              const tagDe = (t: string) => g.linhas.map(flagDe).find((f) => f.tag === t)?.cls ?? '';
               return (
-                <div key={p.id} className="group relative flex">
-                <button
-                  type="button"
-                  disabled={f.off}
-                  data-destaque={marcado}
-                  aria-label={f.off ? `${p.nome}, ${f.tag}` : `Adicionar ${p.nome}`}
-                  onClick={() => escolher(p)}
+                <li
+                  key={g.id}
+                  data-destaque={marcadoNaLinha}
                   className={cx(
-                    'flex min-h-24 w-full flex-col items-start justify-between gap-2.5 rounded-14 px-3.5 py-3 pr-16 text-left',
-                    marcado && 'pointer-fine:outline-2 pointer-fine:outline-offset-2 pointer-fine:outline-ink',
-                    f.off ? 'border border-dashed border-field bg-bg text-meta' : qty ? 'border-2 border-wine bg-surface text-ink' : 'border border-line bg-surface text-ink hover:bg-subtle',
+                    'group flex items-center gap-3 border-t border-line-3 px-3 py-2.5 first:border-t-0',
+                    marcadoNaLinha && 'pointer-fine:bg-subtle pointer-fine:outline-2 pointer-fine:-outline-offset-2 pointer-fine:outline-ink',
+                    fora && 'bg-bg text-meta',
                   )}
                 >
-                  <span className="flex w-full items-start gap-2.5">
-                    {/* FOT-001: a foto ajuda a achar o produto de olho. */}
-                    {p.foto && <img src={enderecoDaFoto(p.foto)} alt="" aria-hidden loading="lazy" className={cx('h-[42px] w-14 flex-none rounded-8 bg-chip object-cover', f.off && 'opacity-50 grayscale')} />}
-                    <span className="flex flex-col gap-0.5">
-                      <span className="text-15 leading-[1.3] font-semibold">{p.nome}</span>
-                      {p.desc && <span className="line-clamp-2 text-13 leading-snug font-normal text-meta">{p.desc}</span>}
+                  {/* FOT-001: a foto ajuda a achar o produto de olho. */}
+                  {base.foto && <img src={enderecoDaFoto(base.foto)} alt="" aria-hidden loading="lazy" className={cx('size-11 flex-none rounded-8 bg-chip object-cover', fora && 'opacity-50 grayscale')} />}
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="text-15 leading-[1.3] font-semibold">{base.sabor ?? base.nome}</span>
+                      {tags.map((t) => (
+                        <span key={t} className={cx('rounded-full px-2 py-0.5 text-12 font-bold', tagDe(t))}>
+                          {t}
+                        </span>
+                      ))}
                     </span>
-                  </span>
-                  <span className="flex w-full items-center justify-between gap-1.5">
-                    <span className="font-bold">
-                      {brl(p.preco)}
-                      {p.porPeso && <span className="text-13 font-medium text-meta">/kg</span>}
-                    </span>
-                    {f.tag && <span className={cx('rounded-full px-2 py-0.5 text-12 font-bold', f.cls)}>{f.tag}</span>}
-                    {qty > 0 && (
-                      <span className="flex h-[26px] min-w-[26px] items-center justify-center rounded-[13px] bg-wine px-1.5 text-13 font-bold text-white">{qty}</span>
+                    {base.desc && <span className="line-clamp-2 text-13 leading-snug text-meta md:line-clamp-1">{base.desc}</span>}
+                    {acabou.pode && !fora && (
+                      <button
+                        type="button"
+                        aria-label={`${base.sabor ?? base.nome} acabou`}
+                        onClick={() => void acabou.marcar({ id: g.id, nome: base.sabor ?? base.nome })}
+                        className="self-start border-0 bg-transparent p-0 text-12 font-semibold text-meta hover:text-bad-ink focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100"
+                      >
+                        {/* UX-24: é um botão para marcar, não um aviso de que acabou. Com mouse, só aparece ao passar por cima. */}
+                        Marcar acabou
+                      </button>
                     )}
                   </span>
-                </button>
-                {acabou.pode && !f.off && (
-                  <button
-                    type="button"
-                    aria-label={`${p.nome} acabou`}
-                    onClick={() => void acabou.marcar(p)}
-                    className="absolute top-1.5 right-1.5 rounded-8 border border-line bg-surface px-1.5 py-0.5 text-12 font-semibold text-meta pointer-coarse:border-transparent pointer-coarse:bg-transparent hover:border-bad-ink hover:bg-bad-bg hover:text-bad-ink focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100"
-                  >
-                    {/* UX-24: é um botão para marcar, não um aviso de que acabou. Com mouse, só aparece ao passar por cima. */}
-                    <span className="pointer-coarse:hidden">Marcar acabou</span>
-                    <span className="pointer-fine:hidden">Acabou?</span>
-                  </button>
-                )}
-                </div>
+                  <span className="flex flex-none flex-wrap justify-end gap-1.5">
+                    {g.linhas.map((p) => {
+                      const f = flagDe(p);
+                      const qty = qtyOf(p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          disabled={f.off}
+                          aria-label={f.off ? `${p.nome}, ${f.tag}` : `Adicionar ${p.nome}`}
+                          onClick={() => escolher(p)}
+                          className={cx(
+                            'relative flex min-h-11 flex-col items-center justify-center rounded-12 px-3 py-1 text-center leading-tight',
+                            f.off ? 'border border-dashed border-field text-meta' : qty ? 'border-2 border-wine bg-wine-50 text-ink' : 'border border-line bg-surface text-ink hover:bg-subtle',
+                          )}
+                        >
+                          {p.tamanho && <span className="text-12 font-medium text-body">{p.tamanho}</span>}
+                          <span className="text-14 font-bold whitespace-nowrap tabular-nums">
+                            {brl(p.preco)}
+                            {p.porPeso && <span className="text-12 font-medium text-meta">/kg</span>}
+                          </span>
+                          {qty > 0 && (
+                            <span className="absolute -top-2 -right-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-wine px-1 text-12 font-bold text-white">{qty}</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </span>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </section>
 
         <aside id="comanda" aria-label="Comanda" className="flex scroll-mt-4 flex-col border-t border-line bg-surface md:min-h-0 md:w-[316px] md:flex-none md:border-t-0 md:border-l xl:w-[360px]">
