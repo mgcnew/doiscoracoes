@@ -9,7 +9,7 @@ import type { Mesa, Order } from './pedidos';
  *   Toca uma vez e some em 15 segundos.
  * - Mesa pediu a conta: o caixa; fixo, com o som repetindo até "Vi".
  */
-export type TipoAviso = 'pedido_novo' | 'pronto' | 'conta';
+export type TipoAviso = 'pedido_novo' | 'pronto' | 'conta' | 'lancado';
 
 export interface AvisoEquipe {
   /** Estável: o mesmo aviso tem o mesmo id em todas as leituras (o "Vi" se guarda por ele). */
@@ -68,6 +68,24 @@ export function prontosNovos(antes: Map<number, Order['stage']> | null, depois: 
       titulo: o.tipo === 'mesa' ? `${o.onde}: pedido #${o.id} pronto para servir` : `Pedido #${o.id} pronto: ${o.onde}`,
       detalhe: o.itens.map((i) => `${i.q}x ${i.nome}`).join(', '),
       para: o.tipo === 'mesa' && o.mesa != null ? `/mesas/${o.mesa}` : `/pedidos?pedido=${o.id}`,
+      fixo: false,
+    }));
+}
+
+/**
+ * AVI-004: pedido de mesa lançado por outra pessoa da equipe (o garçom), para o caixa. Um toque e
+ * some sozinho, como o "pronto". Na primeira leitura (`antes` nulo) nada toca.
+ */
+export function lancadosNovos(antes: Map<number, Order['stage']> | null, depois: Order[], u: StaffUser): AvisoEquipe[] {
+  if (!antes || !ehCaixa(u)) return [];
+  return depois
+    .filter((o) => !antes.has(o.id) && o.tipo === 'mesa' && o.stage !== 'aguardando' && !!o.criadoPorId && o.criadoPorId !== u.id)
+    .map((o) => ({
+      id: `lancado-${o.id}`,
+      tipo: 'lancado' as const,
+      titulo: `${o.onde}: pedido #${o.id} lançado${o.quem ? ` por ${o.quem.replace(/^(Garçom|Recebido por)\s+/i, '')}` : ''}`,
+      detalhe: o.itens.map((i) => `${i.q}x ${i.nome}`).join(', '),
+      para: o.mesa != null ? `/mesas/${o.mesa}` : `/pedidos?pedido=${o.id}`,
       fixo: false,
     }));
 }

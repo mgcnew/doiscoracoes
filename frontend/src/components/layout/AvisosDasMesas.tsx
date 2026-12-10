@@ -5,7 +5,7 @@ import { useUser } from '@/app/session';
 import { tem, type StaffUser } from '@/domain/user';
 import type { AvisosDasMesas as Avisos } from '@/domain/mesaQr';
 import type { Mesa, Order } from '@/domain/pedidos';
-import { contasPedidas, pedidosNovos, prontosNovos, recebeConta, recebePedidoNovo, type AvisoEquipe } from '@/domain/avisos';
+import { contasPedidas, lancadosNovos, pedidosNovos, prontosNovos, recebeConta, recebePedidoNovo, type AvisoEquipe } from '@/domain/avisos';
 import { useOrders } from '@/hooks/useOrders';
 import { useCarregando } from '@/hooks/useLive';
 import { avisosStore, lerVistos, marcarVisto } from '@/lib/avisosStore';
@@ -96,13 +96,16 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
   // AVI-001 (b): pedido que ficou pronto com a tela aberta; toca uma vez e some em 15 segundos.
   useEffect(() => {
     if (!pronto) return;
-    const novos = prontosNovos(etapas.current, orders, user);
+    const prontosAgora = prontosNovos(etapas.current, orders, user);
+    // AVI-004: pedido de mesa lançado pelo garçom avisa o caixa do mesmo jeito: um toque e some.
+    const lancados = lancadosNovos(etapas.current, orders, user);
     etapas.current = new Map(orders.map((o) => [o.id, o.stage]));
+    const novos = [...prontosAgora, ...lancados];
     if (!novos.length) return;
     novos.forEach((a) => avisosStore.registrar(a));
     setProntos((p) => [...novos, ...p]);
     setAberto(true);
-    if (somLigado()) tocarAviso('pronto');
+    if (somLigado()) tocarAviso(prontosAgora.length ? 'pronto' : 'pedido');
     const t = setTimeout(() => setProntos((p) => p.filter((x) => !novos.includes(x))), PRONTO_MS);
     return () => clearTimeout(t);
   }, [orders, user, pronto]);

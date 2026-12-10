@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contasPedidas, ehGarcom, pedidosNovos, prontosNovos, recebePedidoNovo, recebePronto, tituloComContagem } from './avisos';
+import { contasPedidas, ehGarcom, lancadosNovos, pedidosNovos, prontosNovos, recebePedidoNovo, recebePronto, tituloComContagem } from './avisos';
 import type { Mesa, Order } from './pedidos';
 import type { StaffUser } from './user';
 
@@ -51,5 +51,24 @@ describe('avisos à equipe (AVI-001)', () => {
   it('contagem no título da aba', () => {
     expect(tituloComContagem('Pedidos · Dois Corações', 2)).toBe('(2) Pedidos · Dois Corações');
     expect(tituloComContagem('(2) Pedidos · Dois Corações', 0)).toBe('Pedidos · Dois Corações');
+  });
+});
+
+describe('pedido lançado pelo garçom avisa o caixa (AVI-004)', () => {
+  const antes = new Map<number, Order['stage']>([[1, 'preparo']]);
+  it('só pedido de mesa novo, lançado por outra pessoa, para quem é do caixa; um toque, sem ficar fixo', () => {
+    const depois = [
+      pedido(1, {}),
+      pedido(2, { criadoPorId: 'paulo', quem: 'Garçom Paulo', mesa: 2, onde: 'Mesa 2' }),
+      pedido(3, { criadoPorId: 'rafael', mesa: 3 }),
+      pedido(4, { tipo: 'balcao', criadoPorId: 'paulo', onde: 'Balcão' }),
+      pedido(5, { stage: 'aguardando', origem: 'mesa', mesa: 5 }),
+    ];
+    const lista = lancadosNovos(antes, depois, rafael);
+    expect(lista).toEqual([{ id: 'lancado-2', tipo: 'lancado', titulo: 'Mesa 2: pedido #2 lançado por Paulo', detalhe: '1x Pizza', para: '/mesas/2', fixo: false }]);
+    expect(lancadosNovos(antes, depois, paulo)).toEqual([]);
+    // Como vem do servidor: "Recebido por João".
+    expect(lancadosNovos(antes, [pedido(6, { criadoPorId: 'joao', quem: 'Recebido por João', mesa: 8, onde: 'Mesa 8' })], rafael)[0]?.titulo).toBe('Mesa 8: pedido #6 lançado por João');
+    expect(lancadosNovos(null, depois, rafael)).toEqual([]);
   });
 });
