@@ -16,7 +16,7 @@ export { Modal, SAIDA_DA_JANELA_MS, SummaryRow } from './Modal';
 export { ToastProvider, useToast } from './Toast';
 export { EmptyState, LoadingRows, ErrorState } from './States';
 export { Avatar } from './Avatar';
-export { EscolherFoto } from './EscolherFoto';
+export { EscolherFoto, dicaDaFoto } from './EscolherFoto';
 export type { AvatarTone } from './Avatar';
 export { Tooltip } from './Tooltip';
 export { Kbd } from './Kbd';

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '../db/index.ts';
 import { lerFoto } from '../arquivos/fotos.ts';
+import { fotoDoLink } from '../arquivos/fotoPorLink.ts';
 import { trocarFotoDaPessoa, trocarFotoDoProduto } from '../arquivos/fotosCadastro.ts';
 import { trocarImagemDaPromocao } from '../catalogo/catalogo.ts';
 import { naoEncontrado } from '../erros.ts';
@@ -25,6 +26,8 @@ export function rotasFotos(app: FastifyInstance, db: Db, arquivosDir: string): v
     return reply.header('content-type', foto.mime).header('cache-control', 'public, max-age=31536000, immutable').send(foto.bytes);
   });
 
+  // FOT-002: baixa a imagem de um link para o aparelho enquadrar; só para quem está na sessão.
+  app.post('/fotos/do-link', auth, async (request) => fotoDoLink(request.body));
   app.put('/pessoas/:id/foto', envio, async (request) => trocarFotoDaPessoa(db, arquivosDir, ator(request), id(request), request.body));
   app.delete('/pessoas/:id/foto', auth, async (request) => trocarFotoDaPessoa(db, arquivosDir, ator(request), id(request), null));
   app.put('/produtos/:id/foto', envio, async (request) => trocarFotoDoProduto(db, arquivosDir, ator(request), id(request), request.body));

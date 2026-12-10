@@ -13,4 +13,6 @@ export interface FotosService {
   doProduto(produtoId: string, foto: FotoPronta | null): Promise<string | null>;
   /** PRM-001: imagem da promoção no carrossel do cardápio. */
   daPromocao(promocaoId: string, foto: FotoPronta | null): Promise<string | null>;
+  /** FOT-002: baixa a imagem de um link (pelo servidor) para enquadrar como um arquivo escolhido. */
+  doLink(url: string): Promise<File>;
 }

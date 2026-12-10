@@ -1,12 +1,13 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
-import { Button, ButtonLink, Card, ErrorState, EscolherFoto, FiltroResponsivo, Icon, LoadingRows, Modal, MoneyField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
+import { Button, ButtonLink, Card, ErrorState, EscolherFoto, dicaDaFoto, FiltroResponsivo, Icon, LoadingRows, Modal, MoneyField, SearchField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
 import { nomeComNumero, TURNO_LABEL, type Catalogo, type PrecoDe, type Produto, type Turno } from '@/domain/produtos';
 import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { combina } from '@/lib/busca';
 import { EstruturaCatalogoAba } from './EstruturaCatalogo';
 import { useLive } from '@/hooks/useLive';
 import { enderecoDaFoto } from '@/lib/foto';
@@ -78,8 +79,13 @@ function Produtos({ inicial, onComplementos }: { inicial: Catalogo; onComplement
   // A edição abre na janela lateral; a tabela fica com a largura toda.
   const [sel, setSel] = useState<Selecao | null>(null);
 
+  // Busca em todas as categorias: pelo número ("19"), pelo nome ou pelo ingrediente, sem acento.
+  const [busca, setBusca] = useState('');
+  const buscando = busca.trim().length > 0;
   const categoria = catalogo.categorias.find((c) => c.id === cat);
-  const rows = categoria?.produtos ?? [];
+  const rows = buscando
+    ? catalogo.categorias.flatMap((c) => c.produtos).filter((p) => combina(`${nomeComNumero(p)} ${p.descricao ?? ''}`, busca))
+    : (categoria?.produtos ?? []);
   const editando = sel?.tipo === 'editar' ? catalogo.categorias.flatMap((c) => c.produtos).find((p) => p.id === sel.id) : undefined;
 
   const recarregar = async () => setCatalogo(await services.produtos.catalogo());
@@ -102,17 +108,30 @@ function Produtos({ inicial, onComplementos }: { inicial: Catalogo; onComplement
       <PageHeader
         title="Produtos e cardápio"
         description="Disponível desligado: o produto some do cardápio e da mesa, e ninguém vende, com ou sem estoque. Pizzas têm preço por tamanho; o preço com promoção aparece ao lado."
-        actions={
-          <>
-            <ButtonLink to="/cardapio" target="_blank" rel="noopener">
-              Ver como o cliente vê
-            </ButtonLink>
-            <Button variant="primary" icon="novo" onClick={() => setSel({ tipo: 'novo' })}>
-              Novo produto
-            </Button>
-          </>
-        }
       />
+      {/* Busca à esquerda e as ações do outro lado, na mesma linha; no celular, empilham. */}
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchField
+          label="Buscar produto"
+          placeholder="Buscar pelo número, nome ou ingrediente"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          wrapperClassName="min-w-[240px] flex-1 md:max-w-[520px]"
+        />
+        <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
+          <ButtonLink to="/cardapio" target="_blank" rel="noopener" className="flex-1 sm:flex-none">
+            Ver como o cliente vê
+          </ButtonLink>
+          <Button variant="primary" icon="novo" onClick={() => setSel({ tipo: 'novo' })} className="flex-1 sm:flex-none">
+            Novo produto
+          </Button>
+        </div>
+      </div>
+      {buscando ? (
+        <p className="m-0 text-14 text-body" aria-live="polite">
+          {rows.length === 0 ? 'Nenhum produto encontrado' : `${rows.length} ${rows.length === 1 ? 'produto encontrado' : 'produtos encontrados'}`} para “{busca.trim()}”, em todas as categorias.
+        </p>
+      ) : (
       <FiltroResponsivo label="Categoria" value={cat} onChange={setCat} options={catalogo.categorias.map((c) => ({ value: c.id, label: c.nome, count: c.produtos.length }))}>
       <div role="tablist" aria-label="Categorias" className="flex flex-wrap gap-2">
         {catalogo.categorias.map((c) => {
@@ -133,8 +152,11 @@ function Produtos({ inicial, onComplementos }: { inicial: Catalogo; onComplement
         })}
       </div>
       </FiltroResponsivo>
-      <Card as="section" aria-label={`Produtos de ${categoria?.nome ?? 'categoria'}`} className="min-w-0 overflow-x-auto px-3 py-1.5 md:px-4">
-        {rows.length === 0 ? (
+      )}
+      <Card as="section" aria-label={buscando ? 'Produtos encontrados' : `Produtos de ${categoria?.nome ?? 'categoria'}`} className="min-w-0 overflow-x-auto px-3 py-1.5 md:px-4">
+        {rows.length === 0 && buscando ? (
+          <p className="m-0 px-4 py-12 text-center text-15 text-body">Nenhum produto com “{busca.trim()}”. Confira o número ou tente outra palavra.</p>
+        ) : rows.length === 0 ? (
           <div className="flex flex-col items-center gap-3 px-4 py-12 text-center">
             <p className="m-0 text-15 text-body">Nenhum produto em {categoria?.nome ?? 'esta categoria'} ainda.</p>
             <Button icon="novo" onClick={() => setSel({ tipo: 'novo' })}>
@@ -402,6 +424,7 @@ function EditPanel({
             {fotoNova || produto?.foto ? 'Trocar foto' : 'Pôr foto'}
           </Button>
           <span className="text-13 text-meta">{novo && fotoNova ? 'Sobe junto ao cadastrar.' : 'Aparece no cardápio do cliente e no Novo pedido.'}</span>
+          <span className="text-12 text-meta">{dicaDaFoto('produto')}</span>
         </div>
         <EscolherFoto
           aberto={foto}

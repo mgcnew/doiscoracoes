@@ -5,6 +5,13 @@ import type { Catalogo } from '@/domain/produtos';
 export const fotosDemo = new Map<string, string>();
 
 export const mockFotos: FotosService = {
+  /** Demonstração: sem servidor, só baixa de site que permite (muitos bloqueiam). */
+  async doLink(url) {
+    const r = await fetch(url).catch(() => null);
+    if (!r?.ok) throw new Error('Na demonstração, esse site não deixa baixar. No sistema de verdade, o servidor baixa.');
+    const blob = await r.blob();
+    return new File([blob], 'foto-do-link', { type: blob.type });
+  },
   async daPromocao(id, foto) {
     if (foto) fotosDemo.set(`promo-${id}`, foto.dataUrl);
     else fotosDemo.delete(`promo-${id}`);

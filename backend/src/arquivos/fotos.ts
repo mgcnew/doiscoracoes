@@ -18,6 +18,9 @@ const TIPOS: Array<{ mime: string; ext: string; confere: (b: Buffer) => boolean 
   { mime: 'image/webp', ext: 'webp', confere: (b) => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' },
 ];
 
+/** JPG, PNG ou WebP pelos primeiros bytes; outro tipo devolve undefined. */
+export const tipoDaFoto = (b: Buffer) => TIPOS.find((t) => t.confere(b));
+
 const NOME = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$/;
 
 export const fotoSchema = z.object({
@@ -36,7 +39,7 @@ export async function guardarFoto(dir: string, entrada: unknown): Promise<string
   const bytes = Buffer.from(conteudo, 'base64');
   if (bytes.length === 0) throw new ErroDeRegra('arquivo_vazio', 'A foto está vazia');
   if (bytes.length > TAMANHO_MAXIMO_FOTO) throw new ErroDeRegra('arquivo_grande', 'A foto passa de 3 MB', 413);
-  const tipo = TIPOS.find((t) => t.confere(bytes));
+  const tipo = tipoDaFoto(bytes);
   if (!tipo) throw new ErroDeRegra('tipo_invalido', 'Envie uma foto em JPG, PNG ou WebP', 415);
   const arquivo = `${randomUUID()}.${tipo.ext}`;
   await mkdir(pasta(dir), { recursive: true });

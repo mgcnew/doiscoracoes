@@ -86,6 +86,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 09/12/2026 | 13 | Fidelidade (FID-002): coleção de 24 adesivos, 11 datas comemorativas com adesivo de edição limitada na semana da data, adesivo favorito no topo do cardápio e comemoração da conquista estilo Duolingo. Desenhos feitos na Dreamina pela CLI (canvas Ícones do cardápio 2 Corações) |
 | 10/12/2026 | 13 | Cardápio lembra o nome e o telefone no celular (não pergunta mais o nome a cada visita) e o álbum só abre por pedido aceito pelo restaurante (FID-003) |
 | 10/12/2026 | 13 | Número da pizza em tudo e borda padrão (CAR-006); cardápio noturno subido na VPS pela lista do proprietário: 56 salgadas, 9 doces e 5 bordas (Catupiry já marcada nas salgadas), pizzas de teste desativadas. Script `backend/src/cli/cardapio-noturno.ts`, que pode rodar de novo sem duplicar |
+| 10/12/2026 | 13 | Novo pedido em lista (uma linha por sabor, tamanhos como botões, abas pelas categorias reais); busca na página de Produtos, na linha dos botões; fotos com dica da proporção, colar e por link (FOT-002) |
 
 ## Pendências deixadas pelas etapas
 
