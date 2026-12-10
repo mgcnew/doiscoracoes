@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Avatar, Button, ButtonLink, Dot, FiltroResponsivo, Icon, Modal, SearchField, Segmented, SelectField, TextField, Tooltip, useToast } from '@/components/ui';
+import { Avatar, Button, ButtonLink, Dot, FiltroResponsivo, Icon, Modal, SearchField, Segmented, SelectField, TextField, Tooltip, useToast, type Tone } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useOrders } from '@/hooks/useOrders';
 import { diaEHora, useAgora } from '@/hooks/useAgora';
@@ -95,6 +95,33 @@ function PedidosPageConteudo() {
   // FIN-048: o delivery que voltou, para dizer como o cliente pagou.
   const [entregando, setEntregando] = useState<Order | null>(null);
   // ENT-003: voltou sem entregar, troca de entregador na rua e a nova taxa na nova saída.
+  // Quadro: no computador, vai até o fim da tela e cada coluna rola por dentro.
+  const quadro = useRef<HTMLDivElement>(null);
+  const [alturaDoQuadro, setAlturaDoQuadro] = useState<{ height: number; marginBottom: number } | null>(null);
+  useEffect(() => {
+    const el = quadro.current;
+    if (!el) return setAlturaDoQuadro(null);
+    const largo = window.matchMedia('(min-width: 1024px)');
+    const medir = () => {
+      if (!largo.matches) return setAlturaDoQuadro(null);
+      const topo = el.getBoundingClientRect().top + (document.scrollingElement?.scrollTop ?? 0);
+      // A margem de baixo da página vira 16 px, para o quadro acabar junto com a tela.
+      const margem = parseFloat(getComputedStyle(el.parentElement ?? el).paddingBottom) || 0;
+      const height = Math.max(360, Math.floor(window.innerHeight - topo - 16));
+      setAlturaDoQuadro((a) => (a?.height === height ? a : { height, marginBottom: 16 - margem }));
+    };
+    medir();
+    window.addEventListener('resize', medir);
+    largo.addEventListener('change', medir);
+    const obs = new ResizeObserver(medir);
+    if (el.parentElement?.firstElementChild) obs.observe(el.parentElement.firstElementChild);
+    return () => {
+      window.removeEventListener('resize', medir);
+      largo.removeEventListener('change', medir);
+      obs.disconnect();
+    };
+  }, [visao]);
+
   const [voltando, setVoltando] = useState<Order | null>(null);
   const [trocando, setTrocando] = useState<Order | null>(null);
   const [novaTaxa, setNovaTaxa] = useState(0);
@@ -247,22 +274,15 @@ function PedidosPageConteudo() {
           acoes={{ onAdvance: (o) => void advance(o), onRefuse: setRefusing, onCancel: cancelarDe, onAlterar: alterarDe, onVoltou: voltouDe, onTrocar: trocarDe }}
         />
       ) : (
-        <div className="grid items-start gap-3.5 md:grid-cols-2 lg:-mx-1 lg:grid-cols-none lg:auto-cols-[minmax(200px,1fr)] lg:grid-flow-col lg:overflow-x-auto lg:px-1 lg:pb-1">
+        <div
+          ref={quadro}
+          style={alturaDoQuadro ?? undefined}
+          className="grid items-start gap-3.5 md:grid-cols-2 lg:-mx-1 lg:grid-cols-none lg:auto-cols-[minmax(200px,1fr)] lg:grid-flow-col lg:items-stretch lg:overflow-x-auto lg:px-1 lg:pb-1"
+        >
           {LIVE_STAGES.map((s) => {
             const cards = visible.filter((o) => o.stage === s.id);
             return (
-              <section
-                key={s.id}
-                aria-label={s.title}
-                className={cx('flex flex-col gap-2.5 rounded-18 p-3', s.id === 'aguardando' && cards.length ? 'bg-[#FBEFD9]' : 'bg-band')}
-              >
-                <div className="flex items-center justify-between gap-2 px-1 pt-0.5 pb-1">
-                  <h2 className="m-0 flex items-center gap-2 text-15 font-semibold">
-                    <Dot tone={s.tone} className="size-[9px]" />
-                    {s.title}
-                  </h2>
-                  <span className="text-14 font-semibold text-body">{cards.length}</span>
-                </div>
+              <ColunaDoQuadro key={s.id} titulo={s.title} tone={s.tone} total={cards.length} destaque={s.id === 'aguardando' && cards.length > 0}>
                 {cards.length === 0 && (
                   <p className="m-0 rounded-12 border-[1.5px] border-dashed border-field px-2.5 py-[18px] text-center text-14 text-meta">
                     {q || filter !== 'todos' ? 'Nenhum pedido com esse filtro.' : s.empty}
@@ -280,7 +300,7 @@ function PedidosPageConteudo() {
                     onTrocar={trocarDe(o)}
                   />
                 ))}
-              </section>
+              </ColunaDoQuadro>
             );
           })}
         </div>
@@ -543,3 +563,24 @@ function OrderCard({
     </article>
   );
 }
+
+/**
+ * Uma etapa do quadro. No computador e no tablet deitado, a coluna rola sozinha, sem barra à
+ * vista, e a página fica parada: o título e a contagem ficam no topo. No celular, as etapas ficam
+ * uma embaixo da outra e a página rola normalmente.
+ */
+function ColunaDoQuadro({ titulo, tone, total, destaque, children }: { titulo: string; tone: Tone; total: number; destaque: boolean; children: ReactNode }) {
+  return (
+    <section aria-label={titulo} className={cx('flex flex-col gap-2.5 rounded-18 p-3 lg:min-h-0', destaque ? 'bg-[#FBEFD9]' : 'bg-band')}>
+      <div className="flex flex-none items-center justify-between gap-2 px-1 pt-0.5 pb-1">
+        <h2 className="m-0 flex items-center gap-2 text-15 font-semibold">
+          <Dot tone={tone} className="size-[9px]" />
+          {titulo}
+        </h2>
+        <span className="text-14 font-semibold text-body">{total}</span>
+      </div>
+      <div className="no-scrollbar -mx-1 flex min-h-0 flex-1 flex-col gap-2.5 px-1 pb-1 lg:overflow-y-auto lg:overscroll-contain">{children}</div>
+    </section>
+  );
+}
+
