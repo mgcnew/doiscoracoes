@@ -208,6 +208,9 @@ function Configuracoes({ inicial }: { inicial: Configuracoes }) {
   );
 }
 
+/** CFG-002: três colunas de altura parecida (Vendas, o maior grupo, fica sozinho no meio). */
+const COLUNAS = [['Restaurante', 'Dinheiro'], ['Vendas'], ['Equipe e acesso', 'Equipamentos', 'Dados']];
+
 /**
  * CFG-002: o painel das configurações, um cartão por grupo, cada seção com o resumo. Marca a
  * seção com alteração não salva e a que é só consulta para quem entrou.
@@ -215,7 +218,12 @@ function Configuracoes({ inicial }: { inicial: Configuracoes }) {
 function Painel({ quem, pendentes, onEscolher }: { quem: { proprietario: boolean; diaADia: boolean }; pendentes: SecaoEditavel[]; onEscolher: (id: SecaoId) => void }) {
   return (
     <nav aria-label="Seções das configurações" className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {GRUPOS_SECOES.map((g) => (
+      {COLUNAS.map((coluna, n) => (
+        <div
+          key={n}
+          className={cx('flex flex-col gap-4', n === 2 && 'md:col-span-2 md:grid md:grid-cols-3 xl:col-span-1 xl:flex')}
+        >
+          {GRUPOS_SECOES.filter((g) => coluna.includes(g.nome)).map((g) => (
         <Card key={g.nome} as="section" radius={18} aria-label={g.nome} className="flex flex-col p-2">
           <h2 className="m-0 px-3 pt-2.5 pb-1 text-13 font-semibold tracking-wide text-meta uppercase">{g.nome}</h2>
           {g.secoes.map((x) => {
@@ -251,6 +259,8 @@ function Painel({ quem, pendentes, onEscolher }: { quem: { proprietario: boolean
             );
           })}
         </Card>
+          ))}
+        </div>
       ))}
     </nav>
   );
