@@ -8,6 +8,7 @@ import { brl, int } from '@/lib/format';
 import { downloadText } from '@/lib/download';
 import { cx } from '@/lib/cx';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
+import { corDoMeio } from '@/domain/painel';
 import { EscolherPeriodo } from './EscolherPeriodo';
 import { VendasDoPeriodo } from './VendasDoPeriodo';
 import { CaixaAberto } from './CaixaAberto';
@@ -232,7 +233,11 @@ function Relatorio({ p, periodo, onPeriodo }: { p: ReportPeriod; periodo: Period
                 {p.receb.length === 0 && <p className="m-0 text-14 text-meta">Nenhum pagamento no período.</p>}
                 {p.receb.map(([nome, valor]) => (
                   <div key={nome} className="flex justify-between gap-2 text-14">
-                    <span className="text-body">{nome}</span>
+                    <span className="flex items-center gap-2 text-body">
+                      {/* GRF-001: a mesma cor da forma de pagamento do Início. */}
+                      <span aria-hidden className="size-2.5 flex-none rounded-[3px]" style={{ background: corDoMeio(nome) }} />
+                      {nome}
+                    </span>
                     <span>
                       <strong className="font-semibold">{brl(valor)}</strong> <span className="text-meta">{rt > 0 ? Math.round((valor / rt) * 100) : 0}%</span>
                     </span>

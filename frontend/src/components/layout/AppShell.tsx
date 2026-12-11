@@ -80,6 +80,10 @@ function isActive(pathname: string, path: string) {
  * - 768–1279 px: trilho de ícones (76 px), como no artboard tablet.
  * - < 768 px: barra inferior de até 5 itens por perfil + "Mais".
  */
+/** GRF-002: o menu que aparece esmaece depois que a moldura começa a abrir; o que sai some antes. */
+const VISIVEL = "visible opacity-100 [transition:opacity_220ms_ease-out_90ms,visibility_0s]";
+const ESCONDIDO = "invisible opacity-0 [transition:opacity_150ms_ease-in,visibility_0s_linear_150ms]";
+
 export function AppShell() {
   const user = useUser();
   const { signOut, atualizar } = useSession();
@@ -143,12 +147,20 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-dvh bg-bg">
+      {/* GRF-002: uma moldura só, que estica (256 px) e encolhe (76 px) suave; dentro, o menu
+          completo e o trilho de ícones se trocam esmaecendo. Sem animação para quem pediu menos movimento. */}
+      <div
+        className={cx(
+          "sticky top-0 hidden h-dvh flex-none overflow-hidden border-r border-line bg-surface transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none md:block",
+          recolhido ? "w-[76px]" : "w-[76px] xl:w-64",
+        )}
+      >
       {/* Menu lateral completo (telas grandes, se não estiver recolhido) */}
       <nav
         aria-label="Menu principal"
         className={cx(
-          "sticky top-0 h-dvh w-64 flex-none flex-col border-r border-line bg-surface",
-          recolhido ? "hidden" : "hidden xl:flex",
+          "absolute inset-y-0 left-0 hidden w-64 flex-col motion-reduce:transition-none xl:flex",
+          recolhido ? ESCONDIDO : VISIVEL,
         )}
       >
         {/* Telas baixas (até ~960 px de altura): espaços menores para o menu inteiro caber sem rolar. */}
@@ -243,8 +255,8 @@ export function AppShell() {
       <nav
         aria-label="Menu principal"
         className={cx(
-          "sticky top-0 h-dvh w-[76px] flex-none flex-col items-center border-r border-line bg-surface",
-          recolhido ? "hidden md:flex" : "hidden md:flex xl:hidden",
+          "absolute inset-y-0 left-0 flex w-[76px] flex-col items-center motion-reduce:transition-none",
+          recolhido ? VISIVEL : "visible opacity-100 [transition:opacity_150ms_ease-in,visibility_0s_linear_150ms] xl:invisible xl:opacity-0",
         )}
       >
         <div className="flex flex-col items-center pt-4 pb-2.5">
@@ -331,6 +343,7 @@ export function AppShell() {
           </Tooltip>
         </div>
       </nav>
+      </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Topo do celular nas telas principais de cada aba */}

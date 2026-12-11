@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   Button,
@@ -26,6 +26,7 @@ import { useUser } from '@/app/session';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
 import {
+  corDoMeio,
   faltaCobrir,
   melhorBarra,
   participacao,
@@ -45,6 +46,7 @@ import { cx } from '@/lib/cx';
 import { copyText } from '@/lib/clipboard';
 import { isValidDate } from '@/lib/date';
 import { SalesChart } from './SalesChart';
+import { Contagem } from './Contagem';
 import { useOutletContext } from 'react-router';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 
@@ -264,7 +266,9 @@ function DesktopPainel({ data, p, period, setPeriod, onOutrasDatas, buscando, on
             <div className="flex flex-wrap items-end justify-between gap-5">
               <div className="flex flex-col gap-1.5">
                 <span className="text-14 font-semibold text-support">Faturamento</span>
-                <span className="font-display text-46 leading-none font-semibold tracking-[-0.02em]">{brl(p.faturamento)}</span>
+                <span className="font-display text-46 leading-none font-semibold tracking-[-0.02em]">
+                  <Contagem valor={p.faturamento} chave={chaveDoPeriodo(p)} formato={brl} />
+                </span>
                 <span className="flex items-center gap-1.5 text-14 text-ok-ink">
                   <Icon name="setaCima" size={16} />
                   <strong className="font-semibold">{p.comparacao}</strong>
@@ -272,8 +276,8 @@ function DesktopPainel({ data, p, period, setPeriod, onOutrasDatas, buscando, on
                 </span>
               </div>
               <div className="flex gap-7">
-                <Metric label="Pedidos" value={int(p.pedidos)} />
-                <Metric label="Ticket médio" value={brl(ticketMedio(p))} />
+                <Metric label="Pedidos" value={<Contagem valor={p.pedidos} chave={chaveDoPeriodo(p)} formato={(v) => int(Math.round(v))} />} />
+                <Metric label="Ticket médio" value={<Contagem valor={ticketMedio(p)} chave={chaveDoPeriodo(p)} formato={brl} />} />
               </div>
             </div>
 
@@ -309,7 +313,7 @@ function DesktopPainel({ data, p, period, setPeriod, onOutrasDatas, buscando, on
               </div>
               <div className="overflow-x-auto">
                 <div className="min-w-[560px]">
-                  <SalesChart period={p} />
+                  <SalesChart key={chaveDoPeriodo(p)} period={p} />
                 </div>
               </div>
             </div>
@@ -322,7 +326,7 @@ function DesktopPainel({ data, p, period, setPeriod, onOutrasDatas, buscando, on
                 Já entrou: <strong className="font-semibold text-ink">{brl(receb.total)}</strong>
               </p>
             </div>
-            <ReceivedBars rows={receb.rows} />
+            <ReceivedBars key={chaveDoPeriodo(p)} rows={receb.rows} />
             {p.emAberto > 0 && (
               <div className="flex justify-between gap-2 rounded-10 bg-[#F7F4F3] px-3 py-2.5 text-14">
                 <span className="text-body">Em aberto, pedidos ainda não pagos</span>
@@ -341,7 +345,9 @@ function DesktopPainel({ data, p, period, setPeriod, onOutrasDatas, buscando, on
                 ).map(([label, v]) => (
                   <div key={label} className="flex flex-col gap-0.5 rounded-10 border border-line-2 px-3 py-2.5">
                     <span className="text-13 text-meta">{label}</span>
-                    <span className="text-20 font-semibold">{int(v)}</span>
+                    <span className="text-20 font-semibold">
+                      <Contagem valor={v} chave={chaveDoPeriodo(p)} formato={(x) => int(Math.round(x))} />
+                    </span>
                   </div>
                 ))}
               </div>
@@ -526,7 +532,7 @@ function NowItem({ icon, title, detail, last, className }: { icon: ReactNode; ti
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function Metric({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-13 text-meta">{label}</span>
@@ -535,19 +541,26 @@ function Metric({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** GRF-001: o período mostrado; trocar de período repete a animação dos gráficos e números. */
+const chaveDoPeriodo = (p: SalesPeriod) => `${p.key}|${p.subtitle}`;
+
 function ReceivedBars({ rows }: { rows: Array<{ forma: string; valor: number; pct: number }> }) {
   return (
     <div className="flex flex-col gap-3.5">
-      {rows.map((r) => (
+      {rows.map((r, i) => (
         <div key={r.forma} className="flex flex-col gap-1.5">
           <div className="flex justify-between gap-2 text-14">
-            <span>{r.forma}</span>
+            <span className="flex items-center gap-2">
+              <span aria-hidden className="size-2.5 flex-none rounded-[3px]" style={{ background: corDoMeio(r.forma) }} />
+              {r.forma}
+            </span>
             <span>
               <strong className="font-semibold">{brl(r.valor)}</strong> <span className="text-meta">{r.pct}%</span>
             </span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-[3px] bg-bar-bg">
-            <div className="h-1.5 rounded-[3px] bg-wine" style={{ width: `${r.pct}%` }} />
+            {/* GRF-001: a cor da forma de pagamento; cresce da esquerda, uma após a outra. */}
+            <div className="animate-dc-barra-x h-1.5 rounded-[3px]" style={{ width: `${r.pct}%`, background: corDoMeio(r.forma), '--atraso': `${150 + i * 90}ms` } as CSSProperties} />
           </div>
         </div>
       ))}
@@ -709,7 +722,9 @@ function MobilePainel({ data, p, period, setPeriod, onOutrasDatas, buscando }: P
           <h2 id="m-fat" className="m-0 text-14 font-semibold text-support">
             Faturamento, {p.short}
           </h2>
-          <span className="font-display text-40 leading-none font-semibold tracking-[-0.02em]">{brl(p.faturamento)}</span>
+          <span className="font-display text-40 leading-none font-semibold tracking-[-0.02em]">
+            <Contagem valor={p.faturamento} chave={chaveDoPeriodo(p)} formato={brl} />
+          </span>
           <span className="flex items-start gap-1.5 text-14 text-ok-ink">
             <Icon name="setaCima" size={16} className="mt-0.5" />
             <span>
@@ -720,11 +735,15 @@ function MobilePainel({ data, p, period, setPeriod, onOutrasDatas, buscando }: P
         <div className="grid grid-cols-2 gap-2.5">
           <div className="flex flex-col rounded-12 bg-subtle px-3 py-2.5">
             <span className="text-13 text-meta">Pedidos</span>
-            <span className="text-20 font-semibold">{int(p.pedidos)}</span>
+            <span className="text-20 font-semibold">
+              <Contagem valor={p.pedidos} chave={chaveDoPeriodo(p)} formato={(v) => int(Math.round(v))} />
+            </span>
           </div>
           <div className="flex flex-col rounded-12 bg-subtle px-3 py-2.5">
             <span className="text-13 text-meta">Ticket médio</span>
-            <span className="text-20 font-semibold">{brl(ticketMedio(p))}</span>
+            <span className="text-20 font-semibold">
+              <Contagem valor={ticketMedio(p)} chave={chaveDoPeriodo(p)} formato={brl} />
+            </span>
           </div>
         </div>
         <div className="flex flex-col">
@@ -760,7 +779,7 @@ function MobilePainel({ data, p, period, setPeriod, onOutrasDatas, buscando }: P
             </span>
           )}
         </div>
-        <SalesChart period={p} compact />
+        <SalesChart key={chaveDoPeriodo(p)} period={p} compact />
       </Card>
 
       <Card as="section" radius={18} aria-labelledby="m-rec" className="flex flex-col gap-3.5 p-[18px]">
@@ -770,7 +789,7 @@ function MobilePainel({ data, p, period, setPeriod, onOutrasDatas, buscando }: P
           </h2>
           <strong className="font-semibold">{brl(receb.total)}</strong>
         </div>
-        <ReceivedBars rows={receb.rows} />
+        <ReceivedBars key={chaveDoPeriodo(p)} rows={receb.rows} />
         {p.emAberto > 0 && (
           <div className="flex justify-between gap-2 rounded-10 bg-[#F7F4F3] px-3 py-2.5 text-14">
             <span className="text-body">Em aberto, ainda não pago</span>

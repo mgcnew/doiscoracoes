@@ -142,6 +142,21 @@ export const ticketMedio = (p: Pick<SalesPeriod, 'faturamento' | 'pedidos'>) => 
 export const resultadoGerencial = (p: Pick<SalesPeriod, 'faturamento' | 'despesas'>) => p.faturamento - p.despesas;
 
 /** Percentual inteiro de cada forma de pagamento sobre o total recebido. */
+/**
+ * GRF-001: cada forma de pagamento com a sua cor, sempre a mesma (no Início e nos Relatórios).
+ * Paleta validada para daltonismo e contraste (todos os pares); o nome e o valor vão escritos ao
+ * lado, porque as cores claras ficam abaixo de 3:1 no fundo branco.
+ */
+export function corDoMeio(nome: string): string {
+  const n = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  if (n.includes('pix')) return '#1baf7a';
+  if (n.includes('dinheiro')) return '#008300';
+  if (n.includes('credito')) return '#2a78d6';
+  if (n.includes('debito')) return '#e87ba4';
+  if (n.includes('vale')) return '#eda100';
+  return '#8f8b84';
+}
+
 export function recebimentosComPercentual(receb: SalesPeriod['recebimentos']) {
   const total = receb.reduce((s, r) => s + r.valor, 0);
   return {

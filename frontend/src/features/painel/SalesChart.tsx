@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { barHeight, type SalesPeriod } from '@/domain/painel';
 import { brl0, brlK } from '@/lib/format';
 import { cx } from '@/lib/cx';
@@ -22,7 +23,7 @@ export function SalesChart({ period, compact }: Props) {
       className="grid gap-y-1.5"
       style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, columnGap: compact && n > 7 ? 4 : 8 }}
     >
-      {period.bars.map((b) => {
+      {period.bars.map((b, i) => {
         const now = b.kind === 'now';
         return (
           <div key={b.label} aria-hidden className={cx('flex flex-col items-stretch justify-end', compact ? 'h-[150px] gap-[5px]' : 'h-[168px] gap-1.5')}>
@@ -43,11 +44,13 @@ export function SalesChart({ period, compact }: Props) {
               <div className={cx('border-[1.5px] border-dashed border-dash', compact ? 'h-[22px] rounded-t-[5px] rounded-b-[2px]' : 'h-7 rounded-t-6 rounded-b-[2px]')} />
             ) : (
               <div
-                className={cx('bg-wine', compact ? 'rounded-t-[5px] rounded-b-[2px]' : 'rounded-t-6 rounded-b-[2px]')}
+                // GRF-001: as barras sobem da base, uma após a outra, ao abrir e ao trocar de período.
+                className={cx('animate-dc-barra-y bg-wine', compact ? 'rounded-t-[5px] rounded-b-[2px]' : 'rounded-t-6 rounded-b-[2px]')}
                 style={{
+                  '--atraso': `${Math.round((i * 420) / Math.max(1, n - 1))}ms`,
                   height: barHeight(b.value ?? 0, max, full),
                   boxShadow: now ? `inset 0 ${compact ? 3 : 4}px 0 var(--color-gold)` : undefined,
-                }}
+                } as CSSProperties}
               />
             )}
             <span

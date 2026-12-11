@@ -402,6 +402,27 @@
   animation: dc-conquista-texto 380ms ease-out both;
 }
 
+/* GRF-001: as barras dos gráficos do Início crescem da base (vendas) ou da esquerda (pagamentos),
+   uma após a outra (atraso em --atraso), e assentam suave. */
+@keyframes dc-barra-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes dc-barra-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+@utility animate-dc-barra-y {
+  transform-origin: bottom;
+  animation: dc-barra-y 620ms cubic-bezier(0.22, 1, 0.36, 1) var(--atraso, 0ms) both;
+}
+@utility animate-dc-barra-x {
+  transform-origin: left;
+  animation: dc-barra-x 700ms cubic-bezier(0.22, 1, 0.36, 1) var(--atraso, 0ms) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-dc-adesivo,
   .animate-dc-conquista,
@@ -418,6 +439,10 @@
   [class*='animate-dc-lado-sai'],
   [class*='animate-dc-janela-sai'] {
     animation-name: dc-some;
+  }
+  .animate-dc-barra-x,
+  .animate-dc-barra-y {
+    animation: none;
   }
   .animate-dc-spin,
   .animate-dc-raios,
