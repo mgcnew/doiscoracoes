@@ -5,6 +5,7 @@ import { criarPedidoDoCardapio, definirHorarios } from '../src/cardapio/cardapio
 import { criarCategoria, criarProduto } from '../src/catalogo/catalogo.ts';
 import { createDb } from '../src/db/index.ts';
 import { comandasPendentes, enviarAvisosPendentes, marcarImpressa, whatsappCloud } from '../src/integracoes/eventos.ts';
+import { montarCupom, trocoPara, type ConteudoCupom } from '../src/integracoes/cupom.ts';
 import { calcularTaxaEntrega, definirRegraDeEntrega, enderecoParaRota, rotaGoogle, taxaPelaDistancia, type CalculaRota } from '../src/integracoes/rota.ts';
 import { buscaCep } from '../src/integracoes/cep.ts';
 import { acrescentarItens, cancelarItem, cancelarPedido, criarPedido, mudarEtapa, recusarPedido, transferirMesa } from '../src/pedidos/pedidos.ts';
@@ -162,6 +163,53 @@ describe('comandas na Celark do caixa (INT-003)', () => {
     const q = await db.selectFrom('pedido').select('id').where('chave_publica', '=', k).executeTakeFirstOrThrow();
     await mudarEtapa(db, camila, q.id, 'preparo');
     expect((await comandasPendentes(db)).map((c) => c.tipo)).toEqual(['novo']);
+  });
+});
+
+describe('cupom do cliente na bobina de 80 mm (INT-004)', () => {
+  it('lê o troco do pagamento combinado', () => {
+    expect(trocoPara('Dinheiro na entrega, troco para 150,00')).toBe(15000);
+    expect(trocoPara('dinheiro, troco pra R$ 100')).toBe(10000);
+    expect(trocoPara('Troco p/ 1.000,00')).toBe(100000);
+    expect(trocoPara('Pix na entrega')).toBeNull();
+    expect(trocoPara('Dinheiro, sem troco')).toBeNull();
+    expect(trocoPara(null)).toBeNull();
+  });
+
+  it('o delivery despachado põe o cupom na fila, com cliente, observações, a receber e troco', async () => {
+    const dados = JSON.stringify({ nome: 'Dois Corações', cnpj: '12.345.678/0001-90', endereco: 'Rua do Restaurante, 1', telefone: '(35) 3333-4444' });
+    await db.insertInto('parametro').values({ chave: 'restaurante', valor: dados }).onConflict((oc) => oc.column('chave').doUpdateSet({ valor: dados })).execute();
+    const p = await criarPedido(
+      db,
+      camila,
+      { canal: 'delivery', clienteNome: 'Luciana', clienteTelefone: '(35) 99812-4470', endereco: 'Rua A, 10, Centro', observacao: 'Interfone quebrado, ligar', pagamentoCombinado: 'Dinheiro na entrega, troco para 50,00', taxaEntregaCentavos: 600, itens: [{ quantidade: 2, sabores: [coca], observacao: 'bem gelada' }] },
+      new Date(),
+      null,
+    );
+    await mudarEtapa(db, camila, p.id, 'pronto');
+    expect((await comandasPendentes(db)).map((c) => c.tipo)).toEqual(['novo']);
+    await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id });
+    const fila = await comandasPendentes(db);
+    expect(fila.map((c) => c.tipo)).toEqual(['novo', 'cupom']);
+    const cupom = fila[1]!.conteudo as unknown as ConteudoCupom;
+    expect(cupom).toMatchObject({
+      restaurante: { nome: 'Dois Corações', cnpj: '12.345.678/0001-90' },
+      titulo: `Pedido #${p.numero}`,
+      tipo: 'Delivery',
+      cliente: { nome: 'Luciana', telefone: '(35) 99812-4470', endereco: 'Rua A, 10, Centro' },
+      itens: [{ quantidade: 2, descricao: 'Coca-Cola 2 L', observacao: 'bem gelada', total: 2800 }],
+      observacao: 'Interfone quebrado, ligar',
+      totais: [
+        { rotulo: 'Subtotal', valor: 2800 },
+        { rotulo: 'Taxa de entrega', valor: 600 },
+        { rotulo: 'Total', valor: 3400 },
+      ],
+      pagamentos: [],
+      aReceber: { valor: 3400, combinado: 'Dinheiro na entrega, troco para 50,00', levarTroco: 1600 },
+    });
+    // O botão "Imprimir cupom" monta o mesmo, sem cliente fora do delivery.
+    const balcao = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Sônia', itens: [{ quantidade: 1, sabores: [coca] }] }, new Date(), null);
+    expect(await montarCupom(db, { tipo: 'pedido', id: balcao.id })).toMatchObject({ tipo: 'Balcão', cliente: null, aReceber: { valor: 1400, combinado: null, levarTroco: null } });
   });
 });
 

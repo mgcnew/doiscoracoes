@@ -1,3 +1,4 @@
+import type { Cupom } from '@/domain/impressao';
 import type { PayMethod } from '@/domain/pagamento';
 import type { OrderType } from '@/domain/pedidos';
 
@@ -109,6 +110,8 @@ export interface NovoPagamento {
  */
 export interface ContasService {
   doPedido(numero: number): Promise<Conta>;
+  /** INT-004: o cupom do cliente, montado pelo servidor. */
+  cupom(ref: RefConta): Promise<Cupom>;
   receber(ref: RefConta, pagamento: NovoPagamento): Promise<Conta>;
   desfazer(pagamentoId: string, motivo: string): Promise<Conta>;
   removerServico(ref: RefConta, motivo: string): Promise<Conta>;

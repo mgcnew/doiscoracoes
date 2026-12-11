@@ -9,6 +9,7 @@ import type { Canal, Database, EtapaPedido, PedidoItemTable } from '../db/schema
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { periodoParaDespacho } from '../entregas/pendencias.ts';
 import { registrarAviso, registrarComanda } from '../integracoes/eventos.ts';
+import { registrarCupom } from '../integracoes/cupom.ts';
 import { avisarEquipe } from '../integracoes/push.ts';
 import { sincronizarPedido } from '../estoque/vendas.ts';
 import { calcularTaxaEntrega, rotaDoAmbiente, type CalculaRota } from '../integracoes/rota.ts';
@@ -509,6 +510,8 @@ export async function mudarEtapaEm(trx: Kysely<Database>, ator: Ator, pedidoId: 
   }
   if (para === 'pronto' && p.etapa === 'preparo' && p.canal === 'retirada') await registrarAviso(trx, pedidoId, 'pronto');
   if (para === 'entrega') await registrarAviso(trx, pedidoId, 'saiu');
+  // INT-004 (f): o cupom do cliente sai na Celark do caixa para ir junto com o pedido.
+  if (para === 'entrega') await registrarCupom(trx, pedidoId, instante);
   await sincronizarPedido(trx, pedidoId, ator.id);
   await registrarAuditoria(trx, {
     autor_id: ator.id,

@@ -2,11 +2,34 @@ import { useEffect, useRef, useState } from 'react';
 import { Banner, Button, Card, Switch } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { services } from '@/services';
-import { comandaHtml, type TipoComanda } from '@/domain/impressao';
+import { comandaHtml, cupomHtml, type Cupom, type TipoComanda } from '@/domain/impressao';
 import { imprimirHtml } from '@/lib/imprimir';
 
 const CHAVE = 'dc.impressoraComandas';
 const NOME: Record<TipoComanda, string> = { novo: 'Pedido', acrescimo: 'Acréscimo', cancelamento: 'Cancelamento', mudanca_mesa: 'Mudança de mesa', alteracao: 'Alteração', pre_conta: 'Pré-conta' };
+
+const CARDAPIO = () => `${window.location.origin}/cardapio`;
+
+/** Confere margens, faixa preta da observação, troco e QR na bobina de verdade. */
+const CUPOM_TESTE = (restaurante: Cupom['restaurante']): Cupom => ({
+  restaurante,
+  titulo: 'Pedido #0',
+  tipo: 'Delivery',
+  quando: new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date()),
+  cliente: { nome: 'Cliente de teste', telefone: '(35) 99999-0000', endereco: 'Rua de Teste, 100, Centro. Perto da praça' },
+  itens: [
+    { quantidade: 1, descricao: '12. Pizza grande meio Calabresa, meio Portuguesa, borda Catupiry', observacao: 'sem cebola', total: 7490 },
+    { quantidade: 2, descricao: 'Coca-Cola 2 L', observacao: null, total: 2800 },
+  ],
+  observacao: 'Teste: confira se nada foi cortado nas beiradas',
+  totais: [
+    { rotulo: 'Subtotal', valor: 10290 },
+    { rotulo: 'Taxa de entrega', valor: 800 },
+    { rotulo: 'Total', valor: 11090 },
+  ],
+  pagamentos: [{ rotulo: 'Pix', valor: 5000, troco: 0 }],
+  aReceber: { valor: 6090, combinado: 'Dinheiro na entrega, troco para 100,00', levarTroco: 3910 },
+});
 
 function lerLigada(): boolean {
   try {
@@ -40,6 +63,12 @@ export function ImpressaoPage() {
         for (const c of await services.impressao.pendentes()) {
           // Marca antes de imprimir: se outro computador já marcou, não imprime de novo.
           if (!(await services.impressao.marcarImpressa(c.id))) continue;
+          if (c.tipo === 'cupom') {
+            // INT-004 (f): o cupom do delivery despachado, para ir junto com o pedido.
+            await imprimirHtml(cupomHtml(c.cupom, CARDAPIO()), `Cupom ${c.cupom.titulo}`);
+            setLog((l) => [{ id: c.id, texto: `${c.cupom.quando}: cupom do cliente, ${c.cupom.titulo}` }, ...l].slice(0, 15));
+            continue;
+          }
           await imprimirHtml(comandaHtml(c.tipo, c.comanda), `${NOME[c.tipo]} #${c.comanda.numero}`);
           setLog((l) => [{ id: c.id, texto: `${c.comanda.hora}: ${NOME[c.tipo]} #${c.comanda.numero}, ${c.comanda.onde}` }, ...l].slice(0, 15));
         }
@@ -62,11 +91,15 @@ export function ImpressaoPage() {
   }, [ligada]);
 
   const teste = () =>
-    void imprimirHtml(comandaHtml('novo', { numero: 0, onde: 'Teste', cliente: null, hora: 'agora', itens: [{ quantidade: 1, descricao: 'Comanda de teste', observacao: 'Se saiu legível, está pronto.' }], observacao: null, aviso: null }), 'Teste');
+    void imprimirHtml(
+      comandaHtml('novo', { numero: 0, onde: 'Teste', cliente: null, hora: 'agora', itens: [{ quantidade: 1, descricao: 'Comanda de teste', observacao: 'Se esta faixa saiu preta, está pronto' }], observacao: null, aviso: null }),
+      'Teste',
+    );
+  const cupomTeste = async () => void imprimirHtml(cupomHtml(CUPOM_TESTE(await services.impressao.restaurante()), CARDAPIO()), 'Cupom de teste');
 
   return (
     <Page className="max-w-[760px]">
-      <PageHeader title="Impressora do caixa" description="Deixe esta tela aberta no computador ligado à Celark. As comandas da cozinha saem sozinhas." />
+      <PageHeader title="Impressora do caixa" description="Deixe esta tela aberta no computador ligado à Celark. As comandas da cozinha e o cupom do delivery despachado saem sozinhos." />
       <Card className="flex flex-col gap-3 p-5">
         <div className="flex items-center justify-between gap-3">
           <span className="flex flex-col">
@@ -77,7 +110,10 @@ export function ImpressaoPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" icon="imprimir" onClick={teste}>
-            Imprimir teste
+            Comanda de teste
+          </Button>
+          <Button size="sm" icon="imprimir" onClick={() => void cupomTeste()}>
+            Cupom de teste
           </Button>
         </div>
         {erro && <Banner tone="warning" title="Sem conexão">{erro} As comandas esperam na fila e saem quando a conexão voltar.</Banner>}

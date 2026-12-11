@@ -36,6 +36,7 @@ import * as m0034 from './0034_push.ts';
 import * as m0035 from './0035_promocao_divulgacao.ts';
 import * as m0036 from './0036_numero_e_borda_padrao.ts';
 import * as m0037 from './0037_aviso_oculto.ts';
+import * as m0038 from './0038_cupom_na_fila.ts';
 
 /** Lista explícita, em ordem. Uma migração nova entra aqui com o próximo número. */
 export const migrations: Record<string, Migration> = {
@@ -76,4 +77,5 @@ export const migrations: Record<string, Migration> = {
   '0035_promocao_divulgacao': m0035,
   '0036_numero_e_borda_padrao': m0036,
   '0037_aviso_oculto': m0037,
+  '0038_cupom_na_fila': m0038,
 };

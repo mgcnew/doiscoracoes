@@ -1,4 +1,5 @@
 import { escapar } from '@/lib/imprimir';
+import { qrEmSvg } from '@/lib/qr';
 
 /** Comanda para a cozinha (INT-003), como o backend guarda na fila de impressão. */
 export interface Comanda {
@@ -32,8 +33,9 @@ export function comandaHtml(tipo: TipoComanda, c: Comanda): string {
       '<div class="centro">NÃO É DOCUMENTO FISCAL</div>',
     ].join('');
   }
+  // INT-004 (b): a observação sai numa faixa preta, para a cozinha não passar batido.
   const itens = c.itens
-    .map((i) => `<div class="grande">${i.quantidade}x ${escapar(i.descricao)}</div>${i.observacao ? `<div class="obs">${escapar(i.observacao)}</div>` : ''}`)
+    .map((i) => `<div class="item"><div class="grande">${i.quantidade}x ${escapar(i.descricao)}</div>${i.observacao ? `<div class="destaque">Obs.: ${escapar(i.observacao)}</div>` : ''}</div>`)
     .join('');
   return [
     `<h1>${TITULO[tipo]} #${c.numero}</h1>`,
@@ -43,42 +45,127 @@ export function comandaHtml(tipo: TipoComanda, c: Comanda): string {
     c.aviso ? `<div class="aviso">${escapar(c.aviso)}</div>` : '',
     '<hr>',
     itens,
-    c.observacao ? `<hr><div>Obs.: ${escapar(c.observacao)}</div>` : '',
+    c.observacao ? `<hr><div class="destaque">Obs. do pedido: ${escapar(c.observacao)}</div>` : '',
   ].join('');
 }
 
-/** Cupom do cliente, não fiscal (C-Q09). Valores em centavos. */
+/**
+ * Cupom do cliente, não fiscal (C-Q09, INT-004), como o servidor monta (`backend/src/integracoes/cupom.ts`).
+ * Valores em centavos.
+ */
 export interface Cupom {
   restaurante: { nome: string; cnpj: string; endereco: string; telefone: string };
+  /** "Pedido #1050" ou "Mesa 7". */
   titulo: string;
+  /** Mesa, Balcão, Retirada ou Delivery. */
+  tipo: string;
   quando: string;
-  itens: Array<{ descricao: string; total: number }>;
+  cliente: { nome: string; telefone: string | null; endereco: string | null } | null;
+  itens: Array<{ quantidade: number; descricao: string; observacao: string | null; total: number }>;
+  observacao: string | null;
   totais: Array<{ rotulo: string; valor: number }>;
-  pagamentos: Array<{ rotulo: string; valor: number }>;
+  pagamentos: Array<{ rotulo: string; valor: number; troco: number }>;
+  aReceber: { valor: number; combinado: string | null; levarTroco: number | null } | null;
 }
 
 const reais = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+/** Nas linhas, o valor sem "R$" (fica mais limpo na bobina); o total leva o "R$". */
+const valor = (c: number) => (c < 0 ? '-' : '') + (Math.abs(c) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const linha = (a: string, b: string, cls = '') => `<div class="linha${cls ? ` ${cls}` : ''}"><span>${escapar(a)}</span><span>${escapar(b)}</span></div>`;
 
-export function cupomHtml(c: Cupom): string {
+/**
+ * INT-004: cupom com cara de nota (sem deixar de dizer que não é fiscal), observações em destaque,
+ * QR do cardápio digital e a mensagem fixa no fim. `cardapio` é o endereço do cardápio para o QR.
+ */
+export function cupomHtml(c: Cupom, cardapio?: string): string {
   const r = c.restaurante;
+  const delivery = c.tipo === 'Delivery';
   return [
-    `<h1>${escapar(r.nome)}</h1>`,
+    `<h1>${escapar(r.nome || 'Dois Corações')}</h1>`,
     r.cnpj ? `<div class="centro">CNPJ ${escapar(r.cnpj)}</div>` : '',
     r.endereco ? `<div class="centro">${escapar(r.endereco)}</div>` : '',
-    r.telefone ? `<div class="centro">${escapar(r.telefone)}</div>` : '',
+    r.telefone ? `<div class="centro">Tel. ${escapar(r.telefone)}</div>` : '',
+    '<hr class="dupla">',
+    '<div class="centro forte">CUPOM NÃO FISCAL</div>',
+    linha(c.titulo.toUpperCase(), c.tipo.toUpperCase(), 'grande'),
+    `<div>${escapar(c.quando)}</div>`,
+    ...(c.cliente
+      ? [
+          '<hr><h2>Cliente</h2>',
+          `<div class="forte">${escapar(c.cliente.nome)}</div>`,
+          c.cliente.telefone ? `<div>Tel. ${escapar(c.cliente.telefone)}</div>` : '',
+          c.cliente.endereco ? `<div>${escapar(c.cliente.endereco)}</div>` : '',
+        ]
+      : []),
     '<hr>',
-    `<div class="centro grande">${escapar(c.titulo)}</div>`,
-    `<div class="centro">${escapar(c.quando)}</div>`,
+    linha('QTD  ITEM', 'VALOR', 'forte pequeno'),
+    ...c.itens.map(
+      (i) => `<div class="item">${linha(`${i.quantidade}x ${i.descricao}`, valor(i.total))}${i.observacao ? `<div class="destaque">Obs.: ${escapar(i.observacao)}</div>` : ''}</div>`,
+    ),
+    c.observacao ? `<div class="destaque">Obs. do pedido: ${escapar(c.observacao)}</div>` : '',
     '<hr>',
-    ...c.itens.map((i) => `<div class="linha"><span>${escapar(i.descricao)}</span><span>${reais(i.total)}</span></div>`),
-    '<hr>',
-    ...c.totais.map((t, k) => `<div class="linha${k === c.totais.length - 1 ? ' grande' : ''}"><span>${escapar(t.rotulo)}</span><span>${reais(t.valor)}</span></div>`),
-    c.pagamentos.length ? '<hr>' : '',
-    ...c.pagamentos.map((p) => `<div class="linha"><span>${escapar(p.rotulo)}</span><span>${reais(p.valor)}</span></div>`),
-    '<hr>',
-    '<div class="centro">NÃO É DOCUMENTO FISCAL</div>',
-    '<div class="centro">Obrigado e volte sempre!</div>',
+    ...c.totais.map((t, k) => (k === c.totais.length - 1 ? linha(t.rotulo.toUpperCase(), reais(t.valor), 'total') : linha(t.rotulo, valor(t.valor)))),
+    ...(c.pagamentos.length
+      ? ['<hr><h2>Pagamento</h2>', ...c.pagamentos.flatMap((p) => [linha(p.rotulo, valor(p.valor)), p.troco > 0 ? linha('Troco', valor(p.troco), 'recuo forte') : ''])]
+      : []),
+    ...(c.aReceber
+      ? [
+          `<div class="aviso">${delivery ? 'A RECEBER NA ENTREGA' : 'FALTA RECEBER'}<div class="total">${reais(c.aReceber.valor)}</div></div>`,
+          c.aReceber.combinado ? `<div>Combinado: ${escapar(c.aReceber.combinado)}</div>` : '',
+          c.aReceber.levarTroco ? linha('Levar de troco', reais(c.aReceber.levarTroco), 'grande') : '',
+        ]
+      : []),
+    ...(cardapio
+      ? ['<hr>', `<div class="qr">${qrEmSvg(cardapio, { margem: 2 })}</div>`, '<div class="centro forte">Peça pelo nosso cardápio digital</div>', `<div class="centro pequeno">${escapar(enderecoLegivel(cardapio))}</div>`]
+      : []),
+    '<hr class="dupla">',
+    '<div class="centro forte">NÃO É DOCUMENTO FISCAL</div>',
+    '<div class="centro grande">Obrigado pela preferência!</div>',
+    '<div class="centro grande">Volte sempre.</div>',
   ].join('');
+}
+
+/** "https://xn--...com/cardapio" → "restaurantepizzaria2corações.com/cardapio", para ler no papel. */
+export function enderecoLegivel(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.hostname.split('.').map(rotuloUnicode).join('.') + (u.pathname === '/' ? '' : u.pathname);
+  } catch {
+    return url;
+  }
+}
+
+/** Decodifica um rótulo "xn--" do domínio (Punycode, RFC 3492); os outros passam como estão. */
+function rotuloUnicode(rotulo: string): string {
+  if (!rotulo.startsWith('xn--')) return rotulo;
+  const entrada = rotulo.slice(4);
+  const fim = entrada.lastIndexOf('-');
+  const saida = fim > 0 ? [...entrada.slice(0, fim)] : [];
+  let n = 128;
+  let i = 0;
+  let bias = 72;
+  for (let pos = fim > 0 ? fim + 1 : 0; pos < entrada.length; ) {
+    const antigo = i;
+    for (let w = 1, k = 36; ; k += 36) {
+      const c = entrada.charCodeAt(pos++);
+      const d = c - 48 < 10 ? c - 22 : c - 65 < 26 ? c - 65 : c - 97 < 26 ? c - 97 : 36;
+      if (d >= 36 || Number.isNaN(c)) return rotulo;
+      i += d * w;
+      const t = k <= bias ? 1 : k >= bias + 26 ? 26 : k - bias;
+      if (d < t) break;
+      w *= 36 - t;
+    }
+    const tam = saida.length + 1;
+    let delta = antigo === 0 ? Math.floor((i - antigo) / 700) : (i - antigo) >> 1;
+    delta += Math.floor(delta / tam);
+    let k = 0;
+    for (; delta > 455; k += 36) delta = Math.floor(delta / 35);
+    bias = k + Math.floor((36 * delta) / (delta + 38));
+    n += Math.floor(i / tam);
+    i %= tam;
+    saida.splice(i++, 0, String.fromCodePoint(n));
+  }
+  return saida.join('');
 }
 
 /** Comprovante de acerto do entregador (FIN-046): o período inteiro, sem apagar nada. Valores em centavos. */

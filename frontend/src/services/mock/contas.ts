@@ -2,6 +2,8 @@ import type { Conta, ContasService, PagamentoConta, RefConta } from '../contract
 import { alocarProporcional, taxaDeServico } from '@/domain/pagamento';
 import { contaLinhas } from '@/domain/pedidos';
 import { mockPedidos } from './pedidos';
+import { mockImpressao } from './impressao';
+import { PAY_LABEL } from '@/domain/pagamento';
 
 /**
  * Conta simulada a partir dos pedidos de demonstração: produtos = total do pedido, 10% de
@@ -76,6 +78,23 @@ const numeroDe = (ref: RefConta) => Number(ref.id);
 export const mockContas: ContasService = {
   async doPedido(numero) {
     return montar(numero);
+  },
+  async cupom(ref) {
+    const c = montar(numeroDe(ref));
+    const o = mockPedidos.snapshot().find((x) => x.id === numeroDe(ref));
+    const delivery = c.tipo === 'delivery';
+    return {
+      restaurante: await mockImpressao.restaurante(),
+      titulo: c.titulo,
+      tipo: c.tipo === 'mesa' ? 'Mesa' : delivery ? 'Delivery' : 'Balcão',
+      quando: new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date()),
+      cliente: delivery && o?.cliente ? { nome: o.cliente, telefone: o.tel ?? null, endereco: o.endereco ?? null } : null,
+      itens: c.itens.map((i) => ({ quantidade: i.quantidade, descricao: i.descricao, observacao: null, total: i.total })),
+      observacao: null,
+      totais: [{ rotulo: 'Subtotal', valor: c.devido.produtos }, ...(c.devido.servico ? [{ rotulo: `Serviço (${c.servico.percentual}%)`, valor: c.devido.servico }] : []), { rotulo: 'Total', valor: c.total }],
+      pagamentos: c.pagamentos.filter((p) => !p.revertido && !p.reversao).map((p) => ({ rotulo: PAY_LABEL[p.meio], valor: p.valor, troco: p.troco })),
+      aReceber: c.falta > 0 ? { valor: c.falta, combinado: o?.pagamentoCombinado ?? null, levarTroco: null } : null,
+    };
   },
   async receber(ref, p) {
     const n = numeroDe(ref);

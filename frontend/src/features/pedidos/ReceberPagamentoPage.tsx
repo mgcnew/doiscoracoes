@@ -731,31 +731,7 @@ function FiadoModal({ open, valor, onClose, onConfirm }: { open: boolean; valor:
   );
 }
 
-/** Cupom não fiscal do cliente (C-Q09), só quando alguém pede (INT-003). */
+/** Cupom não fiscal do cliente (C-Q09, INT-004), montado pelo servidor; aqui, quando alguém pede. */
 async function imprimirCupom(conta: Conta) {
-  const restaurante = await services.impressao.restaurante();
-  const d = conta.devido;
-  const pagos = conta.pagamentos.filter((p) => !p.reversao && !p.revertido);
-  await imprimirHtml(
-    cupomHtml({
-      restaurante,
-      titulo: conta.titulo,
-      quando: new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).format(new Date()),
-      itens: conta.itens.map((i) => ({ descricao: `${i.quantidade}x ${i.descricao}`, total: i.total })),
-      totais: [
-        ...(conta.desconto
-          ? [
-              { rotulo: 'Produtos', valor: conta.produtosBrutos },
-              { rotulo: `Desconto${conta.desconto.tipo === 'percentual' ? ` (${textoDoDesconto(conta.desconto)})` : ''}`, valor: -conta.desconto.centavos },
-            ]
-          : [{ rotulo: 'Produtos', valor: d.produtos }]),
-        ...(d.entrega ? [{ rotulo: 'Entrega', valor: d.entrega }] : []),
-        ...(d.servico ? [{ rotulo: `Serviço (${conta.servico.percentual}%)`, valor: d.servico }] : []),
-        ...(d.gorjeta ? [{ rotulo: 'Gorjeta', valor: d.gorjeta }] : []),
-        { rotulo: 'Total', valor: conta.total },
-      ],
-      pagamentos: pagos.map((p) => ({ rotulo: `${PAY_LABEL[p.meio]}${p.troco ? ` (troco ${brlCentavos(p.troco)})` : ''}`, valor: p.valor })),
-    }),
-    `Cupom ${conta.titulo}`,
-  );
+  await imprimirHtml(cupomHtml(await services.contas.cupom(conta.ref), `${window.location.origin}/cardapio`), `Cupom ${conta.titulo}`);
 }

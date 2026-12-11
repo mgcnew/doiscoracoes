@@ -1,20 +1,37 @@
 /**
- * Imprime um trecho de HTML pelo navegador, no formato de bobina de 80 mm (Celark CE-01509R,
- * 203 dpi). Usa a impressora padrão do computador; com o Chrome aberto com `--kiosk-printing`,
- * imprime sem abrir a janela de impressão (INT-003).
+ * Imprime um trecho de HTML pelo navegador na bobina de 80 mm da Celark CE-01509R (203 dpi, área
+ * de impressão de 72 mm). Usa a impressora padrão do computador; com o Chrome aberto com
+ * `--kiosk-printing`, imprime sem abrir a janela de impressão (INT-003).
+ *
+ * Boas práticas da térmica (INT-004 g): letra sem serifa e encorpada (a fina sai clara), tudo em
+ * preto puro, nada em cinza nem itálico, valores com algarismos de mesma largura e uma sobra no fim
+ * para o corte não pegar a última linha. A faixa preta do destaque usa `print-color-adjust: exact`,
+ * senão o Chrome não imprime o fundo.
  */
 const ESTILO = `
-  @page { size: 80mm auto; margin: 2mm 3mm; }
+  @page { size: 80mm auto; margin: 0; }
   * { box-sizing: border-box; }
-  body { margin: 0; width: 74mm; font: 12px/1.35 'Courier New', monospace; color: #000; }
-  h1 { font-size: 18px; margin: 0 0 4px; text-align: center; }
-  h2 { font-size: 14px; margin: 6px 0 2px; }
+  html, body { margin: 0; padding: 0; }
+  body { width: 80mm; padding: 2mm 4mm 12mm; font: 600 13px/1.3 Arial, Helvetica, sans-serif; color: #000; background: #fff;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; overflow-wrap: anywhere; }
+  h1 { font-size: 19px; font-weight: 800; margin: 0 0 2px; text-align: center; text-transform: uppercase; letter-spacing: .02em; }
+  h2 { font-size: 14px; font-weight: 800; margin: 4px 0 2px; text-transform: uppercase; }
   .centro { text-align: center; }
-  .grande { font-size: 16px; font-weight: bold; }
-  .linha { display: flex; justify-content: space-between; gap: 6px; }
-  .obs { padding-left: 10px; font-style: italic; }
-  .aviso { border: 2px solid #000; padding: 4px; margin: 4px 0; font-weight: bold; text-align: center; }
-  hr { border: 0; border-top: 1px dashed #000; margin: 5px 0; }
+  .forte { font-weight: 800; }
+  .pequeno { font-size: 11.5px; }
+  .grande { font-size: 16px; font-weight: 800; }
+  .linha { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+  .linha > span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+  .recuo { padding-left: 4mm; }
+  .obs { padding-left: 10px; font-weight: 800; }
+  .aviso { border: 2px solid #000; padding: 4px; margin: 4px 0; font-weight: 800; text-align: center; }
+  .destaque { background: #000; color: #fff; font-weight: 800; padding: 3px 6px; margin: 3px 0 4px; text-transform: uppercase; }
+  .item { margin: 0 0 3px; }
+  .total { font-size: 18px; font-weight: 800; margin: 2px 0; }
+  .qr { display: flex; justify-content: center; margin: 6px 0 2px; }
+  .qr svg { width: 32mm; height: 32mm; display: block; }
+  hr { border: 0; border-top: 1.5px dashed #000; margin: 5px 0; }
+  hr.dupla { border-top: 3px double #000; }
 `;
 
 export function imprimirHtml(corpo: string, titulo = 'Impressão'): Promise<void> {

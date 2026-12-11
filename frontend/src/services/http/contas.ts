@@ -1,5 +1,6 @@
 import type { Conta, ContasService, RefConta } from '../contracts/contas';
 import type { PayMethod } from '@/domain/pagamento';
+import type { Cupom } from '@/domain/impressao';
 import { api } from './client';
 
 /** Conta como o backend devolve (`backend/src/pagamentos`). Valores em centavos. */
@@ -56,6 +57,7 @@ const base = (ref: RefConta) => `/contas/${ref.tipo}/${ref.id}`;
 
 export const httpContas: ContasService = {
   doPedido: async (numero) => paraConta(await api<ContaApi>('GET', `/contas/por-pedido/${numero}`)),
+  cupom: async (ref) => (await api<{ cupom: Cupom }>('GET', `${base(ref)}/cupom`)).cupom,
   receber: async (ref, p) => paraConta(await api<ContaApi>('POST', `${base(ref)}/pagamentos`, p)),
   desfazer: async (id, motivo) => paraConta(await api<ContaApi>('POST', `/pagamentos/${id}/reverter`, { motivo })),
   removerServico: async (ref, motivo) => paraConta(await api<ContaApi>('POST', `${base(ref)}/remover-servico`, { motivo })),

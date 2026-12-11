@@ -705,7 +705,8 @@ export interface ClienteEnderecoTable {
 }
 
 export type EventoAviso = 'confirmado' | 'pronto' | 'saiu' | 'recusado' | 'cancelado' | 'alterado';
-export type TipoComanda = 'novo' | 'acrescimo' | 'cancelamento' | 'mudanca_mesa' | 'alteracao' | 'pre_conta';
+/** INT-004: `cupom` é o cupom do cliente (o do delivery sai no despacho), não comanda da cozinha. */
+export type TipoComanda = 'novo' | 'acrescimo' | 'cancelamento' | 'mudanca_mesa' | 'alteracao' | 'pre_conta' | 'cupom';
 
 export interface PushInscricaoTable {
   id: Generated<string>;

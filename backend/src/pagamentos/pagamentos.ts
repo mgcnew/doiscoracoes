@@ -63,7 +63,7 @@ export interface Conta {
   canal: Canal;
   mesa: number | null;
   pedidos: Array<{ id: string; numero: number; etapa: EtapaPedido; total: number }>;
-  itens: Array<{ pedido: number; descricao: string; quantidade: number; total: number }>;
+  itens: Array<{ pedido: number; descricao: string; quantidade: number; total: number; observacao: string | null }>;
   entregador: { id: string; nome: string } | null;
   servico: { centesimos: number; removido: { em: Date; por: string | null; motivo: string } | null };
   /**
@@ -231,7 +231,7 @@ export async function buscarConta(db: Kysely<Database>, ref: RefConta): Promise<
     mesa: h.mesa,
     pedidos: pedidos.map((p) => ({ id: p.id, numero: p.numero, etapa: p.etapa, total: p.total })),
     itens: vivos.flatMap((p) =>
-      p.itens.filter((i) => i.quantidade > i.quantidadeCancelada).map((i) => ({ pedido: p.numero, descricao: i.descricao, quantidade: i.quantidade - i.quantidadeCancelada, total: i.total })),
+      p.itens.filter((i) => i.quantidade > i.quantidadeCancelada).map((i) => ({ pedido: p.numero, descricao: i.descricao, quantidade: i.quantidade - i.quantidadeCancelada, total: i.total, observacao: i.observacao })),
     ),
     entregador: pedidos[0]?.canal === 'delivery' ? pedidos[0].entregador : null,
     servico: { centesimos: h.linha.servico_centesimos, removido },

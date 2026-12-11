@@ -13,6 +13,7 @@ import {
   reverterPagamento,
   tirarDesconto,
 } from '../pagamentos/pagamentos.ts';
+import { montarCupom } from '../integracoes/cupom.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 
 const idSchema = z.object({ id: z.uuid() });
@@ -26,6 +27,7 @@ export function rotasPagamentos(app: FastifyInstance, db: Db): void {
 
   app.get('/contas/por-pedido/:numero', auth, async (request) => contaDoPedido(db, z.object({ numero: z.coerce.number().int() }).parse(request.params).numero));
   app.get('/contas/:tipo/:id', auth, async (request) => buscarConta(db, contaSchema.parse(request.params)));
+  app.get('/contas/:tipo/:id/cupom', auth, async (request) => ({ cupom: await montarCupom(db, contaSchema.parse(request.params)) }));
   app.post('/contas/:tipo/:id/pagamentos', auth, async (request, reply) =>
     reply.code(201).send(await receberPagamento(db, ator(request), contaSchema.parse(request.params), request.body as never)),
   );
