@@ -38,6 +38,7 @@ import * as m0036 from './0036_numero_e_borda_padrao.ts';
 import * as m0037 from './0037_aviso_oculto.ts';
 import * as m0038 from './0038_cupom_na_fila.ts';
 import * as m0039 from './0039_tamanhos_por_categoria.ts';
+import * as m0040 from './0040_telefone_normalizado.ts';
 
 /** Lista explícita, em ordem. Uma migração nova entra aqui com o próximo número. */
 export const migrations: Record<string, Migration> = {
@@ -80,4 +81,5 @@ export const migrations: Record<string, Migration> = {
   '0037_aviso_oculto': m0037,
   '0038_cupom_na_fila': m0038,
   '0039_tamanhos_por_categoria': m0039,
+  '0040_telefone_normalizado': m0040,
 };

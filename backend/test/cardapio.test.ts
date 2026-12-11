@@ -7,7 +7,7 @@ import { criarCategoria, criarProduto, criarTamanho, definirDisponivel } from '.
 import { adicionarEndereco, alterarEnderecoDoCliente, bloquearCliente, cadastrarCliente, definirCredito, listarClientes, removerEnderecoDoCliente } from '../src/clientes/clientes.ts';
 import { createDb } from '../src/db/index.ts';
 import { converterEmFiado } from '../src/pagamentos/pagamentos.ts';
-import { criarPedido, mudarEtapa } from '../src/pedidos/pedidos.ts';
+import { criarPedido, mudarEtapa, normalizarTelefone } from '../src/pedidos/pedidos.ts';
 import { limparBanco, testDatabaseUrl } from './db.ts';
 
 const db = createDb(testDatabaseUrl());
@@ -124,6 +124,50 @@ describe('pedido do cardápio (C-05, C-Q10, FIN-035)', () => {
     expect(c.horario.aberto).toBe(true);
     expect(c.taxaEntrega).toBe(800);
     expect(JSON.stringify(c.catalogo)).toContain('Calabresa');
+  });
+});
+
+describe('o mesmo cliente em qualquer canal (CLI-006)', () => {
+  it('o telefone fica sempre no mesmo formato: sem +55, sem o 0 e com o 9 do celular antigo', () => {
+    expect(normalizarTelefone('+55 (35) 99812-4470')).toBe('35998124470');
+    expect(normalizarTelefone('035 99812-4470')).toBe('35998124470');
+    expect(normalizarTelefone('(35) 9812-4470')).toBe('35998124470');
+    // Fixo fica como está; o DDD 55 (Santa Maria) não é confundido com o +55.
+    expect(normalizarTelefone('(35) 3221-4080')).toBe('3532214080');
+    expect(normalizarTelefone('(55) 99123-4567')).toBe('55991234567');
+  });
+
+  it('cadastrado no balcão, é achado pelo cardápio de qualquer jeito que digitar; o nome da ficha não muda', async () => {
+    const { id } = await cadastrarCliente(db, camila, { nome: 'Luciana Souza', telefone: '(35) 9812-4470' });
+    for (const telefone of ['+55 35 99812-4470', '(35) 99812-4470']) {
+      const a = await criarPedidoDoCardapio(db, pedido({ telefone, nome: 'Lu' }), quartaNoite);
+      const p = await db.selectFrom('pedido').select(['cliente_id', 'cliente_nome']).where('numero', '=', a.numero).executeTakeFirstOrThrow();
+      expect(p).toEqual({ cliente_id: id, cliente_nome: 'Lu' });
+    }
+    expect(await listarClientes(db, camila, 'Luciana')).toMatchObject([{ nome: 'Luciana Souza', telefone: '35998124470', pedidos: 2 }]);
+    // Outro cadastro com o mesmo número escrito diferente avisa que já existe.
+    await expect(cadastrarCliente(db, camila, { nome: 'Outra', telefone: '035 99812-4470' })).rejects.toMatchObject({ code: 'telefone_repetido' });
+  });
+
+  it('endereço novo do cardápio entra na ficha de quem já é cliente quando a entrega é concluída, sem repetir', async () => {
+    const { id } = await cadastrarCliente(db, camila, { nome: 'Luciana Souza', telefone: '(35) 99812-4470' });
+    const enderecos = async () => (await listarClientes(db, camila, 'Luciana'))[0]?.enderecos.map((e) => [e.rotulo, e.endereco]);
+    const marcos = await carregarAtor(db, (await criarPessoa(db, dono, { nome: 'Marcos', cargo: 'Entregador', perfil: 'entregador' })).pessoa.id);
+    const entregar = async (endereco: string, antes: string[][]) => {
+      const a = await criarPedidoDoCardapio(db, pedido({ endereco }), quartaNoite);
+      const { id: pedidoId } = await db.selectFrom('pedido').select('id').where('numero', '=', a.numero).executeTakeFirstOrThrow();
+      await mudarEtapa(db, camila, pedidoId, 'preparo');
+      await mudarEtapa(db, camila, pedidoId, 'pronto');
+      await mudarEtapa(db, camila, pedidoId, 'entrega', { entregadorId: marcos.id });
+      // Até a entrega ser concluída, a ficha não muda.
+      expect(await enderecos()).toEqual(antes);
+      await mudarEtapa(db, camila, pedidoId, 'concluido');
+    };
+    expect(id).toBeTruthy();
+    await entregar('Rua Nova, 10', []);
+    expect(await enderecos()).toEqual([['Do cardápio', 'Rua Nova, 10']]);
+    await entregar('rua nova, 10 ', [['Do cardápio', 'Rua Nova, 10']]);
+    expect(await enderecos()).toEqual([['Do cardápio', 'Rua Nova, 10']]);
   });
 });
 

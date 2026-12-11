@@ -5,7 +5,7 @@ import { registrarAuditoria } from '../auditoria.ts';
 import type { Db } from '../db/index.ts';
 import type { Database } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
-import { soDigitos } from '../pedidos/pedidos.ts';
+import { normalizarTelefone, soDigitos } from '../pedidos/pedidos.ts';
 
 const opcional = z.string().trim().nullish().transform((v) => v || null);
 
@@ -126,7 +126,7 @@ export const clienteSchema = z.object({
   telefone: z
     .string()
     .nullish()
-    .transform((v) => soDigitos(v))
+    .transform((v) => normalizarTelefone(v))
     .refine((v) => !v || v.length >= 10, 'Telefone com DDD'),
   cpf: z
     .string()
@@ -228,7 +228,7 @@ export async function alterarCliente(db: Db, ator: Ator, clienteId: string, entr
 
 /** Novo pedido (CLI-001): o cliente com este telefone, com endereços e fiado, ou nada. */
 export async function clienteDoTelefone(db: Kysely<Database>, ator: Ator, telefone: string): Promise<Cliente | null> {
-  const t = soDigitos(telefone);
+  const t = normalizarTelefone(telefone);
   if (!t || t.length < 10) return null;
   const achados = await listarClientes(db, ator, t, { limite: 5 });
   return achados.find((c) => c.telefone === t) ?? null;

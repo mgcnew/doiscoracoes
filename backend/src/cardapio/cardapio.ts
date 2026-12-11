@@ -10,7 +10,7 @@ import type { Db } from '../db/index.ts';
 import type { Database, EtapaPedido } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
-import { bloqueioDoTelefone, calcularLinhas, clientePeloTelefone, parametro, servicoDoCanal, soDigitos } from '../pedidos/pedidos.ts';
+import { bloqueioDoTelefone, calcularLinhas, clientePeloTelefone, normalizarTelefone, parametro, servicoDoCanal, soDigitos } from '../pedidos/pedidos.ts';
 import { registrarAviso, registrarComanda } from '../integracoes/eventos.ts';
 import { avisarEquipe } from '../integracoes/push.ts';
 import { calcularTaxaEntrega, regraDeEntrega, rotaDoAmbiente, type CalculaRota } from '../integracoes/rota.ts';
@@ -205,7 +205,7 @@ export async function criarPedidoDoCardapio(db: Db, entrada: z.input<typeof pedi
       taxaMotivo = `Taxa fixa do cardápio (${r.motivo})`;
     }
   }
-  const telefone = soDigitos(d.telefone);
+  const telefone = normalizarTelefone(d.telefone);
   const intencao = `${PAGAMENTO[d.pagamento]} na ${d.modo === 'delivery' ? 'entrega' : 'retirada'}${d.pagamento === 'dinheiro' && d.trocoPara ? `, troco para ${(d.trocoPara / 100).toFixed(2).replace('.', ',')}` : ''}`;
   const etapa: EtapaPedido = automatica ? 'preparo' : 'aguardando';
   let numeroCriado = 0;

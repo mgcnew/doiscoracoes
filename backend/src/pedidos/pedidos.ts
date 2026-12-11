@@ -503,6 +503,8 @@ export async function mudarEtapaEm(trx: Kysely<Database>, ator: Ator, pedidoId: 
     .where('id', '=', pedidoId)
     .execute();
   await trx.insertInto('pedido_evento').values({ pedido_id: pedidoId, autor_id: ator.id, evento }).execute();
+  // CLI-006: o endereço do pedido do cardápio entra na ficha do cliente quando a entrega é concluída.
+  if (para === 'concluido' && p.canal === 'delivery' && p.origem === 'cardapio' && p.cliente_id && p.endereco) await guardarEnderecoNaFicha(trx, p.cliente_id, p.endereco, 'Do cardápio');
   // INT-002, INT-003: o pedido do cardápio confirmado vai para a cozinha; avisos ao cliente.
   if (p.etapa === 'aguardando' && para === 'preparo') {
     await registrarComanda(trx, pedidoId, 'novo', {}, instante);
@@ -978,33 +980,49 @@ const kg = (gramas: number) => `${(gramas / 1000).toLocaleString('pt-BR', { mini
 
 export const soDigitos = (t: string | null | undefined) => (t ? t.replace(/\D/g, '') || null : null);
 
+/**
+ * CLI-006: o telefone sempre no mesmo formato, DDD e número, para o mesmo cliente ser achado em
+ * qualquer canal: sai o +55 e o 0 da frente, e o celular antigo sem o 9 (8 números começando
+ * de 6 a 9) ganha o 9. Telefone fixo (começa de 2 a 5) fica como está.
+ */
+export function normalizarTelefone(t: string | null | undefined): string | null {
+  let d = soDigitos(t);
+  if (!d) return null;
+  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
+  if ((d.length === 11 || d.length === 12) && d.startsWith('0')) d = d.slice(1);
+  if (d.length === 10 && /[6-9]/.test(d[2] ?? '')) d = `${d.slice(0, 2)}9${d.slice(2)}`;
+  return d;
+}
+
+/** CLI-006: guarda o endereço na ficha, se ainda não estiver lá; o primeiro vira o preferido. */
+export async function guardarEnderecoNaFicha(trx: Kysely<Database>, clienteId: string, endereco: string, rotulo?: string | null): Promise<void> {
+  const mesmo = await trx
+    .selectFrom('cliente_endereco')
+    .select('id')
+    .where('cliente_id', '=', clienteId)
+    .where('ativo', '=', true)
+    .where(sql<boolean>`lower(trim(endereco)) = lower(trim(${endereco}))`)
+    .executeTakeFirst();
+  if (mesmo) return;
+  const tem = await trx.selectFrom('cliente_endereco').select('id').where('cliente_id', '=', clienteId).where('ativo', '=', true).executeTakeFirst();
+  await trx.insertInto('cliente_endereco').values({ cliente_id: clienteId, rotulo: rotulo ?? (tem ? 'Outro' : 'Casa'), endereco: endereco.trim(), preferido: !tem }).execute();
+}
+
 /** Cliente ativo com este telefone (só dígitos), se houver. */
 async function clienteDoDelivery(trx: Kysely<Database>, ator: Ator, telefone: string | null | undefined, nome: string | null | undefined, endereco: string | null | undefined, rotulo?: string | null): Promise<string | null> {
-  const t = soDigitos(telefone);
+  const t = normalizarTelefone(telefone);
   if (!t || t.length < 10 || !nome) return clientePeloTelefone(trx, telefone);
   let id = await clientePeloTelefone(trx, t);
   if (!id) {
     id = (await trx.insertInto('cliente').values({ nome, telefone: t, criado_por: ator.id }).returning('id').executeTakeFirstOrThrow()).id;
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'cliente.criar', entidade: 'cliente', entidade_id: id, motivo: 'Cadastrado no pedido de delivery', depois: { nome, telefone: t } });
   }
-  if (endereco) {
-    const mesmo = await trx
-      .selectFrom('cliente_endereco')
-      .select('id')
-      .where('cliente_id', '=', id)
-      .where('ativo', '=', true)
-      .where(sql<boolean>`lower(trim(endereco)) = lower(trim(${endereco}))`)
-      .executeTakeFirst();
-    if (!mesmo) {
-      const tem = await trx.selectFrom('cliente_endereco').select('id').where('cliente_id', '=', id).where('ativo', '=', true).executeTakeFirst();
-      await trx.insertInto('cliente_endereco').values({ cliente_id: id, rotulo: rotulo ?? (tem ? 'Outro' : 'Casa'), endereco: endereco.trim(), preferido: !tem }).execute();
-    }
-  }
+  if (endereco) await guardarEnderecoNaFicha(trx, id, endereco, rotulo);
   return id;
 }
 
 export async function clientePeloTelefone(db: Kysely<Database>, telefone: string | null | undefined): Promise<string | null> {
-  const t = soDigitos(telefone);
+  const t = normalizarTelefone(telefone);
   if (!t) return null;
   const c = await db.selectFrom('cliente').select('id').where('telefone', '=', t).where('ativo', '=', true).orderBy('criado_em').executeTakeFirst();
   return c?.id ?? null;
@@ -1012,7 +1030,7 @@ export async function clientePeloTelefone(db: Kysely<Database>, telefone: string
 
 /** CLI-003: o cliente deste telefone está bloqueado? Devolve nome e motivo, ou null. */
 export async function bloqueioDoTelefone(db: Kysely<Database>, telefone: string | null | undefined): Promise<{ nome: string; motivo: string } | null> {
-  const t = soDigitos(telefone);
+  const t = normalizarTelefone(telefone);
   if (!t) return null;
   const c = await db.selectFrom('cliente').select(['nome', 'bloqueio_motivo']).where('telefone', '=', t).where('ativo', '=', true).where('bloqueado_em', 'is not', null).executeTakeFirst();
   return c ? { nome: c.nome, motivo: c.bloqueio_motivo ?? '' } : null;
