@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { AvisoSairSemSalvar, Banner, Button, Card, Checkbox, DateField, ErrorState, Icon, IconButton, MoneyField, Switch, TextField, useToast } from '@/components/ui';
+import { AvisoSairSemSalvar, Banner, Button, Card, Checkbox, DateField, ErrorState, Icon, IconButton, MoneyField, SelectField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { useResource } from '@/hooks/useResource';
@@ -31,6 +31,8 @@ import { UsuariosEPermissoes } from '../permissoes/PermissoesPage';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { BackupSecao } from './BackupSecao';
 import { QrDasMesas } from './QrDasMesas';
+import { MesaDesenho } from '../mesas/MesaDesenho';
+import { FORMATO_PADRAO, type FormatoMesa } from '@/domain/pedidos';
 import { imprimirCartoesQr } from '@/lib/imprimirQr';
 
 const EDITAVEIS: readonly SecaoId[] = ['restaurante', 'horarios', 'entrega', 'servico', 'cardapio', 'salao', 'caixa', 'pagamento', 'estoque'];
@@ -345,6 +347,59 @@ function Rodape({ alterada, erro, salvando, onDesfazer, onSalvar }: { alterada: 
   );
 }
 
+const FORMATOS: Array<{ value: FormatoMesa['formato']; label: string }> = [
+  { value: 'quadrada', label: 'Quadrada' },
+  { value: 'redonda', label: 'Redonda' },
+  { value: 'retangular', label: 'Retangular' },
+];
+const LUGARES: Array<{ value: string; label: string }> = [2, 4, 6, 8].map((n) => ({ value: String(n), label: `${n} lugares` }));
+
+/**
+ * MES-003: o desenho de cada mesa no mapa (formato e lugares). O padrão é quadrada de 4; só o que
+ * foge dele é guardado. "Todas" muda as mesas de uma vez.
+ */
+function DesenhoDasMesas({ quantidade, formatos, onChange }: { quantidade: number; formatos: Record<string, FormatoMesa>; onChange: (f: Record<string, FormatoMesa>) => void }) {
+  const [todas, setTodas] = useState<FormatoMesa>(FORMATO_PADRAO);
+  const de = (n: number): FormatoMesa => formatos[String(n)] ?? FORMATO_PADRAO;
+  const mudar = (n: number, f: FormatoMesa) => {
+    const padrao = f.formato === FORMATO_PADRAO.formato && f.lugares === FORMATO_PADRAO.lugares;
+    // Na ordem das mesas, para "Alterações não salvas" não acender só por mudar a ordem.
+    const lista: Array<[string, FormatoMesa]> = [...Object.entries(formatos).filter(([k]) => k !== String(n)), ...(padrao ? [] : [[String(n), f] as [string, FormatoMesa]])];
+    onChange(Object.fromEntries(lista.sort((x, y) => Number(x[0]) - Number(y[0]))));
+  };
+  const mesas = Array.from({ length: Math.min(200, Math.max(0, quantidade)) }, (_, i) => i + 1);
+  return (
+    <section aria-label="Desenho das mesas" className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-0.5">
+        <span className="text-14 font-semibold">Desenho das mesas no mapa</span>
+        <span className="text-13 text-support">O formato e os lugares de cada mesa, como ela aparece no mapa do salão.</span>
+      </div>
+      <div className="flex flex-wrap items-end gap-2 rounded-12 bg-subtle p-3">
+        <SelectField label="Todas as mesas" value={todas.formato} onChange={(e) => setTodas({ ...todas, formato: e.target.value as FormatoMesa['formato'] })} options={FORMATOS} wrapperClassName="w-[160px]" />
+        <SelectField label="Lugares" value={String(todas.lugares)} onChange={(e) => setTodas({ ...todas, lugares: Number(e.target.value) as FormatoMesa['lugares'] })} options={LUGARES} wrapperClassName="w-[140px]" />
+        <Button onClick={() => onChange(todas.formato === FORMATO_PADRAO.formato && todas.lugares === FORMATO_PADRAO.lugares ? {} : Object.fromEntries(mesas.map((n) => [String(n), todas])))}>Aplicar a todas</Button>
+      </div>
+      <ul aria-label="Mesas" className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2 xl:grid-cols-3">
+        {mesas.map((n) => {
+          const f = de(n);
+          return (
+            <li key={n} className="flex items-center gap-3 rounded-12 border border-line-2 px-3 py-2.5">
+              <span className="flex w-[92px] flex-none flex-col items-center gap-0.5">
+                <MesaDesenho n={n} estado="livre" formato={f} />
+                <span className="text-12 font-semibold text-meta">Mesa {n}</span>
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <SelectField label="Formato" aria-label={`Formato da mesa ${n}`} value={f.formato} onChange={(e) => mudar(n, { ...f, formato: e.target.value as FormatoMesa['formato'] })} options={FORMATOS} />
+                <SelectField label="Lugares" aria-label={`Lugares da mesa ${n}`} value={String(f.lugares)} onChange={(e) => mudar(n, { ...f, lugares: Number(e.target.value) as FormatoMesa['lugares'] })} options={LUGARES} />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /** Linha de uma opção liga-desliga: texto à esquerda, interruptor à direita. */
 function Opcao({ titulo, texto, children }: { titulo: string; texto: string; children: ReactNode }) {
   return (
@@ -611,6 +666,7 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
             hint="Mesa com conta aberta não pode sair do mapa."
             onChange={(e) => editar('salao', { ...v, mesas: e.target.value })}
           />
+          <DesenhoDasMesas quantidade={Number(v.mesas) || 0} formatos={v.formatos} onChange={(formatos) => editar('salao', { ...v, formatos })} />
           <ListaEditavel rotulo="Motivos de recusa" itens={v.motivosRecusa} exemplo="Sem entregador no momento" onChange={(l) => editar('salao', { ...v, motivosRecusa: l })} />
           <TextField
             label="Pedido atrasado na cozinha depois de (minutos)"

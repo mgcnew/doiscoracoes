@@ -58,5 +58,10 @@ export const MESAS: Mesa[] = Array.from({ length: 12 }, (_, i) => {
     9: { estado: 'conta', total: 212.3 },
   };
   // 10% de serviço; a mesa 3 tem um pedido pronto para servir.
-  return map[n] ? { n, ...map[n], totalComServico: Math.round(map[n].total * 110) / 100, ...(n === 3 && { prontos: 1 }) } : { n, estado: 'livre' as const };
+  // MES-003: na demonstração, as mesas 1 a 4 são redondas de 2, a 6 e a 12 retangulares de 6 e 8; a 5 chamou o garçom.
+  const desenho = n <= 4 ? { formato: 'redonda' as const, lugares: 2 as const } : n === 6 ? { formato: 'retangular' as const, lugares: 6 as const } : n === 12 ? { formato: 'retangular' as const, lugares: 8 as const } : { formato: 'quadrada' as const, lugares: 4 as const };
+  const abertaEm = map[n] ? new Date(Date.now() - (20 + n * 9) * 60_000).toISOString() : null;
+  return map[n]
+    ? { n, ...map[n], ...desenho, abertaEm, garcom: n === 5, totalComServico: Math.round(map[n].total * 110) / 100, ...(n === 3 && { prontos: 1 }) }
+    : { n, estado: 'livre' as const, ...desenho, abertaEm: null };
 });

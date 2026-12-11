@@ -313,6 +313,21 @@ test.describe('gestão', () => {
     await expect(painel).toBeVisible();
   });
 
+  test('configurações: formato e lugares de cada mesa (MES-003)', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/configuracoes?secao=salao');
+    const desenho = page.getByRole('region', { name: 'Desenho das mesas' });
+    await escolher(page, desenho.getByLabel('Formato da mesa 2'), 'Redonda');
+    await escolher(page, desenho.getByLabel('Lugares da mesa 2'), '2 lugares');
+    await expect(page.getByRole('status').filter({ hasText: 'Alterações não salvas' })).toBeVisible();
+    // Voltar ao padrão desfaz a pendência.
+    await escolher(page, desenho.getByLabel('Formato da mesa 2'), 'Quadrada');
+    await escolher(page, desenho.getByLabel('Lugares da mesa 2'), '4 lugares');
+    await expect(page.getByRole('status').filter({ hasText: 'Tudo salvo' })).toBeVisible();
+    await escolher(page, desenho.getByLabel('Formato da mesa 2'), 'Retangular');
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Tudo salvo' })).toBeVisible();
+  });
+
   test('configurações: taxa de entrega inválida é recusada e o valor salvo continua ao voltar', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/configuracoes');
     // As seções ficam num menu lateral (botões), não em abas.

@@ -306,10 +306,15 @@ export const httpPedidos: PedidosService = {
     return { pedidos: lista, totalNoDia: lista.length };
   },
   async mesas() {
-    const { mesas } = await api<{ mesas: Array<{ mesa: number; comandaId: string | null; total: number; totalComServico?: number; contaPedida?: boolean; prontos?: number; pedidos: number[] }> }>('GET', '/mesas');
+    const { mesas } = await api<{
+      mesas: Array<{ mesa: number; comandaId: string | null; total: number; totalComServico?: number; contaPedida?: boolean; prontos?: number; pedidos: number[]; formato?: Mesa['formato']; lugares?: Mesa['lugares']; abertaEm?: string | null; garcom?: boolean }>;
+    }>('GET', '/mesas');
+    // MES-003: o desenho e os sinais da mesa vêm em todas, livres ou não.
+    const desenho = (m: (typeof mesas)[number]) => ({ formato: m.formato, lugares: m.lugares, abertaEm: m.abertaEm ?? null, garcom: !!m.garcom });
     return mesas.map<Mesa>((m) =>
       m.comandaId
         ? {
+            ...desenho(m),
             n: m.mesa,
             estado: m.contaPedida ? 'conta' : 'ocupada',
             total: m.total / 100,
@@ -317,7 +322,7 @@ export const httpPedidos: PedidosService = {
             ...(m.prontos && { prontos: m.prontos }),
             ...(m.pedidos[0] && { pedidoId: m.pedidos[0] }),
           }
-        : { n: m.mesa, estado: 'livre' },
+        : { ...desenho(m), n: m.mesa, estado: 'livre' },
     );
   },
   async pedirConta(mesa) {

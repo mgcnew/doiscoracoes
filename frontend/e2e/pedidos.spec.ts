@@ -294,6 +294,9 @@ test.describe('lote 2 da auditoria', () => {
   test('garçom: total com serviço, mesa pediu a conta e pedido pronto no mapa (MES-002)', async ({ page }) => {
     await entrarComo(page, 'paulo', '/mesas');
     await expect(page.getByRole('button', { name: /Mesa 3, ocupada.*pronto para servir/ })).toBeVisible();
+    // MES-003: tempo de ocupação e "chamou o garçom" pelo QR, em texto além da cor.
+    await expect(page.getByRole('button', { name: /Mesa 5, ocupada.*aberta há .*chamou o garçom/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Mesa 5,/ })).toContainText('Chamou');
     await page.getByRole('button', { name: /^Mesa 7, ocupada/ }).click();
     await expect(page.getByText('Com o serviço')).toBeVisible();
     await expect(page.getByText('R$ 161,15')).toBeVisible();

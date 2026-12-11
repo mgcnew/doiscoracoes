@@ -9,6 +9,7 @@ import { buscarConta } from '../pagamentos/pagamentos.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
 import { avisarEquipe } from '../integracoes/push.ts';
 import { mesas } from '../pedidos/pedidos.ts';
+import { FORMATO_PADRAO, formatosDasMesas } from '../configuracoes/parametros.ts';
 
 const hora = (d: Date) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' }).format(d).replace(':', 'h');
 
@@ -20,19 +21,27 @@ const hora = (d: Date) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/
 export async function mapaDoSalao(db: Kysely<Database>) {
   const lista = await mesas(db);
   const abertas = lista.filter((m) => m.comandaId).map((m) => m.comandaId as string);
-  const [comandas, chamados, prontos] = await Promise.all([
-    abertas.length ? db.selectFrom('comanda').select(['id', 'conta_pedida_em']).where('id', 'in', abertas).execute() : [],
-    db.selectFrom('mesa_chamado').select('mesa').where('tipo', '=', 'conta').where('atendido_em', 'is', null).execute(),
+  const [comandas, chamados, prontos, formatos] = await Promise.all([
+    abertas.length ? db.selectFrom('comanda').select(['id', 'conta_pedida_em', 'aberta_em']).where('id', 'in', abertas).execute() : [],
+    db.selectFrom('mesa_chamado').select(['mesa', 'tipo']).where('atendido_em', 'is', null).execute(),
     abertas.length ? db.selectFrom('pedido').select(['comanda_id']).where('comanda_id', 'in', abertas).where('etapa', '=', 'pronto').execute() : [],
+    formatosDasMesas(db),
   ]);
   return Promise.all(
     lista.map(async (m) => {
-      if (!m.comandaId) return { ...m, totalComServico: 0, contaPedida: false, prontos: 0 };
+      // MES-003: o desenho da mesa e se o cliente chamou o garçom pelo QR.
+      const desenho = formatos[String(m.mesa)] ?? FORMATO_PADRAO;
+      const garcom = chamados.some((c) => c.mesa === m.mesa && c.tipo === 'garcom');
+      if (!m.comandaId) return { ...m, ...desenho, garcom, abertaEm: null, totalComServico: 0, contaPedida: false, prontos: 0 };
       const conta = await buscarConta(db, { tipo: 'comanda', id: m.comandaId });
+      const comanda = comandas.find((c) => c.id === m.comandaId);
       return {
         ...m,
+        ...desenho,
+        garcom,
+        abertaEm: comanda?.aberta_em ?? null,
         totalComServico: conta.total,
-        contaPedida: !!comandas.find((c) => c.id === m.comandaId)?.conta_pedida_em || chamados.some((c) => c.mesa === m.mesa),
+        contaPedida: !!comanda?.conta_pedida_em || chamados.some((c) => c.mesa === m.mesa && c.tipo === 'conta'),
         prontos: prontos.filter((p) => p.comanda_id === m.comandaId).length,
       };
     }),

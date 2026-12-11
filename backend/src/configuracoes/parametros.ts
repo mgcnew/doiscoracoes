@@ -33,8 +33,14 @@ export async function gravarParametro(trx: Kysely<Database>, ator: Ator, chave: 
   await registrarAuditoria(trx, { autor_id: ator.id, acao: `parametro.${chave}`, entidade: 'parametro', entidade_id: chave, antes: antes as never, depois: valor as never });
 }
 
+/** MES-003: o desenho de cada mesa no mapa; sem registro, quadrada de 4 lugares. */
+export const formatoMesaSchema = z.object({ formato: z.enum(['redonda', 'quadrada', 'retangular']), lugares: z.union([z.literal(2), z.literal(4), z.literal(6), z.literal(8)]) });
+export type FormatoMesa = z.infer<typeof formatoMesaSchema>;
+export const FORMATO_PADRAO: FormatoMesa = { formato: 'quadrada', lugares: 4 };
+export const formatosDasMesas = (db: Kysely<Database>) => parametro<Record<string, FormatoMesa>>(db, 'mesas_formato', {});
+
 export async function parametrosGerais(db: Kysely<Database>) {
-  const [percentual, canais, limite, categorias, mesas, motivos, bandeiras, atraso, protecao, aviso] = await Promise.all([
+  const [percentual, canais, limite, categorias, mesas, motivos, bandeiras, atraso, protecao, aviso, formatos] = await Promise.all([
     parametro(db, 'servico_percentual_centesimos', 1000),
     parametro<string[]>(db, 'servico_canais', ['salao']),
     parametro(db, 'despesa_limite_aviso_centavos', 15_000),
@@ -45,11 +51,12 @@ export async function parametrosGerais(db: Kysely<Database>) {
     parametro(db, 'cozinha_atraso_minutos', 12),
     parametro(db, 'estoque_protecao_cardapio', true),
     parametro(db, 'validade_aviso_dias', 3),
+    formatosDasMesas(db),
   ]);
   return {
     servico: { percentualCentesimos: percentual, canais },
     caixa: { limiteDespesaCentavos: limite, categorias },
-    salao: { mesas, motivosRecusa: motivos, atrasoCozinhaMinutos: atraso },
+    salao: { mesas, motivosRecusa: motivos, atrasoCozinhaMinutos: atraso, formatos },
     pagamento: { bandeirasVale: bandeiras },
     estoque: { protecaoCardapio: protecao, avisoValidadeDias: aviso },
   };
@@ -83,7 +90,15 @@ export async function definirCaixa(db: Db, ator: Ator, entrada: unknown): Promis
 /** Salão: quantidade de mesas do mapa e motivos de recusa oferecidos no quadro. Do dia a dia. */
 export async function definirSalao(db: Db, ator: Ator, entrada: unknown): Promise<void> {
   exigirDiaADia(ator);
-  const d = z.object({ mesas: z.number().int().min(1).max(200), motivosRecusa: lista, atrasoCozinhaMinutos: z.number().int().min(1).max(120).optional() }).parse(entrada);
+  const d = z
+    .object({
+      mesas: z.number().int().min(1).max(200),
+      motivosRecusa: lista,
+      atrasoCozinhaMinutos: z.number().int().min(1).max(120).optional(),
+      // MES-003: formato e lugares de cada mesa ("7": { formato, lugares }).
+      formatos: z.record(z.string().regex(/^\d{1,3}$/), formatoMesaSchema).optional(),
+    })
+    .parse(entrada);
   await db.transaction().execute(async (trx) => {
     // Mesa com conta aberta não pode sumir do mapa.
     const maior = await trx.selectFrom('comanda').select((eb) => eb.fn.max('mesa').as('m')).where('fechada_em', 'is', null).executeTakeFirst();
@@ -92,6 +107,13 @@ export async function definirSalao(db: Db, ator: Ator, entrada: unknown): Promis
     await gravarParametro(trx, ator, 'mesas_quantidade', d.mesas);
     await gravarParametro(trx, ator, 'motivos_recusa', d.motivosRecusa);
     if (d.atrasoCozinhaMinutos !== undefined) await gravarParametro(trx, ator, 'cozinha_atraso_minutos', d.atrasoCozinhaMinutos);
+    if (d.formatos) {
+      // Só as mesas do mapa e só o que foge do padrão.
+      const formatos = Object.fromEntries(
+        Object.entries(d.formatos).filter(([n, f]) => Number(n) >= 1 && Number(n) <= d.mesas && (f.formato !== FORMATO_PADRAO.formato || f.lugares !== FORMATO_PADRAO.lugares)),
+      );
+      await gravarParametro(trx, ator, 'mesas_formato', formatos);
+    }
   });
 }
 

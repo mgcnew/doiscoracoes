@@ -172,9 +172,23 @@ export const COZINHA_ATRASO_MIN = 12;
 export const isLate = (o: Order, limite = COZINHA_ATRASO_MIN) => (o.minutos ?? 0) >= limite;
 
 /** Mesa do salão. `total` e `pedidoId` vêm do design quando a mesa não tem pedido no quadro. */
+/** MES-003: como a mesa é desenhada no mapa. */
+export interface FormatoMesa {
+  formato: 'redonda' | 'quadrada' | 'retangular';
+  lugares: 2 | 4 | 6 | 8;
+}
+export const FORMATO_PADRAO: FormatoMesa = { formato: 'quadrada', lugares: 4 };
+
 export interface Mesa {
   n: number;
   estado: 'livre' | 'ocupada' | 'conta';
+  /** MES-003: o desenho (sem ele, quadrada de 4 lugares). */
+  formato?: FormatoMesa['formato'];
+  lugares?: FormatoMesa['lugares'];
+  /** ISO: quando a conta da mesa abriu. */
+  abertaEm?: string | null;
+  /** O cliente chamou o garçom pelo QR. */
+  garcom?: boolean;
   /** Total dos itens. */
   total?: number;
   /** MES-002 (b): o total com a taxa de serviço, como a conta cobra. */

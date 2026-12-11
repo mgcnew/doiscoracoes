@@ -1,3 +1,4 @@
+import type { FormatoMesa } from './pedidos';
 /** Configurações gerais do restaurante. */
 
 export const DIAS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'] as const;
@@ -30,7 +31,8 @@ export interface Configuracoes {
   /** FIN-010: o limite só avisa. O fundo de troco é contado a cada abertura (FIN-009), não é configuração. */
   caixa: { limiteDespesa: number; categorias: string[] };
   /** Mesas do mapa, motivos de recusa e minutos para destacar pedido atrasado na cozinha. */
-  salao: { mesas: number; motivosRecusa: string[]; atrasoCozinha: number };
+  /** MES-003: `formatos` só das mesas fora do padrão (quadrada de 4), pelo número da mesa. */
+  salao: { mesas: number; motivosRecusa: string[]; atrasoCozinha: number; formatos?: Record<string, FormatoMesa> };
   cardapio: { confirmarPedidos: boolean };
   /** C-Q02, PAG-002: bandeiras de vale aceitas (cada uma com taxa própria na maquininha). */
   pagamento: { bandeirasVale: string[] };
@@ -129,7 +131,7 @@ export interface Rascunho {
   entrega: { base: string; kmBase: string; porKm: string; maxKm: string; origem: string; /** Separadas por vírgula. */ cidades: string };
   servico: { percentual: string; canais: Canal[] };
   cardapio: Configuracoes['cardapio'];
-  salao: { mesas: string; motivosRecusa: string[]; atrasoCozinha: string };
+  salao: { mesas: string; motivosRecusa: string[]; atrasoCozinha: string; formatos: Record<string, FormatoMesa> };
   caixa: { limiteDespesa: string; categorias: string[] };
   pagamento: { bandeirasVale: string[] };
   estoque: { protecaoCardapio: boolean; avisoValidade: string };
@@ -152,7 +154,7 @@ export function rascunhoDe(c: Configuracoes): Rascunho {
     entrega: { base: reais(c.entrega.base), kmBase: decimal(c.entrega.kmBase), porKm: reais(c.entrega.porKm), maxKm: decimal(c.entrega.maxKm), origem: c.entrega.origem, cidades: c.entrega.cidades.join(', ') },
     servico: { percentual: decimal(c.servico.percentual), canais: [...c.servico.canais] },
     cardapio: { ...c.cardapio },
-    salao: { mesas: String(c.salao.mesas), motivosRecusa: [...c.salao.motivosRecusa], atrasoCozinha: String(c.salao.atrasoCozinha) },
+    salao: { mesas: String(c.salao.mesas), motivosRecusa: [...c.salao.motivosRecusa], atrasoCozinha: String(c.salao.atrasoCozinha), formatos: structuredClone(c.salao.formatos ?? {}) },
     caixa: { limiteDespesa: reais(c.caixa.limiteDespesa), categorias: [...c.caixa.categorias] },
     pagamento: { bandeirasVale: [...c.pagamento.bandeirasVale] },
     estoque: { protecaoCardapio: c.estoque.protecaoCardapio, avisoValidade: String(c.estoque.avisoValidade) },
@@ -220,7 +222,8 @@ export function converter<S extends SecaoEditavel>(s: S, r: Rascunho): { ok: tru
       if (!motivos.length) return erro('Deixe pelo menos um motivo de recusa.');
       const atraso = numero(r.salao.atrasoCozinha);
       if (atraso === null || !Number.isInteger(atraso) || atraso < 1 || atraso > 120) return erro('Informe de 1 a 120 minutos para o atraso na cozinha.');
-      return ok({ mesas: m, motivosRecusa: motivos, atrasoCozinha: atraso });
+      const formatos = Object.fromEntries(Object.entries(r.salao.formatos).filter(([n]) => Number(n) <= m));
+      return ok({ mesas: m, motivosRecusa: motivos, atrasoCozinha: atraso, formatos });
     }
     case 'caixa': {
       const l = numero(r.caixa.limiteDespesa);

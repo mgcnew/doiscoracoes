@@ -9,6 +9,7 @@ import { buscarConta } from '../src/pagamentos/pagamentos.ts';
 import { mapaDoSalao, pedirContaDaMesa } from '../src/mesas/salao.ts';
 import { criarPedido, mesas, mudarEtapa, recusarPedido } from '../src/pedidos/pedidos.ts';
 import { limparBanco, testDatabaseUrl } from './db.ts';
+import { definirSalao, parametrosGerais } from '../src/configuracoes/parametros.ts';
 
 const db = createDb(testDatabaseUrl());
 afterAll(() => db.destroy());
@@ -154,5 +155,28 @@ describe('garçom: mesa pediu a conta (MES-002)', () => {
     expect((await mapaDoSalao(db)).find((m) => m.mesa === 4)?.contaPedida).toBe(false);
 
     await expect(pedirContaDaMesa(db, camila, 9)).rejects.toThrow(/não tem conta aberta/);
+  });
+});
+
+describe('mesa desenhada no mapa (MES-003)', () => {
+  it('formato e lugares de cada mesa; o mapa diz quando a mesa abriu e se chamou o garçom', async () => {
+    const antes = (await parametrosGerais(db)).salao;
+    await definirSalao(db, dono, {
+      mesas: 12,
+      motivosRecusa: ['Sem entregador'],
+      formatos: { '2': { formato: 'redonda', lugares: 2 }, '5': { formato: 'quadrada', lugares: 4 }, '30': { formato: 'retangular', lugares: 8 }, '7': { formato: 'retangular', lugares: 6 } },
+    });
+    // Só o que foge do padrão (quadrada de 4) e só as mesas do mapa ficam gravados.
+    expect((await parametrosGerais(db)).salao.formatos).toEqual({ '2': { formato: 'redonda', lugares: 2 }, '7': { formato: 'retangular', lugares: 6 } });
+
+    await criarPedido(db, camila, { canal: 'salao', mesa: 7, itens: [{ quantidade: 1, sabores: [coca] }] }, noite, null);
+    await chamarNaMesa(db, await codigoDa(4), 'garcom');
+    const mapa = await mapaDoSalao(db);
+    expect(mapa.find((m) => m.mesa === 2)).toMatchObject({ formato: 'redonda', lugares: 2, abertaEm: null, garcom: false });
+    expect(mapa.find((m) => m.mesa === 1)).toMatchObject({ formato: 'quadrada', lugares: 4 });
+    expect(mapa.find((m) => m.mesa === 7)).toMatchObject({ formato: 'retangular', lugares: 6, abertaEm: expect.any(Date) });
+    expect(mapa.find((m) => m.mesa === 4)).toMatchObject({ garcom: true, contaPedida: false });
+
+    await definirSalao(db, dono, { ...antes, formatos: {} });
   });
 });

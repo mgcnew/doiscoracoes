@@ -14,6 +14,7 @@ import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import type { CatalogCat, CatalogProduct } from '@/domain/catalogo';
 import { PesoModal } from '../pedidos/PesoModal';
+import { MesaDesenho } from './MesaDesenho';
 import { useAcabou } from '../pedidos/useAcabou';
 import { textoKg, valorDoPeso } from '@/domain/peso';
 
@@ -45,8 +46,26 @@ function MesasPageConteudo() {
   return <MapaMesas mesas={res.data} />;
 }
 
+/** MES-003: "há 42 min", "há 1h05". */
+function tempoAberta(iso: string | null | undefined, agora: number): string | null {
+  if (!iso) return null;
+  const min = Math.max(0, Math.floor((agora - Date.parse(iso)) / 60_000));
+  return min < 60 ? `há ${min} min` : `há ${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`;
+}
+
+/** O relógio do mapa, de minuto em minuto, para o tempo das mesas andar sozinho. */
+function useAgora(intervalo = 30_000): number {
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setAgora(Date.now()), intervalo);
+    return () => clearInterval(t);
+  }, [intervalo]);
+  return agora;
+}
+
 function MapaMesas({ mesas }: { mesas: Mesa[] }) {
   const user = useUser();
+  const agora = useAgora();
   const orders = useOrders();
   const navigate = useNavigate();
   const toast = useToast();
@@ -59,16 +78,20 @@ function MapaMesas({ mesas }: { mesas: Mesa[] }) {
         </span>
         <h1 className="m-0 font-display text-26 font-semibold">Mesas</h1>
       </header>
-      <div className="flex flex-wrap gap-3.5 text-13 text-body">
-        <Legend cls="border-[#9DB8E0] bg-info-bg" label="Ocupada" />
+      <div className="flex flex-wrap gap-x-3.5 gap-y-2 text-13 text-body">
         <Legend cls="border-field bg-surface" label="Livre" />
+        <Legend cls="border-[#9DB8E0] bg-info-bg" label="Ocupada, com o tempo e o total" />
         <Legend cls="border-[#E0B66A] bg-warn-bg" label="Pediu a conta" />
         <span className="flex items-center gap-1.5">
-          <span aria-hidden className="rounded-full bg-ok px-1.5 text-11 font-bold text-white">Pronto</span>
+          <Selo tipo="pronto" />
           para servir
         </span>
+        <span className="flex items-center gap-1.5">
+          <Selo tipo="garcom" />
+          pelo QR da mesa
+        </span>
       </div>
-      <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 min-[420px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5">
         {mesas.map((m) => {
           // Com a API, a mesa está ocupada enquanto a comanda tiver pedidos, servidos ou não (D-10).
           const daComanda = services.auth.demo ? [] : pedidosDaMesa(orders, m.n);
@@ -82,27 +105,36 @@ function MapaMesas({ mesas }: { mesas: Mesa[] }) {
           // UX-34: pedido pronto na cozinha esperando o garçom levar.
           const prontos = services.auth.demo ? (m.prontos ?? 0) : daComanda.filter((o) => o.stage === 'pronto').length;
           const info = estado === 'livre' ? 'Livre' : estado === 'conta' ? `Conta ${brl(comServico ?? 0)}` : brl(total ?? 0);
+          const tempo = estado === 'livre' ? null : tempoAberta(m.abertaEm, agora);
           return (
             <button
               key={m.n}
               type="button"
-              aria-label={`Mesa ${m.n}, ${estado === 'livre' ? 'livre' : estado === 'conta' ? 'pediu a conta, ' + brl(comServico ?? 0) : 'ocupada, ' + brl(total ?? 0)}${prontos ? ', pronto para servir' : ''}`}
+              aria-label={`Mesa ${m.n}, ${estado === 'livre' ? 'livre' : estado === 'conta' ? 'pediu a conta, ' + brl(comServico ?? 0) : 'ocupada, ' + brl(total ?? 0)}${tempo ? `, aberta ${tempo}` : ''}${prontos ? ', pronto para servir' : ''}${m.garcom ? ', chamou o garçom' : ''}`}
               onClick={() => {
                 if (order) navigate(`/mesas/${m.n}`);
                 else if (estado === 'livre') navigate(`/pedidos/novo?mesa=${m.n}`);
                 else toast.show({ message: `Mesa ${m.n}: o design não detalha os itens desta mesa.`, actionLabel: 'Ok' });
               }}
               className={cx(
-                'relative flex min-h-[88px] flex-col items-center justify-center gap-0.5 rounded-16',
-                estado === 'livre' ? 'border border-field bg-surface text-body' : estado === 'conta' ? 'border-[1.5px] border-[#E0B66A] bg-warn-bg text-warn-ink' : 'border-[1.5px] border-[#9DB8E0] bg-info-bg text-info-ink',
+                'relative flex flex-col items-center gap-1 rounded-16 border bg-surface px-2 pt-4 pb-2.5 hover:bg-hover',
+                estado === 'livre' ? 'border-line text-body' : estado === 'conta' ? 'border-[#E0B66A] text-warn-ink' : 'border-[#9DB8E0] text-info-ink',
               )}
             >
-              <strong className="font-display text-24 font-semibold">{m.n}</strong>
-              <span className="text-12 font-semibold">{info}</span>
+              {/* MES-003: a mesa desenhada no formato dela; a cor do desenho diz o estado. */}
+              <MesaDesenho n={m.n} estado={estado} formato={{ formato: m.formato, lugares: m.lugares }} />
+              <span className="text-13 font-semibold">{info}</span>
               {estado === 'ocupada' && comServico && comServico !== total ? <span aria-hidden className="text-11 opacity-80">{brl(comServico)} c/ serviço</span> : null}
-              {prontos > 0 && (
-                <span aria-hidden className="absolute -top-2 left-1/2 -translate-x-1/2 rounded-full bg-ok px-2 py-0.5 text-11 font-bold whitespace-nowrap text-white">
-                  Pronto
+              {tempo && (
+                <span aria-hidden className="flex items-center gap-1 text-12 text-meta">
+                  <Icon name="relogio" size={13} />
+                  {tempo}
+                </span>
+              )}
+              {(prontos > 0 || m.garcom) && (
+                <span aria-hidden className="absolute -top-2.5 left-1/2 flex -translate-x-1/2 gap-1">
+                  {prontos > 0 && <Selo tipo="pronto" />}
+                  {m.garcom && <Selo tipo="garcom" />}
                 </span>
               )}
             </button>
@@ -110,6 +142,21 @@ function MapaMesas({ mesas }: { mesas: Mesa[] }) {
         })}
       </div>
     </Page>
+  );
+}
+
+/** MES-003: os selos em cima da mesa, com ícone e texto (não só a cor). O do garçom pulsa de leve. */
+function Selo({ tipo }: { tipo: 'pronto' | 'garcom' }) {
+  return tipo === 'pronto' ? (
+    <span className="flex items-center gap-1 rounded-full bg-ok px-2 py-0.5 text-11 font-bold whitespace-nowrap text-white shadow-sm">
+      <Icon name="ok" size={12} />
+      Pronto
+    </span>
+  ) : (
+    <span className="flex items-center gap-1 rounded-full bg-wine px-2 py-0.5 text-11 font-bold whitespace-nowrap text-white shadow-sm motion-safe:animate-[dc-pulse_1.6s_ease-in-out_infinite]">
+      <Icon name="sino" size={12} />
+      Chamou
+    </span>
   );
 }
 

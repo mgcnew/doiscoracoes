@@ -1,3 +1,4 @@
+import type { FormatoMesa } from '@/domain/pedidos';
 import type { ConfiguracoesService } from '../contracts/configuracoes';
 import { CONFIGURACOES } from '@/mocks/configuracoes';
 import { DIAS, type Canal, type Configuracoes, type Dia, type TurnoId } from '@/domain/configuracoes';
@@ -20,7 +21,7 @@ interface IntegracoesApi {
 interface ParametrosApi {
   servico: { percentualCentesimos: number; canais: Canal[] };
   caixa: { limiteDespesaCentavos: number; categorias: string[] };
-  salao: { mesas: number; motivosRecusa: string[]; atrasoCozinhaMinutos: number };
+  salao: { mesas: number; motivosRecusa: string[]; atrasoCozinhaMinutos: number; formatos?: Record<string, FormatoMesa> };
   pagamento: { bandeirasVale: string[] };
   estoque: { protecaoCardapio: boolean; avisoValidadeDias: number };
 }
@@ -63,7 +64,7 @@ export const httpConfiguracoes: ConfiguracoesService = {
       integracoes: { rota: integ.rotaLigada, whatsapp: integ.whatsappLigado },
       servico: { percentual: p.servico.percentualCentesimos / 100, canais: p.servico.canais },
       caixa: { limiteDespesa: p.caixa.limiteDespesaCentavos / 100, categorias: p.caixa.categorias },
-      salao: { mesas: p.salao.mesas, motivosRecusa: p.salao.motivosRecusa, atrasoCozinha: p.salao.atrasoCozinhaMinutos },
+      salao: { mesas: p.salao.mesas, motivosRecusa: p.salao.motivosRecusa, atrasoCozinha: p.salao.atrasoCozinhaMinutos, formatos: p.salao.formatos ?? {} },
       pagamento: p.pagamento,
       estoque: { protecaoCardapio: p.estoque.protecaoCardapio, avisoValidade: p.estoque.avisoValidadeDias },
     };
@@ -86,7 +87,7 @@ export const httpConfiguracoes: ConfiguracoesService = {
     await api('PUT', '/configuracoes/cardapio', { confirmacaoAutomatica: !c.confirmarPedidos });
   },
   async salvarSalao(s) {
-    await api('PUT', '/configuracoes/salao', { mesas: s.mesas, motivosRecusa: s.motivosRecusa, atrasoCozinhaMinutos: s.atrasoCozinha });
+    await api('PUT', '/configuracoes/salao', { mesas: s.mesas, motivosRecusa: s.motivosRecusa, atrasoCozinhaMinutos: s.atrasoCozinha, formatos: s.formatos ?? {} });
   },
   async salvarPagamento(p) {
     await api('PUT', '/configuracoes/pagamento', p);
