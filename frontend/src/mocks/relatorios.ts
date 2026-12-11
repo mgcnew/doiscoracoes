@@ -1,4 +1,4 @@
-import type { RelatoriosExtras, ReportKey, ReportPeriod } from '@/domain/relatorios';
+import type { RelatoriosExtras, ReportKey, ReportPeriod, VendasDetalhadas } from '@/domain/relatorios';
 
 export const REPORTS: Record<ReportKey, ReportPeriod> = {
   semana: {
@@ -33,3 +33,40 @@ const EXTRAS: RelatoriosExtras = {
   },
 };
 for (const k of Object.keys(REPORTS) as Array<keyof typeof REPORTS>) REPORTS[k].extras = EXTRAS;
+
+/** REL-007: vendas da demonstração, item por item (valores em reais). */
+const em = (dia: string, hora: string) => new Date(`${dia}T${hora}:00-03:00`).toISOString();
+export const VENDAS_DETALHADAS: VendasDetalhadas = {
+  vendas: [
+    {
+      id: 'v1', numeros: [1052], canal: 'delivery', mesa: null, em: em('2026-11-22', '20:41'), turno: 'noite', cliente: 'Luciana Moraes', atendente: 'Camila',
+      itens: [{ descricao: 'Pizza G portuguesa', quantidade: 1, total: 72.9 }, { descricao: 'Coca-Cola 2 L', quantidade: 1, total: 14 }],
+      desconto: 0, entrega: 8, valor: 94.9, pagamentos: [{ meio: 'Dinheiro', valor: 94.9 }],
+    },
+    {
+      id: 'v2', numeros: [1049, 1050], canal: 'salao', mesa: 7, em: em('2026-11-22', '20:15'), turno: 'noite', cliente: null, atendente: 'Paulo',
+      itens: [{ descricao: 'meio Calabresa e meio Mussarela, Grande', quantidade: 1, total: 64.9 }, { descricao: 'Guaraná 2 L', quantidade: 1, total: 12 }, { descricao: 'Cerveja 600 ml', quantidade: 2, total: 29.8 }],
+      desconto: 0, entrega: 0, valor: 106.7, pagamentos: [{ meio: 'Pix', valor: 117.37 }],
+    },
+    {
+      id: 'v3', numeros: [1047], canal: 'balcao', mesa: null, em: em('2026-11-22', '19:58'), turno: 'noite', cliente: 'Jorge', atendente: 'Rafael',
+      itens: [{ descricao: 'Pizza M mussarela', quantidade: 1, total: 44.9 }],
+      desconto: 4.49, entrega: 0, valor: 40.41, pagamentos: [{ meio: 'Cartão de débito', valor: 40.41 }],
+    },
+    {
+      id: 'v4', numeros: [1031], canal: 'retirada', mesa: null, em: em('2026-11-21', '12:20'), turno: 'almoco', cliente: 'Andreia', atendente: 'Camila',
+      itens: [{ descricao: 'Marmitex grande', quantidade: 2, total: 49.8 }],
+      desconto: 0, entrega: 0, valor: 49.8, pagamentos: [{ meio: 'Vale-refeição', valor: 49.8 }],
+    },
+  ],
+  cancelados: [{ id: 'c1', numero: 1048, canal: 'delivery', mesa: null, etapa: 'cancelado', cliente: 'Marcos Lima', em: em('2026-11-22', '20:02'), motivo: 'Cliente desistiu', valor: 64.9 }],
+  produtos: [
+    { produto: 'Portuguesa', categoria: 'Pizzas', quantidade: 1, total: 72.9 },
+    { produto: 'Marmitex grande', categoria: 'Refeições', quantidade: 2, total: 49.8 },
+    { produto: 'Mussarela', categoria: 'Pizzas', quantidade: 1.5, total: 77.35 },
+    { produto: 'Calabresa', categoria: 'Pizzas', quantidade: 0.5, total: 32.45 },
+    { produto: 'Cerveja 600 ml', categoria: 'Bebidas', quantidade: 2, total: 29.8 },
+    { produto: 'Coca-Cola 2 L', categoria: 'Bebidas', quantidade: 1, total: 14 },
+    { produto: 'Guaraná 2 L', categoria: 'Bebidas', quantidade: 1, total: 12 },
+  ].sort((a, b) => b.total - a.total),
+};

@@ -21,7 +21,17 @@ export interface Venda {
   turno: Turno;
   /** Produtos líquidos + taxa de entrega cobrada, no momento da conclusão. */
   valor: number;
-  itens: Array<{ descricao: string; quantidade: number; total: number }>;
+  itens: Array<{ descricao: string; quantidade: number; total: number; produtoId: string | null; variacoes: string[] }>;
+  /** REL-007: para a lista de vendas do relatório. */
+  comandaId: string | null;
+  mesa: number | null;
+  criadoEm: Date;
+  cliente: string | null;
+  criadoPor: string | null;
+  etapa: string;
+  /** Parte do desconto da conta neste pedido, e a taxa de entrega cobrada. */
+  desconto: number;
+  entrega: number;
 }
 
 export interface AjusteVenda {
@@ -65,6 +75,9 @@ export async function vendasEntre(db: Kysely<Database>, inicio: Date, fim: Date)
       'p.taxa_entrega_centavos',
       'p.taxa_nova_tentativa_centavos',
       'p.comanda_id',
+      'p.mesa',
+      'p.cliente_nome',
+      'p.criado_por',
       sql<DescontoDaConta['tipo'] | null>`coalesce(c.desconto_tipo, p.desconto_tipo)`.as('desconto_tipo'),
       sql<number | null>`coalesce(c.desconto_valor, p.desconto_valor)`.as('desconto_valor'),
       sql<Date>`case when p.comanda_id is not null then c.fechada_em else p.concluido_em end`.as('conclusao')])
@@ -74,7 +87,7 @@ export async function vendasEntre(db: Kysely<Database>, inicio: Date, fim: Date)
     .execute();
   const ids = pedidos.map((p) => p.id);
   const [itens, todosAjustes] = await Promise.all([
-    ids.length ? db.selectFrom('pedido_item').select(['pedido_id', 'descricao', 'quantidade', 'quantidade_cancelada', 'unitario_centavos', 'desconto_centavos']).where('pedido_id', 'in', ids).execute() : [],
+    ids.length ? db.selectFrom('pedido_item').select(['pedido_id', 'descricao', 'quantidade', 'quantidade_cancelada', 'unitario_centavos', 'desconto_centavos', 'produto_id', 'variacoes']).where('pedido_id', 'in', ids).orderBy('ordem').execute() : [],
     ids.length ? db.selectFrom('faturamento_ajuste').select(['pedido_id', 'valor_centavos']).where('pedido_id', 'in', ids).execute() : [],
   ]);
   const liquido = (i: (typeof itens)[number]) => (i.quantidade - i.quantidade_cancelada) * (i.unitario_centavos - i.desconto_centavos);
@@ -95,7 +108,8 @@ export async function vendasEntre(db: Kysely<Database>, inicio: Date, fim: Date)
     const vivos = meus.filter((i) => i.quantidade > i.quantidade_cancelada);
     const parte = parteDoDesconto.get(p.id) ?? 0;
     const doItem = repartir(parte, vivos.map(liquido));
-    const atual = (produtosDe.get(p.id) ?? 0) - parte + (p.etapa === 'cancelado' ? 0 : p.taxa_entrega_centavos + p.taxa_nova_tentativa_centavos);
+    const entrega = p.etapa === 'cancelado' ? 0 : p.taxa_entrega_centavos + p.taxa_nova_tentativa_centavos;
+    const atual = (produtosDe.get(p.id) ?? 0) - parte + entrega;
     const cancelado = -todosAjustes.filter((a) => a.pedido_id === p.id).reduce((t, a) => t + a.valor_centavos, 0);
     return {
       pedidoId: p.id,
@@ -105,7 +119,15 @@ export async function vendasEntre(db: Kysely<Database>, inicio: Date, fim: Date)
       turno: turnoDoHorario(h, p.criado_em),
       valor: atual + cancelado,
       // Produtos mais vendidos: o que ficou na venda (cancelamentos depois da conclusão saem daqui).
-      itens: vivos.map((i, n) => ({ descricao: i.descricao, quantidade: i.quantidade - i.quantidade_cancelada, total: liquido(i) - (doItem[n] ?? 0) })),
+      itens: vivos.map((i, n) => ({ descricao: i.descricao, quantidade: i.quantidade - i.quantidade_cancelada, total: liquido(i) - (doItem[n] ?? 0), produtoId: i.produto_id, variacoes: i.variacoes })),
+      comandaId: p.comanda_id,
+      mesa: p.mesa,
+      criadoEm: p.criado_em,
+      cliente: p.cliente_nome,
+      criadoPor: p.criado_por,
+      etapa: p.etapa,
+      desconto: parte,
+      entrega,
     };
   });
   const ajustes = await db

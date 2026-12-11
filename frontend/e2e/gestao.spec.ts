@@ -194,11 +194,38 @@ test.describe('gestão', () => {
   test('relatórios: troca de período e histórico do dia', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/relatorios');
     await expect(page.getByText('R$ 29.544,90').first()).toBeVisible();
-    await page.getByRole('button', { name: 'Novembro' }).click();
+    await page.getByRole('button', { name: 'Mês passado' }).click();
     await expect(page.getByText('R$ 109.525,90').first()).toBeVisible();
 
     await page.goto('/pedidos/historico');
     await expect(page.getByText('8 pedidos mostrados de 97 no dia')).toBeVisible();
+  });
+
+  test('relatórios: cada venda do período, com busca, filtros, cancelados e por produto (REL-007)', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/relatorios');
+    const vendas = page.getByRole('list', { name: 'Vendas', exact: true });
+    await expect(vendas.getByRole('listitem')).toHaveCount(4);
+    // Busca pelo cliente e abre os itens.
+    await page.getByLabel('Buscar por número ou cliente').fill('luciana');
+    await expect(vendas.getByRole('listitem')).toHaveCount(1);
+    await vendas.getByRole('button', { name: /#1052/ }).click();
+    await expect(vendas.getByText('1× Pizza G portuguesa')).toBeVisible();
+    await expect(vendas.getByText('Taxa de entrega')).toBeVisible();
+    // A mesa é uma conta só, com os dois pedidos.
+    await page.getByLabel('Buscar por número ou cliente').fill('');
+    await escolher(page, page.getByLabel('Onde'), 'Mesa');
+    await expect(vendas.getByRole('listitem')).toHaveCount(1);
+    await expect(vendas.getByText('#1049, #1050')).toBeVisible();
+    await page.getByText(/Mostrar cancelados e recusados/).click();
+    await expect(page.getByRole('list', { name: 'Cancelados e recusados' })).toContainText('Nenhum cancelado');
+    await escolher(page, page.getByLabel('Onde'), 'Todos');
+    await expect(page.getByRole('list', { name: 'Cancelados e recusados' })).toContainText('Cancelado: Cliente desistiu');
+    await expect(page.getByRole('region', { name: 'Vendido por produto' }).getByRole('row', { name: /Mussarela/ })).toContainText('1,5');
+    // Outras datas: o período aparece no botão.
+    await page.getByRole('button', { name: 'Outras datas' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Últimos 7 dias' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Ver relatório' }).click();
+    await expect(page.getByRole('button', { name: / a / , pressed: true })).toBeVisible();
   });
 
   test('configurações: taxa de entrega inválida é recusada e o valor salvo continua ao voltar', async ({ page }) => {

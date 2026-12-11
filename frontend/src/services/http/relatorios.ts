@@ -1,5 +1,5 @@
 import type { RelatoriosService } from '../contracts/relatorios';
-import type { ReportKey, ReportPeriod, RelatoriosExtras } from '@/domain/relatorios';
+import type { PeriodoRel, ReportPeriod, RelatoriosExtras, VendasDetalhadas } from '@/domain/relatorios';
 import { api } from './client';
 
 /** Como o backend devolve (`backend/src/relatorios`). Valores em centavos. */
@@ -16,20 +16,9 @@ interface VendasApi {
 }
 
 const FUSO = 'America/Sao_Paulo';
-const hojeIso = () => new Intl.DateTimeFormat('en-CA', { timeZone: FUSO }).format(new Date());
-const somarDias = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const ddmm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const reais = (c: number) => c / 100;
 const quando = (iso: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: FUSO, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)).replace(', ', ' ').replace(':', 'h');
-
-function periodos(): Record<ReportKey, { de: string; ate: string; label: string; prev: string; agrupar: 'dia' | 'semana' }> {
-  const hoje = hojeIso();
-  const dow = (new Date(`${hoje}T12:00:00Z`).getUTCDay() + 6) % 7;
-  return {
-    semana: { de: somarDias(hoje, -dow), ate: hoje, label: 'Esta semana', prev: 'a semana anterior', agrupar: 'dia' },
-    mes: { de: `${hoje.slice(0, 7)}-01`, ate: hoje, label: 'Este mês', prev: 'o período anterior', agrupar: 'semana' },
-  };
-}
 
 async function extras(de: string, ate: string): Promise<RelatoriosExtras> {
   const q = `de=${de}&ate=${ate}`;
@@ -47,21 +36,23 @@ async function extras(de: string, ate: string): Promise<RelatoriosExtras> {
   };
 }
 
-async function vendas(chave: ReportKey): Promise<ReportPeriod> {
-  const p = periodos()[chave];
-  const [v, x] = await Promise.all([api<VendasApi>('GET', `/relatorios/vendas?de=${p.de}&ate=${p.ate}&agrupar=${p.agrupar}`), extras(p.de, p.ate)]);
+/** REL-007: até um mês, uma linha por dia; mais que isso, por semana. */
+async function vendas(p: PeriodoRel): Promise<ReportPeriod> {
+  const dias = Math.round((Date.parse(p.ate) - Date.parse(p.de)) / 86_400_000) + 1;
+  const agrupar = dias <= 31 ? 'dia' : 'semana';
+  const [v, x] = await Promise.all([api<VendasApi>('GET', `/relatorios/vendas?de=${p.de}&ate=${p.ate}&agrupar=${agrupar}`), extras(p.de, p.ate)]);
   return {
-    label: p.label,
-    sub: `De ${ddmm(p.de)} a ${ddmm(p.ate)}. Faturamento pela conclusão do pedido; recebido pela confirmação do pagamento.`,
+    label: p.rotulo,
+    sub: `${p.de === p.ate ? `Dia ${ddmm(p.de)}` : `De ${ddmm(p.de)} a ${ddmm(p.ate)}`}. Faturamento pela conclusão do pedido; recebido pela confirmação do pagamento.`,
     fat: reais(v.faturamento),
     prev: reais(v.anterior),
-    prevLabel: p.prev,
+    prevLabel: 'o período anterior do mesmo tamanho',
     aberto: 0,
     recebido: reais(v.recebimentos.reduce((t, r) => t + r.valor, 0)),
     desp: reais(v.despesas),
     pedidos: v.pedidos,
-    tableTitle: chave === 'semana' ? 'Faturamento por dia' : 'Faturamento por semana',
-    colLabel: chave === 'semana' ? 'Dia' : 'Semana',
+    tableTitle: agrupar === 'dia' ? 'Faturamento por dia' : 'Faturamento por semana',
+    colLabel: agrupar === 'dia' ? 'Dia' : 'Semana',
     rows: v.linhas.map((l) => [l.rotulo, l.pedidos, reais(l.almoco), reais(l.total)]),
     receb: v.recebimentos.map((r) => [r.meio, reais(r.valor)]),
     top: v.maisVendidos.map((m) => [m.descricao, m.quantidade, reais(m.total)]),
@@ -69,9 +60,27 @@ async function vendas(chave: ReportKey): Promise<ReportPeriod> {
   };
 }
 
+interface VendasDetalhadasApi {
+  vendas: Array<Omit<VendasDetalhadas['vendas'][number], 'em'> & { em: string }>;
+  cancelados: Array<Omit<VendasDetalhadas['cancelados'][number], 'em'> & { em: string }>;
+  produtos: VendasDetalhadas['produtos'];
+}
+
 export const httpRelatorios: RelatoriosService = {
-  async getRelatorios() {
-    const [semana, mes] = await Promise.all([vendas('semana'), vendas('mes')]);
-    return { semana, mes };
+  periodo: (p) => vendas(p),
+  async vendasDetalhadas(p) {
+    const r = await api<VendasDetalhadasApi>('GET', `/relatorios/vendas/detalhe?de=${p.de}&ate=${p.ate}`);
+    return {
+      vendas: r.vendas.map((v) => ({
+        ...v,
+        itens: v.itens.map((i) => ({ ...i, total: reais(i.total) })),
+        desconto: reais(v.desconto),
+        entrega: reais(v.entrega),
+        valor: reais(v.valor),
+        pagamentos: v.pagamentos.map((x) => ({ ...x, valor: reais(x.valor) })),
+      })),
+      cancelados: r.cancelados.map((c) => ({ ...c, valor: reais(c.valor) })),
+      produtos: r.produtos.map((x) => ({ ...x, total: reais(x.total) })),
+    };
   },
 };

@@ -1,5 +1,101 @@
 export type ReportKey = 'semana' | 'mes';
 
+/** REL-007: o período dos relatórios; `chave` diz qual atalho está marcado ("outro": datas escolhidas). */
+export type ChavePeriodoRel = 'hoje' | 'ontem' | 'semana' | 'mes' | 'mesPassado' | 'outro';
+export interface PeriodoRel {
+  chave: ChavePeriodoRel;
+  /** AAAA-MM-DD, os dois inclusivos. */
+  de: string;
+  ate: string;
+  rotulo: string;
+}
+export const ATALHOS_PERIODO: Array<{ chave: Exclude<ChavePeriodoRel, 'outro'>; rotulo: string }> = [
+  { chave: 'hoje', rotulo: 'Hoje' },
+  { chave: 'ontem', rotulo: 'Ontem' },
+  { chave: 'semana', rotulo: 'Esta semana' },
+  { chave: 'mes', rotulo: 'Este mês' },
+  { chave: 'mesPassado', rotulo: 'Mês passado' },
+];
+/** Hoje em São Paulo, AAAA-MM-DD. */
+export const hojeSP = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const somar = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+export const ddmmRel = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+
+/** O período de um atalho, a partir de hoje (AAAA-MM-DD em São Paulo). */
+export function periodoDoAtalho(chave: Exclude<ChavePeriodoRel, 'outro'>, hoje: string): PeriodoRel {
+  const rotulo = ATALHOS_PERIODO.find((a) => a.chave === chave)?.rotulo ?? '';
+  if (chave === 'hoje') return { chave, de: hoje, ate: hoje, rotulo };
+  if (chave === 'ontem') return { chave, de: somar(hoje, -1), ate: somar(hoje, -1), rotulo };
+  if (chave === 'semana') return { chave, de: somar(hoje, -((new Date(`${hoje}T12:00:00Z`).getUTCDay() + 6) % 7)), ate: hoje, rotulo };
+  if (chave === 'mes') return { chave, de: `${hoje.slice(0, 7)}-01`, ate: hoje, rotulo };
+  const fimPassado = somar(`${hoje.slice(0, 7)}-01`, -1);
+  return { chave, de: `${fimPassado.slice(0, 7)}-01`, ate: fimPassado, rotulo };
+}
+
+/** Datas escolhidas: "02/12 a 08/12" (ou um dia só). */
+export const periodoEscolhido = (de: string, ate: string): PeriodoRel => ({ chave: 'outro', de, ate, rotulo: de === ate ? ddmmRel(de) : `${ddmmRel(de)} a ${ddmmRel(ate)}` });
+
+/** REL-007: cada venda do período (a mesa, uma conta só). Valores em reais. */
+export interface VendaDetalhada {
+  id: string;
+  numeros: number[];
+  canal: 'salao' | 'balcao' | 'retirada' | 'delivery';
+  mesa: number | null;
+  /** ISO: quando entrou no faturamento. */
+  em: string;
+  turno: 'almoco' | 'noite' | 'fora';
+  cliente: string | null;
+  atendente: string | null;
+  itens: Array<{ descricao: string; quantidade: number; total: number }>;
+  desconto: number;
+  entrega: number;
+  valor: number;
+  pagamentos: Array<{ meio: string; valor: number }>;
+}
+export interface CanceladoDoPeriodo {
+  id: string;
+  numero: number;
+  canal: VendaDetalhada['canal'];
+  mesa: number | null;
+  etapa: 'cancelado' | 'recusado';
+  cliente: string | null;
+  em: string;
+  motivo: string | null;
+  valor: number;
+}
+export interface VendasDetalhadas {
+  vendas: VendaDetalhada[];
+  cancelados: CanceladoDoPeriodo[];
+  produtos: Array<{ produto: string; categoria: string; quantidade: number; total: number }>;
+}
+
+export const NOME_DO_CANAL: Record<VendaDetalhada['canal'], string> = { salao: 'Mesa', balcao: 'Balcão', retirada: 'Retirada', delivery: 'Delivery' };
+/** "Mesa 4", "Balcão", "Delivery". */
+export const ondeFoi = (v: { canal: VendaDetalhada['canal']; mesa: number | null }) => (v.canal === 'salao' && v.mesa ? `Mesa ${v.mesa}` : NOME_DO_CANAL[v.canal]);
+
+/** Planilha da lista de vendas (";" para o Excel em pt-BR). */
+export function vendasCsv(lista: VendaDetalhada[]): string {
+  const n = (v: number) => v.toFixed(2).replace('.', ',');
+  const quando = (iso: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso));
+  const linhas = [['Quando', 'Pedido', 'Onde', 'Cliente', 'Atendente', 'Itens', 'Desconto', 'Entrega', 'Total', 'Pagamento'].join(';')];
+  for (const v of lista)
+    linhas.push(
+      [
+        quando(v.em),
+        v.numeros.map((x) => `#${x}`).join(' '),
+        ondeFoi(v),
+        v.cliente ?? '',
+        v.atendente ?? '',
+        v.itens.map((i) => `${i.quantidade}x ${i.descricao}`).join(', ').replace(/;/g, ','),
+        n(v.desconto),
+        n(v.entrega),
+        n(v.valor),
+        v.pagamentos.map((p) => `${p.meio} ${n(p.valor)}`).join(', '),
+      ].join(';'),
+    );
+  return '\uFEFF' + linhas.join('\r\n');
+}
+
 export interface ReportPeriod {
   label: string;
   sub: string;

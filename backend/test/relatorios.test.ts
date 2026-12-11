@@ -11,6 +11,7 @@ import { janela, painel, relatorioCaixa, relatorioServico, relatorioVendas } fro
 import { abrirCaixa, fecharCaixa } from '../src/caixa/caixa.ts';
 import { limparBanco, testDatabaseUrl } from './db.ts';
 import { ocultarAvisos } from '../src/relatorios/avisosOcultos.ts';
+import { vendasDetalhadas } from '../src/relatorios/detalhes.ts';
 
 const db = createDb(testDatabaseUrl());
 afterAll(() => db.destroy());
@@ -87,6 +88,35 @@ describe('faturamento (FIN-058, REL-001, REL-002)', () => {
     await balcao('12:00', '12:10', '2026-12-01');
     const r = await relatorioVendas(db, dono, { de: '2026-12-02', ate: '2026-12-02', agrupar: 'dia' });
     expect(r).toMatchObject({ turnos: { fora: { valor: 3000, pedidos: 1 } }, anterior: 3000 });
+  });
+});
+
+describe('vendas detalhadas (REL-007)', () => {
+  it('cada venda com itens e pagamento; a mesa é uma conta só; cancelados à parte; o vendido de cada produto', async () => {
+    await balcao('12:00', '12:30');
+    const m1 = await criarPedido(db, camila, { canal: 'salao', mesa: 4, itens: [{ quantidade: 2, sabores: [prato] }] }, as('13:00'), null);
+    const m2 = await criarPedido(db, camila, { canal: 'salao', mesa: 4, itens: [{ quantidade: 1, sabores: [prato] }] }, as('13:10'), null);
+    await mudarEtapa(db, camila, m1.id, 'pronto', {}, as('13:30'));
+    await mudarEtapa(db, camila, m2.id, 'pronto', {}, as('13:30'));
+    await receberPagamento(db, camila, { tipo: 'comanda', id: m1.comandaId! }, { chave: chave(), meio: 'credito', valor: 5000 }, as('14:00'));
+    await receberPagamento(db, camila, { tipo: 'comanda', id: m1.comandaId! }, { chave: chave(), meio: 'pix', valor: 4900 }, as('14:00'));
+    await fecharComanda(db, camila, m1.comandaId!, as('14:05'));
+    const cancelado = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Jorge', itens: [{ quantidade: 1, sabores: [prato] }] }, as('19:00'), null);
+    await cancelarPedido(db, dono, cancelado.id, 'cliente desistiu');
+
+    await expect(vendasDetalhadas(db, camila, { de: '2026-12-02', ate: '2026-12-02' })).rejects.toMatchObject({ code: 'sem_permissao' });
+    const r = await vendasDetalhadas(db, dono, { de: '2026-12-02', ate: '2026-12-02' });
+    expect(r.vendas).toHaveLength(2);
+    // A mais nova primeiro: a mesa 4, com os dois pedidos, e o serviço só no pagamento.
+    expect(r.vendas[0]).toMatchObject({ canal: 'salao', mesa: 4, numeros: [m1.numero, m2.numero].sort((a, b) => a - b), turno: 'almoco', valor: 9000, atendente: 'Camila' });
+    expect(r.vendas[0]?.itens).toEqual([
+      { descricao: 'Prato do dia', quantidade: 2, total: 6000 },
+      { descricao: 'Prato do dia', quantidade: 1, total: 3000 },
+    ]);
+    expect(r.vendas[0]?.pagamentos).toEqual(expect.arrayContaining([{ meio: 'Cartão de crédito', valor: 5000 }, { meio: 'Pix', valor: 4900 }]));
+    expect(r.vendas[1]).toMatchObject({ canal: 'balcao', valor: 3000, pagamentos: [{ meio: 'Pix', valor: 3000 }] });
+    expect(r.cancelados).toEqual([expect.objectContaining({ numero: cancelado.numero, etapa: 'cancelado', cliente: 'Jorge', motivo: 'cliente desistiu', valor: 3000 })]);
+    expect(r.produtos).toEqual([{ produto: 'Prato do dia', categoria: 'Pratos', quantidade: 4, total: 12000 }]);
   });
 });
 

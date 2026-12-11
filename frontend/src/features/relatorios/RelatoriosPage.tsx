@@ -3,19 +3,21 @@ import { Button, Card, ErrorState, Segmented, SelectField } from '@/components/u
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import { toCsv, totalAlmoco, variacao, variacaoTexto, type RelatoriosExtras, type ReportKey, type ReportPeriod } from '@/domain/relatorios';
+import { hojeSP, periodoDoAtalho, toCsv, totalAlmoco, variacao, variacaoTexto, type PeriodoRel, type RelatoriosExtras, type ReportPeriod } from '@/domain/relatorios';
 import { brl, int } from '@/lib/format';
 import { downloadText } from '@/lib/download';
 import { cx } from '@/lib/cx';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
+import { EscolherPeriodo } from './EscolherPeriodo';
+import { VendasDoPeriodo } from './VendasDoPeriodo';
 
-/** Relatórios (artboard desktop 1440). "Baixar planilha" gera CSV dos dados simulados. */
+/** Relatórios (artboard desktop 1440). REL-007: tudo no período escolhido, com o detalhe de cada venda. */
 export function RelatoriosPage() {
-  const load = useCallback(() => services.relatorios.getRelatorios(), []);
+  const [periodo, setPeriodo] = useState<PeriodoRel>(() => periodoDoAtalho('semana', hojeSP()));
+  const load = useCallback(() => services.relatorios.periodo(periodo), [periodo]);
   const res = useResource(load);
-  const [key, setKey] = useState<ReportKey>('semana');
 
-  if (res.status === 'loading')
+  if (res.status === 'loading' && !res.data)
     return <EsqueletoPagina formato="cartoes" titulo="Relatórios" />;
   if (res.status === 'error')
     return (
@@ -23,7 +25,7 @@ export function RelatoriosPage() {
         <ErrorState title="Os relatórios não carregaram" onRetry={res.reload} />
       </Page>
     );
-  return <Relatorio reports={res.data} periodo={key} onPeriodo={setKey} />;
+  return <Relatorio p={res.data} periodo={periodo} onPeriodo={setPeriodo} />;
 }
 
 type Aba = 'vendas' | 'caixa' | 'entregadores' | 'servico';
@@ -34,8 +36,7 @@ const ABAS: Array<{ value: Aba; label: string }> = [
   { value: 'servico', label: 'Serviço e gorjeta' },
 ];
 
-function Relatorio({ reports, periodo: key, onPeriodo: setKey }: { reports: Record<ReportKey, ReportPeriod>; periodo: ReportKey; onPeriodo: (k: ReportKey) => void }) {
-  const p = reports[key];
+function Relatorio({ p, periodo, onPeriodo }: { p: ReportPeriod; periodo: PeriodoRel; onPeriodo: (p: PeriodoRel) => void }) {
   const [aba, setAba] = useState<Aba>('vendas');
   const recebido = p.recebido ?? p.fat - p.aberto;
   const max = Math.max(...p.rows.map((r) => r[3]));
@@ -65,16 +66,11 @@ function Relatorio({ reports, periodo: key, onPeriodo: setKey }: { reports: Reco
         description={p.sub}
         actions={
           <div className="flex flex-wrap items-center gap-2.5 print:hidden">
-            <Segmented
-              label="Período"
-              value={key}
-              onChange={setKey}
-              options={(Object.keys(reports) as ReportKey[]).map((k) => ({ value: k, label: reports[k].label }))}
-            />
+            <EscolherPeriodo periodo={periodo} onPeriodo={onPeriodo} />
             <Button icon="baixar" onClick={() => window.print()}>
               Baixar PDF
             </Button>
-            <Button onClick={() => downloadText(`relatorio-${key}.csv`, toCsv(p))}>Baixar planilha</Button>
+            <Button onClick={() => downloadText(`relatorio-${periodo.de}-a-${periodo.ate}.csv`, toCsv(p))}>Baixar planilha</Button>
           </div>
         }
       />
@@ -212,6 +208,7 @@ function Relatorio({ reports, periodo: key, onPeriodo: setKey }: { reports: Reco
               </Card>
             </div>
           </div>
+          <VendasDoPeriodo periodo={periodo} />
         </>
       )}
     </Page>

@@ -82,6 +82,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.65 | 11/12/2026 | O adesivo vale desde que o pedido é feito, com a comemoração na tela do pedido, e sai do álbum com aviso quando o pedido é recusado ou cancelado (FID-004, altera FID-001 a e FID-002 f); pendência 31 resolvida |
 | 1.66 | 11/12/2026 | Tamanhos por categoria: Broto e Tradicional nas pizzas, Individual e Reforçada no almoço, embalagens nas bebidas; tipo "Com tamanhos" sem meio a meio fora da pizza (CAT-001) |
 | 1.67 | 11/12/2026 | O mesmo cliente em qualquer canal: telefone sempre no mesmo formato e endereço novo do cardápio na ficha ao concluir a entrega (CLI-006) |
+| 1.68 | 11/12/2026 | Relatórios: período livre e vendas venda por venda, com busca, filtros, cancelados à parte e vendido por produto (REL-007 a–d) |
 
 ### Limites de integridade desta versão
 
@@ -453,6 +454,7 @@ Não há colisão: nenhum ID `REG-*`, `FIN-058` ou maior existia antes desta ver
 | REL-004 | **Quem vê o quê no Início:** sem "Ver financeiro e relatórios", só o operacional (caixa, pedidos em andamento, entregas, avisos); faturamento, despesas, contas e saldos só com a permissão. A regra vale também na API. | [R03] | aprovada |
 | REL-005 | **Relatórios da V1:** vendas do período (por dia ou semana, almoço e noite, canal, recebimentos por meio, produtos mais vendidos, comparação com o período anterior, planilha), caixa por turno, entregadores e serviço e gorjeta. | [R03] | aprovada |
 | REL-006 | **Projeção do painel:** soma dos saldos calculados de todas as contas, com o último saldo informado do extrato ao lado (FIN-014). As contas vencidas entram no total a pagar (FIN-017). | [R03] | aprovada |
+| REL-007 | **Relatórios abertos item por item** (pedido e decisões do proprietário em 11/12/2026; amplia REL-005). (a) **Período livre** para as quatro abas: Hoje, Ontem, Esta semana, Este mês, Mês passado e Outras datas (até um ano, sem passar de hoje); até um mês, uma linha por dia, mais que isso por semana; a comparação é com o período anterior do mesmo tamanho. (b) **Vendas do período**, venda por venda: quando entrou no faturamento, número, onde (a **mesa é uma conta só**, com os pedidos dela), cliente, quem lançou, itens, desconto, taxa de entrega, total e como foi pago (na mesa, com serviço e gorjeta). Busca por número ou cliente; filtros por onde, turno (almoço, noite, fora do horário) e forma de pagamento; tocar abre os itens; "Baixar lista" em planilha. (c) **Cancelados e recusados** feitos no período ficam à parte ("Mostrar cancelados e recusados"), com o motivo, e não entram nas vendas. (d) **Vendido por produto**, com filtro por categoria; no meio a meio cada sabor conta meia pizza. | [R03] (pedido do proprietário em 11/12/2026) | aprovada; vendas implementadas em 11/12/2026 |
 
 ### 4.12 Decisões da Base (DEC-1 a DEC-16) e divergências D-01 a D-15
 

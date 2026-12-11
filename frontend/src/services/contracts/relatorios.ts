@@ -1,6 +1,7 @@
-import type { ReportKey, ReportPeriod } from '@/domain/relatorios';
+import type { PeriodoRel, ReportPeriod, VendasDetalhadas } from '@/domain/relatorios';
 
-/** Relatórios por período. Futuro: GET agregado no backend, com datas escolhidas. */
+/** Relatórios do período escolhido (REL-007): resumo, caixa, entregadores, serviço e o detalhe das vendas. */
 export interface RelatoriosService {
-  getRelatorios(): Promise<Record<ReportKey, ReportPeriod>>;
+  periodo(p: PeriodoRel): Promise<ReportPeriod>;
+  vendasDetalhadas(p: PeriodoRel): Promise<VendasDetalhadas>;
 }

@@ -4,6 +4,7 @@ import type { Db } from '../db/index.ts';
 import { painel, painelVendas, relatorioCaixa, relatorioEntregadores, relatorioServico, relatorioVendas } from '../relatorios/relatorios.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 import { ocultarAvisos } from '../relatorios/avisosOcultos.ts';
+import { vendasDetalhadas } from '../relatorios/detalhes.ts';
 
 const periodo = z.object({ de: z.string(), ate: z.string() });
 
@@ -27,6 +28,8 @@ export function rotasRelatorios(app: FastifyInstance, db: Db): void {
   app.get('/relatorios/vendas', auth, async (request) =>
     relatorioVendas(db, ator(request), periodo.extend({ agrupar: z.enum(['dia', 'semana']).default('dia') }).parse(request.query)),
   );
+  // REL-007: cada venda do período, os cancelados e o vendido de cada produto.
+  app.get('/relatorios/vendas/detalhe', auth, async (request) => vendasDetalhadas(db, ator(request), periodo.parse(request.query)));
   app.get('/relatorios/caixa', auth, async (request) => relatorioCaixa(db, ator(request), periodo.parse(request.query)));
   app.get('/relatorios/entregadores', auth, async (request) => relatorioEntregadores(db, ator(request), periodo.parse(request.query)));
   app.get('/relatorios/servico', auth, async (request) => relatorioServico(db, ator(request), periodo.parse(request.query)));
