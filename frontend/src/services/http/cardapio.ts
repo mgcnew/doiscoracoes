@@ -36,6 +36,7 @@ export function produtos(c: Catalogo): MenuProduct[] {
           // CAR-006: "19 · Calabresa" no cartão, no carrinho e na busca.
           nome: nomeComNumero(p),
           ...(v.tamanho && { grupo: p.id, tamanho: v.tamanho.nome, tamanhoId: v.tamanho.id }),
+          ...(v.tamanho && p.tipo !== 'pizza' && { semMeioAMeio: true as const }),
           desc: p.descricao ?? '',
           preco: v.preco / 100,
           ...(v.preco < v.base && { old: v.base / 100, tag: v.promocao?.nome ?? 'Promoção' }),

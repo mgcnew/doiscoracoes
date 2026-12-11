@@ -7,6 +7,12 @@ import type { Catalogo, Produto, Promocao, Tamanho, Turno } from '@/domain/produ
 export const TAMANHOS: Tamanho[] = [
   { id: 'm', nome: 'Média', fatias: 6 },
   { id: 'g', nome: 'Grande', fatias: 8 },
+  // CAT-001: os do almoço e as embalagens das bebidas.
+  { id: 'ind', nome: 'Individual', fatias: null },
+  { id: 'ref', nome: 'Reforçada', fatias: null },
+  { id: 'lata', nome: 'Lata 350 ml', fatias: null },
+  { id: 'g600', nome: 'Garrafa 600 ml', fatias: null },
+  { id: 'g2l', nome: 'Garrafa 2 L', fatias: null },
 ];
 const [M, G] = TAMANHOS as [Tamanho, Tamanho];
 
@@ -42,6 +48,7 @@ export const CATALOGO: Catalogo = {
     {
       id: 'pizzas',
       nome: 'Pizzas',
+      tamanhos: ['m', 'g'],
       produtos: [
         pizza('calabresa', 'Calabresa', 'Calabresa fatiada, cebola e azeitona.', 4990, 6490),
         pizza('mussarela', 'Mussarela', 'Mussarela, tomate e orégano.', 4490, 5990),
@@ -56,6 +63,7 @@ export const CATALOGO: Catalogo = {
     {
       id: 'bebidas',
       nome: 'Bebidas',
+      tamanhos: ['lata', 'g600', 'g2l'],
       produtos: [
         item('coca', 'Coca-Cola 2 L', 'Gelada.', 1400, undefined, true),
         item('guarana', 'Guaraná 2 L', 'Gelado.', 1200, undefined, true),
@@ -66,9 +74,24 @@ export const CATALOGO: Catalogo = {
     {
       id: 'refeicoes',
       nome: 'Refeições',
+      tamanhos: ['ind', 'ref'],
       produtos: [
         item('prato', 'Prato do dia', 'Arroz, feijão, salada e mistura do dia.', 2690, ['almoco']),
         item('marmitex', 'Marmitex grande', 'Arroz, feijão, farofa, salada e duas misturas.', 2490, ['almoco']),
+        // CAT-001: marmita com os tamanhos do almoço, sem meio a meio.
+        {
+          id: 'marmita',
+          nome: 'Marmita de frango',
+          descricao: 'Arroz, feijão, frango grelhado e salada.',
+          tipo: 'tamanhos',
+          disponivel: true,
+          controlaEstoque: false,
+          turnos: ['almoco', 'noite'],
+          variacoes: [
+            { id: 'marmita-ind', tamanho: { id: 'ind', nome: 'Individual', fatias: null }, base: 2290, preco: 2290, promocao: null },
+            { id: 'marmita-ref', tamanho: { id: 'ref', nome: 'Reforçada', fatias: null }, base: 2890, preco: 2890, promocao: null },
+          ],
+        },
       ],
     },
   ],

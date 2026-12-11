@@ -47,6 +47,16 @@ test.describe('pedidos', () => {
     await expect(page.getByText('#1053 enviado para a cozinha')).toBeVisible();
   });
 
+  test('novo pedido: marmita com tamanho entra direto, sem montar pizza (CAT-001)', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/pedidos/novo');
+    await page.getByLabel('Buscar produto').fill('marmita de frango');
+    await page.getByRole('button', { name: 'Adicionar Marmita de frango, Reforçada' }).click();
+    await expect(page.getByRole('dialog', { name: 'Montar pizza' })).toHaveCount(0);
+    const comanda = page.getByRole('complementary', { name: 'Comanda' });
+    await expect(comanda.getByText('Marmita de frango, Reforçada')).toBeVisible();
+    await expect(comanda.getByText('R$ 28,90').first()).toBeVisible();
+  });
+
   test('novo pedido: pizza meio a meio com borda (C-Q13)', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/pedidos/novo');
     await page.getByRole('button', { name: 'Adicionar Pizza G calabresa' }).click();

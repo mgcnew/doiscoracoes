@@ -3,7 +3,7 @@ import { Button, Card, Checkbox, ErrorState, IconButton, Modal, MoneyField, Segm
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import { resumoPrecos, type CategoriaAdm, type ComplementoAdm, type EstruturaCatalogo, type TamanhoAdm } from '@/domain/produtos';
+import { ehCategoriaDePizza, resumoPrecos, type CategoriaAdm, type ComplementoAdm, type EstruturaCatalogo, type TamanhoAdm } from '@/domain/produtos';
 import { brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 
@@ -36,30 +36,100 @@ function useAcao(recarregar: () => void) {
 
 function CategoriasETamanhos({ e, recarregar }: { e: EstruturaCatalogo; recarregar: () => void }) {
   const fazer = useAcao(recarregar);
+  // CAT-001: a categoria cujos tamanhos estão sendo escolhidos.
+  const [escolhendo, setEscolhendo] = useState<CategoriaAdm | null>(null);
+  const nomesDosTamanhos = (c: CategoriaAdm) =>
+    e.tamanhos
+      .filter((t) => c.tamanhos.includes(t.id))
+      .map((t) => t.nome)
+      .join(', ');
   return (
     <div className="grid items-start gap-5 lg:grid-cols-2">
       <Lista
         titulo="Categorias"
         ajuda="A ordem é a do cardápio e do Novo pedido."
         itens={e.categorias}
-        detalhe={(c) => `${c.produtos} ${c.produtos === 1 ? 'produto' : 'produtos'}`}
+        detalhe={(c) => `${c.produtos} ${c.produtos === 1 ? 'produto' : 'produtos'} · ${c.tamanhos.length ? nomesDosTamanhos(c) : 'sem tamanhos'}`}
+        extra={(c) =>
+          c.ativo && (
+            <Button size="sm" onClick={() => setEscolhendo(c)} aria-label={`Tamanhos de ${c.nome}`}>
+              Tamanhos
+            </Button>
+          )
+        }
         onRenomear={(c, nome) => fazer(() => services.produtos.alterarCategoria(c.id, { nome }), 'Categoria renomeada.')}
         onMover={(c, ordem) => fazer(() => services.produtos.alterarCategoria(c.id, { ordem }))}
         onAtivo={(c, ativo) => fazer(() => services.produtos.alterarCategoria(c.id, { ativo }), ativo ? `${c.nome} voltou ao cardápio.` : `${c.nome} saiu do cardápio.`)}
         novo={{ rotulo: 'Nova categoria', exemplo: 'Ex.: Sobremesas', criar: (nome) => fazer(() => services.produtos.criarCategoria(nome), 'Categoria criada.') }}
       />
       <Lista
-        titulo="Tamanhos de pizza"
-        ajuda="Cada pizza tem preço em cada tamanho; as bordas também."
+        titulo="Tamanhos"
+        ajuda="Cada categoria escolhe os seus: Broto e Tradicional nas pizzas, Individual e Reforçada no almoço, Lata e Garrafa nas bebidas. Fatias, só na pizza."
         itens={e.tamanhos}
         detalhe={(t) => `${t.fatias ? `${t.fatias} fatias, ` : ''}${t.produtos} ${t.produtos === 1 ? 'produto' : 'produtos'}`}
         onRenomear={(t, nome) => fazer(() => services.produtos.alterarTamanho(t.id, { nome }), 'Tamanho renomeado.')}
         onMover={(t, ordem) => fazer(() => services.produtos.alterarTamanho(t.id, { ordem }))}
         onAtivo={(t, ativo) => fazer(() => services.produtos.alterarTamanho(t.id, { ativo }), ativo ? `${t.nome} voltou.` : `${t.nome} desativado.`)}
-        extra={(t) => <Fatias t={t} onSalvar={(fatias) => fazer(() => services.produtos.alterarTamanho(t.id, { fatias }), 'Fatias salvas.')} />}
-        novo={{ rotulo: 'Novo tamanho', exemplo: 'Ex.: Gigante', criar: (nome) => fazer(() => services.produtos.criarTamanho(nome, null), 'Tamanho criado. Defina o preço dele em cada pizza.') }}
+        // Fatias, só nos tamanhos de pizza (CAT-001).
+        extra={(t) =>
+          e.categorias.some((c) => ehCategoriaDePizza(c.nome) && c.tamanhos.includes(t.id)) && (
+            <Fatias t={t} onSalvar={(fatias) => fazer(() => services.produtos.alterarTamanho(t.id, { fatias }), 'Fatias salvas.')} />
+          )
+        }
+        novo={{ rotulo: 'Novo tamanho', exemplo: 'Ex.: Gigante, Caixa 1 L', criar: (nome) => fazer(() => services.produtos.criarTamanho(nome, null), 'Tamanho criado. Ligue nas categorias em "Tamanhos".') }}
       />
+      {escolhendo && (
+        <TamanhosDaCategoria
+          categoria={escolhendo}
+          tamanhos={e.tamanhos.filter((t) => t.ativo || escolhendo.tamanhos.includes(t.id))}
+          onClose={() => setEscolhendo(null)}
+          onSalvar={(ids) =>
+            fazer(async () => {
+              await services.produtos.definirTamanhosDaCategoria(escolhendo.id, ids);
+              setEscolhendo(null);
+            }, `Tamanhos de ${escolhendo.nome} salvos.`)
+          }
+        />
+      )}
     </div>
+  );
+}
+
+/** CAT-001: os tamanhos que a categoria usa; o cadastro do produto mostra só estes. */
+function TamanhosDaCategoria({ categoria, tamanhos, onClose, onSalvar }: { categoria: CategoriaAdm; tamanhos: TamanhoAdm[]; onClose: () => void; onSalvar: (ids: string[]) => Promise<void> }) {
+  const [marcados, setMarcados] = useState(categoria.tamanhos);
+  const [salvando, setSalvando] = useState(false);
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      width={420}
+      title={`Tamanhos de ${categoria.nome}`}
+      subtitle="Os produtos desta categoria têm preço nestes tamanhos. Nenhum: só preço único ou por peso."
+      footer={
+        <Button
+          variant="primary"
+          size="lg"
+          block
+          loading={salvando}
+          onClick={() => {
+            setSalvando(true);
+            void onSalvar(marcados).finally(() => setSalvando(false));
+          }}
+        >
+          Salvar
+        </Button>
+      }
+    >
+      <div role="group" aria-label={`Tamanhos de ${categoria.nome}`} className="flex flex-col gap-1">
+        {tamanhos.map((t) => (
+          <Checkbox key={t.id} checked={marcados.includes(t.id)} onChange={(v) => setMarcados(v ? [...marcados, t.id] : marcados.filter((x) => x !== t.id))}>
+            {t.nome}
+          </Checkbox>
+        ))}
+        {tamanhos.length === 0 && <p className="m-0 text-14 text-meta">Nenhum tamanho cadastrado: crie em Tamanhos.</p>}
+      </div>
+    </Modal>
   );
 }
 
@@ -290,6 +360,9 @@ function ComplementoForm({
   });
   const pizzas = e.categorias.filter((c) => c.ativo);
   const [categorias, setCategorias] = useState<string[]>(inicial?.categorias ?? pizzas.slice(0, 1).map((c) => c.id));
+  // CAT-001: preço só nos tamanhos das categorias escolhidas (sem nenhum, todos).
+  const dasCategorias = tamanhos.filter((t) => categorias.some((id) => e.categorias.find((c) => c.id === id)?.tamanhos.includes(t.id)));
+  const tamanhosDoPreco = dasCategorias.length ? dasCategorias : tamanhos;
   const [ativo, setAtivo] = useState(inicial?.ativo ?? true);
   // CAR-006: borda que já vem marcada no pedido (Catupiry nas salgadas).
   const [padrao, setPadrao] = useState(inicial?.padrao ?? false);
@@ -305,7 +378,7 @@ function ComplementoForm({
       if (v === null || v < 0) return setErro('Informe o preço, como 6,00.');
       precos = [{ tamanhoId: null, centavos: Math.round(v * 100) }];
     } else {
-      precos = tamanhos.flatMap((t) => {
+      precos = tamanhosDoPreco.flatMap((t) => {
         const v = parseBRL(porTamanho[t.id] ?? '');
         return v === null ? [] : [{ tamanhoId: t.id, centavos: Math.round(v * 100) }];
       });
@@ -362,7 +435,7 @@ function ComplementoForm({
         <MoneyField label="Preço" value={precoUnico} placeholder="0,00" onChange={(ev) => setPrecoUnico(ev.target.value)} wrapperClassName="max-w-[220px]" />
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {tamanhos.map((t) => (
+          {tamanhosDoPreco.map((t) => (
             <MoneyField key={t.id} label={t.nome} value={porTamanho[t.id] ?? ''} placeholder="0,00" onChange={(ev) => setPorTamanho({ ...porTamanho, [t.id]: ev.target.value })} />
           ))}
         </div>

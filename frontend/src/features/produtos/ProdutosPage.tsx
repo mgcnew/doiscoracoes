@@ -4,13 +4,16 @@ import { Button, ButtonLink, Card, ErrorState, EscolherFoto, dicaDaFoto, FiltroR
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import { nomeComNumero, TURNO_LABEL, type Catalogo, type PrecoDe, type Produto, type Turno } from '@/domain/produtos';
+import { ehCategoriaDePizza, nomeComNumero, porTamanho, TURNO_LABEL, type Catalogo, type PrecoDe, type Produto, type TipoProduto, type Turno } from '@/domain/produtos';
 import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { combina } from '@/lib/busca';
 import { EstruturaCatalogoAba } from './EstruturaCatalogo';
 import { useLive } from '@/hooks/useLive';
 import { enderecoDaFoto } from '@/lib/foto';
+
+/** Como é vendido, na tela: "Com tamanhos" vira pizza ou tamanhos pela categoria (CAT-001). */
+type Modo = 'tamanhos' | 'item' | 'peso';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível salvar. Tente de novo.');
 const TURNOS: Turno[] = ['almoco', 'noite'];
@@ -53,26 +56,26 @@ export function ProdutosPage() {
         />
       </div>
       {/* Cada aba busca o próprio dado ao abrir; voltar a Produtos relê o catálogo com o que mudou. */}
-      {aba === 'produtos' ? <ProdutosAba onComplementos={() => setAba('complementos')} /> : <EstruturaCatalogoAba aba={aba} />}
+      {aba === 'produtos' ? <ProdutosAba onComplementos={() => setAba('complementos')} onTamanhos={() => setAba('estrutura')} /> : <EstruturaCatalogoAba aba={aba} />}
     </Page>
   );
 }
 
-function ProdutosAba({ onComplementos }: { onComplementos: () => void }) {
+function ProdutosAba({ onComplementos, onTamanhos }: { onComplementos: () => void; onTamanhos: () => void }) {
   const load = useCallback(() => services.produtos.catalogo(), []);
   const catalogo = useResource(load);
   return (
     <>
       {catalogo.status === 'loading' && <LoadingRows label="Carregando produtos" />}
       {catalogo.status === 'error' && <ErrorState title="Não foi possível carregar os produtos" onRetry={catalogo.reload} />}
-      {catalogo.status === 'ready' && <Produtos inicial={catalogo.data} onComplementos={onComplementos} />}
+      {catalogo.status === 'ready' && <Produtos inicial={catalogo.data} onComplementos={onComplementos} onTamanhos={onTamanhos} />}
     </>
   );
 }
 
 type Selecao = { tipo: 'editar'; id: string } | { tipo: 'novo' };
 
-function Produtos({ inicial, onComplementos }: { inicial: Catalogo; onComplementos: () => void }) {
+function Produtos({ inicial, onComplementos, onTamanhos }: { inicial: Catalogo; onComplementos: () => void; onTamanhos: () => void }) {
   const toast = useToast();
   const [catalogo, setCatalogo] = useState(inicial);
   const [cat, setCat] = useState(inicial.categorias[0]?.id ?? '');
@@ -260,6 +263,7 @@ function Produtos({ inicial, onComplementos }: { inicial: Catalogo; onComplement
           catalogo={catalogo}
           categoriaInicial={cat}
           onComplementos={onComplementos}
+          onTamanhos={onTamanhos}
           onClose={() => setSel(null)}
           onSalvo={async (nome) => {
             await recarregar();
@@ -275,6 +279,7 @@ function Produtos({ inicial, onComplementos }: { inicial: Catalogo; onComplement
           produto={editando}
           onFotoMudou={recarregar}
           onComplementos={onComplementos}
+          onTamanhos={onTamanhos}
           onClose={() => setSel(null)}
           onSalvo={async (nome) => {
             await recarregar();
@@ -296,10 +301,13 @@ function EditPanel({
   onSalvo,
   onFotoMudou,
   onComplementos,
+  onTamanhos,
 }: {
   catalogo: Catalogo;
   /** Atalho para a aba Bordas e adicionais. */
   onComplementos: () => void;
+  /** Atalho para Categorias e tamanhos (CAT-001). */
+  onTamanhos: () => void;
   produto?: Produto;
   categoriaInicial?: string;
   onClose: () => void;
@@ -316,10 +324,15 @@ function EditPanel({
   const [categoriaId, setCategoriaId] = useState(
     (produto && catalogo.categorias.find((c) => c.produtos.some((x) => x.id === produto.id))?.id) ?? categoriaInicial ?? catalogo.categorias[0]?.id ?? '',
   );
-  // Produto novo numa categoria de pizza já vem como pizza por tamanho (Broto, Tradicional...).
-  const ehDePizza = (id: string | undefined) => /pizza/i.test(catalogo.categorias.find((c) => c.id === id)?.nome ?? '');
-  const [tipo, setTipo] = useState<'pizza' | 'item' | 'peso'>(produto?.tipo ?? (ehDePizza(categoriaInicial ?? catalogo.categorias[0]?.id) ? 'pizza' : 'item'));
+  // CAT-001: "Com tamanhos" usa os tamanhos da categoria; na categoria de pizza vira pizza, com
+  // meio a meio e borda. Produto novo numa categoria com tamanhos já vem com tamanhos.
+  const categoriaDe = (id: string | undefined) => catalogo.categorias.find((c) => c.id === id);
+  const ehDePizza = (id: string | undefined) => ehCategoriaDePizza(categoriaDe(id)?.nome ?? '');
+  const temTamanhos = (id: string | undefined) => !!categoriaDe(id)?.tamanhos?.length;
+  const [modo, setModo] = useState<Modo>(produto ? (porTamanho(produto.tipo) ? 'tamanhos' : (produto.tipo as Modo)) : temTamanhos(categoriaInicial ?? catalogo.categorias[0]?.id) ? 'tamanhos' : 'item');
+  const tipo: TipoProduto = modo === 'tamanhos' ? (ehDePizza(categoriaId) ? 'pizza' : 'tamanhos') : modo;
   const [tipoMexido, setTipoMexido] = useState(!!produto);
+  const tamanhosDaCategoria = catalogo.tamanhos.filter((t) => categoriaDe(categoriaId)?.tamanhos?.includes(t.id) ?? true);
   const [nome, setNome] = useState(produto?.nome ?? '');
   const [descricao, setDescricao] = useState(produto?.descricao ?? '');
   // CAR-006: número no cardápio (01 a 65), único entre os produtos ativos.
@@ -345,7 +358,7 @@ function EditPanel({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const campos = tipo === 'pizza' ? catalogo.tamanhos.map((t) => ({ key: t.id, label: `Preço ${t.nome.toLowerCase()}` })) : [{ key: '', label: tipo === 'peso' ? 'Preço do quilo' : 'Preço' }];
+  const campos = modo === 'tamanhos' ? tamanhosDaCategoria.map((t) => ({ key: t.id, label: `Preço ${t.nome.toLowerCase()}` })) : [{ key: '', label: modo === 'peso' ? 'Preço do quilo' : 'Preço' }];
   // O que o cliente vai poder escolher nesta pizza (bordas e adicionais da categoria).
   const opcoes = (catalogo.complementos ?? []).filter((c) => c.disponivel && c.categorias.includes(categoriaId));
   const bordas = opcoes.filter((c) => c.tipo === 'borda').map((c) => c.nome);
@@ -355,17 +368,17 @@ function EditPanel({
     if (!nome.trim()) return setError('O produto precisa de um nome.');
     const lista: PrecoDe[] = [];
     for (const c of campos) {
-      if (tipo === 'pizza' && !vende[c.key]) continue;
+      if (modo === 'tamanhos' && !vende[c.key]) continue;
       const texto = (precos[c.key] ?? '').trim();
       if (!texto) {
-        if (tipo === 'pizza') return setError(`${c.label}: informe o valor ou desligue "Vende" neste tamanho.`);
+        if (modo === 'tamanhos') return setError(`${c.label}: informe o valor ou desligue "Vende" neste tamanho.`);
         continue;
       }
       const v = parseBRL(texto);
       if (v === null || v <= 0) return setError(`${c.label}: informe um valor válido.`);
       lista.push({ tamanhoId: c.key || null, centavos: Math.round(v * 100) });
     }
-    if (lista.length === 0) return setError(tipo === 'pizza' ? (catalogo.tamanhos.length ? 'Ligue pelo menos um tamanho e informe o preço.' : 'Cadastre os tamanhos em Categorias e tamanhos.') : 'Informe o preço.');
+    if (lista.length === 0) return setError(modo === 'tamanhos' ? (tamanhosDaCategoria.length ? 'Ligue pelo menos um tamanho e informe o preço.' : 'Escolha os tamanhos desta categoria em Categorias e tamanhos.') : 'Informe o preço.');
     if (turnos.length === 0) return setError('Escolha pelo menos um horário de venda.');
     const n = numero.trim() ? Number(numero.trim()) : null;
     if (n !== null && (!Number.isInteger(n) || n < 1 || n > 999)) return setError('Número: use de 1 a 999, ou deixe vazio.');
@@ -453,37 +466,39 @@ function EditPanel({
           setCategoriaId(e.target.value);
           // Sem mexer no interruptor, a categoria decide: bebida não vai para a cozinha.
           if (!cozinhaMexida) setCozinha(!(tipo !== 'pizza' && ehBebida(e.target.value)));
-          if (!tipoMexido) setTipo(ehDePizza(e.target.value) ? 'pizza' : 'item');
+          if (!tipoMexido) setModo(temTamanhos(e.target.value) ? 'tamanhos' : 'item');
         }}
         options={catalogo.categorias.map((c) => ({ value: c.id, label: c.nome }))}
       />
       <div className="flex flex-col gap-1.5">
         <span className="text-14 font-semibold">Como é vendido</span>
-        <Segmented<'pizza' | 'item' | 'peso'>
+        <Segmented<Modo>
           label="Como é vendido"
-          value={tipo}
+          value={modo}
           onChange={(v) => {
-            setTipo(v);
+            setModo(v);
             setTipoMexido(true);
           }}
           options={[
             { value: 'item', label: 'Preço único' },
-            { value: 'pizza', label: 'Pizza, por tamanho' },
+            { value: 'tamanhos', label: 'Com tamanhos' },
             { value: 'peso', label: 'Por peso (kg)' },
           ]}
         />
         <span className="text-13 text-support">
           {tipo === 'pizza'
             ? 'Um preço para cada tamanho; o cliente escolhe o tamanho, meio a meio, borda, adicionais e observação.'
-            : tipo === 'peso'
-              ? 'O preço é o do quilo; quem pesa digita o peso.'
-              : 'Um preço só, com − e + direto no cardápio. Para pizza com tamanhos, escolha "Pizza, por tamanho".'}
+            : tipo === 'tamanhos'
+              ? 'Um preço para cada tamanho da categoria (ex.: Individual e Reforçada, Lata e Garrafa 2 L). Sem meio a meio.'
+              : tipo === 'peso'
+                ? 'O preço é o do quilo; quem pesa digita o peso.'
+                : 'Um preço só, com − e + direto no cardápio. Para vender em tamanhos, escolha "Com tamanhos".'}
         </span>
-        {!novo && tipo !== produto.tipo && (
+        {!novo && porTamanho(tipo) !== porTamanho(produto.tipo) && (
           <span className="text-13 text-warn-ink">
-            {tipo === 'pizza'
+            {porTamanho(tipo)
               ? 'Passa a ter um preço por tamanho: preencha abaixo. Os pedidos antigos não mudam.'
-              : produto.tipo === 'pizza'
+              : porTamanho(produto.tipo)
                 ? 'Os preços por tamanho saem e fica um preço só. Os pedidos antigos não mudam.'
                 : tipo === 'peso'
                   ? 'O preço abaixo passa a ser o do quilo.'
@@ -503,11 +518,18 @@ function EditPanel({
         <TextField label="Nome" value={nome} onChange={(ev) => setNome(ev.target.value)} wrapperClassName="flex-1" />
       </div>
       <TextField label="Descrição" value={descricao} onChange={(ev) => setDescricao(ev.target.value)} placeholder="Opcional, aparece no cardápio" />
-      {tipo === 'pizza' ? (
+      {modo === 'tamanhos' ? (
         <div role="group" aria-label="Preço por tamanho" className="flex flex-col gap-1.5">
           <span className="text-14 font-semibold">Preço por tamanho</span>
-          {catalogo.tamanhos.length === 0 && <span className="text-13 text-warn-ink">Nenhum tamanho cadastrado: cadastre em Categorias e tamanhos.</span>}
-          {catalogo.tamanhos.map((t) => (
+          {tamanhosDaCategoria.length === 0 && (
+            <span className="flex flex-col items-start gap-1 text-13 text-warn-ink">
+              {categoriaDe(categoriaId)?.nome ?? 'Esta categoria'} ainda não tem tamanhos.
+              <button type="button" onClick={onTamanhos} className="tap border-0 bg-transparent p-0 text-14 font-semibold text-wine">
+                Escolher em Categorias e tamanhos
+              </button>
+            </span>
+          )}
+          {tamanhosDaCategoria.map((t) => (
             <div key={t.id} className="flex items-center gap-3 rounded-12 border border-line-2 px-3 py-2">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-semibold">{t.nome}</span>

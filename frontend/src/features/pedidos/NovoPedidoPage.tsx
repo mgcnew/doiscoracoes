@@ -208,10 +208,11 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const [destaque, setDestaque] = useState(-1);
   const buscaRef = useRef<HTMLInputElement>(null);
   const escolher = (p: CatalogProduct, n = 1) => {
-    // Pizza ("produto|tamanho") abre o Montar pizza; por peso abre a pesagem; o resto entra direto.
+    // Pizza ("produto|tamanho") abre o Montar pizza; por peso abre a pesagem; o resto, inclusive a
+    // marmita e a bebida com tamanho (CAT-001), entra direto.
     const [produtoId, tamanhoId] = p.id.split('|');
     if (p.porPeso) setPesando(p);
-    else if (produtoId && tamanhoId) setMontando({ produtoId, tamanhoId });
+    else if (produtoId && tamanhoId && p.montar) setMontando({ produtoId, tamanhoId });
     else add(p.id, n);
   };
   const teclaNaBusca = (e: React.KeyboardEvent<HTMLInputElement>) => {

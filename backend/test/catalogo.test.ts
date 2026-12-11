@@ -297,6 +297,66 @@ describe('estrutura do catálogo pela tela (pendência da etapa 5)', () => {
   });
 });
 
+describe('tamanhos por categoria (CAT-001)', () => {
+  it('cada categoria tem os seus tamanhos; a marmita tem tamanho sem meio a meio', async () => {
+    const { estruturaDoCatalogo, definirTamanhosDaCategoria } = await import('../src/catalogo/estrutura.ts');
+    // A primeira pizza com tamanhos liga os tamanhos dela na categoria.
+    expect((await estruturaDoCatalogo(db)).categorias.find((c) => c.id === ids.pizzas)?.tamanhos).toEqual([ids.m, ids.g]);
+
+    const almoco = await criarCategoria(db, dono, { nome: 'Almoço', ordem: 3 });
+    const individual = await criarTamanho(db, dono, { nome: 'Individual', ordem: 10 });
+    const reforcada = await criarTamanho(db, dono, { nome: 'Reforçada', ordem: 11 });
+    await definirTamanhosDaCategoria(db, dono, almoco.id, { tamanhos: [individual.id, reforcada.id] });
+    const marmita = await criarProduto(db, dono, {
+      categoriaId: almoco.id,
+      nome: 'Marmita de frango',
+      tipo: 'tamanhos',
+      precos: [
+        { tamanhoId: individual.id, centavos: 2200 },
+        { tamanhoId: reforcada.id, centavos: 2800 },
+      ],
+    });
+    const cat = await montarCatalogo(db, { canal: 'balcao', instante: noite });
+    expect(cat.categorias.find((c) => c.id === almoco.id)?.tamanhos).toEqual([individual.id, reforcada.id]);
+
+    // Tamanho de outra categoria é recusado, no cadastro e ao trocar de categoria.
+    await expect(
+      criarProduto(db, dono, { categoriaId: almoco.id, nome: 'Marmita de carne', tipo: 'tamanhos', precos: [{ tamanhoId: ids.g, centavos: 3000 }] }),
+    ).rejects.toMatchObject({ code: 'tamanho_fora_da_categoria', message: 'Grande não é tamanho de Almoço: escolha em Categorias e tamanhos' });
+    await expect(alterarProduto(db, dono, ids.calabresa, { categoriaId: almoco.id })).rejects.toMatchObject({ code: 'tamanho_fora_da_categoria' });
+
+    // No pedido: tamanho obrigatório e nada de meio a meio.
+    expect((await calcularItem(db, { canal: 'balcao', sabores: [marmita.id], tamanhoId: reforcada.id }, noite)).descricao).toBe('Marmita de frango, Reforçada');
+    await expect(calcularItem(db, { canal: 'balcao', sabores: [marmita.id] }, noite)).rejects.toMatchObject({ code: 'tamanho_obrigatorio', message: 'Escolha o tamanho de Marmita de frango' });
+    await expect(calcularItem(db, { canal: 'balcao', sabores: [marmita.id, marmita.id], tamanhoId: individual.id }, noite)).rejects.toMatchObject({ code: 'meio_a_meio_invalido' });
+
+    // Tirar da categoria um tamanho com preço em produto ativo é recusado.
+    await expect(definirTamanhosDaCategoria(db, dono, almoco.id, { tamanhos: [individual.id] })).rejects.toMatchObject({
+      code: 'tamanho_em_uso',
+      message: 'Marmita de frango ainda tem preço em Reforçada: tire o preço antes',
+    });
+  });
+
+  it('bebida com embalagens: um produto, um preço em cada', async () => {
+    const { definirTamanhosDaCategoria } = await import('../src/catalogo/estrutura.ts');
+    const lata = await criarTamanho(db, dono, { nome: 'Lata 350 ml', ordem: 20 });
+    const dois = await criarTamanho(db, dono, { nome: 'Garrafa 2 L', ordem: 21 });
+    await definirTamanhosDaCategoria(db, dono, ids.bebidas, { tamanhos: [lata.id, dois.id] });
+    const guarana = await criarProduto(db, dono, {
+      categoriaId: ids.bebidas,
+      nome: 'Guaraná',
+      tipo: 'tamanhos',
+      precos: [
+        { tamanhoId: lata.id, centavos: 600 },
+        { tamanhoId: dois.id, centavos: 1200 },
+      ],
+    });
+    expect((await calcularItem(db, { canal: 'balcao', sabores: [guarana.id], tamanhoId: lata.id }, noite)).unitario).toBe(600);
+    // Bebida não vai para a cozinha, como antes (PED-005).
+    expect((await db.selectFrom('produto').select('vai_cozinha').where('id', '=', guarana.id).executeTakeFirstOrThrow()).vai_cozinha).toBe(false);
+  });
+});
+
 describe('promoções: dias da semana, editar e manter (PRC-004)', () => {
   // noite = sexta 27/11/2026; sábado seguinte para comparar.
   const sabado = new Date('2026-11-28T23:30:00Z');

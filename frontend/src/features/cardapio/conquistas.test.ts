@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Acompanhamento } from '@/domain/cardapio';
-import { SEM_FIDELIDADE } from '@/domain/fidelidade';
+import { SEM_FIDELIDADE, type Fidelidade } from '@/domain/fidelidade';
 import { conquistasDoPedidoNovas, novasConquistas, perdaDoPedido } from './conquistas';
 
 beforeEach(() => {
@@ -15,7 +15,7 @@ describe('adesivo ao fazer o pedido (FID-004)', () => {
     const feito = pedido('aguardando', { adesivo: { id: 'cogumelo' }, trofeus: ['primeira-fatia'] });
     expect(conquistasDoPedidoNovas(feito, null).map((c) => c.chave)).toEqual(['a:1060', 't:primeira-fatia']);
     expect(conquistasDoPedidoNovas(feito, null)).toEqual([]);
-    const album = { ...SEM_FIDELIDADE, nome: 'Luciana', adesivos: [{ id: 'cogumelo', pedido: 1060, em: '' }], trofeus: [{ id: 'primeira-fatia', progresso: 1, meta: 1, conquistado: true }] };
+    const album: Fidelidade = { ...SEM_FIDELIDADE, nome: 'Luciana', adesivos: [{ id: 'cogumelo', pedido: 1060, em: '' }], trofeus: [{ id: 'primeira-fatia', progresso: 1, meta: 1, conquistado: true }] };
     expect(novasConquistas(album)).toEqual([]);
   });
 

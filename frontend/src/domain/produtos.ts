@@ -15,6 +15,12 @@ export const CANAIS: Array<{ id: Canal; label: string }> = [
 
 export const TURNO_LABEL: Record<Turno, string> = { almoco: 'Almoço', noite: 'Noite' };
 
+/** CAT-001: "pizza" e "tamanhos" têm preço por tamanho; só a pizza tem meio a meio e borda. */
+export type TipoProduto = 'pizza' | 'tamanhos' | 'item' | 'peso';
+export const porTamanho = (tipo: TipoProduto) => tipo === 'pizza' || tipo === 'tamanhos';
+/** Categoria de pizza (com "pizza" no nome): o produto com tamanhos dela é pizza, com meio a meio. */
+export const ehCategoriaDePizza = (nome: string) => /pizza/i.test(nome);
+
 export interface Tamanho {
   id: string;
   nome: string;
@@ -38,8 +44,8 @@ export interface Produto {
   numero?: number | null;
   nome: string;
   descricao: string | null;
-  /** Pizza: preço por tamanho e meio a meio. Item: preço único. */
-  tipo: 'pizza' | 'item' | 'peso';
+  /** Pizza: preço por tamanho e meio a meio. Tamanhos: preço por tamanho, sem meio a meio. Item: preço único. */
+  tipo: TipoProduto;
   disponivel: boolean;
   controlaEstoque: boolean;
   /** PED-005: aparece na tela da cozinha e na comanda (as bebidas, não). */
@@ -58,6 +64,8 @@ export interface Produto {
 export interface CategoriaCatalogo {
   id: string;
   nome: string;
+  /** CAT-001: os ids dos tamanhos da categoria, na ordem dos tamanhos. */
+  tamanhos?: string[];
   produtos: Produto[];
 }
 
@@ -131,7 +139,7 @@ export interface DadosProduto {
   /** Milésimos: 1000 = uma unidade do item por venda. */
   estoqueQuantidade?: number;
   /** Ao editar (CAR-003 d): qualquer tipo e a categoria; os preços vão juntos. */
-  tipo?: 'pizza' | 'item' | 'peso';
+  tipo?: TipoProduto;
   categoriaId?: string;
   /** CAR-006: número no cardápio, único entre os ativos. */
   numero?: number | null;
@@ -139,7 +147,7 @@ export interface DadosProduto {
 
 export interface NovoProduto extends Omit<DadosProduto, 'tipo' | 'categoriaId'> {
   categoriaId: string;
-  tipo: 'pizza' | 'item' | 'peso';
+  tipo: TipoProduto;
   precos: PrecoDe[];
 }
 
@@ -244,6 +252,8 @@ export interface CategoriaAdm {
   ordem: number;
   ativo: boolean;
   produtos: number;
+  /** CAT-001: os ids dos tamanhos que a categoria usa. */
+  tamanhos: string[];
 }
 export interface TamanhoAdm extends Tamanho {
   ordem: number;

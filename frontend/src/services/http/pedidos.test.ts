@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { paraOrder } from './pedidos';
 import { catalogoPlano } from '@/domain/catalogo';
 import { CATALOGO } from '@/mocks/produtos';
+import { produtos } from './cardapio';
 
 const agora = new Date().toISOString();
 const base = {
@@ -61,5 +62,15 @@ describe('catálogo único como lista do Novo pedido', () => {
     expect(plano.produtos.find((p) => p.id === 'coca')).toMatchObject({ cat: 'B', preco: 14 });
     expect(plano.produtos.find((p) => p.id === 'atum|m')?.flag).toBe('indisp');
     expect(plano.produtos.find((p) => p.id === 'prato')?.cat).toBe('R');
+  });
+
+  it('marmita com tamanho entra direto, sem o Montar pizza; no cardápio, sem meio a meio (CAT-001)', () => {
+    const plano = catalogoPlano(CATALOGO);
+    expect(plano.produtos.find((p) => p.id === 'calabresa|g')?.montar).toBe(true);
+    expect(plano.produtos.find((p) => p.id === 'marmita|ind')).toMatchObject({ cat: 'R', nome: 'Marmita de frango, Individual', preco: 22.9 });
+    expect(plano.produtos.find((p) => p.id === 'marmita|ind')?.montar).toBeUndefined();
+    const menu = produtos(CATALOGO);
+    expect(menu.find((p) => p.id === 'marmita|ref')).toMatchObject({ grupo: 'marmita', tamanho: 'Reforçada', semMeioAMeio: true });
+    expect(menu.find((p) => p.id === 'calabresa|g')?.semMeioAMeio).toBeUndefined();
   });
 });

@@ -20,7 +20,7 @@ function exigir(ator: Ator, p: Permissao): void {
 const texto = z.string().trim().min(1).max(80);
 
 export async function estruturaDoCatalogo(db: Kysely<Database>) {
-  const [categorias, tamanhos, complementos, precos, cats] = await Promise.all([
+  const [categorias, tamanhos, complementos, precos, cats, cTams] = await Promise.all([
     db
       .selectFrom('categoria as c')
       .select(['c.id', 'c.nome', 'c.ordem', 'c.ativo', sql<number>`(select count(*) from produto p where p.categoria_id = c.id and p.ativo)::int`.as('produtos')])
@@ -44,9 +44,11 @@ export async function estruturaDoCatalogo(db: Kysely<Database>) {
     db.selectFrom('complemento').selectAll().orderBy('ativo', 'desc').orderBy('tipo').orderBy('ordem').orderBy('nome').execute(),
     db.selectFrom('complemento_preco').selectAll().execute(),
     db.selectFrom('complemento_categoria').selectAll().execute(),
+    db.selectFrom('categoria_tamanho').selectAll().execute(),
   ]);
   return {
-    categorias,
+    // CAT-001: os tamanhos de cada categoria, na ordem dos tamanhos.
+    categorias: categorias.map((c) => ({ ...c, tamanhos: tamanhos.filter((t) => cTams.some((x) => x.categoria_id === c.id && x.tamanho_id === t.id)).map((t) => t.id) })),
     tamanhos,
     complementos: complementos.map((c) => ({
       id: c.id,
@@ -77,6 +79,43 @@ export async function alterarCategoria(db: Db, ator: Ator, categoriaId: string, 
     const depois = await trx.updateTable('categoria').set(d).where('id', '=', categoriaId).returningAll().executeTakeFirstOrThrow();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'categoria.alterar', entidade: 'categoria', entidade_id: categoriaId, antes, depois });
     return depois;
+  });
+}
+
+export const tamanhosDaCategoriaSchema = z.object({ tamanhos: z.array(z.uuid()).max(20) });
+
+/**
+ * CAT-001: os tamanhos que a categoria usa. Tirar um tamanho em que um produto ativo dela ainda
+ * tem preço é recusado, dizendo qual produto.
+ */
+export async function definirTamanhosDaCategoria(db: Db, ator: Ator, categoriaId: string, entrada: unknown) {
+  exigir(ator, 'pr_preco');
+  const { tamanhos } = tamanhosDaCategoriaSchema.parse(entrada);
+  await db.transaction().execute(async (trx) => {
+    const categoria = await trx.selectFrom('categoria').select(['id', 'nome']).where('id', '=', categoriaId).forUpdate().executeTakeFirst();
+    if (!categoria) throw naoEncontrado('Categoria');
+    const antes = (await trx.selectFrom('categoria_tamanho').select('tamanho_id').where('categoria_id', '=', categoriaId).execute()).map((x) => x.tamanho_id);
+    const saem = antes.filter((t) => !tamanhos.includes(t));
+    if (saem.length) {
+      const emUso = await trx
+        .selectFrom('variacao as v')
+        .innerJoin('produto as p', 'p.id', 'v.produto_id')
+        .innerJoin('tamanho as t', 't.id', 'v.tamanho_id')
+        .select(['p.nome as produto', 't.nome as tamanho'])
+        .where('p.categoria_id', '=', categoriaId)
+        .where('p.ativo', '=', true)
+        .where('v.ativo', '=', true)
+        .where('v.tamanho_id', 'in', saem)
+        .orderBy('p.nome')
+        .execute();
+      if (emUso[0]) {
+        const outros = emUso.length - 1;
+        throw new ErroDeRegra('tamanho_em_uso', `${emUso[0].produto}${outros ? ` e mais ${outros}` : ''} ainda ${outros ? 'têm' : 'tem'} preço em ${emUso[0].tamanho}: tire o preço antes`, 409);
+      }
+    }
+    await trx.deleteFrom('categoria_tamanho').where('categoria_id', '=', categoriaId).execute();
+    if (tamanhos.length) await trx.insertInto('categoria_tamanho').values(tamanhos.map((tamanho_id) => ({ categoria_id: categoriaId, tamanho_id }))).execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'categoria.tamanhos', entidade: 'categoria', entidade_id: categoriaId, antes: { tamanhos: antes }, depois: { tamanhos } });
   });
 }
 

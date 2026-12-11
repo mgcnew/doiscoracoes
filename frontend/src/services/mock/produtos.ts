@@ -10,7 +10,7 @@ let seq = 0;
 let estrutura: EstruturaCatalogo | null = null;
 function estruturaAtual(): EstruturaCatalogo {
   estrutura ??= {
-    categorias: catalogo.categorias.map((c, i) => ({ id: c.id, nome: c.nome, ordem: i, ativo: true, produtos: c.produtos.length })),
+    categorias: catalogo.categorias.map((c, i) => ({ id: c.id, nome: c.nome, ordem: i, ativo: true, produtos: c.produtos.length, tamanhos: c.tamanhos ?? [] })),
     tamanhos: catalogo.tamanhos.map((t, i) => ({ ...t, ordem: i, ativo: true, produtos: catalogo.categorias.flatMap((c) => c.produtos).filter((p) => p.variacoes.some((v) => v.tamanho?.id === t.id)).length })),
     complementos: (catalogo.complementos ?? []).map((c) => ({ ...c, ativo: true })),
   };
@@ -32,13 +32,25 @@ export const mockProdutos: ProdutosService = {
     return structuredClone(estruturaAtual());
   },
   async criarCategoria(nome) {
-    mudarEstrutura((e) => ({ ...e, categorias: [...e.categorias, { id: `cat-${++seq}`, nome, ordem: 99, ativo: true, produtos: 0 }] }));
+    const id = `cat-${++seq}`;
+    mudarEstrutura((e) => ({ ...e, categorias: [...e.categorias, { id, nome, ordem: 99, ativo: true, produtos: 0, tamanhos: [] }] }));
+    catalogo = { ...catalogo, categorias: [...catalogo.categorias, { id, nome, tamanhos: [], produtos: [] }] };
   },
   async alterarCategoria(id, m) {
     mudarEstrutura((e) => ({ ...e, categorias: e.categorias.map((c) => (c.id === id ? { ...c, ...m } : c)) }));
   },
+  async definirTamanhosDaCategoria(id, tamanhos) {
+    const usados = catalogo.categorias.find((c) => c.id === id)?.produtos.flatMap((p) => p.variacoes.filter((v) => v.tamanho && !tamanhos.includes(v.tamanho.id)).map((v) => [p.nome, v.tamanho?.nome] as const));
+    if (usados?.[0]) throw new Error(`${usados[0][0]} ainda tem preço em ${usados[0][1]}: tire o preço antes`);
+    // Na ordem dos tamanhos, como no servidor.
+    const ordenados = estruturaAtual().tamanhos.filter((t) => tamanhos.includes(t.id)).map((t) => t.id);
+    mudarEstrutura((e) => ({ ...e, categorias: e.categorias.map((c) => (c.id === id ? { ...c, tamanhos: ordenados } : c)) }));
+    catalogo = { ...catalogo, categorias: catalogo.categorias.map((c) => (c.id === id ? { ...c, tamanhos: ordenados } : c)) };
+  },
   async criarTamanho(nome, fatias) {
-    mudarEstrutura((e) => ({ ...e, tamanhos: [...e.tamanhos, { id: `tam-${++seq}`, nome, fatias, ordem: 99, ativo: true, produtos: 0 }] }));
+    const id = `tam-${++seq}`;
+    mudarEstrutura((e) => ({ ...e, tamanhos: [...e.tamanhos, { id, nome, fatias, ordem: 99, ativo: true, produtos: 0 }] }));
+    catalogo = { ...catalogo, tamanhos: [...catalogo.tamanhos, { id, nome, fatias }] };
   },
   async alterarTamanho(id, m) {
     mudarEstrutura((e) => ({ ...e, tamanhos: e.tamanhos.map((t) => (t.id === id ? { ...t, ...m } : t)) }));

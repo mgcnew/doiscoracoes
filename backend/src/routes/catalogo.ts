@@ -16,7 +16,7 @@ import {
   montarCatalogo, alterarPromocao, encerrarPromocao, excluirPromocao } from '../catalogo/catalogo.ts';
 import type { Db } from '../db/index.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
-import { alterarCategoria, alterarComplemento, alterarTamanho, definirDisponivelComplemento, estruturaDoCatalogo } from '../catalogo/estrutura.ts';
+import { alterarCategoria, alterarComplemento, alterarTamanho, definirDisponivelComplemento, definirTamanhosDaCategoria, estruturaDoCatalogo } from '../catalogo/estrutura.ts';
 
 const idSchema = z.object({ id: z.uuid() });
 const canalSchema = z.object({ canal: z.enum(CANAIS).default('salao') });
@@ -40,6 +40,11 @@ export function rotasCatalogo(app: FastifyInstance, db: Db): void {
   // Estrutura para a tela de Produtos: categorias, tamanhos, bordas e adicionais (inclusive desativados).
   app.get('/catalogo/estrutura', auth, async () => estruturaDoCatalogo(db));
   app.patch('/categorias/:id', auth, async (request) => alterarCategoria(db, ator(request), idSchema.parse(request.params).id, request.body));
+  // CAT-001: os tamanhos que a categoria usa.
+  app.put('/categorias/:id/tamanhos', auth, async (request, reply) => {
+    await definirTamanhosDaCategoria(db, ator(request), idSchema.parse(request.params).id, request.body);
+    return reply.code(204).send();
+  });
   app.patch('/tamanhos/:id', auth, async (request) => alterarTamanho(db, ator(request), idSchema.parse(request.params).id, request.body));
   app.put('/complementos/:id', auth, async (request, reply) => {
     await alterarComplemento(db, ator(request), idSchema.parse(request.params).id, request.body);

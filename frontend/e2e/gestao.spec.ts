@@ -24,7 +24,7 @@ test.describe('gestão', () => {
     await expect(page.getByRole('row', { name: /Calabresa/ })).toContainText(/Grande\s*R\$ 64,90/);
 
     await page.getByRole('button', { name: 'Novo produto' }).click();
-    await page.getByRole('button', { name: 'Pizza, por tamanho' }).click();
+    await page.getByRole('button', { name: 'Com tamanhos' }).click();
     await page.getByLabel('Nome').fill('Bacon com milho');
     // CAR-003 (d): cada tamanho com "vende"; ligado sem preço avisa.
     await page.getByLabel('Preço grande').fill('68,90');
@@ -42,13 +42,41 @@ test.describe('gestão', () => {
     await page.getByRole('button', { name: 'Editar Marmitex grande' }).filter({ visible: true }).first().click();
     const painel = page.getByRole('dialog');
     await escolher(page, painel.getByLabel('Categoria'), 'Pizzas');
-    await painel.getByRole('button', { name: 'Pizza, por tamanho' }).click();
+    await painel.getByRole('button', { name: 'Com tamanhos' }).click();
     await expect(painel.getByText('Passa a ter um preço por tamanho: preencha abaixo. Os pedidos antigos não mudam.')).toBeVisible();
     await painel.getByLabel('Preço média').fill('39,90');
     await painel.getByLabel('Preço grande').fill('54,90');
     await painel.getByRole('button', { name: 'Salvar alterações' }).click();
     await page.getByRole('tab', { name: /Pizzas/ }).click();
     await expect(page.getByRole('row', { name: /Marmitex grande/ })).toContainText(/Média\s*R\$ 39,90/);
+  });
+
+  test('produtos: cada categoria com os seus tamanhos; marmita sem meio a meio (CAT-001)', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/produtos');
+    await page.getByRole('button', { name: 'Categorias e tamanhos' }).click();
+    await page.getByRole('button', { name: 'Tamanhos de Refeições' }).click();
+    const janela = page.getByRole('dialog');
+    await expect(janela.getByRole('checkbox', { name: 'Individual' })).toBeChecked();
+    await expect(janela.getByRole('checkbox', { name: 'Reforçada' })).toBeChecked();
+    await expect(janela.getByRole('checkbox', { name: 'Média' })).not.toBeChecked();
+    await janela.getByRole('button', { name: 'Salvar' }).click();
+    await expect(janela).toBeHidden();
+
+    await page.getByRole('button', { name: 'Produtos', exact: true }).click();
+    await page.getByRole('button', { name: 'Novo produto' }).click();
+    const form = page.getByRole('dialog');
+    await escolher(page, form.getByLabel('Categoria'), 'Refeições');
+    await form.getByRole('button', { name: 'Com tamanhos' }).click();
+    // Só os tamanhos do almoço; sem meio a meio nem borda.
+    await expect(form.getByLabel('Preço individual')).toBeVisible();
+    await expect(form.getByLabel('Preço média')).toHaveCount(0);
+    await expect(form.getByRole('region', { name: 'O que o cliente pode escolher' })).toHaveCount(0);
+    await form.getByLabel('Nome').fill('Marmita de carne');
+    await form.getByLabel('Preço individual').fill('24,90');
+    await form.getByLabel('Preço reforçada').fill('30,90');
+    await form.getByRole('button', { name: 'Cadastrar produto' }).click();
+    await page.getByRole('tab', { name: /Refeições/ }).click();
+    await expect(page.getByRole('row', { name: /Marmita de carne/ })).toContainText(/Individual\s*R\$ 24,90/);
   });
 
   test('promoções: pausar e salvar rascunho', async ({ page }) => {

@@ -11,6 +11,11 @@ import { melhorPreco, precoItem, situacao, type Contexto, type PrecoEfetivo, typ
 
 export const CANAIS = ['salao', 'balcao', 'retirada', 'delivery'] as const satisfies readonly Canal[];
 
+/** CAT-001: "pizza" e "tamanhos" têm preço por tamanho; só a pizza tem meio a meio. */
+export const TIPOS_PRODUTO = ['pizza', 'tamanhos', 'item', 'peso'] as const;
+export type TipoProduto = (typeof TIPOS_PRODUTO)[number];
+export const porTamanho = (tipo: TipoProduto) => tipo === 'pizza' || tipo === 'tamanhos';
+
 const texto = z.string().trim().min(1);
 const opcional = z.string().trim().min(1).nullish().transform((v) => v ?? null);
 const centavos = z.number().int().min(0);
@@ -50,7 +55,7 @@ export interface ProdutoCatalogo {
   numero: number | null;
   nome: string;
   descricao: string | null;
-  tipo: 'pizza' | 'item' | 'peso';
+  tipo: TipoProduto;
   disponivel: boolean;
   controlaEstoque: boolean;
   /** PED-005: aparece na tela da cozinha e na comanda. */
@@ -79,13 +84,14 @@ export interface ComplementoCatalogo {
 export interface Catalogo {
   canal: Canal;
   tamanhos: Array<{ id: string; nome: string; fatias: number | null }>;
-  categorias: Array<{ id: string; nome: string; produtos: ProdutoCatalogo[] }>;
+  /** `tamanhos`: os ids dos tamanhos da categoria, na ordem dos tamanhos (CAT-001). */
+  categorias: Array<{ id: string; nome: string; tamanhos: string[]; produtos: ProdutoCatalogo[] }>;
   complementos: ComplementoCatalogo[];
 }
 
 /** Catálogo com o preço de agora no canal pedido (D-02): o mesmo para todas as telas. */
 export async function montarCatalogo(db: Kysely<Database>, ctx: Contexto): Promise<Catalogo> {
-  const [categorias, tamanhos, produtos, variacoes, complementos, cPrecos, cCats, promocoes] = await Promise.all([
+  const [categorias, tamanhos, produtos, variacoes, complementos, cPrecos, cCats, promocoes, cTams] = await Promise.all([
     db.selectFrom('categoria').selectAll().where('ativo', '=', true).orderBy('ordem').orderBy('nome').execute(),
     db.selectFrom('tamanho').selectAll().where('ativo', '=', true).orderBy('ordem').execute(),
     db.selectFrom('produto').selectAll().where('ativo', '=', true).orderBy(sql`numero nulls last`).orderBy('ordem').orderBy('nome').execute(),
@@ -94,6 +100,7 @@ export async function montarCatalogo(db: Kysely<Database>, ctx: Contexto): Promi
     db.selectFrom('complemento_preco').selectAll().execute(),
     db.selectFrom('complemento_categoria').selectAll().execute(),
     carregarPromocoes(db),
+    db.selectFrom('categoria_tamanho').selectAll().execute(),
   ]);
   const tamanhoDe = new Map(tamanhos.map((t) => [t.id, { id: t.id, nome: t.nome, fatias: t.fatias }]));
   const ordemTamanho = new Map(tamanhos.map((t) => [t.id, t.ordem]));
@@ -104,6 +111,7 @@ export async function montarCatalogo(db: Kysely<Database>, ctx: Contexto): Promi
     categorias: categorias.map((c) => ({
       id: c.id,
       nome: c.nome,
+      tamanhos: tamanhos.filter((t) => cTams.some((x) => x.categoria_id === c.id && x.tamanho_id === t.id)).map((t) => t.id),
       produtos: produtos
         .filter((p) => p.categoria_id === c.id)
         .map((p) => ({
@@ -181,7 +189,7 @@ export async function calcularItem(db: Kysely<Database>, entrada: ItemPedido, in
   if (sabores.length === 2 && sabores.some((s) => s.tipo !== 'pizza')) {
     throw new ErroDeRegra('meio_a_meio_invalido', 'Só pizza pode ser meio a meio');
   }
-  if (primeiro.tipo === 'pizza' && !tamanhoId) throw new ErroDeRegra('tamanho_obrigatorio', 'Escolha o tamanho da pizza');
+  if (porTamanho(primeiro.tipo) && !tamanhoId) throw new ErroDeRegra('tamanho_obrigatorio', primeiro.tipo === 'pizza' ? 'Escolha o tamanho da pizza' : `Escolha o tamanho de ${primeiro.nome}`);
 
   const variacoes = await db
     .selectFrom('variacao')
@@ -272,7 +280,7 @@ export const produtoSchema = z.object({
   categoriaId: id,
   nome: texto,
   descricao: opcional,
-  tipo: z.enum(['pizza', 'item', 'peso']),
+  tipo: z.enum(TIPOS_PRODUTO),
   controlaEstoque: z.boolean().default(false),
   /** PED-005: sem valor, liga em tudo menos nas bebidas (categoria com "bebida" no nome). */
   vaiCozinha: z.boolean().nullish(),
@@ -299,8 +307,8 @@ async function conferirNumero(trx: Kysely<Database>, numero: number | null | und
   if (dono) throw new ErroDeRegra('numero_em_uso', `O número ${String(numero).padStart(2, '0')} já é de ${dono.nome}`, 409);
 }
 
-function conferirPrecos(tipo: 'pizza' | 'item' | 'peso', precos: Array<{ tamanhoId: string | null }>): void {
-  if (tipo === 'pizza' && precos.some((p) => p.tamanhoId === null)) throw new ErroDeRegra('tamanho_obrigatorio', 'Pizza tem preço por tamanho');
+function conferirPrecos(tipo: TipoProduto, precos: Array<{ tamanhoId: string | null }>): void {
+  if (porTamanho(tipo) && precos.some((p) => p.tamanhoId === null)) throw new ErroDeRegra('tamanho_obrigatorio', 'Produto com tamanhos tem preço por tamanho');
   if (tipo === 'item' && (precos.length !== 1 || precos[0]?.tamanhoId !== null)) {
     throw new ErroDeRegra('preco_unico', 'Item tem um preço só, sem tamanho');
   }
@@ -309,12 +317,34 @@ function conferirPrecos(tipo: 'pizza' | 'item' | 'peso', precos: Array<{ tamanho
   }
 }
 
+/**
+ * CAT-001: o produto só tem preço nos tamanhos da categoria dele. Categoria ainda sem tamanhos
+ * escolhidos passa a usar os do primeiro produto com tamanhos (cadastro pela API e exemplos).
+ */
+async function conferirTamanhosDaCategoria(trx: Kysely<Database>, categoriaId: string, precos: Array<{ tamanhoId: string | null }>) {
+  const usados = [...new Set(precos.map((p) => p.tamanhoId).filter((t): t is string => !!t))];
+  if (!usados.length) return;
+  const daCategoria = (await trx.selectFrom('categoria_tamanho').select('tamanho_id').where('categoria_id', '=', categoriaId).execute()).map((x) => x.tamanho_id);
+  if (!daCategoria.length) {
+    await trx.insertInto('categoria_tamanho').values(usados.map((tamanho_id) => ({ categoria_id: categoriaId, tamanho_id }))).execute();
+    return;
+  }
+  const fora = usados.filter((t) => !daCategoria.includes(t));
+  if (!fora.length) return;
+  const [nomes, categoria] = await Promise.all([
+    trx.selectFrom('tamanho').select('nome').where('id', 'in', fora).execute(),
+    trx.selectFrom('categoria').select('nome').where('id', '=', categoriaId).executeTakeFirst(),
+  ]);
+  throw new ErroDeRegra('tamanho_fora_da_categoria', `${nomes.map((t) => t.nome).join(' e ')} não ${fora.length === 1 ? 'é tamanho' : 'são tamanhos'} de ${categoria?.nome ?? 'esta categoria'}: escolha em Categorias e tamanhos`);
+}
+
 export async function criarProduto(db: Db, ator: Ator, entrada: z.input<typeof produtoSchema>) {
   exigir(ator, 'pr_preco');
   const { precos, categoriaId, controlaEstoque, vaiCozinha, estoqueItemId, estoqueQuantidade, ...d } = produtoSchema.parse(entrada);
   conferirPrecos(d.tipo, precos);
   return db.transaction().execute(async (trx) => {
     await conferirNumero(trx, d.numero);
+    await conferirTamanhosDaCategoria(trx, categoriaId, precos);
     // EST-002: controlar no estoque sem escolher o item cria o item com o nome do produto.
     const categoria = await trx.selectFrom('categoria').select('nome').where('id', '=', categoriaId).executeTakeFirst();
     const item = controlaEstoque && !estoqueItemId && d.tipo === 'item' ? await itemDoProduto(trx, ator.id, d.nome, categoria?.nome) : (estoqueItemId ?? null);
@@ -353,7 +383,7 @@ export const alteracaoProdutoSchema = z
     numero: z.number().int().min(1).max(999).nullable(),
     ordem: z.number().int(),
     /** CAR-003 (d): qualquer troca de tipo; preço único ↔ pizza exige os preços novos juntos. */
-    tipo: z.enum(['pizza', 'item', 'peso']),
+    tipo: z.enum(TIPOS_PRODUTO),
     /** Os preços na mesma operação, para tipo e preços nunca ficarem em desacordo. */
     precos: precosSchema,
   })
@@ -367,8 +397,13 @@ export async function alterarProduto(db: Db, ator: Ator, produtoId: string, entr
     if (!antes) throw naoEncontrado('Produto');
     if (d.numero !== undefined) await conferirNumero(trx, d.numero, produtoId);
     const tipo = d.tipo ?? antes.tipo;
-    if ((tipo === 'pizza') !== (antes.tipo === 'pizza') && !d.precos) throw new ErroDeRegra('precos_obrigatorios', 'Ao trocar entre pizza e preço único, informe os preços novos');
+    if (porTamanho(tipo) !== porTamanho(antes.tipo) && !d.precos) throw new ErroDeRegra('precos_obrigatorios', 'Ao trocar entre preço por tamanho e preço único, informe os preços novos');
     if (d.precos) conferirPrecos(tipo, d.precos);
+    // CAT-001: os preços (novos ou os de agora, ao trocar de categoria) só nos tamanhos da categoria.
+    if (d.precos || d.categoriaId) {
+      const precos = d.precos ?? (await trx.selectFrom('variacao').select('tamanho_id as tamanhoId').where('produto_id', '=', produtoId).where('ativo', '=', true).execute());
+      await conferirTamanhosDaCategoria(trx, d.categoriaId ?? antes.categoria_id, precos);
+    }
     // EST-002: ligou o controle sem escolher o item: cria o item com o nome do produto.
     const semItem = d.estoqueItemId === null || (d.estoqueItemId === undefined && !antes.estoque_item_id);
     if (d.controlaEstoque && semItem && (d.tipo ?? antes.tipo) === 'item') {
@@ -408,9 +443,10 @@ export async function definirPrecos(db: Db, ator: Ator, produtoId: string, entra
   exigir(ator, 'pr_preco');
   const precos = precosSchema.parse(entrada);
   return db.transaction().execute(async (trx) => {
-    const produto = await trx.selectFrom('produto').select(['tipo']).where('id', '=', produtoId).forUpdate().executeTakeFirst();
+    const produto = await trx.selectFrom('produto').select(['tipo', 'categoria_id']).where('id', '=', produtoId).forUpdate().executeTakeFirst();
     if (!produto) throw naoEncontrado('Produto');
     conferirPrecos(produto.tipo, precos);
+    await conferirTamanhosDaCategoria(trx, produto.categoria_id, precos);
     return gravarPrecos(trx, ator, produtoId, precos);
   });
 }

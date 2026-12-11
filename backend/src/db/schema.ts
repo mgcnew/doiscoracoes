@@ -67,6 +67,11 @@ export interface CategoriaTable {
   ativo: Generated<boolean>;
 }
 
+/** CAT-001: os tamanhos que cada categoria usa (Broto e Tradicional, Individual e Reforçada, Lata...). */
+export interface CategoriaTamanhoTable {
+  categoria_id: string;
+  tamanho_id: string;
+}
 export interface TamanhoTable {
   id: Generated<string>;
   nome: string;
@@ -80,8 +85,9 @@ export interface ProdutoTable {
   categoria_id: string;
   nome: string;
   descricao: string | null;
+  /** 'pizza': por tamanho, com meio a meio; 'tamanhos': por tamanho, sem meio a meio (CAT-001). */
   /** 'peso': o preço é do quilo e o item do pedido leva o peso (comida por peso). */
-  tipo: 'pizza' | 'item' | 'peso';
+  tipo: 'pizza' | 'tamanhos' | 'item' | 'peso';
   disponivel: Generated<boolean>;
   controla_estoque: Generated<boolean>;
   /** C-12: item de estoque que a venda baixa, e quantas unidades (milésimos) por unidade vendida. */
@@ -814,6 +820,7 @@ export interface Database {
   sessao: SessaoTable;
   categoria: CategoriaTable;
   tamanho: TamanhoTable;
+  categoria_tamanho: CategoriaTamanhoTable;
   produto: ProdutoTable;
   variacao: VariacaoTable;
   complemento: ComplementoTable;

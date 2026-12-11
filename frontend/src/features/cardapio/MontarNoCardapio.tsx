@@ -45,6 +45,8 @@ export function MontarNoCardapio({
   onFechar: () => void;
 }) {
   const pizza = grupo.linhas.some((l) => l.tamanho);
+  // CAT-001: marmita e bebida têm tamanho, mas não meio a meio.
+  const meioAMeio = pizza && !grupo.linhas.some((l) => l.semMeioAMeio);
   const vendaveis = grupo.linhas.filter((l) => !bloqueada(l));
   const [linhaId, setLinhaId] = useState(inicial?.id ?? (vendaveis.length === 1 ? (vendaveis[0]?.id ?? '') : ''));
   const linha = grupo.linhas.find((l) => l.id === linhaId);
@@ -67,7 +69,7 @@ export function MontarNoCardapio({
 
   // Outra metade: qualquer sabor no mesmo tamanho (decisão de 09/12/2026), menos o próprio.
   const tamanhoId = linha?.tamanhoId;
-  const outros = tamanhoId ? produtos.filter((p) => p.tamanhoId === tamanhoId && p.grupo !== grupo.id && !bloqueada(p)) : [];
+  const outros = tamanhoId ? produtos.filter((p) => p.tamanhoId === tamanhoId && p.grupo !== grupo.id && !p.semMeioAMeio && !bloqueada(p)) : [];
   const outrosVisiveis = busca.trim() ? outros.filter((p) => chaveDeBusca(p.nome).includes(chaveDeBusca(busca))) : outros;
   const opcoes = linha ? complementosDe(complementos, linha) : [];
   const bordas = opcoes.filter((c) => c.tipo === 'borda');
@@ -165,7 +167,7 @@ export function MontarNoCardapio({
         </div>
       )}
 
-      {pizza && linha && (
+      {meioAMeio && linha && (
         <div className="flex flex-col gap-2">
           {titulo('Sabores')}
           <Segmented<'inteira' | 'meio'>
@@ -231,7 +233,7 @@ export function MontarNoCardapio({
           hint={`${obs.length}/${OBS_MAX}`}
           value={obs}
           maxLength={OBS_MAX}
-          placeholder={pizza ? 'Ex.: sem cebola, bem assada' : 'Ex.: sem gelo, sem salada'}
+          placeholder={meioAMeio ? 'Ex.: sem cebola, bem assada' : 'Ex.: sem gelo, sem salada'}
           onChange={(e) => setObs(e.target.value)}
         />
       )}

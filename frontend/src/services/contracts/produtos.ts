@@ -17,6 +17,8 @@ export interface ProdutosService {
   estrutura(): Promise<EstruturaCatalogo>;
   criarCategoria(nome: string): Promise<void>;
   alterarCategoria(id: string, mudanca: Partial<Pick<CategoriaAdm, 'nome' | 'ordem' | 'ativo'>>): Promise<void>;
+  /** CAT-001: os tamanhos que a categoria usa. */
+  definirTamanhosDaCategoria(id: string, tamanhos: string[]): Promise<void>;
   criarTamanho(nome: string, fatias: number | null): Promise<void>;
   alterarTamanho(id: string, mudanca: Partial<Pick<TamanhoAdm, 'nome' | 'fatias' | 'ordem' | 'ativo'>>): Promise<void>;
   criarComplemento(tipo: 'borda' | 'adicional', dados: Omit<DadosComplemento, 'ativo'>): Promise<void>;

@@ -24,6 +24,9 @@ export const httpProdutos: ProdutosService = {
   async alterarCategoria(id, mudanca) {
     await api('PATCH', `/categorias/${id}`, mudanca);
   },
+  async definirTamanhosDaCategoria(id, tamanhos) {
+    await api('PUT', `/categorias/${id}/tamanhos`, { tamanhos });
+  },
   async criarTamanho(nome, fatias) {
     await api('POST', '/tamanhos', { nome, fatias, ordem: 99 });
   },

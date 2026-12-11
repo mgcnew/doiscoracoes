@@ -25,6 +25,8 @@ export interface CatalogProduct {
   /** Nome do sabor como no cardápio ("19 · Calabresa"), sem o tamanho. */
   sabor?: string;
   tamanho?: string;
+  /** Pizza: abre o Montar pizza (meio a meio, borda). Marmita e bebida com tamanho entram direto (CAT-001). */
+  montar?: boolean;
 }
 
 export interface Catalogo {
@@ -41,11 +43,13 @@ export function catalogoPlano(c: CatalogoCompleto, turnoAgora: 'almoco' | 'noite
   for (const cat of c.categorias) {
     for (const p of cat.produtos) {
       for (const v of p.variacoes) {
-        const grupo: CatalogCat = v.tamanho ? (/m[eé]dia/i.test(v.tamanho.nome) ? 'M' : 'G') : /bebida/i.test(cat.nome) && p.tipo !== 'peso' ? 'B' : 'R';
+        const pizza = p.tipo === 'pizza' && !!v.tamanho;
+        const grupo: CatalogCat = pizza ? (/m[eé]dia/i.test(v.tamanho?.nome ?? '') ? 'M' : 'G') : /bebida/i.test(cat.nome) && p.tipo !== 'peso' ? 'B' : 'R';
         produtos.push({
           id: v.tamanho ? `${p.id}|${v.tamanho.id}` : p.id,
           cat: grupo,
-          nome: v.tamanho ? `Pizza ${v.tamanho.nome === 'Média' ? 'M' : v.tamanho.nome === 'Grande' ? 'G' : v.tamanho.nome} ${p.nome.toLowerCase()}` : p.nome,
+          nome: pizza ? `Pizza ${v.tamanho?.nome === 'Média' ? 'M' : v.tamanho?.nome === 'Grande' ? 'G' : v.tamanho?.nome} ${p.nome.toLowerCase()}` : v.tamanho ? `${p.nome}, ${v.tamanho.nome}` : p.nome,
+          ...(pizza && { montar: true }),
           ...(p.descricao && { desc: p.descricao }),
           produtoId: p.id,
           categoriaId: cat.id,
