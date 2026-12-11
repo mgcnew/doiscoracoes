@@ -188,6 +188,10 @@ test.describe('pedidos', () => {
     await page.getByRole('navigation', { name: 'Cardápio' }).getByRole('button', { name: 'Cardápio' }).click();
     await page.getByRole('button', { name: /Ver carrinho/ }).click();
     await page.getByRole('button', { name: /^Fazer pedido/ }).click();
+    // FID-004: o adesivo vale desde já e comemora em cima da tela do pedido.
+    await expect(page.getByRole('heading', { name: 'Adesivo novo!' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ver no álbum' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Continuar' }).click();
     await expect(page.getByRole('heading', { name: /^Obrigado, .+! Pedido #\d+ enviado$/ })).toBeVisible();
     await page.getByRole('button', { name: 'Seus pedidos' }).click();
     await expect(page.getByRole('heading', { name: 'Seus pedidos' })).toBeVisible();

@@ -6,6 +6,13 @@ import { mockPedidos } from './pedidos';
 
 const PAGAMENTO = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão' } as const;
 const enviados = new Map<string, { numero: number; total: number; modo: 'delivery' | 'retirada' }>();
+const SITUACAO: Record<string, string> = { aguardando: 'Esperando o restaurante confirmar', preparo: 'Em preparo', pronto: 'Pronto', entrega: 'Saiu para entrega', concluido: 'Entregue', recusado: 'Não foi aceito pelo restaurante', cancelado: 'Cancelado' };
+/** Demonstração: a etapa vem do quadro simulado; o pedido rende um adesivo e perde se for recusado ou cancelado (FID-004). */
+function situacaoDe(r: { numero: number; total: number; modo: 'delivery' | 'retirada' }) {
+  const etapa = mockPedidos.snapshot().find((o) => o.id === r.numero)?.stage ?? 'aguardando';
+  const perdeu = etapa === 'recusado' || etapa === 'cancelado';
+  return { ...r, etapa, situacao: SITUACAO[etapa] ?? 'Enviado', conquistas: { adesivo: perdeu ? null : { id: 'cogumelo' }, trofeus: [] } };
+}
 
 /** Demonstração: a Luciana é sempre reconhecida e o pedido entra no quadro simulado. */
 export const mockCardapio: CardapioService = {
@@ -19,7 +26,7 @@ export const mockCardapio: CardapioService = {
   },
   async enviarPedido(p) {
     const ja = enviados.get(p.chave);
-    if (ja) return { ...ja, etapa: 'aguardando', situacao: 'Esperando o restaurante confirmar' };
+    if (ja) return situacaoDe(ja);
     const endereco = MENU_CLIENTE.enderecos.find((e) => `${e.l1}, ${e.l2}` === p.endereco);
     const o = await mockPedidos.create({
       tipo: p.modo === 'delivery' ? 'delivery' : 'balcao',
@@ -32,7 +39,7 @@ export const mockCardapio: CardapioService = {
     });
     const r = { numero: o.id, total: o.total, modo: p.modo };
     enviados.set(p.chave, r);
-    return { ...r, etapa: 'aguardando', situacao: 'Esperando o restaurante confirmar' };
+    return situacaoDe(r);
   },
   async taxaEntrega() {
     return { taxa: 8 };
@@ -68,6 +75,6 @@ export const mockCardapio: CardapioService = {
   async acompanhar(chave) {
     const r = enviados.get(chave);
     if (!r) throw new Error('Pedido não encontrado');
-    return { ...r, etapa: 'aguardando', situacao: 'Esperando o restaurante confirmar' };
+    return situacaoDe(r);
   },
 };

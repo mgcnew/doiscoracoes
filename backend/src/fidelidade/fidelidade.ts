@@ -12,6 +12,8 @@ import { semPermissao } from '../erros.ts';
  * adesivos ganhos ficam no álbum. Troféus: Primeira fatia, Explorador, Meio a meio mestre e
  * Fiel da casa. Tudo calculado dos pedidos: nada a guardar, nada a fraudar pela tela.
  * FID-002: a coleção passa a 24, e cada data comemorativa tem um adesivo de edição limitada.
+ * FID-004: o selo vale desde que o pedido é feito, para o cliente comemorar na hora; recusado ou
+ * cancelado (ou com itens cancelados que o deixam abaixo de R$ 40) perde o selo e o que ele deu.
  */
 
 export const ADESIVOS = [
@@ -125,8 +127,16 @@ export function proximasDatas(instante = new Date()): Fidelidade['datas'] {
 /** Semana (segunda a domingo) no horário de São Paulo. */
 const semana = (d: Date) => Math.floor((d.getTime() - 3 * 3600_000 + 3 * 86_400_000) / (7 * 86_400_000));
 
-export async function fidelidadeDoCliente(db: Kysely<Database>, clienteId: string, instante = new Date()): Promise<Fidelidade> {
-  const pedidos = await db.selectFrom('pedido').select(['id', 'numero', 'criado_em']).where('cliente_id', '=', clienteId).where('etapa', '=', 'concluido').orderBy('criado_em', 'desc').execute();
+/** Os pedidos que contam (FID-004): feitos e não recusados nem cancelados; `ate`, só os feitos até ali. */
+export async function fidelidadeDoCliente(db: Kysely<Database>, clienteId: string, instante = new Date(), ate?: Date): Promise<Fidelidade> {
+  const pedidos = await db
+    .selectFrom('pedido')
+    .select(['id', 'numero', 'criado_em'])
+    .where('cliente_id', '=', clienteId)
+    .where('etapa', 'not in', ['recusado', 'cancelado'])
+    .$if(!!ate, (q) => q.where('criado_em', '<=', ate ?? instante))
+    .orderBy('criado_em', 'desc')
+    .execute();
   const itens = pedidos.length
     ? await db
         .selectFrom('pedido_item')
@@ -159,7 +169,7 @@ export async function fidelidadeDoCliente(db: Kysely<Database>, clienteId: strin
 
   const sabores = new Set(validos.flatMap((i) => i.variacoes.map((v) => pizzaDaVariacao.get(v)).filter((x): x is string => !!x)));
   const meioAMeio = validos.filter((i) => i.variacoes.length === 2).reduce((t, i) => t + i.quantidade - i.quantidade_cancelada, 0);
-  // Fiel da casa: maior sequência de semanas seguidas com pedido concluído.
+  // Fiel da casa: maior sequência de semanas seguidas com pedido.
   const semanas = [...new Set(pedidos.map((p) => semana(p.criado_em)))].sort((a, b) => a - b);
   let melhor = 0;
   let atual = 0;
@@ -189,6 +199,33 @@ export async function fidelidadeDoCliente(db: Kysely<Database>, clienteId: strin
     adesivos,
     datas: proximasDatas(instante),
     trofeus: TROFEUS.map((t) => ({ id: t.id, meta: t.meta, progresso: Math.min(valor[t.id], t.meta), conquistado: valor[t.id] >= t.meta })),
+  };
+}
+
+export interface ConquistasDoPedido {
+  /** O adesivo que o pedido rendeu; null se não rendeu ou se perdeu. */
+  adesivo: { id: Fidelidade['adesivos'][number]['id']; ano?: number } | null;
+  /** Troféus que este pedido completou. */
+  trofeus: Array<Fidelidade['trofeus'][number]['id']>;
+}
+
+/**
+ * FID-004: o que o pedido rendeu ao cliente, para a tela do pedido comemorar na hora e avisar
+ * quando perder. Só o deste pedido: o álbum inteiro continua só com pedido aceito (FID-003 c).
+ */
+export async function conquistasDoPedido(
+  db: Kysely<Database>,
+  p: { numero: number; etapa: string; cliente_id: string | null; criado_em: Date },
+  instante = new Date(),
+): Promise<ConquistasDoPedido | null> {
+  if (!p.cliente_id) return null;
+  if (p.etapa === 'recusado' || p.etapa === 'cancelado') return { adesivo: null, trofeus: [] };
+  const [depois, antes] = await Promise.all([fidelidadeDoCliente(db, p.cliente_id, instante, p.criado_em), fidelidadeDoCliente(db, p.cliente_id, instante, new Date(p.criado_em.getTime() - 1))]);
+  const a = depois.adesivos.find((x) => x.pedido === p.numero);
+  const tinha = new Set(antes.trofeus.filter((t) => t.conquistado).map((t) => t.id));
+  return {
+    adesivo: a ? { id: a.id, ...(a.ano && { ano: a.ano }) } : null,
+    trofeus: depois.trofeus.filter((t) => t.conquistado && !tinha.has(t.id)).map((t) => t.id),
   };
 }
 

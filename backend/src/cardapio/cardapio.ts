@@ -1,6 +1,7 @@
 import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
 import { urlDaFoto } from '../arquivos/fotos.ts';
+import { conquistasDoPedido } from '../fidelidade/fidelidade.ts';
 import { pode, type Ator } from '../acesso/permissoes.ts';
 import { registrarAuditoria } from '../auditoria.ts';
 import { carregarPromocoes, montarCatalogo } from '../catalogo/catalogo.ts';
@@ -287,7 +288,7 @@ async function entregadorParaOCliente(db: Kysely<Database>, id: string) {
 }
 
 export async function acompanhar(db: Kysely<Database>, chave: string) {
-  const p = await db.selectFrom('pedido').select(['id', 'numero', 'etapa', 'canal', 'taxa_entrega_centavos', 'taxa_nova_tentativa_centavos', 'motivo_recusa', 'entregador_id']).where('chave_publica', '=', chave).executeTakeFirst();
+  const p = await db.selectFrom('pedido').select(['id', 'numero', 'etapa', 'canal', 'taxa_entrega_centavos', 'taxa_nova_tentativa_centavos', 'motivo_recusa', 'entregador_id', 'cliente_id', 'criado_em']).where('chave_publica', '=', chave).executeTakeFirst();
   if (!p) throw naoEncontrado('Pedido');
   const itens = await db.selectFrom('pedido_item').select(['quantidade', 'quantidade_cancelada', 'unitario_centavos', 'desconto_centavos']).where('pedido_id', '=', p.id).execute();
   const produtos = itens.reduce((t, i) => t + (i.quantidade - i.quantidade_cancelada) * (i.unitario_centavos - i.desconto_centavos), 0);
@@ -300,5 +301,7 @@ export async function acompanhar(db: Kysely<Database>, chave: string) {
     motivoRecusa: p.motivo_recusa,
     // FOT-001: com o pedido na rua, o cliente vê quem vai chegar.
     entregador: p.etapa === 'entrega' && p.entregador_id ? await entregadorParaOCliente(db, p.entregador_id) : null,
+    // FID-004: o adesivo e os troféus que este pedido rendeu (ou perdeu).
+    conquistas: await conquistasDoPedido(db, p),
   };
 }

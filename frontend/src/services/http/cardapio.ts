@@ -1,5 +1,5 @@
 import type { CardapioService } from '../contracts/cardapio';
-import type { Cardapio, ComplementoCardapio, MenuProduct, PromocaoDoCardapio } from '@/domain/cardapio';
+import type { Cardapio, ComplementoCardapio, ConquistasDoPedido, MenuProduct, PromocaoDoCardapio } from '@/domain/cardapio';
 import { nomeComNumero, type Catalogo } from '@/domain/produtos';
 import { api } from './client';
 import { SEM_FIDELIDADE, type Fidelidade } from '@/domain/fidelidade';
@@ -15,6 +15,7 @@ export interface CardapioApi {
   proximasDatas: Array<{ data: string; motivo: string; turnos: string[] }>;
 }
 export interface AcompanhamentoApi {
+  conquistas?: ConquistasDoPedido | null;
   numero: number;
   etapa: string;
   situacao: string;

@@ -11,8 +11,8 @@ import { BarraDoCardapio, CarrosselDePromocoes, CategoriasComIcone, MaisPedidos,
 import { alternarFavorito, atualizarEtapas, ETAPAS_FINAIS, guardarCliente, guardarPedido, lerCliente, lerFavoritos, lerPedidos, type PedidoDoAparelho } from './doAparelho';
 import { iconeDaCategoria } from './iconeDaCategoria';
 import { AlbumDoCliente } from './AlbumDoCliente';
-import { ConquistaNova } from './ConquistaNova';
-import { novasConquistas, type Conquista } from './conquistas';
+import { ConquistaNova, PerdaDeConquista } from './ConquistaNova';
+import { conquistasDoPedidoNovas, novasConquistas, perdaDoPedido, type Conquista, type Perda } from './conquistas';
 import { imagemDoAdesivo, nomeDoAdesivo, SEM_FIDELIDADE, type Fidelidade } from '@/domain/fidelidade';
 import { brl, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
@@ -95,13 +95,23 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   // CAR-003: o painel de montar o item; `chave` é a linha do carrinho que está sendo alterada.
   const [montando, setMontando] = useState<{ grupo: GrupoDoCardapio; inicial?: ItemCarrinho; chave?: string } | null>(null);
 
+  // FID-004: adesivo comemorado que o pedido perdeu (recusado ou cancelado), avisado uma vez.
+  const [perdas, setPerdas] = useState<Perda[]>([]);
+  const verPerda = (a: Acompanhamento) => {
+    const perda = perdaDoPedido(a);
+    if (perda) setPerdas((l) => [...l, perda]);
+  };
+
   // Acompanhamento: relê a etapa a cada 15 s enquanto a tela de confirmação está aberta.
   useEffect(() => {
     if (screen !== 'ok' || !order) return;
     const t = setInterval(() => {
       void services.cardapio
         .acompanhar(seguindo?.chave ?? chave)
-        .then(setOrder)
+        .then((a) => {
+          setOrder(a);
+          verPerda(a);
+        })
         .catch(() => undefined);
     }, 15_000);
     return () => clearInterval(t);
@@ -194,23 +204,31 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const favoritoNoTopo = favorito && album?.adesivos.some((a) => a.id === favorito) ? favorito : '';
   const achados = busca.trim() ? todosOsGrupos.filter((g) => combina(`${g.nome} ${g.desc} ${nomeDaCategoria(g.linhas[0]?.cat ?? '')}`, busca)) : [];
 
-  // Ao abrir Pedidos ou Histórico, relê a etapa dos pedidos que ainda não terminaram.
+  // Ao abrir o cardápio, Pedidos ou Histórico, relê a etapa dos pedidos que ainda não terminaram
+  // (e avisa o adesivo perdido, FID-004).
+  const etapasLidas = useRef(false);
   useEffect(() => {
-    if (aba !== 'pedidos' && aba !== 'historico') return;
+    if (screen !== 'menu' || (aba !== 'pedidos' && aba !== 'historico' && etapasLidas.current)) return;
+    etapasLidas.current = true;
     const abertos = lerPedidos().filter((p) => !ETAPAS_FINAIS.includes(p.etapa)).slice(0, 10);
     if (!abertos.length) return;
     let vivo = true;
-    void Promise.all(abertos.map((p) => services.cardapio.acompanhar(p.chave).then((a) => [p.chave, a.etapa] as const, () => null))).then((r) => {
-      if (vivo) setMeusPedidos(atualizarEtapas(Object.fromEntries(r.filter((x): x is readonly [string, string] => !!x))));
+    void Promise.all(abertos.map((p) => services.cardapio.acompanhar(p.chave).then((a) => [p.chave, a] as const, () => null))).then((r) => {
+      if (!vivo) return;
+      const lidos = r.filter((x): x is readonly [string, Acompanhamento] => !!x);
+      lidos.forEach(([, a]) => verPerda(a));
+      setMeusPedidos(atualizarEtapas(Object.fromEntries(lidos.map(([k, a]) => [k, a.etapa]))));
     });
     return () => {
       vivo = false;
     };
-  }, [aba]);
+  }, [aba, screen]);
 
   const acompanharPedido = async (p: PedidoDoAparelho) => {
     try {
-      setOrder(await services.cardapio.acompanhar(p.chave));
+      const a = await services.cardapio.acompanhar(p.chave);
+      setOrder(a);
+      verPerda(a);
       setSeguindo({ chave: p.chave, modo: p.modo });
       setMode(p.modo === 'delivery' ? 'entrega' : 'retirada');
       setScreen('ok');
@@ -270,6 +288,9 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
         whatsapp,
       });
       setOrder(o);
+      // FID-004: o adesivo vale desde já; comemora na tela do pedido.
+      const novas = conquistasDoPedidoNovas(o, album);
+      if (novas.length) setComemorar(novas);
       guardarCliente({ nome: nome.trim(), telefone: tel });
       // CAR-004: fica em Pedidos neste celular; a próxima compra ganha outra chave.
       setMeusPedidos(
@@ -443,17 +464,6 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
               <MeusPedidos tipo={aba} lista={meusPedidos} onAcompanhar={(p) => void acompanharPedido(p)} onPedirDeNovo={pedirDeNovo} onCardapio={() => setAba('cardapio')} />
             )}
             {aba === 'album' && <AlbumDoCliente dados={album} onCardapio={() => setAba('cardapio')} favorito={favorito} onFavorito={escolherFavorito} />}
-            {comemorar.length > 0 && (
-              <ConquistaNova
-                lista={comemorar}
-                onFim={() => setComemorar([])}
-                onAlbum={() => {
-                  setComemorar([]);
-                  setAba('album');
-                  window.scrollTo({ top: 0 });
-                }}
-              />
-            )}
             {aba === 'favoritos' && (
               <section className="flex flex-col px-4 pt-4 pb-44">
                 <h1 className="m-0 font-display text-24 font-semibold">Favoritos</h1>
@@ -725,7 +735,13 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
               <Icon name="ok" size={30} />
             </span>
             <h1 className="m-0 font-display text-28 leading-[1.15] font-semibold">
-              {seguindo?.chave === ultimoEnviado ? `Obrigado, ${shown}! Pedido #${order.numero} enviado` : `Pedido #${order.numero}`}
+              {order.etapa === 'cancelado'
+                ? `Pedido #${order.numero} cancelado`
+                : order.etapa === 'recusado'
+                  ? `Pedido #${order.numero} não foi aceito`
+                  : seguindo?.chave === ultimoEnviado
+                    ? `Obrigado, ${shown}! Pedido #${order.numero} enviado`
+                    : `Pedido #${order.numero}`}
             </h1>
             <p className="m-0 text-body">
               {order.situacao}. Total {brl(order.total)}, pagamento na {payWhen}.
@@ -787,6 +803,21 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
           </div>
         )}
       </div>
+      {comemorar.length > 0 && (
+        <ConquistaNova
+          lista={comemorar}
+          onFim={() => setComemorar([])}
+          // Na tela do pedido não leva ao álbum: com o pedido esperando confirmação ele ainda não abre (FID-003 c).
+          {...(screen === 'menu' && {
+            onAlbum: () => {
+              setComemorar([]);
+              setAba('album');
+              window.scrollTo({ top: 0 });
+            },
+          })}
+        />
+      )}
+      {!comemorar.length && perdas[0] && <PerdaDeConquista perda={perdas[0]} onFim={() => setPerdas((l) => l.slice(1))} />}
       {janelaEndereco && (
         <JanelaEndereco
           titulo={janelaEndereco === 'novo' ? 'Endereço de entrega' : `Editar ${janelaEndereco.rotulo}`}

@@ -151,4 +151,12 @@ export interface Acompanhamento {
   modo: 'delivery' | 'retirada';
   /** FOT-001: com o pedido na rua, quem vai entregar. */
   entregador?: { nome: string; foto: string | null } | null;
+  /** FID-004: o adesivo e os troféus que este pedido rendeu; null sem cliente (mesa sem telefone). */
+  conquistas?: ConquistasDoPedido | null;
+}
+
+export interface ConquistasDoPedido {
+  /** null: o pedido não rendeu adesivo ou perdeu (recusado, cancelado, abaixo de R$ 40). */
+  adesivo: { id: string; ano?: number } | null;
+  trofeus: string[];
 }

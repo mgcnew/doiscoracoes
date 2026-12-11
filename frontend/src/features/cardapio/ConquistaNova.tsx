@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { DATAS, ehDeData, imagemDoAdesivo, imagemDoTrofeu, nomeDoAdesivo, TROFEUS, type IdTrofeu } from '@/domain/fidelidade';
-import type { Conquista } from './conquistas';
+import type { Conquista, Perda } from './conquistas';
 
 const CORES = ['#E2A229', '#F4C870', '#8E1A22', '#FFFFFF', '#E8584F', '#5FB37A'];
 /** Confete saindo do centro: posição e giro fixos por índice, sem sorteio a cada render. */
@@ -22,7 +22,7 @@ const CONFETE = Array.from({ length: 30 }, (_, i) => {
  * adesivo entra girando e quica, confete e uma vibração curta. Se veio mais de uma, mostra
  * uma por vez. Sem animação quando o celular pede menos movimento.
  */
-export function ConquistaNova({ lista, onFim, onAlbum }: { lista: Conquista[]; onFim: () => void; onAlbum: () => void }) {
+export function ConquistaNova({ lista, onFim, onAlbum }: { lista: Conquista[]; onFim: () => void; onAlbum?: () => void }) {
   const [i, setI] = useState(0);
   const botao = useRef<HTMLButtonElement>(null);
   const c = lista[i];
@@ -88,8 +88,43 @@ export function ConquistaNova({ lista, onFim, onAlbum }: { lista: Conquista[]; o
         >
           {ultima ? 'Continuar' : `Próxima (${i + 2} de ${lista.length})`}
         </button>
-        <button type="button" onClick={onAlbum} className="min-h-12 rounded-16 border-0 bg-transparent font-semibold text-gold-light">
-          Ver no álbum
+        {onAlbum && (
+          <button type="button" onClick={onAlbum} className="min-h-12 rounded-16 border-0 bg-transparent font-semibold text-gold-light">
+            Ver no álbum
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const MOTIVO: Record<Perda['motivo'], string> = {
+  cancelado: 'foi cancelado',
+  recusado: 'não foi aceito pelo restaurante',
+  abaixo: 'teve itens cancelados e ficou abaixo de R$ 40',
+};
+
+/** FID-004: o adesivo comemorado sai do álbum quando o pedido é recusado ou cancelado; diz por quê. */
+export function PerdaDeConquista({ perda, onFim }: { perda: Perda; onFim: () => void }) {
+  const botao = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    botao.current?.focus();
+    const tecla = (e: KeyboardEvent) => e.key === 'Escape' && onFim();
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [onFim]);
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="titulo-perda" className="fixed inset-0 z-50 flex items-end justify-center bg-[rgb(29_15_18/.6)] px-4 pb-[calc(16px+env(safe-area-inset-bottom))] sm:items-center">
+      <div className="flex w-full max-w-[380px] flex-col items-center gap-2 rounded-22 bg-surface p-6 text-center shadow-pop">
+        <img src={imagemDoAdesivo(perda.adesivo)} alt="" className="size-28 object-contain opacity-60 grayscale" />
+        <h2 id="titulo-perda" className="m-0 font-display text-22 font-semibold">
+          Adesivo perdido
+        </h2>
+        <p className="m-0 text-15 text-body">
+          O pedido #{perda.numero} {MOTIVO[perda.motivo]}, então o adesivo {nomeDoAdesivo(perda.adesivo)} saiu do seu álbum e o pedido deixou de contar para os troféus.
+        </p>
+        <button ref={botao} type="button" onClick={onFim} className="mt-2 min-h-12 w-full rounded-14 border-0 bg-wine font-semibold text-white">
+          Entendi
         </button>
       </div>
     </div>

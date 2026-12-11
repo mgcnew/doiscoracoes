@@ -3,7 +3,7 @@ import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/ace
 import type { Ator } from '../src/acesso/permissoes.ts';
 import { criarCategoria, criarProduto, criarTamanho } from '../src/catalogo/catalogo.ts';
 import { createDb } from '../src/db/index.ts';
-import { adesivoDoPedido, ADESIVOS, dataComemorativa, fidelidadeNaFicha, fidelidadePelasChaves, proximasDatas } from '../src/fidelidade/fidelidade.ts';
+import { adesivoDoPedido, ADESIVOS, conquistasDoPedido, dataComemorativa, fidelidadeNaFicha, fidelidadePelasChaves, proximasDatas } from '../src/fidelidade/fidelidade.ts';
 import { criarPedido } from '../src/pedidos/pedidos.ts';
 import { cadastrarCliente } from '../src/clientes/clientes.ts';
 import { sql } from 'kysely';
@@ -105,5 +105,34 @@ describe('fidelidade colecionável (FID-001)', () => {
       { id: adesivoDoPedido(segundo.id), pedido: segundo.numero, em: '2026-12-24T22:00:00.000Z' },
       { id: 'natal', ano: 2026, pedido: primeiro.numero, em: '2026-12-22T22:00:00.000Z' },
     ]);
+  });
+
+  it('o adesivo vale desde que o pedido é feito; recusado, cancelado ou abaixo de R$ 40 perde (FID-004)', async () => {
+    const antigo = await concluido(10, [{ quantidade: 1, sabores: [sabores[0]!], tamanhoId: grande }]);
+    const novo = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Luciana Souza', clienteTelefone: '35998124470', itens: [{ quantidade: 1, sabores: [sabores[1]!], tamanhoId: grande }] });
+    const linha = await db.selectFrom('pedido').select(['numero', 'etapa', 'cliente_id', 'criado_em']).where('id', '=', novo.id).executeTakeFirstOrThrow();
+    const ficha = () => fidelidadeNaFicha(db, camila, linha.cliente_id!);
+
+    // Esperando confirmação já conta, e a tela do pedido recebe o adesivo dele.
+    await db.updateTable('pedido').set({ etapa: 'aguardando' }).where('id', '=', novo.id).execute();
+    expect((await ficha()).adesivos.map((a) => a.pedido)).toEqual([linha.numero, antigo.numero]);
+    expect(await conquistasDoPedido(db, { ...linha, etapa: 'aguardando' })).toEqual({ adesivo: { id: adesivoDoPedido(novo.id) }, trofeus: [] });
+    // O primeiro pedido do cliente rende o troféu Primeira fatia.
+    const primeiro = await db.selectFrom('pedido').select(['numero', 'etapa', 'cliente_id', 'criado_em']).where('id', '=', antigo.id).executeTakeFirstOrThrow();
+    expect((await conquistasDoPedido(db, primeiro))?.trofeus).toEqual(['primeira-fatia']);
+
+    for (const etapa of ['recusado', 'cancelado'] as const) {
+      await db.updateTable('pedido').set({ etapa }).where('id', '=', novo.id).execute();
+      expect((await ficha()).adesivos.map((a) => a.pedido)).toEqual([antigo.numero]);
+      expect(await conquistasDoPedido(db, { ...linha, etapa })).toEqual({ adesivo: null, trofeus: [] });
+    }
+
+    // Itens cancelados que deixam o pedido abaixo de R$ 40 também tiram o adesivo.
+    await db.updateTable('pedido').set({ etapa: 'preparo' }).where('id', '=', novo.id).execute();
+    await db.updateTable('pedido_item').set({ quantidade_cancelada: 1 }).where('pedido_id', '=', novo.id).execute();
+    expect(await conquistasDoPedido(db, { ...linha, etapa: 'preparo' })).toEqual({ adesivo: null, trofeus: [] });
+
+    // Pedido sem cliente (mesa sem telefone): nada a mostrar.
+    expect(await conquistasDoPedido(db, { ...linha, cliente_id: null })).toBeNull();
   });
 });
