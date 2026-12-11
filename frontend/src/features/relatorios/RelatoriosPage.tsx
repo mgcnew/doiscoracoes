@@ -10,6 +10,7 @@ import { cx } from '@/lib/cx';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { EscolherPeriodo } from './EscolherPeriodo';
 import { VendasDoPeriodo } from './VendasDoPeriodo';
+import { CaixaAberto } from './CaixaAberto';
 
 /** Relatórios (artboard desktop 1440). REL-007: tudo no período escolhido, com o detalhe de cada venda. */
 export function RelatoriosPage() {
@@ -220,13 +221,22 @@ const td = 'border-b border-line-3 px-2 py-2.5';
 
 /** REL-005: caixa por turno, entregadores e serviço e gorjeta, no mesmo período. */
 function Extras({ aba, x }: { aba: Exclude<Aba, 'vendas'>; x: RelatoriosExtras }) {
+  // REL-007 (e): o caixa aberto, com cada lançamento e a impressão.
+  const [caixaAberto, setCaixaAberto] = useState<string | null>(null);
   if (aba === 'caixa') {
     return (
       <>
+      <p className="m-0 text-14 text-support">Toque num caixa para ver o fechamento completo, com cada lançamento, e imprimir.</p>
       <Card className="px-4 py-1 md:hidden">
         {x.caixa.length === 0 && <p className="m-0 py-6 text-center text-meta">Nenhum turno no período.</p>}
-        {x.caixa.map((t, i) => (
-          <div key={i} className="flex flex-col gap-1 border-b border-line-3 py-3 text-14 last:border-b-0">
+        {x.caixa.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            aria-label={`Abrir o caixa de ${t.operador}, ${t.quando}`}
+            onClick={() => setCaixaAberto(t.id)}
+            className="flex w-full flex-col gap-1 border-0 border-b border-line-3 bg-transparent py-3 text-left text-14 text-ink last:border-b-0"
+          >
             <span className="flex items-baseline justify-between gap-2">
               <strong className="font-semibold">{t.quando}</strong>
               <span className={cx('font-semibold', t.diferenca ? 'text-bad-ink' : 'text-ok-ink')}>
@@ -242,14 +252,14 @@ function Extras({ aba, x }: { aba: Exclude<Aba, 'vendas'>; x: RelatoriosExtras }
                 Esperado {brl(t.esperado)} · contado {t.contado === null ? '—' : brl(t.contado)}
               </span>
             )}
-          </div>
+          </button>
         ))}
       </Card>
       <Card className="overflow-x-auto px-4 py-2 max-md:hidden">
         <table className="w-full min-w-[820px] border-collapse text-14">
           <thead>
             <tr>
-              {['Turno', 'Operador', 'Vendas em dinheiro', 'Sangrias', 'Despesas', 'Esperado', 'Contado', 'Diferença'].map((h, i) => (
+              {['Turno', 'Operador', 'Vendas em dinheiro', 'Sangrias', 'Despesas', 'Esperado', 'Contado', 'Diferença', ''].map((h, i) => (
                 <th key={h} scope="col" className={cx(th, i > 1 ? 'text-right' : 'text-left')}>
                   {h}
                 </th>
@@ -259,13 +269,13 @@ function Extras({ aba, x }: { aba: Exclude<Aba, 'vendas'>; x: RelatoriosExtras }
           <tbody>
             {x.caixa.length === 0 && (
               <tr>
-                <td colSpan={8} className="py-6 text-center text-meta">
+                <td colSpan={9} className="py-6 text-center text-meta">
                   Nenhum turno no período.
                 </td>
               </tr>
             )}
-            {x.caixa.map((t, i) => (
-              <tr key={i}>
+            {x.caixa.map((t) => (
+              <tr key={t.id}>
                 <td className={td}>{t.quando}</td>
                 <td className={td}>{t.operador}</td>
                 <td className={cx(td, 'whitespace-nowrap text-right')}>{brl(t.vendas)}</td>
@@ -276,11 +286,17 @@ function Extras({ aba, x }: { aba: Exclude<Aba, 'vendas'>; x: RelatoriosExtras }
                 <td className={cx(td, 'whitespace-nowrap text-right font-semibold', t.diferenca ? 'text-bad-ink' : '')} title={t.justificativa ?? undefined}>
                   {t.diferenca === null ? '—' : t.diferenca === 0 ? 'Bateu' : `${brl(t.diferenca)}${t.reconhecido ? '' : ', sem ciência'}`}
                 </td>
+                <td className={cx(td, 'text-right')}>
+                  <Button size="sm" onClick={() => setCaixaAberto(t.id)} aria-label={`Abrir o caixa de ${t.operador}, ${t.quando}`}>
+                    Abrir
+                  </Button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </Card>
+      {caixaAberto && <CaixaAberto id={caixaAberto} onClose={() => setCaixaAberto(null)} />}
       </>
     );
   }

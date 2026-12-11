@@ -228,6 +228,21 @@ test.describe('gestão', () => {
     await expect(page.getByRole('button', { name: / a / , pressed: true })).toBeVisible();
   });
 
+  test('relatórios: um caixa aberto, com o que entrou, o que saiu e cada lançamento (REL-007 e)', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/relatorios');
+    await page.getByRole('button', { name: 'Caixa', exact: true }).click();
+    await page.getByRole('button', { name: /Abrir o caixa de Juliana/ }).filter({ visible: true }).first().click();
+    const caixa = page.getByRole('dialog');
+    await expect(caixa).toContainText('Caixa do dia de Juliana');
+    await expect(caixa.getByRole('region', { name: 'Entrou' })).toContainText('Vendas em dinheiro');
+    await expect(caixa.getByRole('region', { name: 'Saiu' })).toContainText('Sangria');
+    await expect(caixa.getByRole('region', { name: 'Conferência' })).toContainText('Faltou R$ 6,00');
+    await expect(caixa.getByRole('region', { name: 'Fora da gaveta' })).toContainText('Pix');
+    await expect(caixa.getByRole('region', { name: 'Lançamentos' })).toContainText('Para o cofre · Valdeci');
+    await expect(caixa.getByRole('button', { name: 'Imprimir na bobina' })).toBeVisible();
+    await expect(caixa.getByRole('button', { name: 'Imprimir em folha ou PDF' })).toBeVisible();
+  });
+
   test('configurações: taxa de entrega inválida é recusada e o valor salvo continua ao voltar', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/configuracoes');
     // As seções ficam num menu lateral (botões), não em abas.

@@ -5,6 +5,7 @@ import { painel, painelVendas, relatorioCaixa, relatorioEntregadores, relatorioS
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 import { ocultarAvisos } from '../relatorios/avisosOcultos.ts';
 import { vendasDetalhadas } from '../relatorios/detalhes.ts';
+import { caixaDoRelatorio } from '../caixa/caixa.ts';
 
 const periodo = z.object({ de: z.string(), ate: z.string() });
 
@@ -31,6 +32,8 @@ export function rotasRelatorios(app: FastifyInstance, db: Db): void {
   // REL-007: cada venda do período, os cancelados e o vendido de cada produto.
   app.get('/relatorios/vendas/detalhe', auth, async (request) => vendasDetalhadas(db, ator(request), periodo.parse(request.query)));
   app.get('/relatorios/caixa', auth, async (request) => relatorioCaixa(db, ator(request), periodo.parse(request.query)));
+  // REL-007 (e): um caixa aberto, com cada lançamento e o recebido fora da gaveta.
+  app.get('/relatorios/caixa/:id', auth, async (request) => caixaDoRelatorio(db, ator(request), z.object({ id: z.uuid() }).parse(request.params).id));
   app.get('/relatorios/entregadores', auth, async (request) => relatorioEntregadores(db, ator(request), periodo.parse(request.query)));
   app.get('/relatorios/servico', auth, async (request) => relatorioServico(db, ator(request), periodo.parse(request.query)));
 }

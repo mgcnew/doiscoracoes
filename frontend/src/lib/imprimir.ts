@@ -34,7 +34,15 @@ const ESTILO = `
   hr.dupla { border-top: 3px double #000; }
 `;
 
-export function imprimirHtml(corpo: string, titulo = 'Impressão'): Promise<void> {
+/** REL-007 (e): a mesma impressão em folha A4 (ou PDF), para guardar na pasta. */
+const FOLHA = `
+  @page { size: A4; margin: 15mm; }
+  body { width: auto; max-width: 170mm; margin: 0 auto; padding: 0; font: 500 13px/1.45 Arial, Helvetica, sans-serif; }
+  h1 { font-size: 20px; text-align: left; }
+  .centro { text-align: left; }
+`;
+
+export function imprimirHtml(corpo: string, titulo = 'Impressão', formato: 'bobina' | 'folha' = 'bobina'): Promise<void> {
   return new Promise((resolve) => {
     const iframe = document.createElement('iframe');
     iframe.setAttribute('aria-hidden', 'true');
@@ -48,7 +56,7 @@ export function imprimirHtml(corpo: string, titulo = 'Impressão'): Promise<void
       return;
     }
     doc.open();
-    doc.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${escapar(titulo)}</title><style>${ESTILO}</style></head><body>${corpo}</body></html>`);
+    doc.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${escapar(titulo)}</title><style>${ESTILO}${formato === 'folha' ? FOLHA : ''}</style></head><body>${corpo}</body></html>`);
     doc.close();
     const fim = () => {
       iframe.remove();

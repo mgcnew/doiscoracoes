@@ -8,7 +8,7 @@ import { criarContaPagar } from '../src/financeiro/financeiro.ts';
 import { fecharComanda, receberPagamento, removerServico } from '../src/pagamentos/pagamentos.ts';
 import { cancelarItem, cancelarPedido, criarPedido, mudarEtapa } from '../src/pedidos/pedidos.ts';
 import { janela, painel, relatorioCaixa, relatorioServico, relatorioVendas } from '../src/relatorios/relatorios.ts';
-import { abrirCaixa, fecharCaixa } from '../src/caixa/caixa.ts';
+import { abrirCaixa, caixaDoRelatorio, fecharCaixa, registrarMovimento } from '../src/caixa/caixa.ts';
 import { limparBanco, testDatabaseUrl } from './db.ts';
 import { ocultarAvisos } from '../src/relatorios/avisosOcultos.ts';
 import { vendasDetalhadas } from '../src/relatorios/detalhes.ts';
@@ -153,6 +153,27 @@ describe('relatórios de caixa e serviço (REL-005)', () => {
     const sem = await relatorioServico(db, dono, { de: '2026-12-02', ate: '2026-12-02' });
     expect(sem.servico).toMatchObject({ recebidoNoPeriodo: 0, disponivelHoje: 0 });
     await expect(relatorioCaixa(db, gerente, { de: '2026-12-02', ate: '2026-12-02' })).rejects.toMatchObject({ code: 'sem_permissao' });
+  });
+});
+
+describe('um caixa aberto no relatório (REL-007 e)', () => {
+  it('cada lançamento com a hora e quem fez, a conferência e o recebido fora da gaveta', async () => {
+    await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 10000 }, as('18:00'));
+    const m = await criarPedido(db, camila, { canal: 'salao', mesa: 2, itens: [{ quantidade: 2, sabores: [prato] }] }, as('19:00'), null);
+    await receberPagamento(db, rafael, { tipo: 'comanda', id: m.comandaId! }, { chave: chave(), meio: 'dinheiro', valor: 3300 }, as('20:00'));
+    await receberPagamento(db, rafael, { tipo: 'comanda', id: m.comandaId! }, { chave: chave(), meio: 'pix', valor: 3300 }, as('20:01'));
+    await registrarMovimento(db, rafael, { tipo: 'sangria', valor: 5000, descricao: 'Para o cofre', destino: 'Cofre' }, as('21:00'));
+    await fecharCaixa(db, rafael, { encontrado: 8300, motivo: 'sei', justificativa: 'Conferido' }, as('23:40'));
+    const { id } = (await relatorioCaixa(db, dono, { de: '2026-12-02', ate: '2026-12-02' })).turnos[0]!;
+
+    await expect(caixaDoRelatorio(db, gerente, id)).rejects.toMatchObject({ code: 'sem_permissao' });
+    const c = await caixaDoRelatorio(db, dono, id);
+    expect(c.turno).toMatchObject({ abertoPor: { nome: 'Rafael' }, fundoContado: 10000, esperado: 8300, encontrado: 8300, diferenca: 0, fechadoPor: 'Rafael' });
+    expect(c.turno.movimentos.map((x) => [x.tipo, x.valor, x.autor])).toEqual([
+      ['venda', 3300, 'Rafael'],
+      ['sangria', -5000, 'Rafael'],
+    ]);
+    expect(c.foraDaGaveta.find((f) => f.nome === 'Pix')?.valor).toBe(3300);
   });
 });
 

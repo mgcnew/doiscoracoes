@@ -384,6 +384,16 @@ export async function historicoDeFechamentos(db: Kysely<Database>, ator: Ator, l
   return Promise.all(ids.map((r) => carregarTurno(db, r.id)));
 }
 
+/**
+ * REL-007 (e): um caixa do relatório, aberto: cada lançamento, a conferência e o que o turno
+ * recebeu fora da gaveta. Só com "Ver financeiro e relatórios"; aqui nada fica às cegas.
+ */
+export async function caixaDoRelatorio(db: Kysely<Database>, ator: Ator, turnoId: string) {
+  if (!pode(ator, 'fin_ver')) throw semPermissao('Você não tem acesso a financeiro e relatórios');
+  const turno = await carregarTurno(db, turnoId);
+  return { turno, foraDaGaveta: await recebidoForaDaGaveta(db, turno) };
+}
+
 /** FIN-007: o proprietário dá ciência da diferença de um fechamento. */
 export async function reconhecerDiferenca(db: Db, ator: Ator, turnoId: string): Promise<Turno> {
   if (!temAcessoTotal(ator.perfil)) throw semPermissao('Só os proprietários dão ciência das diferenças de caixa');

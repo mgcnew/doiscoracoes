@@ -118,9 +118,59 @@ export interface ReportPeriod {
 }
 
 export interface RelatoriosExtras {
-  caixa: Array<{ quando: string; operador: string; vendas: number; sangrias: number; despesas: number; esperado: number | null; contado: number | null; diferenca: number | null; justificativa: string | null; reconhecido: boolean }>;
+  caixa: Array<{ id: string; quando: string; operador: string; vendas: number; sangrias: number; despesas: number; esperado: number | null; contado: number | null; diferenca: number | null; justificativa: string | null; reconhecido: boolean }>;
   entregadores: Array<{ nome: string; entregas: number; remuneracao: number; pago: number; deve: number }>;
   servico: Record<'servico' | 'gorjeta', { recebido: number; repassado: number; disponivel: number; porPessoa: Array<{ nome: string; valor: number }> }>;
+}
+
+/** REL-007 (e): um caixa aberto no relatório. Valores em reais; horas em ISO. */
+export interface CaixaDoRelatorio {
+  id: string;
+  periodo: 'dia' | 'noite';
+  operador: string;
+  abertoEm: string;
+  fechadoEm: string | null;
+  fechadoPor: string | null;
+  fundo: number;
+  movimentos: Array<{ id: string; em: string; tipo: string; descricao: string; valor: number; autor: string; revertido: boolean; lancadoDepois: boolean }>;
+  esperado: number | null;
+  contado: number | null;
+  primeiraContagem: number | null;
+  diferenca: number | null;
+  justificativa: string | null;
+  reconhecido: boolean;
+  foraDaGaveta: Array<{ nome: string; valor: number }>;
+}
+
+/** O nome de cada tipo de lançamento do caixa, como na tela do Caixa. */
+export const ROTULO_MOVIMENTO: Record<string, string> = {
+  suprimento: 'Adição de troco',
+  sangria: 'Sangria',
+  despesa: 'Pagamento de despesa',
+  venda: 'Vendas em dinheiro',
+  devolucao_entregador: 'Dinheiro devolvido pelo entregador',
+  reversao: 'Lançamento desfeito',
+  devolucao_cliente: 'Devolução ao cliente',
+  remuneracao_entregador: 'Remuneração do entregador',
+  recebimento_fiado: 'Recebimento de fiado',
+  repasse_funcionario: 'Pagamento a funcionário',
+  adiantamento: 'Adiantamento a funcionário',
+  retirada_pessoal: 'Retirada pessoal',
+  fundo_entregador: 'Fundo de troco do entregador',
+  devolucao_fundo: 'Fundo de troco devolvido',
+};
+
+/** Entrou e saiu da gaveta por tipo, sem o que foi desfeito (o desfeito e a correção se anulam). */
+export function resumoDoCaixa(c: CaixaDoRelatorio) {
+  const validos = c.movimentos.filter((m) => !m.revertido && m.tipo !== 'reversao');
+  const somar = (lista: typeof validos) => {
+    const m = new Map<string, number>();
+    for (const x of lista) m.set(ROTULO_MOVIMENTO[x.tipo] ?? x.tipo, Math.round(((m.get(ROTULO_MOVIMENTO[x.tipo] ?? x.tipo) ?? 0) + x.valor) * 100) / 100);
+    return [...m.entries()].map(([rotulo, valor]) => ({ rotulo, valor }));
+  };
+  const entrou = somar(validos.filter((m) => m.valor > 0));
+  const saiu = somar(validos.filter((m) => m.valor < 0));
+  return { entrou, saiu, totalEntrou: entrou.reduce((t, x) => t + x.valor, 0), totalSaiu: saiu.reduce((t, x) => t + x.valor, 0) };
 }
 
 /** Variação percentual com 1 casa (ex.: 5,9). */

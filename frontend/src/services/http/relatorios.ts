@@ -23,14 +23,14 @@ const quando = (iso: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: FUS
 async function extras(de: string, ate: string): Promise<RelatoriosExtras> {
   const q = `de=${de}&ate=${ate}`;
   const [caixa, ent, serv] = await Promise.all([
-    api<{ turnos: Array<{ abertoEm: string; operador: string; vendasDinheiro: number; sangrias: number; despesas: number; esperado: number | null; contado: number | null; diferenca: number | null; justificativa: string | null; reconhecido: boolean }> }>('GET', `/relatorios/caixa?${q}`),
+    api<{ turnos: Array<{ id: string; abertoEm: string; operador: string; vendasDinheiro: number; sangrias: number; despesas: number; esperado: number | null; contado: number | null; diferenca: number | null; justificativa: string | null; reconhecido: boolean }> }>('GET', `/relatorios/caixa?${q}`),
     api<{ entregadores: Array<{ nome: string; entregas: number; remuneracao: number; pago: number; deve: number }> }>('GET', `/relatorios/entregadores?${q}`),
     api<Record<'servico' | 'gorjeta', { recebidoNoPeriodo: number; repassadoNoPeriodo: number; disponivelHoje: number; porPessoa: Array<{ nome: string; valor: number }> }>>('GET', `/relatorios/servico?${q}`),
   ]);
   const cat = (c: (typeof serv)['servico']) => ({ recebido: reais(c.recebidoNoPeriodo), repassado: reais(c.repassadoNoPeriodo), disponivel: reais(c.disponivelHoje), porPessoa: c.porPessoa.map((p) => ({ nome: p.nome, valor: reais(p.valor) })) });
   const r = (v: number | null) => (v === null ? null : reais(v));
   return {
-    caixa: caixa.turnos.map((t) => ({ quando: quando(t.abertoEm), operador: t.operador, vendas: reais(t.vendasDinheiro), sangrias: reais(t.sangrias), despesas: reais(t.despesas), esperado: r(t.esperado), contado: r(t.contado), diferenca: r(t.diferenca), justificativa: t.justificativa, reconhecido: t.reconhecido })),
+    caixa: caixa.turnos.map((t) => ({ id: t.id, quando: quando(t.abertoEm), operador: t.operador, vendas: reais(t.vendasDinheiro), sangrias: reais(t.sangrias), despesas: reais(t.despesas), esperado: r(t.esperado), contado: r(t.contado), diferenca: r(t.diferenca), justificativa: t.justificativa, reconhecido: t.reconhecido })),
     entregadores: ent.entregadores.map((e) => ({ nome: e.nome, entregas: e.entregas, remuneracao: reais(e.remuneracao), pago: reais(e.pago), deve: reais(e.deve) })),
     servico: { servico: cat(serv.servico), gorjeta: cat(serv.gorjeta) },
   };
@@ -66,7 +66,48 @@ interface VendasDetalhadasApi {
   produtos: VendasDetalhadas['produtos'];
 }
 
+interface CaixaApi {
+  turno: {
+    id: string;
+    periodo: 'dia' | 'noite';
+    abertoPor: { nome: string };
+    abertoEm: string;
+    fechadoEm: string | null;
+    fechadoPor: string | null;
+    fundoContado: number;
+    movimentos: Array<{ id: string; ocorridoEm: string; tipo: string; descricao: string; valor: number; autor: string; revertido: boolean; lancadoDepois: boolean }>;
+    esperado: number | null;
+    encontrado: number | null;
+    primeiraContagem: number | null;
+    diferenca: number | null;
+    justificativaFechamento: string | null;
+    reconhecidoEm: string | null;
+  };
+  foraDaGaveta: Array<{ nome: string; valor: number }>;
+}
+
 export const httpRelatorios: RelatoriosService = {
+  async caixa(id) {
+    const { turno: t, foraDaGaveta } = await api<CaixaApi>('GET', `/relatorios/caixa/${id}`);
+    const r = (v: number | null) => (v === null ? null : reais(v));
+    return {
+      id: t.id,
+      periodo: t.periodo,
+      operador: t.abertoPor.nome,
+      abertoEm: t.abertoEm,
+      fechadoEm: t.fechadoEm,
+      fechadoPor: t.fechadoPor,
+      fundo: reais(t.fundoContado),
+      movimentos: t.movimentos.map((m) => ({ id: m.id, em: m.ocorridoEm, tipo: m.tipo, descricao: m.descricao, valor: reais(m.valor), autor: m.autor, revertido: m.revertido, lancadoDepois: m.lancadoDepois })),
+      esperado: r(t.esperado),
+      contado: r(t.encontrado),
+      primeiraContagem: r(t.primeiraContagem),
+      diferenca: r(t.diferenca),
+      justificativa: t.justificativaFechamento,
+      reconhecido: !!t.reconhecidoEm,
+      foraDaGaveta: foraDaGaveta.map((f) => ({ nome: f.nome, valor: reais(f.valor) })),
+    };
+  },
   periodo: (p) => vendas(p),
   async vendasDetalhadas(p) {
     const r = await api<VendasDetalhadasApi>('GET', `/relatorios/vendas/detalhe?de=${p.de}&ate=${p.ate}`);

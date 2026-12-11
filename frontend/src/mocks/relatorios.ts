@@ -1,4 +1,4 @@
-import type { RelatoriosExtras, ReportKey, ReportPeriod, VendasDetalhadas } from '@/domain/relatorios';
+import type { CaixaDoRelatorio, RelatoriosExtras, ReportKey, ReportPeriod, VendasDetalhadas } from '@/domain/relatorios';
 
 export const REPORTS: Record<ReportKey, ReportPeriod> = {
   semana: {
@@ -20,8 +20,8 @@ export const REPORTS: Record<ReportKey, ReportPeriod> = {
 /** Demonstração dos relatórios de caixa, entregadores e serviço (dados inventados, coerentes com o design). */
 const EXTRAS: RelatoriosExtras = {
   caixa: [
-    { quando: '28/11 18h02', operador: 'Rafael', vendas: 1386.5, sangrias: 800, despesas: 64, esperado: 722.5, contado: null, diferenca: null, justificativa: null, reconhecido: false },
-    { quando: '28/11 10h40', operador: 'Juliana', vendas: 1104, sangrias: 600, despesas: 48, esperado: 656, contado: 650, diferenca: -6, justificativa: null, reconhecido: false },
+    { id: 'cx-rafael', quando: '28/11 18h02', operador: 'Rafael', vendas: 1386.5, sangrias: 800, despesas: 64, esperado: 722.5, contado: null, diferenca: null, justificativa: null, reconhecido: false },
+    { id: 'cx-juliana', quando: '28/11 10h40', operador: 'Juliana', vendas: 1104, sangrias: 600, despesas: 48, esperado: 656, contado: 650, diferenca: -6, justificativa: null, reconhecido: false },
   ],
   entregadores: [
     { nome: 'Diego', entregas: 31, remuneracao: 248, pago: 192, deve: 0 },
@@ -69,4 +69,19 @@ export const VENDAS_DETALHADAS: VendasDetalhadas = {
     { produto: 'Coca-Cola 2 L', categoria: 'Bebidas', quantidade: 1, total: 14 },
     { produto: 'Guaraná 2 L', categoria: 'Bebidas', quantidade: 1, total: 12 },
   ].sort((a, b) => b.total - a.total),
+};
+
+/** REL-007 (e): o caixa da Juliana, aberto, na demonstração. */
+export const CAIXAS_DO_RELATORIO: Record<string, CaixaDoRelatorio> = {
+  'cx-juliana': {
+    id: 'cx-juliana', periodo: 'dia', operador: 'Juliana', abertoEm: em('2026-11-28', '10:40'), fechadoEm: em('2026-11-28', '17:55'), fechadoPor: 'Juliana', fundo: 200,
+    movimentos: [
+      { id: 'm1', em: em('2026-11-28', '12:31'), tipo: 'venda', descricao: 'Pedido #1031', valor: 49.8, autor: 'Juliana', revertido: false, lancadoDepois: false },
+      { id: 'm2', em: em('2026-11-28', '13:10'), tipo: 'venda', descricao: 'Mesa 4', valor: 1054.2, autor: 'Juliana', revertido: false, lancadoDepois: false },
+      { id: 'm3', em: em('2026-11-28', '14:02'), tipo: 'despesa', descricao: 'Gás (Mercado)', valor: -48, autor: 'Juliana', revertido: false, lancadoDepois: false },
+      { id: 'm4', em: em('2026-11-28', '15:20'), tipo: 'sangria', descricao: 'Para o cofre', valor: -600, autor: 'Valdeci', revertido: false, lancadoDepois: false },
+    ],
+    esperado: 656, contado: 650, primeiraContagem: 650, diferenca: -6, justificativa: null, reconhecido: false,
+    foraDaGaveta: [{ nome: 'Pix', valor: 812.4 }, { nome: 'Cartão de crédito', valor: 420 }, { nome: 'Cartão de débito', valor: 233.5 }, { nome: 'Vale-refeição', valor: 49.8 }, { nome: 'Com os entregadores', valor: 0 }],
+  },
 };
