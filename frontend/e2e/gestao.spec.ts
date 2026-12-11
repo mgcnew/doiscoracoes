@@ -299,10 +299,29 @@ test.describe('gestão', () => {
     await expect(registros.getByRole('row', { name: /preço/ }).first()).toContainText('R$ 68,90');
   });
 
+  test('configurações: painel de cartões por grupo e as outras seções do grupo dentro da seção (CFG-002)', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/configuracoes');
+    const painel = page.getByRole('navigation', { name: 'Seções das configurações' });
+    await expect(painel.getByRole('region', { name: 'Vendas' })).toContainText('Valor-base, valor por km');
+    await painel.getByRole('button', { name: /^Taxa de entrega/ }).click();
+    await expect(page.getByRole('heading', { name: 'Taxa de entrega' })).toBeVisible();
+    await expect(painel).toHaveCount(0);
+    // As outras seções de Vendas ficam no alto; trocar não precisa voltar ao painel.
+    await page.getByRole('navigation', { name: 'Seções de Vendas' }).getByRole('button', { name: /^Taxa de serviço/ }).click();
+    await expect(page.getByRole('heading', { name: 'Taxa de serviço' })).toBeVisible();
+    await page.getByRole('button', { name: 'Configurações', exact: true }).click();
+    await expect(painel).toBeVisible();
+  });
+
   test('configurações: taxa de entrega inválida é recusada e o valor salvo continua ao voltar', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/configuracoes');
     // As seções ficam num menu lateral (botões), não em abas.
-    const secao = (nome: string) => page.getByRole('navigation', { name: 'Seções das configurações' }).getByRole('button', { name: new RegExp(`^${nome}`) }).first().click();
+    // CFG-002: o painel de cartões; dentro de uma seção, "← Configurações" volta a ele.
+    const secao = async (nome: string) => {
+      const voltar = page.getByRole('button', { name: 'Configurações', exact: true });
+      if (await voltar.isVisible()) await voltar.click();
+      await page.getByRole('navigation', { name: 'Seções das configurações' }).getByRole('button', { name: new RegExp(`^${nome}`) }).first().click();
+    };
     await secao('Horários');
     const segunda = page.getByRole('switch', { name: 'Noite de Segunda' });
     await expect(segunda).toHaveAttribute('aria-checked', 'false');

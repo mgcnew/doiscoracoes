@@ -17,7 +17,6 @@ import {
   numero,
   podeAlterar,
   rascunhoDe,
-  secaoPorId,
   type Configuracoes,
   type Rascunho,
   type Secao,
@@ -77,9 +76,8 @@ function Configuracoes({ inicial }: { inicial: Configuracoes }) {
   const toast = useToast();
   const quem = { proprietario: user.profile === 'proprietario', diaADia: tem(user, 'cfg_dia_a_dia') };
   const [params, setParams] = useSearchParams();
-  // Quem só tem a permissão do dia a dia abre direto numa seção que pode alterar.
-  const primeira = SECOES.find((s) => podeAlterar(s, quem))?.id ?? 'horarios';
-  const atual = SECOES.find((s) => s.id === params.get('secao')) ?? secaoPorId(primeira);
+  // CFG-002: sem seção escolhida, o painel de cartões; com ela, a seção na largura toda.
+  const atual = SECOES.find((s) => s.id === params.get('secao')) ?? null;
   const [salvo, setSalvo] = useState(inicial);
   const [r, setR] = useState(() => rascunhoDe(inicial));
   const [erros, setErros] = useState<Partial<Record<SecaoEditavel, string>>>({});
@@ -96,7 +94,9 @@ function Configuracoes({ inicial }: { inicial: Configuracoes }) {
     return () => window.removeEventListener('beforeunload', avisar);
   }, [temPendente]);
 
-  const escolher = (id: SecaoId) => setParams({ secao: id }, { replace: true });
+  // Do painel para a seção entra no histórico (o "voltar" do navegador volta ao painel); entre seções do grupo, não.
+  const escolher = (id: SecaoId, trocar = false) => setParams({ secao: id }, { replace: trocar });
+  const voltar = () => setParams({});
   const editar = <S extends SecaoEditavel>(s: S, valor: Rascunho[S]) => {
     setR((x) => ({ ...x, [s]: valor }));
     setErros((e) => ({ ...e, [s]: undefined }));
@@ -125,17 +125,42 @@ function Configuracoes({ inicial }: { inicial: Configuracoes }) {
     setErros((e) => ({ ...e, [s]: undefined }));
   };
 
+  const aviso = <AvisoSairSemSalvar ativo={temPendente} texto={`Há alterações não salvas em ${pendentes.map((x) => SECOES.find((y) => y.id === x)?.titulo ?? x).join(', ')}.`} />;
+
+  if (!atual)
+    return (
+      <Page className="xl:px-9 xl:pb-10">
+        <PageHeader title="Configurações" description="Regras que valem para todo o sistema. Escolha o que quer ver ou mudar; cada parte é salva separadamente." />
+        {temPendente && (
+          <Banner tone="warning" title="Alterações não salvas">
+            {pendentes.map((x) => SECOES.find((y) => y.id === x)?.titulo ?? x).join(', ')}: abra e salve, ou desfaça.
+          </Banner>
+        )}
+        <Painel quem={quem} pendentes={pendentes} onEscolher={(id) => escolher(id)} />
+        {aviso}
+      </Page>
+    );
+
   const pode = podeAlterar(atual, quem);
   const editavel = ehEditavel(atual.id) ? atual.id : null;
+  const grupo = GRUPOS_SECOES.find((g) => g.secoes.some((x) => x.id === atual.id));
 
   return (
     <Page className="xl:px-9 xl:pb-10">
-      <PageHeader
-        title="Configurações"
-        description="Regras que valem para todo o sistema. Cada seção é salva separadamente."
-      />
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-6">
-        <Navegacao atual={atual.id} quem={quem} pendentes={pendentes} onEscolher={escolher} />
+      <div className="flex flex-col gap-2">
+        <button type="button" onClick={voltar} className="tap -ml-2 flex min-h-11 items-center gap-1 self-start border-0 bg-transparent px-2 font-semibold text-wine">
+          <Icon name="chevronEsquerda" size={20} />
+          Configurações
+        </button>
+        {grupo && grupo.secoes.length > 1 && (
+          <nav aria-label={`Seções de ${grupo.nome}`} className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 md:mx-0 md:px-0">
+            {grupo.secoes.map((x) => (
+              <ItemNavegacao key={x.id} s={x} compacto atual={atual.id} quem={quem} pendentes={pendentes} onEscolher={(id) => escolher(id, true)} />
+            ))}
+          </nav>
+        )}
+      </div>
+      <div className="flex flex-col gap-4">
 
         {/* Usuários e permissões tem lista e ficha próprias: ocupa a área inteira, sem o cartão da seção. */}
         {atual.id === 'usuarios' && pode ? (
@@ -178,40 +203,55 @@ function Configuracoes({ inicial }: { inicial: Configuracoes }) {
           </Card>
         )}
       </div>
-      <AvisoSairSemSalvar ativo={temPendente} texto={`Há alterações não salvas em ${pendentes.map((x) => SECOES.find((y) => y.id === x)?.titulo ?? x).join(', ')}.`} />
+      {aviso}
     </Page>
   );
 }
 
-function Navegacao({
-  atual,
-  quem,
-  pendentes,
-  onEscolher,
-}: {
-  atual: SecaoId;
-  quem: { proprietario: boolean; diaADia: boolean };
-  pendentes: SecaoEditavel[];
-  onEscolher: (id: SecaoId) => void;
-}) {
+/**
+ * CFG-002: o painel das configurações, um cartão por grupo, cada seção com o resumo. Marca a
+ * seção com alteração não salva e a que é só consulta para quem entrou.
+ */
+function Painel({ quem, pendentes, onEscolher }: { quem: { proprietario: boolean; diaADia: boolean }; pendentes: SecaoEditavel[]; onEscolher: (id: SecaoId) => void }) {
   return (
-    <nav aria-label="Seções das configurações" className="md:sticky md:top-6 md:w-[244px] md:flex-none">
-      {/* Celular: uma faixa que rola para o lado. */}
-      <div className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 md:hidden">
-        {SECOES.map((s) => (
-          <ItemNavegacao key={s.id} s={s} compacto atual={atual} quem={quem} pendentes={pendentes} onEscolher={onEscolher} />
-        ))}
-      </div>
-      <div className="hidden flex-col gap-4 rounded-16 border border-line bg-surface p-2 md:flex">
-        {GRUPOS_SECOES.map((g) => (
-          <div key={g.nome} className="flex flex-col gap-0.5">
-            <span className="px-3 pt-2 pb-1 text-12 font-semibold text-meta">{g.nome}</span>
-            {g.secoes.map((s) => (
-              <ItemNavegacao key={s.id} s={s} atual={atual} quem={quem} pendentes={pendentes} onEscolher={onEscolher} />
-            ))}
-          </div>
-        ))}
-      </div>
+    <nav aria-label="Seções das configurações" className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {GRUPOS_SECOES.map((g) => (
+        <Card key={g.nome} as="section" radius={18} aria-label={g.nome} className="flex flex-col p-2">
+          <h2 className="m-0 px-3 pt-2.5 pb-1 text-13 font-semibold tracking-wide text-meta uppercase">{g.nome}</h2>
+          {g.secoes.map((x) => {
+            const pendente = (pendentes as SecaoId[]).includes(x.id);
+            const bloqueada = x.quem !== 'ninguem' && !podeAlterar(x, quem);
+            return (
+              <button
+                key={x.id}
+                type="button"
+                onClick={() => onEscolher(x.id)}
+                className="flex min-h-14 w-full items-center gap-3 rounded-12 border-0 bg-transparent px-3 py-2.5 text-left text-ink hover:bg-hover"
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex items-center gap-2 text-15 font-semibold">
+                    {x.titulo}
+                    {pendente && (
+                      <span className="flex items-center" title="Alterações não salvas">
+                        <span aria-hidden className="size-2 rounded-full bg-gold" />
+                        <span className="sr-only">, com alterações não salvas</span>
+                      </span>
+                    )}
+                    {bloqueada && !pendente && (
+                      <span className="flex items-center text-meta" title="Só consulta para você">
+                        <Icon name="cadeado" size={14} />
+                        <span className="sr-only">, só consulta</span>
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-13 text-support">{x.resumo}</span>
+                </span>
+                <Icon name="chevronDireita" size={18} className="flex-none text-meta" />
+              </button>
+            );
+          })}
+        </Card>
+      ))}
     </nav>
   );
 }
