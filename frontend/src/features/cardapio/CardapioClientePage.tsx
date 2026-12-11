@@ -83,6 +83,8 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const [favoritos, setFavoritos] = useState<string[]>(lerFavoritos);
   /** O pedido aberto na tela de acompanhamento (o recém-feito ou um da aba Pedidos). */
   const [seguindo, setSeguindo] = useState<{ chave: string; modo: 'delivery' | 'retirada' } | null>(null);
+  /** O pedido feito agora há pouco: a tela dele agradece; os abertos pela aba Pedidos, não. */
+  const [ultimoEnviado, setUltimoEnviado] = useState('');
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [pay, setPay] = useState<Pay>('dinheiro');
@@ -283,7 +285,10 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
         }),
       );
       setSeguindo({ chave, modo: o.modo });
+      setUltimoEnviado(chave);
       setChave(novaChave());
+      // O que foi pedido sai do carrinho na hora, para não ir de novo sem querer.
+      setCart([]);
       setErro('');
       setScreen('ok');
     } catch (e) {
@@ -720,7 +725,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
               <Icon name="ok" size={30} />
             </span>
             <h1 className="m-0 font-display text-28 leading-[1.15] font-semibold">
-              Pedido #{order.numero} enviado, {shown}
+              {seguindo?.chave === ultimoEnviado ? `Obrigado, ${shown}! Pedido #${order.numero} enviado` : `Pedido #${order.numero}`}
             </h1>
             <p className="m-0 text-body">
               {order.situacao}. Total {brl(order.total)}, pagamento na {payWhen}.
@@ -769,8 +774,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 className="h-[52px] rounded-14"
                 onClick={() => {
                   setScreen('menu');
-                  setCart(carrinhoInicial(produtos));
-                  setChave(novaChave());
+                  setAba('cardapio');
                   setOrder(null);
                 }}
               >

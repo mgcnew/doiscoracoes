@@ -188,11 +188,14 @@ test.describe('pedidos', () => {
     await page.getByRole('navigation', { name: 'Cardápio' }).getByRole('button', { name: 'Cardápio' }).click();
     await page.getByRole('button', { name: /Ver carrinho/ }).click();
     await page.getByRole('button', { name: /^Fazer pedido/ }).click();
-    await expect(page.getByText(/Pedido #\d+ enviado/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Obrigado, .+! Pedido #\d+ enviado$/ })).toBeVisible();
     await page.getByRole('button', { name: 'Seus pedidos' }).click();
     await expect(page.getByRole('heading', { name: 'Seus pedidos' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Acompanhar' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Cardápio' }).getByLabel('1 em andamento')).toBeVisible();
+    // O que foi pedido saiu do carrinho; aberto pela aba Pedidos, não agradece de novo.
+    await page.getByRole('navigation', { name: 'Cardápio' }).getByRole('button', { name: 'Cardápio' }).click();
+    await expect(page.getByRole('button', { name: /Ver carrinho/ })).toHaveCount(0);
   });
 
   test('cardápio do cliente: busca em todo o cardápio, sem acento (CAR-004)', async ({ page }) => {

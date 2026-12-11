@@ -78,6 +78,7 @@ Este documento é a **fonte única das regras de negócio** do sistema. Quando o
 | 1.61 | 10/12/2026 | Um som para cada tipo de aviso e vibração diferente nas notificações do celular (AVI-003) |
 | 1.62 | 10/12/2026 | Pedido de mesa lançado pelo garçom avisa o caixa com um toque (AVI-004) |
 | 1.63 | 10/12/2026 | Cupom e comanda na bobina de 80 mm, observação em destaque, QR do cardápio e cupom do delivery no despacho (INT-004) |
+| 1.64 | 11/12/2026 | Cardápio do cliente: o pedido feito sai do carrinho na hora e a tela do pedido agradece; pendência 31 (momento em que o adesivo é ganho) |
 
 ### Limites de integridade desta versão
 
@@ -641,6 +642,7 @@ Nenhum item. O backend foi autorizado em 02/12/2026 (DEC-13).
 | 28 | **Entrar com telefone e código por WhatsApp** (FID-003 b): ver o álbum num celular novo antes do primeiro pedido exige confirmar o telefone por código; precisa escolher e contratar o serviço de envio (custo por mensagem) | Proprietários | Depois da virada | Pendente |
 | 29 | **Pizzas de escolha** (CAR-006 e): como funcionam "10 · A Sua Escolha" (até 5 ingredientes: quais), "52 · X Tudo" e a escolha do queijo na "48 · Camarão" (mussarela ou catupiry). Por enquanto, o cliente escreve na observação | Proprietários | Antes da virada | Pendente |
 | 30 | **Promoção fixa de R$ 35** (lista do cardápio noturno): segunda a quinta, menos feriados, só delivery e retirada, das 18h à 0h, nas pizzas 03, 13, 19, 20, 22, 36, 38, 39, 41 e 53. Falta ajustar o módulo de promoções (feriados) e confirmar o tamanho (Tradicional?) e se vale no meio a meio | Proprietários | Antes da virada | Pendente |
+| 31 | **Quando o adesivo é ganho** (FID-001 a, FID-002 f, FID-003 c): hoje o selo só vale com o pedido **concluído** (entregue ou retirado), e a comemoração só aparece na próxima vez que o cliente abre o cardápio. Proposta do proprietário (11/12/2026): ganhar **ao fazer o pedido**, com a comemoração logo na tela do pedido, e **perder se o pedido for cancelado**, com uma mensagem explicando. Falta confirmar o recusado, o cancelamento parcial que deixa o pedido abaixo de R$ 40 e se o álbum passa a abrir com o pedido ainda esperando confirmação | Proprietários | Antes da virada | Pendente |
 
 ### 8.3 Não bloqueiam a V1
 
