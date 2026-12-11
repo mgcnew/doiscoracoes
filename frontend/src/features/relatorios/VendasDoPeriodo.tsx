@@ -18,7 +18,7 @@ const qtd = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 
  * pagamento e busca por número ou cliente; tocar abre os itens. Cancelados à parte e o vendido
  * de cada produto.
  */
-export function VendasDoPeriodo({ periodo }: { periodo: PeriodoRel }) {
+export function VendasDoPeriodo({ periodo, mostrar }: { periodo: PeriodoRel; mostrar: 'vendas' | 'produtos' }) {
   const load = useCallback(() => services.relatorios.vendasDetalhadas(periodo), [periodo]);
   const res = useResource(load);
   const [busca, setBusca] = useState('');
@@ -52,8 +52,8 @@ export function VendasDoPeriodo({ periodo }: { periodo: PeriodoRel }) {
   const produtosVistos = produtos.filter((p) => !categoria || p.categoria === categoria);
   const total = lista.reduce((t, v) => t + v.valor, 0);
 
-  return (
-    <>
+  if (mostrar === 'vendas')
+    return (
       <Card as="section" aria-labelledby="vd-t" className="flex flex-col gap-3 px-4 py-[18px] md:px-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex flex-col gap-0.5">
@@ -160,7 +160,9 @@ export function VendasDoPeriodo({ periodo }: { periodo: PeriodoRel }) {
           </ul>
         )}
       </Card>
+    );
 
+  return (
       <Card as="section" aria-labelledby="vp-t" className="flex flex-col gap-2 px-4 py-[18px] md:px-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-col gap-0.5">
@@ -206,6 +208,5 @@ export function VendasDoPeriodo({ periodo }: { periodo: PeriodoRel }) {
           </tbody>
         </table>
       </Card>
-    </>
   );
 }

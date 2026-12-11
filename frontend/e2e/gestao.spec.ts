@@ -203,6 +203,11 @@ test.describe('gestão', () => {
 
   test('relatórios: cada venda do período, com busca, filtros, cancelados e por produto (REL-007)', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/relatorios');
+    // A aba Vendas abre no resumo; a lista e o por produto ficam em botões à parte.
+    await expect(page.getByRole('heading', { name: 'Recebido por forma de pagamento' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Vendas do período' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Venda por venda' }).click();
+    await expect(page.getByRole('heading', { name: 'Recebido por forma de pagamento' })).toHaveCount(0);
     const vendas = page.getByRole('list', { name: 'Vendas', exact: true });
     await expect(vendas.getByRole('listitem')).toHaveCount(4);
     // Busca pelo cliente e abre os itens.
@@ -220,6 +225,8 @@ test.describe('gestão', () => {
     await expect(page.getByRole('list', { name: 'Cancelados e recusados' })).toContainText('Nenhum cancelado');
     await escolher(page, page.getByLabel('Onde'), 'Todos');
     await expect(page.getByRole('list', { name: 'Cancelados e recusados' })).toContainText('Cancelado: Cliente desistiu');
+    await page.getByRole('button', { name: 'Por produto' }).click();
+    await expect(page.getByRole('heading', { name: 'Mais vendidos' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Vendido por produto' }).getByRole('row', { name: /Mussarela/ })).toContainText('1,5');
     // Outras datas: o período aparece no botão.
     await page.getByRole('button', { name: 'Outras datas' }).click();

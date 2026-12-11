@@ -31,6 +31,14 @@ export function RelatoriosPage() {
 }
 
 type Aba = 'vendas' | 'caixa' | 'entregadores' | 'servico';
+/** Partes da aba Vendas, uma de cada vez (para não aparecer tudo junto). */
+type ParteVendas = 'resumo' | 'vendas' | 'produtos';
+const PARTES: Array<{ value: ParteVendas; label: string }> = [
+  { value: 'resumo', label: 'Resumo' },
+  { value: 'vendas', label: 'Venda por venda' },
+  { value: 'produtos', label: 'Por produto' },
+];
+
 const ABAS: Array<{ value: Aba; label: string }> = [
   { value: 'vendas', label: 'Vendas' },
   { value: 'caixa', label: 'Caixa' },
@@ -40,6 +48,7 @@ const ABAS: Array<{ value: Aba; label: string }> = [
 
 function Relatorio({ p, periodo, onPeriodo }: { p: ReportPeriod; periodo: PeriodoRel; onPeriodo: (p: PeriodoRel) => void }) {
   const [aba, setAba] = useState<Aba>('vendas');
+  const [parte, setParte] = useState<ParteVendas>('resumo');
   const recebido = p.recebido ?? p.fat - p.aberto;
   const max = Math.max(...p.rows.map((r) => r[3]));
   const alm = totalAlmoco(p);
@@ -84,8 +93,38 @@ function Relatorio({ p, periodo, onPeriodo }: { p: ReportPeriod; periodo: Period
           <SelectField label="Relatório" value={aba} onChange={(e) => setAba(e.target.value as Aba)} options={ABAS.map((a) => ({ value: a.value, label: String(a.label) }))} wrapperClassName="md:hidden" />
         </div>
       )}
+      {aba === 'vendas' && (
+        <div className="print:hidden">
+          <div className="max-md:hidden">
+            <Segmented label="Parte das vendas" value={parte} onChange={setParte} options={PARTES} className="w-max" />
+          </div>
+          <SelectField label="Ver" value={parte} onChange={(e) => setParte(e.target.value as ParteVendas)} options={PARTES} wrapperClassName="md:hidden" />
+        </div>
+      )}
       {aba !== 'vendas' && p.extras ? (
         <Extras aba={aba} x={p.extras} periodo={periodo} />
+      ) : parte === 'vendas' ? (
+        <VendasDoPeriodo periodo={periodo} mostrar="vendas" />
+      ) : parte === 'produtos' ? (
+        <>
+          <Card as="section" aria-labelledby="tp-t" className="flex flex-col px-5 py-[18px]">
+            <h2 id="tp-t" className="m-0 mb-1.5 text-16 font-semibold">
+              Mais vendidos
+            </h2>
+            {p.top.length === 0 && <p className="m-0 text-14 text-meta">Nenhuma venda concluída no período.</p>}
+            {p.top.map(([nome, qtd, valor], i) => (
+              <div key={nome} className="flex items-center gap-3 border-t border-line-3 py-2">
+                <span className="w-[22px] text-right text-13 text-meta">{i + 1}</span>
+                <span className="flex flex-1 flex-col">
+                  <span className="text-14 font-semibold">{nome}</span>
+                  <span className="text-13 text-meta">{int(qtd)} vendidos</span>
+                </span>
+                <strong className="text-14 font-semibold">{brl(valor)}</strong>
+              </div>
+            ))}
+          </Card>
+          <VendasDoPeriodo periodo={periodo} mostrar="produtos" />
+        </>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2.5 md:gap-3 md:[grid-template-columns:repeat(auto-fit,minmax(220px,1fr))]">
@@ -192,25 +231,8 @@ function Relatorio({ p, periodo, onPeriodo }: { p: ReportPeriod; periodo: Period
                   </div>
                 ))}
               </Card>
-              <Card as="section" aria-labelledby="tp-t" className="flex flex-col px-5 py-[18px]">
-                <h2 id="tp-t" className="m-0 mb-1.5 text-16 font-semibold">
-                  Mais vendidos
-                </h2>
-                {p.top.length === 0 && <p className="m-0 text-14 text-meta">Nenhuma venda concluída no período.</p>}
-                {p.top.map(([nome, qtd, valor], i) => (
-                  <div key={nome} className="flex items-center gap-3 border-t border-line-3 py-2">
-                    <span className="w-[22px] text-right text-13 text-meta">{i + 1}</span>
-                    <span className="flex flex-1 flex-col">
-                      <span className="text-14 font-semibold">{nome}</span>
-                      <span className="text-13 text-meta">{int(qtd)} vendidos</span>
-                    </span>
-                    <strong className="text-14 font-semibold">{brl(valor)}</strong>
-                  </div>
-                ))}
-              </Card>
             </div>
           </div>
-          <VendasDoPeriodo periodo={periodo} />
         </>
       )}
     </Page>
