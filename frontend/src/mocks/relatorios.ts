@@ -1,4 +1,4 @@
-import type { CaixaDoRelatorio, RelatoriosExtras, ReportKey, ReportPeriod, VendasDetalhadas } from '@/domain/relatorios';
+import type { CaixaDoRelatorio, EntregaDetalhada, RelatoriosExtras, ReportKey, ReportPeriod, VendasDetalhadas } from '@/domain/relatorios';
 
 export const REPORTS: Record<ReportKey, ReportPeriod> = {
   semana: {
@@ -85,3 +85,27 @@ export const CAIXAS_DO_RELATORIO: Record<string, CaixaDoRelatorio> = {
     foraDaGaveta: [{ nome: 'Pix', valor: 812.4 }, { nome: 'Cartão de crédito', valor: 420 }, { nome: 'Cartão de débito', valor: 233.5 }, { nome: 'Vale-refeição', valor: 49.8 }, { nome: 'Com os entregadores', valor: 0 }],
   },
 };
+
+/** REL-007 (f): entregas da demonstração; a da Andreia voltou e saiu de novo com outro entregador. */
+export const ENTREGAS_DO_RELATORIO: EntregaDetalhada[] = [
+  {
+    id: 'e1', numero: 1052, etapa: 'concluido', cliente: 'Luciana Moraes', endereco: 'Rua Tiradentes, 1.120, Centro', feitoEm: em('2026-11-22', '20:05'), saiuEm: em('2026-11-22', '20:22'), entregueEm: em('2026-11-22', '20:41'),
+    minutos: 19, entregador: 'Marcos', levaram: ['Marcos'], taxa: 8, remuneracao: 8, total: 94.9, pagamento: [{ meio: 'Dinheiro', valor: 94.9 }], pagamentoCombinado: 'Dinheiro na entrega, troco para 100,00',
+    historico: [{ em: em('2026-11-22', '20:22'), texto: 'Saiu com Marcos' }, { em: em('2026-11-22', '20:41'), texto: 'Entregue' }],
+  },
+  {
+    id: 'e2', numero: 1044, etapa: 'concluido', cliente: 'Andreia Lopes', endereco: 'Rua das Acácias, 214, Jardim Paulista', feitoEm: em('2026-11-22', '19:10'), saiuEm: em('2026-11-22', '19:58'), entregueEm: em('2026-11-22', '20:12'),
+    minutos: 14, entregador: 'Diego', levaram: ['Marcos', 'Diego'], taxa: 10, remuneracao: 8, total: 76.9, pagamento: [{ meio: 'Pix', valor: 76.9 }], pagamentoCombinado: 'Pix na entrega',
+    historico: [
+      { em: em('2026-11-22', '19:32'), texto: 'Saiu com Marcos' },
+      { em: em('2026-11-22', '19:51'), texto: 'Voltou da rua sem entregar: cliente não atendeu (Marcos)' },
+      { em: em('2026-11-22', '19:58'), texto: 'Saiu com Diego, com nova taxa de entrega de R$ 2,00' },
+      { em: em('2026-11-22', '20:12'), texto: 'Entregue' },
+    ],
+  },
+  {
+    id: 'e3', numero: 1039, etapa: 'concluido', cliente: 'Roberto Silva', endereco: 'Av. Brasil, 88, Vila Nova', feitoEm: em('2026-11-21', '20:40'), saiuEm: em('2026-11-21', '21:02'), entregueEm: em('2026-11-21', '21:25'),
+    minutos: 23, entregador: 'Diego', levaram: ['Diego'], taxa: 8, remuneracao: 8, total: 58.9, pagamento: [{ meio: 'Cartão de débito', valor: 58.9 }], pagamentoCombinado: 'Cartão na entrega',
+    historico: [{ em: em('2026-11-21', '21:02'), texto: 'Saiu com Diego' }, { em: em('2026-11-21', '21:25'), texto: 'Entregue' }],
+  },
+];

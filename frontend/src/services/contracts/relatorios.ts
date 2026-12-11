@@ -1,4 +1,4 @@
-import type { CaixaDoRelatorio, PeriodoRel, ReportPeriod, VendasDetalhadas } from '@/domain/relatorios';
+import type { CaixaDoRelatorio, EntregaDetalhada, PeriodoRel, ReportPeriod, VendasDetalhadas } from '@/domain/relatorios';
 
 /** Relatórios do período escolhido (REL-007): resumo, caixa, entregadores, serviço e o detalhe das vendas. */
 export interface RelatoriosService {
@@ -6,4 +6,6 @@ export interface RelatoriosService {
   vendasDetalhadas(p: PeriodoRel): Promise<VendasDetalhadas>;
   /** REL-007 (e): um caixa aberto, com cada lançamento e o recebido fora da gaveta. */
   caixa(id: string): Promise<CaixaDoRelatorio>;
+  /** REL-007 (f): cada entrega do período, com quem levou. */
+  entregas(p: PeriodoRel): Promise<EntregaDetalhada[]>;
 }

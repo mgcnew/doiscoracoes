@@ -243,6 +243,26 @@ test.describe('gestão', () => {
     await expect(caixa.getByRole('button', { name: 'Imprimir em folha ou PDF' })).toBeVisible();
   });
 
+  test('relatórios: cada entrega, quem levou e busca pelo cliente ou número (REL-007 f)', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/relatorios');
+    await page.getByRole('button', { name: 'Entregadores', exact: true }).click();
+    const entregas = page.getByRole('list', { name: 'Entregas', exact: true });
+    await expect(entregas.getByRole('listitem')).toHaveCount(3);
+    // Quem levou o pedido da Andreia: voltou com o Marcos e saiu com o Diego.
+    await page.getByLabel('Buscar pelo cliente ou número do pedido').fill('andreia');
+    await expect(entregas.getByRole('listitem')).toHaveCount(1);
+    await expect(entregas).toContainText('Marcos → Diego');
+    await entregas.getByRole('button', { name: /#1044/ }).click();
+    await expect(page.getByRole('list', { name: 'História da entrega #1044' })).toContainText('Voltou da rua sem entregar: cliente não atendeu (Marcos)');
+    // Pelo número do cupom.
+    await page.getByLabel('Buscar pelo cliente ou número do pedido').fill('1052');
+    await expect(entregas).toContainText('Luciana Moraes');
+    // Tocar no entregador mostra só as entregas dele.
+    await page.getByLabel('Buscar pelo cliente ou número do pedido').fill('');
+    await page.getByRole('button', { name: 'Diego', exact: true }).filter({ visible: true }).first().click();
+    await expect(entregas.locator(':scope > li')).toHaveCount(2);
+  });
+
   test('configurações: taxa de entrega inválida é recusada e o valor salvo continua ao voltar', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/configuracoes');
     // As seções ficam num menu lateral (botões), não em abas.

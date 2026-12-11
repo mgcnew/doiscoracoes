@@ -1,5 +1,5 @@
 import type { RelatoriosService } from '../contracts/relatorios';
-import type { PeriodoRel, ReportPeriod, RelatoriosExtras, VendasDetalhadas } from '@/domain/relatorios';
+import type { EntregaDetalhada, PeriodoRel, ReportPeriod, RelatoriosExtras, VendasDetalhadas } from '@/domain/relatorios';
 import { api } from './client';
 
 /** Como o backend devolve (`backend/src/relatorios`). Valores em centavos. */
@@ -87,6 +87,10 @@ interface CaixaApi {
 }
 
 export const httpRelatorios: RelatoriosService = {
+  async entregas(p) {
+    const r = await api<{ entregas: EntregaDetalhada[] }>('GET', `/relatorios/entregas?de=${p.de}&ate=${p.ate}`);
+    return r.entregas.map((e) => ({ ...e, taxa: reais(e.taxa), remuneracao: reais(e.remuneracao), total: reais(e.total), pagamento: e.pagamento.map((x) => ({ ...x, valor: reais(x.valor) })) }));
+  },
   async caixa(id) {
     const { turno: t, foraDaGaveta } = await api<CaixaApi>('GET', `/relatorios/caixa/${id}`);
     const r = (v: number | null) => (v === null ? null : reais(v));

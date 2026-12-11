@@ -11,6 +11,7 @@ import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { EscolherPeriodo } from './EscolherPeriodo';
 import { VendasDoPeriodo } from './VendasDoPeriodo';
 import { CaixaAberto } from './CaixaAberto';
+import { EntregasDoPeriodo } from './EntregasDoPeriodo';
 
 /** Relatórios (artboard desktop 1440). REL-007: tudo no período escolhido, com o detalhe de cada venda. */
 export function RelatoriosPage() {
@@ -84,7 +85,7 @@ function Relatorio({ p, periodo, onPeriodo }: { p: ReportPeriod; periodo: Period
         </div>
       )}
       {aba !== 'vendas' && p.extras ? (
-        <Extras aba={aba} x={p.extras} />
+        <Extras aba={aba} x={p.extras} periodo={periodo} />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-2.5 md:gap-3 md:[grid-template-columns:repeat(auto-fit,minmax(220px,1fr))]">
@@ -220,9 +221,11 @@ const th = 'border-b border-line-2 px-2 py-2.5 text-13 font-semibold text-meta';
 const td = 'border-b border-line-3 px-2 py-2.5';
 
 /** REL-005: caixa por turno, entregadores e serviço e gorjeta, no mesmo período. */
-function Extras({ aba, x }: { aba: Exclude<Aba, 'vendas'>; x: RelatoriosExtras }) {
+function Extras({ aba, x, periodo }: { aba: Exclude<Aba, 'vendas'>; x: RelatoriosExtras; periodo: PeriodoRel }) {
   // REL-007 (e): o caixa aberto, com cada lançamento e a impressão.
   const [caixaAberto, setCaixaAberto] = useState<string | null>(null);
+  // REL-007 (f): tocar no entregador filtra as entregas dele.
+  const [entregador, setEntregador] = useState('');
   if (aba === 'caixa') {
     return (
       <>
@@ -301,13 +304,19 @@ function Extras({ aba, x }: { aba: Exclude<Aba, 'vendas'>; x: RelatoriosExtras }
     );
   }
   if (aba === 'entregadores') {
+    const nomeDoEntregador = (nome: string) => (
+      <button type="button" onClick={() => setEntregador(entregador === nome ? '' : nome)} aria-pressed={entregador === nome} className="tap border-0 bg-transparent p-0 text-left font-semibold text-wine underline-offset-2 hover:underline">
+        {nome}
+      </button>
+    );
     return (
+      <>
       <Card className="overflow-x-auto px-4 py-2">
         <ul className="m-0 list-none p-0 md:hidden">
           {x.entregadores.map((e) => (
             <li key={e.nome} className="flex flex-col gap-1 border-b border-line-3 py-3 text-14">
               <span className="flex items-baseline justify-between gap-2">
-                <strong className="font-semibold">{e.nome}</strong>
+                <strong className="font-semibold">{nomeDoEntregador(e.nome)}</strong>
                 <span className="text-13 text-meta">{int(e.entregas)} entregas</span>
               </span>
               <span className="text-13 text-body tabular-nums">
@@ -330,7 +339,7 @@ function Extras({ aba, x }: { aba: Exclude<Aba, 'vendas'>; x: RelatoriosExtras }
           <tbody>
             {x.entregadores.map((e) => (
               <tr key={e.nome}>
-                <td className={cx(td, 'font-semibold')}>{e.nome}</td>
+                <td className={cx(td, 'font-semibold')}>{nomeDoEntregador(e.nome)}</td>
                 <td className={cx(td, 'whitespace-nowrap text-right')}>{int(e.entregas)}</td>
                 <td className={cx(td, 'whitespace-nowrap text-right')}>{brl(e.remuneracao)}</td>
                 <td className={cx(td, 'whitespace-nowrap text-right')}>{brl(e.pago)}</td>
@@ -340,9 +349,11 @@ function Extras({ aba, x }: { aba: Exclude<Aba, 'vendas'>; x: RelatoriosExtras }
           </tbody>
         </table>
         <p className="m-0 px-2 py-3 text-13 text-support">
-          A remuneração é a taxa calculada de cada entrega mais os ajustes; é paga à parte do que o entregador devolve.
+          A remuneração é a taxa calculada de cada entrega mais os ajustes; é paga à parte do que o entregador devolve. Toque no nome para ver só as entregas dele.
         </p>
       </Card>
+      <EntregasDoPeriodo periodo={periodo} entregador={entregador} onEntregador={setEntregador} />
+      </>
     );
   }
   return (

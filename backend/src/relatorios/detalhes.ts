@@ -142,3 +142,87 @@ export async function vendasDetalhadas(db: Kysely<Database>, ator: Ator, entrada
     produtos: [...porProduto.values()].map((x) => ({ ...x, total: Math.round(x.total) })).sort((a, b) => b.total - a.total),
   };
 }
+
+/** Na linha do tempo do pedido, o que conta a história da entrega. */
+const EVENTO_DE_ENTREGA = /^(Saiu com |Voltou da rua sem entregar|Entrega passou de |Entregue$)/;
+
+/**
+ * REL-007 (f): cada entrega do período (delivery feito no período que saiu para a rua), com
+ * quem levou. Se voltou e saiu de novo, ou passou para outro entregador, aparecem todos, na
+ * ordem, com o motivo.
+ */
+export async function entregasDetalhadas(db: Kysely<Database>, ator: Ator, entrada: { de: string; ate: string }) {
+  exigirFinanceiro(ator);
+  const { de, ate } = periodoSchema.parse(entrada);
+  const pedidos = await db
+    .selectFrom('pedido as p')
+    .leftJoin('pessoa as e', 'e.id', 'p.entregador_id')
+    .select([
+      'p.id',
+      'p.numero',
+      'p.etapa',
+      'p.cliente_nome',
+      'p.endereco',
+      'p.criado_em',
+      'p.concluido_em',
+      'p.saiu_em',
+      'p.taxa_entrega_centavos',
+      'p.taxa_nova_tentativa_centavos',
+      'p.taxa_calculada_centavos',
+      'p.pagamento_intencao',
+      'e.nome as entregador',
+    ])
+    .where('p.canal', '=', 'delivery')
+    .where('p.saiu_em', 'is not', null)
+    .where('p.criado_em', '>=', inicioDoDia(de))
+    .where('p.criado_em', '<', inicioDoDia(somarDias(ate, 1)))
+    .orderBy('p.criado_em', 'desc')
+    .execute();
+  const ids = pedidos.map((p) => p.id);
+  const [eventos, itens, pags] = ids.length
+    ? await Promise.all([
+        db.selectFrom('pedido_evento').select(['pedido_id', 'evento', 'ocorrido_em as criado_em']).where('pedido_id', 'in', ids).orderBy('ocorrido_em').orderBy('id').execute(),
+        db
+          .selectFrom('pedido_item')
+          .select(['pedido_id', sql<number>`sum((quantidade - quantidade_cancelada) * (unitario_centavos - desconto_centavos))::int`.as('produtos')])
+          .where('pedido_id', 'in', ids)
+          .groupBy('pedido_id')
+          .execute(),
+        db.selectFrom('pagamento').select(['pedido_id', 'meio', sql<number>`sum(valor_centavos)::int`.as('valor')]).where('pedido_id', 'in', ids).groupBy(['pedido_id', 'meio']).execute(),
+      ])
+    : [[], [], []];
+  return {
+    entregas: pedidos.map((p) => {
+      const historico = eventos.filter((e) => e.pedido_id === p.id && EVENTO_DE_ENTREGA.test(e.evento)).map((e) => ({ em: e.criado_em, texto: e.evento }));
+      // Quem levou: cada saída e cada troca de entregador, na ordem, sem repetir seguido.
+      const levaram: string[] = [];
+      for (const h of historico) {
+        const nome = /^Saiu com ([^,:]+)/.exec(h.texto)?.[1] ?? / para ([^:]+):/.exec(h.texto)?.[1];
+        if (nome && levaram.at(-1) !== nome.trim()) levaram.push(nome.trim());
+      }
+      if (!levaram.length && p.entregador) levaram.push(p.entregador);
+      // O tempo é o da saída que entregou (a última).
+      const saiu = p.saiu_em;
+      const entrega = p.taxa_entrega_centavos + p.taxa_nova_tentativa_centavos;
+      return {
+        id: p.id,
+        numero: p.numero,
+        etapa: p.etapa,
+        cliente: p.cliente_nome,
+        endereco: p.endereco,
+        feitoEm: p.criado_em,
+        saiuEm: saiu,
+        entregueEm: p.concluido_em,
+        minutos: saiu && p.concluido_em ? Math.round((p.concluido_em.getTime() - saiu.getTime()) / 60_000) : null,
+        entregador: p.entregador,
+        levaram,
+        taxa: entrega,
+        remuneracao: p.taxa_calculada_centavos,
+        total: (itens.find((i) => i.pedido_id === p.id)?.produtos ?? 0) + entrega,
+        pagamento: pags.filter((x) => x.pedido_id === p.id && x.valor !== 0).map((x) => ({ meio: NOME_DO_MEIO[x.meio] ?? x.meio, valor: x.valor })),
+        pagamentoCombinado: p.pagamento_intencao,
+        historico,
+      };
+    }),
+  };
+}

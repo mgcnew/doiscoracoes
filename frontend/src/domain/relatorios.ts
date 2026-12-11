@@ -142,6 +142,29 @@ export interface CaixaDoRelatorio {
   foraDaGaveta: Array<{ nome: string; valor: number }>;
 }
 
+/** REL-007 (f): cada entrega do período, com quem levou. Valores em reais; horas em ISO. */
+export interface EntregaDetalhada {
+  id: string;
+  numero: number;
+  etapa: string;
+  cliente: string | null;
+  endereco: string | null;
+  feitoEm: string;
+  saiuEm: string | null;
+  entregueEm: string | null;
+  /** Da última saída até a entrega. */
+  minutos: number | null;
+  entregador: string | null;
+  /** Todos que levaram, na ordem (voltou e saiu de novo, ou passou para outro). */
+  levaram: string[];
+  taxa: number;
+  remuneracao: number;
+  total: number;
+  pagamento: Array<{ meio: string; valor: number }>;
+  pagamentoCombinado: string | null;
+  historico: Array<{ em: string; texto: string }>;
+}
+
 /** O nome de cada tipo de lançamento do caixa, como na tela do Caixa. */
 export const ROTULO_MOVIMENTO: Record<string, string> = {
   suprimento: 'Adição de troco',

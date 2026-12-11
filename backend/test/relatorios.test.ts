@@ -11,7 +11,8 @@ import { janela, painel, relatorioCaixa, relatorioServico, relatorioVendas } fro
 import { abrirCaixa, caixaDoRelatorio, fecharCaixa, registrarMovimento } from '../src/caixa/caixa.ts';
 import { limparBanco, testDatabaseUrl } from './db.ts';
 import { ocultarAvisos } from '../src/relatorios/avisosOcultos.ts';
-import { vendasDetalhadas } from '../src/relatorios/detalhes.ts';
+import { entregasDetalhadas, vendasDetalhadas } from '../src/relatorios/detalhes.ts';
+import { concluirEntrega, trocarEntregador, voltouSemEntregar } from '../src/entregas/entregas.ts';
 
 const db = createDb(testDatabaseUrl());
 afterAll(() => db.destroy());
@@ -174,6 +175,45 @@ describe('um caixa aberto no relatório (REL-007 e)', () => {
       ['sangria', -5000, 'Rafael'],
     ]);
     expect(c.foraDaGaveta.find((f) => f.nome === 'Pix')?.valor).toBe(3300);
+  });
+});
+
+describe('entregas do período (REL-007 f)', () => {
+  it('cada entrega com cliente, endereço, tempo e todos os entregadores que levaram, na ordem', async () => {
+    const pessoa = async (nome: string) => carregarAtor(db, (await criarPessoa(db, dono, { nome, cargo: 'Entregador', perfil: 'entregador' })).pessoa.id);
+    const marcos = await pessoa('Marcos');
+    const juliano = await pessoa('Juliano');
+    const diego = await pessoa('Diego');
+    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'Luciana', endereco: 'Rua A, 10', taxaEntregaCentavos: 800, pagamentoCombinado: 'Pix na entrega', itens: [{ quantidade: 1, sabores: [prato] }] }, as('19:00'), null);
+    await mudarEtapa(db, camila, p.id, 'pronto', {}, as('19:20'));
+    await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id }, as('19:25'));
+    await voltouSemEntregar(db, camila, p.id, { motivo: 'cliente não atendeu', pagarAoEntregador: 0 }, as('19:50'));
+    await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: juliano.id }, as('20:00'));
+    await trocarEntregador(db, camila, p.id, { entregadorId: diego.id, motivo: 'moto quebrou', pagarAoAnterior: 0 });
+    await concluirEntrega(db, camila, p.id, { pagamento: { chave: chave(), meio: 'pix' } }, as('20:30'));
+
+    await expect(entregasDetalhadas(db, camila, { de: '2026-12-02', ate: '2026-12-02' })).rejects.toMatchObject({ code: 'sem_permissao' });
+    const { entregas } = await entregasDetalhadas(db, dono, { de: '2026-12-02', ate: '2026-12-02' });
+    expect(entregas).toHaveLength(1);
+    expect(entregas[0]).toMatchObject({
+      numero: p.numero,
+      etapa: 'concluido',
+      cliente: 'Luciana',
+      endereco: 'Rua A, 10',
+      entregador: 'Diego',
+      levaram: ['Marcos', 'Juliano', 'Diego'],
+      minutos: 30,
+      taxa: 800,
+      total: 3800,
+      pagamento: [{ meio: 'Pix', valor: 3800 }],
+    });
+    expect(entregas[0]?.historico.map((h) => h.texto)).toEqual([
+      'Saiu com Marcos',
+      'Voltou da rua sem entregar: cliente não atendeu (Marcos)',
+      'Saiu com Juliano',
+      'Entrega passou de Juliano para Diego: moto quebrou',
+      'Entregue',
+    ]);
   });
 });
 
