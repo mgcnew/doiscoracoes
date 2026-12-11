@@ -165,6 +165,52 @@ export interface EntregaDetalhada {
   historico: Array<{ em: string; texto: string }>;
 }
 
+/** LOG-001: uma alteração do sistema, como a aba Logs mostra. */
+export interface RegistroLog {
+  id: number;
+  /** ISO. */
+  em: string;
+  autor: string;
+  autorizador: string | null;
+  acao: string;
+  /** "cancelou o pedido"; o alvo vem logo depois. */
+  texto: string;
+  alvo: string | null;
+  assunto: string | null;
+  motivo: string | null;
+  /** Campo a campo, quando há antes e depois. */
+  mudancas: Array<{ campo: string; antes: unknown; depois: unknown }>;
+  antes: unknown;
+  depois: unknown;
+}
+export interface FiltrosLog {
+  periodo: PeriodoRel;
+  pessoa?: string;
+  assunto?: string;
+  busca?: string;
+  comMotivo?: boolean;
+  pagina: number;
+}
+export interface PaginaDeLogs {
+  total: number;
+  pagina: number;
+  porPagina: number;
+  registros: RegistroLog[];
+  pessoas: Array<{ id: string; nome: string }>;
+  assuntos: Array<{ id: string; nome: string }>;
+}
+
+/** "preco_centavos" → "preço"; valores em centavos viram reais na tela. */
+export const nomeDoCampo = (c: string) =>
+  c
+    .replace(/_centavos$/, '')
+    .replace(/_/g, ' ')
+    .replace(/\bpreco\b/, 'preço')
+    .replace(/\bdescricao\b/, 'descrição')
+    .replace(/\bobservacao\b/, 'observação')
+    .replace(/\bendereco\b/, 'endereço')
+    .replace(/\bnumero\b/, 'número');
+
 /** O nome de cada tipo de lançamento do caixa, como na tela do Caixa. */
 export const ROTULO_MOVIMENTO: Record<string, string> = {
   suprimento: 'Adição de troco',

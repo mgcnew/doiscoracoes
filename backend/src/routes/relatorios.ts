@@ -6,6 +6,7 @@ import { exigirSessao, sessaoDe } from './autenticacao.ts';
 import { ocultarAvisos } from '../relatorios/avisosOcultos.ts';
 import { entregasDetalhadas, vendasDetalhadas } from '../relatorios/detalhes.ts';
 import { caixaDoRelatorio } from '../caixa/caixa.ts';
+import { listarLogs } from '../relatorios/logs.ts';
 
 const periodo = z.object({ de: z.string(), ate: z.string() });
 
@@ -37,5 +38,7 @@ export function rotasRelatorios(app: FastifyInstance, db: Db): void {
   app.get('/relatorios/entregadores', auth, async (request) => relatorioEntregadores(db, ator(request), periodo.parse(request.query)));
   // REL-007 (f): cada entrega do período, com quem levou.
   app.get('/relatorios/entregas', auth, async (request) => entregasDetalhadas(db, ator(request), periodo.parse(request.query)));
+  // LOG-001: cada alteração do sistema, com filtros e 50 por página; só os proprietários.
+  app.get('/relatorios/logs', auth, async (request) => listarLogs(db, ator(request), request.query));
   app.get('/relatorios/servico', auth, async (request) => relatorioServico(db, ator(request), periodo.parse(request.query)));
 }

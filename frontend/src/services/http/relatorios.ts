@@ -1,5 +1,5 @@
 import type { RelatoriosService } from '../contracts/relatorios';
-import type { EntregaDetalhada, PeriodoRel, ReportPeriod, RelatoriosExtras, VendasDetalhadas } from '@/domain/relatorios';
+import type { EntregaDetalhada, PaginaDeLogs, PeriodoRel, ReportPeriod, RelatoriosExtras, VendasDetalhadas } from '@/domain/relatorios';
 import { api } from './client';
 
 /** Como o backend devolve (`backend/src/relatorios`). Valores em centavos. */
@@ -87,6 +87,18 @@ interface CaixaApi {
 }
 
 export const httpRelatorios: RelatoriosService = {
+  async logs(f) {
+    const q = new URLSearchParams({
+      de: f.periodo.de,
+      ate: f.periodo.ate,
+      pagina: String(f.pagina),
+      ...(f.pessoa && { pessoa: f.pessoa }),
+      ...(f.assunto && { assunto: f.assunto }),
+      ...(f.busca?.trim() && { busca: f.busca.trim() }),
+      ...(f.comMotivo && { comMotivo: 'true' }),
+    });
+    return api<PaginaDeLogs>('GET', `/relatorios/logs?${q.toString()}`);
+  },
   async entregas(p) {
     const r = await api<{ entregas: EntregaDetalhada[] }>('GET', `/relatorios/entregas?de=${p.de}&ate=${p.ate}`);
     return r.entregas.map((e) => ({ ...e, taxa: reais(e.taxa), remuneracao: reais(e.remuneracao), total: reais(e.total), pagamento: e.pagamento.map((x) => ({ ...x, valor: reais(x.valor) })) }));

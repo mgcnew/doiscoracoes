@@ -245,7 +245,11 @@ export async function informarSaldo(db: Db, ator: Ator, contaId: string, valor: 
   const v = z.number().int().parse(valor);
   const c = await db.selectFrom('conta_financeira').select('id').where('id', '=', contaId).executeTakeFirst();
   if (!c) throw naoEncontrado('Conta');
-  await db.insertInto('saldo_informado').values({ conta_id: contaId, valor_centavos: v, informado_por: ator.id }).execute();
+  // LOG-001: informar o saldo do banco também fica registrado.
+  await db.transaction().execute(async (trx) => {
+    await trx.insertInto('saldo_informado').values({ conta_id: contaId, valor_centavos: v, informado_por: ator.id }).execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'conta_financeira.saldo', entidade: 'conta_financeira', entidade_id: contaId, depois: { saldo: v } });
+  });
 }
 
 export const transferenciaSchema = z.object({ de: z.uuid(), para: z.uuid(), valor: z.number().int().positive(), descricao: opcional });

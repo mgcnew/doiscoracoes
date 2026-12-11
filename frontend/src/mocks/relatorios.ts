@@ -1,4 +1,4 @@
-import type { CaixaDoRelatorio, EntregaDetalhada, RelatoriosExtras, ReportKey, ReportPeriod, VendasDetalhadas } from '@/domain/relatorios';
+import type { CaixaDoRelatorio, EntregaDetalhada, RegistroLog, RelatoriosExtras, ReportKey, ReportPeriod, VendasDetalhadas } from '@/domain/relatorios';
 
 export const REPORTS: Record<ReportKey, ReportPeriod> = {
   semana: {
@@ -108,4 +108,42 @@ export const ENTREGAS_DO_RELATORIO: EntregaDetalhada[] = [
     minutos: 23, entregador: 'Diego', levaram: ['Diego'], taxa: 8, remuneracao: 8, total: 58.9, pagamento: [{ meio: 'Cartão de débito', valor: 58.9 }], pagamentoCombinado: 'Cartão na entrega',
     historico: [{ em: em('2026-11-21', '21:02'), texto: 'Saiu com Diego' }, { em: em('2026-11-21', '21:25'), texto: 'Entregue' }],
   },
+];
+
+/** LOG-001: registros da demonstração, espalhados pelos últimos dias (mais de 50, para ver as páginas). */
+const PESSOAS_LOG = [
+  { id: 'valdeci', nome: 'Valdeci' },
+  { id: 'camila', nome: 'Camila' },
+  { id: 'rafael', nome: 'Rafael' },
+  { id: 'paulo', nome: 'Paulo' },
+];
+const MODELOS_LOG: Array<Omit<RegistroLog, 'id' | 'em' | 'autor'> & { autor: number }> = [
+  { autor: 1, autorizador: null, acao: 'pedido.criar', texto: 'lançou o pedido', alvo: '#1052', assunto: 'pedidos', motivo: null, mudancas: [], antes: null, depois: { canal: 'delivery', cliente: 'Luciana Moraes' } },
+  { autor: 0, autorizador: null, acao: 'produto.precos', texto: 'mudou os preços de', alvo: 'Calabresa', assunto: 'produtos', motivo: null, mudancas: [{ campo: 'preco_centavos', antes: 6490, depois: 6890 }], antes: { preco_centavos: 6490 }, depois: { preco_centavos: 6890 } },
+  { autor: 2, autorizador: null, acao: 'caixa.sangria', texto: 'fez uma sangria', alvo: null, assunto: 'caixa', motivo: null, mudancas: [], antes: null, depois: { valor: 50000, destino: 'Cofre' } },
+  { autor: 0, autorizador: null, acao: 'pedido.cancelar', texto: 'cancelou o pedido', alvo: '#1048', assunto: 'pedidos', motivo: 'Cliente desistiu', mudancas: [], antes: { etapa: 'preparo' }, depois: null },
+  { autor: 3, autorizador: 'Valdeci', acao: 'conta.desconto', texto: 'deu desconto na conta', alvo: 'mesa 7', assunto: 'pagamentos', motivo: 'Cliente de sempre', mudancas: [], antes: null, depois: { tipo: 'percentual', valor: 1000 } },
+  { autor: 1, autorizador: null, acao: 'cliente.alterar', texto: 'alterou o cadastro de', alvo: 'Luciana Moraes', assunto: 'clientes', motivo: null, mudancas: [{ campo: 'telefone', antes: '35998124470', depois: '35998124471' }], antes: { telefone: '35998124470' }, depois: { telefone: '35998124471' } },
+  { autor: 0, autorizador: null, acao: 'produto.disponibilidade', texto: 'ligou ou desligou no cardápio', alvo: 'Atum', assunto: 'produtos', motivo: null, mudancas: [{ campo: 'disponivel', antes: true, depois: false }], antes: { disponivel: true }, depois: { disponivel: false } },
+  { autor: 2, autorizador: null, acao: 'caixa.abrir', texto: 'abriu o caixa', alvo: null, assunto: 'caixa', motivo: null, mudancas: [], antes: null, depois: { fundo: 20000 } },
+];
+const agoraLog = Date.now();
+export const LOGS_DEMO: RegistroLog[] = Array.from({ length: 64 }, (_, i) => {
+  const m = MODELOS_LOG[i % MODELOS_LOG.length] as (typeof MODELOS_LOG)[number];
+  return { ...m, id: 1000 - i, em: new Date(agoraLog - i * 47 * 60_000).toISOString(), autor: PESSOAS_LOG[m.autor]?.nome ?? '' };
+});
+export const LOGS_PESSOAS = PESSOAS_LOG;
+export const LOGS_ASSUNTOS = [
+  { id: 'pedidos', nome: 'Pedidos e mesas' },
+  { id: 'caixa', nome: 'Caixa' },
+  { id: 'pagamentos', nome: 'Pagamentos e contas' },
+  { id: 'produtos', nome: 'Produtos e preços' },
+  { id: 'promocoes', nome: 'Promoções' },
+  { id: 'clientes', nome: 'Clientes' },
+  { id: 'entregas', nome: 'Entregas' },
+  { id: 'estoque', nome: 'Estoque e compras' },
+  { id: 'financeiro', nome: 'Financeiro' },
+  { id: 'equipe', nome: 'Equipe e acesso' },
+  { id: 'configuracoes', nome: 'Configurações' },
+  { id: 'entradas', nome: 'Entradas no sistema' },
 ];

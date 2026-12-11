@@ -270,6 +270,35 @@ test.describe('gestão', () => {
     await expect(entregas.locator(':scope > li')).toHaveCount(2);
   });
 
+  test('relatórios: logs com filtros e 50 por página (LOG-001)', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/relatorios');
+    await page.getByRole('button', { name: 'Logs', exact: true }).click();
+    await page.getByRole('button', { name: 'Mês passado' }).click();
+    await page.getByRole('button', { name: 'Este mês' }).click();
+    await page.getByRole('button', { name: 'Outras datas' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Últimos 7 dias' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Ver relatório' }).click();
+    const registros = page.getByRole('list', { name: 'Registros' });
+    await expect(registros.locator(':scope > li')).toHaveCount(50);
+    const paginas = page.getByRole('navigation', { name: 'Páginas dos logs' });
+    await expect(paginas).toContainText('Mostrando 1 a 50 de');
+    await paginas.getByRole('button', { name: 'Próxima' }).click();
+    await expect(paginas).toContainText('Página 2 de 2');
+    // Filtro por pessoa volta à primeira página.
+    await escolher(page, page.getByLabel('Quem fez'), 'Rafael');
+    await expect(paginas).toContainText('Página 1 de 1');
+    await expect(registros.locator(':scope > li').first()).toContainText('Rafael');
+    await escolher(page, page.getByLabel('Quem fez'), 'Todos');
+    await page.getByText(/Só com motivo ou autorização/).click();
+    await expect(registros.locator(':scope > li').first()).toContainText(/Cliente desistiu|autorizado por Valdeci/);
+    await page.getByText(/Só com motivo ou autorização/).click();
+    // Busca e o detalhe do que mudou.
+    await page.getByLabel('Buscar nos logs').fill('calabresa');
+    await expect(registros.locator(':scope > li').first()).toContainText('mudou os preços de Calabresa');
+    await registros.getByRole('button', { name: /mudou os preços de Calabresa/ }).first().click();
+    await expect(registros.getByRole('row', { name: /preço/ }).first()).toContainText('R$ 68,90');
+  });
+
   test('configurações: taxa de entrega inválida é recusada e o valor salvo continua ao voltar', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/configuracoes');
     // As seções ficam num menu lateral (botões), não em abas.

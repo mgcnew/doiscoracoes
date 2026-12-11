@@ -12,6 +12,8 @@ import { EscolherPeriodo } from './EscolherPeriodo';
 import { VendasDoPeriodo } from './VendasDoPeriodo';
 import { CaixaAberto } from './CaixaAberto';
 import { EntregasDoPeriodo } from './EntregasDoPeriodo';
+import { LogsDoPeriodo } from './LogsDoPeriodo';
+import { useUser } from '@/app/session';
 
 /** Relatórios (artboard desktop 1440). REL-007: tudo no período escolhido, com o detalhe de cada venda. */
 export function RelatoriosPage() {
@@ -30,7 +32,7 @@ export function RelatoriosPage() {
   return <Relatorio p={res.data} periodo={periodo} onPeriodo={setPeriodo} />;
 }
 
-type Aba = 'vendas' | 'caixa' | 'entregadores' | 'servico';
+type Aba = 'vendas' | 'caixa' | 'entregadores' | 'servico' | 'logs';
 /** Partes da aba Vendas, uma de cada vez (para não aparecer tudo junto). */
 type ParteVendas = 'resumo' | 'vendas' | 'produtos';
 const PARTES: Array<{ value: ParteVendas; label: string }> = [
@@ -44,11 +46,15 @@ const ABAS: Array<{ value: Aba; label: string }> = [
   { value: 'caixa', label: 'Caixa' },
   { value: 'entregadores', label: 'Entregadores' },
   { value: 'servico', label: 'Serviço e gorjeta' },
+  // LOG-001: só os proprietários veem.
+  { value: 'logs', label: 'Logs' },
 ];
 
 function Relatorio({ p, periodo, onPeriodo }: { p: ReportPeriod; periodo: PeriodoRel; onPeriodo: (p: PeriodoRel) => void }) {
   const [aba, setAba] = useState<Aba>('vendas');
   const [parte, setParte] = useState<ParteVendas>('resumo');
+  const dono = useUser().profile === 'proprietario';
+  const abas = ABAS.filter((a) => a.value !== 'logs' || dono);
   const recebido = p.recebido ?? p.fat - p.aberto;
   const max = Math.max(...p.rows.map((r) => r[3]));
   const alm = totalAlmoco(p);
@@ -88,9 +94,9 @@ function Relatorio({ p, periodo, onPeriodo }: { p: ReportPeriod; periodo: Period
       {p.extras && (
         <div className="print:hidden">
           <div className="max-md:hidden">
-            <Segmented label="Relatório" value={aba} onChange={setAba} options={ABAS} />
+            <Segmented label="Relatório" value={aba} onChange={setAba} options={abas} />
           </div>
-          <SelectField label="Relatório" value={aba} onChange={(e) => setAba(e.target.value as Aba)} options={ABAS.map((a) => ({ value: a.value, label: String(a.label) }))} wrapperClassName="md:hidden" />
+          <SelectField label="Relatório" value={aba} onChange={(e) => setAba(e.target.value as Aba)} options={abas.map((a) => ({ value: a.value, label: String(a.label) }))} wrapperClassName="md:hidden" />
         </div>
       )}
       {aba === 'vendas' && (
@@ -101,7 +107,9 @@ function Relatorio({ p, periodo, onPeriodo }: { p: ReportPeriod; periodo: Period
           <SelectField label="Ver" value={parte} onChange={(e) => setParte(e.target.value as ParteVendas)} options={PARTES} wrapperClassName="md:hidden" />
         </div>
       )}
-      {aba !== 'vendas' && p.extras ? (
+      {aba === 'logs' && dono ? (
+        <LogsDoPeriodo key={`${periodo.de}-${periodo.ate}`} periodo={periodo} />
+      ) : aba !== 'vendas' && aba !== 'logs' && p.extras ? (
         <Extras aba={aba} x={p.extras} periodo={periodo} />
       ) : parte === 'vendas' ? (
         <VendasDoPeriodo periodo={periodo} mostrar="vendas" />
@@ -243,7 +251,7 @@ const th = 'border-b border-line-2 px-2 py-2.5 text-13 font-semibold text-meta';
 const td = 'border-b border-line-3 px-2 py-2.5';
 
 /** REL-005: caixa por turno, entregadores e serviço e gorjeta, no mesmo período. */
-function Extras({ aba, x, periodo }: { aba: Exclude<Aba, 'vendas'>; x: RelatoriosExtras; periodo: PeriodoRel }) {
+function Extras({ aba, x, periodo }: { aba: Exclude<Aba, 'vendas' | 'logs'>; x: RelatoriosExtras; periodo: PeriodoRel }) {
   // REL-007 (e): o caixa aberto, com cada lançamento e a impressão.
   const [caixaAberto, setCaixaAberto] = useState<string | null>(null);
   // REL-007 (f): tocar no entregador filtra as entregas dele.
