@@ -1,4 +1,6 @@
-import { Button, Icon, Segmented, Switch, useToast } from '@/components/ui';
+import { useState } from 'react';
+import { Banner, Button, Icon, Modal, Segmented, Switch, TextField, useToast } from '@/components/ui';
+import { services } from '@/services';
 import { mudarAparelho, usePreferenciasDoAparelho, type Bobina, type ComoImprimir } from '@/lib/aparelho';
 import { cx } from '@/lib/cx';
 import { useUser } from '@/app/session';
@@ -33,12 +35,14 @@ async function imprimirTeste() {
 /**
  * INT-005: largura da bobina e modo PDV deste aparelho. Vale para qualquer pessoa que entrar aqui;
  * no menu da pessoa (todos abrem) e em Configurações → Este aparelho. A bobina, qualquer um muda;
- * o modo PDV, só os proprietários (INT-005 d), para o PDV da loja não virar caixa.
+ * o modo PDV, qualquer um com o código de um proprietário (INT-005 d), para não mudar sem querer.
  */
 export function EsteAparelho({ noMenu = false }: { noMenu?: boolean }) {
   const toast = useToast();
   const p = usePreferenciasDoAparelho();
-  const proprietario = useUser().profile === 'proprietario';
+  const user = useUser();
+  // INT-005 (d): o modo PDV muda com a autorização de um proprietário (nome e código).
+  const [autorizando, setAutorizando] = useState<boolean | null>(null);
 
   const bobina = (b: Bobina) => {
     if (b === p.bobina) return;
@@ -50,9 +54,10 @@ export function EsteAparelho({ noMenu = false }: { noMenu?: boolean }) {
     mudarAparelho({ impressao: c });
     toast.show({ message: c === 'rawbt' ? 'Este aparelho passa a imprimir direto pelo RawBT.' : 'Este aparelho passa a imprimir pelo navegador.' });
   };
-  const modo = (ligado: boolean) => {
+  const autorizado = (ligado: boolean, por: string) => {
     mudarAparelho({ modoPdv: ligado });
-    toast.show({ message: ligado ? 'Modo PDV ligado neste aparelho.' : 'Modo normal neste aparelho.' });
+    setAutorizando(null);
+    toast.show({ message: `${ligado ? 'Modo PDV ligado' : 'Modo normal'} neste aparelho, autorizado por ${por}.` });
   };
 
   return (
@@ -94,10 +99,88 @@ export function EsteAparelho({ noMenu = false }: { noMenu?: boolean }) {
           <span className="text-13 text-support">
             PDV da loja, com tela de toque: só pedidos, mesas e o despacho das entregas, com botões e letras maiores. Receber e o caixa ficam no computador do caixa.
           </span>
-          {!proprietario && <span className="text-13 text-meta">Só os proprietários ligam ou desligam.</span>}
+          <span className="text-13 text-meta">Para ligar ou desligar, um proprietário digita o código.</span>
         </span>
-        <Switch checked={p.modoPdv} onChange={modo} label="Modo PDV" disabled={!proprietario} />
+        <Switch checked={p.modoPdv} onChange={(ligar) => setAutorizando(ligar)} label="Modo PDV" />
       </div>
+      {autorizando !== null && (
+        <AutorizarModoPdv
+          ligar={autorizando}
+          nomeInicial={user.profile === 'proprietario' ? user.name : ''}
+          onClose={() => setAutorizando(null)}
+          onAutorizado={(por) => autorizado(autorizando, por)}
+        />
+      )}
     </section>
+  );
+}
+
+/** INT-005 (d): o proprietário digita o nome e o código aqui mesmo; quem está no aparelho continua. */
+function AutorizarModoPdv({ ligar, nomeInicial, onClose, onAutorizado }: { ligar: boolean; nomeInicial: string; onClose: () => void; onAutorizado: (por: string) => void }) {
+  const [nome, setNome] = useState(nomeInicial);
+  const [pin, setPin] = useState('');
+  const [erro, setErro] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const pronto = nome.trim().length > 0 && /^\d{4}$/.test(pin);
+
+  const confirmar = async () => {
+    if (!pronto || ocupado) return;
+    setOcupado(true);
+    setErro('');
+    try {
+      const r = await services.auth.autorizarModoPdv(nome.trim(), pin, ligar);
+      onAutorizado(r.autorizadoPor);
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível autorizar. Tente de novo.');
+      setPin('');
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={ligar ? 'Ligar o modo PDV' : 'Desligar o modo PDV'}
+      subtitle="Autorização de um proprietário"
+      width={400}
+      footer={
+        <>
+          <Button onClick={onClose}>Voltar</Button>
+          <Button variant="primary" disabled={!pronto} loading={ocupado} onClick={() => void confirmar()}>
+            Autorizar
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void confirmar();
+        }}
+      >
+        <p className="m-0 text-14 text-body">
+          {ligar
+            ? 'Neste aparelho ficam só os pedidos, as mesas e o despacho das entregas, para quem entrar nele.'
+            : 'Este aparelho volta a mostrar tudo o que cada pessoa pode ver.'}{' '}
+          Quem está usando o aparelho continua o mesmo.
+        </p>
+        <TextField label="Nome do proprietário" value={nome} autoComplete="off" autoFocus={!nomeInicial} onChange={(e) => setNome(e.target.value)} />
+        <TextField
+          label="Código do proprietário"
+          type="password"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={4}
+          autoFocus={!!nomeInicial}
+          value={pin}
+          onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+        />
+        {erro && <Banner tone="danger" title="Não autorizado">{erro}</Banner>}
+        <button type="submit" hidden aria-hidden tabIndex={-1} />
+      </form>
+    </Modal>
   );
 }

@@ -75,33 +75,9 @@ export async function entrar(
   if (!z.uuid().safeParse(pessoaId).success || !formatoPin.test(pin)) throw codigoErrado();
 
   const resultado = await db.transaction().execute(async (trx) => {
-    const p = await trx
-      .selectFrom('pessoa')
-      .select(['id', 'ativo', 'pin_hash', 'pin_provisorio', 'tentativas_falhas', 'bloqueado_ate'])
-      .where('id', '=', pessoaId)
-      .forUpdate()
-      .executeTakeFirst();
-    // Pessoa inexistente, desativada ou sem PIN: a mesma resposta de código errado.
-    if (!p || !p.ativo || !p.pin_hash) return { erro: codigoErrado() };
-    if (p.bloqueado_ate && p.bloqueado_ate > agora) return { erro: bloqueada(p.bloqueado_ate) };
-
-    if (!(await conferirPin(pin, p.pin_hash))) {
-      const falhas = p.tentativas_falhas + 1;
-      const bloquear = falhas >= params.tentativas;
-      const ate = new Date(agora.getTime() + params.bloqueioMinutos * 60_000);
-      await trx
-        .updateTable('pessoa')
-        .set({ tentativas_falhas: bloquear ? 0 : falhas, bloqueado_ate: bloquear ? ate : null })
-        .where('id', '=', p.id)
-        .execute();
-      if (bloquear) {
-        await registrarAuditoria(trx, { acao: 'acesso.bloquear', entidade: 'pessoa', entidade_id: p.id, motivo: `${falhas} códigos errados` });
-        return { erro: bloqueada(ate) };
-      }
-      return { erro: codigoErrado() };
-    }
-
-    await trx.updateTable('pessoa').set({ tentativas_falhas: 0, bloqueado_ate: null }).where('id', '=', p.id).execute();
+    const conferido = await conferirCodigo(trx, params, pessoaId, pin, agora);
+    if (!conferido.ok) return { erro: conferido.erro };
+    const p = conferido.pessoa;
     const token = randomBytes(32).toString('base64url');
     const expiraEm = new Date(agora.getTime() + params.sessaoHoras * 3_600_000);
     const { id } = await trx
@@ -114,6 +90,68 @@ export async function entrar(
   });
 
   // O erro sai depois do commit, para a contagem de tentativas ficar gravada.
+  if ('erro' in resultado) throw resultado.erro;
+  return resultado;
+}
+
+/**
+ * Confere o código de uma pessoa dentro de uma transação: erros seguidos contam e bloqueiam como
+ * na entrada; acertar zera a contagem. Serve à entrada e às autorizações (INT-005 d).
+ */
+async function conferirCodigo(trx: Kysely<Database>, params: ParametrosAcesso, pessoaId: string, pin: string, agora: Date) {
+  const p = await trx
+    .selectFrom('pessoa')
+    .select(['id', 'nome', 'perfil', 'ativo', 'pin_hash', 'pin_provisorio', 'tentativas_falhas', 'bloqueado_ate'])
+    .where('id', '=', pessoaId)
+    .forUpdate()
+    .executeTakeFirst();
+  // Pessoa inexistente, desativada ou sem PIN: a mesma resposta de código errado.
+  if (!p || !p.ativo || !p.pin_hash) return { ok: false as const, erro: codigoErrado() };
+  if (p.bloqueado_ate && p.bloqueado_ate > agora) return { ok: false as const, erro: bloqueada(p.bloqueado_ate) };
+
+  if (!(await conferirPin(pin, p.pin_hash))) {
+    const falhas = p.tentativas_falhas + 1;
+    const bloquear = falhas >= params.tentativas;
+    const ate = new Date(agora.getTime() + params.bloqueioMinutos * 60_000);
+    await trx
+      .updateTable('pessoa')
+      .set({ tentativas_falhas: bloquear ? 0 : falhas, bloqueado_ate: bloquear ? ate : null })
+      .where('id', '=', p.id)
+      .execute();
+    if (bloquear) {
+      await registrarAuditoria(trx, { acao: 'acesso.bloquear', entidade: 'pessoa', entidade_id: p.id, motivo: `${falhas} códigos errados` });
+      return { ok: false as const, erro: bloqueada(ate) };
+    }
+    return { ok: false as const, erro: codigoErrado() };
+  }
+
+  await trx.updateTable('pessoa').set({ tentativas_falhas: 0, bloqueado_ate: null }).where('id', '=', p.id).execute();
+  return { ok: true as const, pessoa: p };
+}
+
+/**
+ * INT-005 (d): um proprietário autoriza, com o próprio nome e código, ligar ou desligar o modo PDV
+ * do aparelho em que outra pessoa está. Não troca quem está no aparelho nem abre sessão; os erros
+ * contam nas tentativas do proprietário, como na entrada. Fica nos logs: quem mudou e quem autorizou.
+ */
+export async function autorizarModoPdv(db: Db, params: ParametrosAcesso, ator: Ator, d: { nome: string; pin: string; ligar: boolean }, agora = new Date()): Promise<{ autorizadoPor: string }> {
+  const pessoaId = (await pessoaPeloNome(db, d.nome)) ?? '';
+  if (!z.uuid().safeParse(pessoaId).success || !formatoPin.test(d.pin)) throw codigoErrado();
+  const resultado = await db.transaction().execute(async (trx) => {
+    const conferido = await conferirCodigo(trx, params, pessoaId, d.pin, agora);
+    if (!conferido.ok) return { erro: conferido.erro };
+    const p = conferido.pessoa;
+    if (p.perfil !== 'proprietario') return { erro: new ErroDeRegra('so_proprietario', 'Só um proprietário autoriza o modo PDV', 403) };
+    await registrarAuditoria(trx, {
+      autor_id: ator.id,
+      autorizador_id: p.id,
+      acao: d.ligar ? 'aparelho.modo_pdv_ligado' : 'aparelho.modo_pdv_desligado',
+      entidade: 'aparelho',
+      entidade_id: 'modo_pdv',
+      depois: { modoPdv: d.ligar },
+    });
+    return { autorizadoPor: p.nome };
+  });
   if ('erro' in resultado) throw resultado.erro;
   return resultado;
 }

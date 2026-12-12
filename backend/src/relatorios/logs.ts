@@ -26,7 +26,7 @@ export const ASSUNTOS = {
   estoque: { nome: 'Estoque e compras', prefixos: ['estoque.', 'compra.', 'fornecedor.'] },
   financeiro: { nome: 'Financeiro', prefixos: ['conta_financeira.', 'conta_pagar.', 'conta_receber.', 'maquininha.', 'repasse_funcionario.'] },
   equipe: { nome: 'Equipe e acesso', prefixos: ['pessoa.', 'funcionario.', 'salario.', 'adiantamento.', 'documento.', 'acesso.bloquear', 'acesso.redefinir_pin', 'acesso.trocar_pin'] },
-  configuracoes: { nome: 'Configurações', prefixos: ['parametro.', 'rede.', 'backup.'] },
+  configuracoes: { nome: 'Configurações', prefixos: ['parametro.', 'rede.', 'backup.', 'aparelho.'] },
   entradas: { nome: 'Entradas no sistema', prefixos: ['acesso.entrar'] },
 } as const;
 export type Assunto = keyof typeof ASSUNTOS;
@@ -38,6 +38,8 @@ const ACOES: Record<string, string> = {
   'acesso.redefinir_pin': 'redefiniu o código de acesso de',
   'acesso.trocar_pin': 'trocou o próprio código de acesso',
   'adiantamento.criar': 'deu um adiantamento a',
+  'aparelho.modo_pdv_ligado': 'ligou o modo PDV num aparelho',
+  'aparelho.modo_pdv_desligado': 'desligou o modo PDV num aparelho',
   'adiantamento.acertar': 'acertou o adiantamento de',
   'backup.baixar': 'baixou o backup',
   'backup.restaurar': 'preparou a restauração do backup',

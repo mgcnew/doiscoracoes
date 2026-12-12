@@ -104,6 +104,14 @@ export const httpAuth: AuthService = {
       return null;
     }
   },
+  async autorizarModoPdv(nome, pin, ligar) {
+    try {
+      return await api<{ autorizadoPor: string }>('POST', '/aparelho/modo-pdv', { nome, pin, ligar });
+    } catch (e) {
+      if (e instanceof ApiError && e.codigo === 'codigo_errado') throw new Error(NOME_OU_CODIGO, { cause: e });
+      throw new Error(e instanceof ApiError ? e.message : semConexao(e), { cause: e });
+    }
+  },
   async startSession() {
     if (pendente) tokenStore.set(pendente);
     pendente = null;

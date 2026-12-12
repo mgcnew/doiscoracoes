@@ -19,6 +19,13 @@ export const mockAuth: AuthService = {
     if (!user || pin.length !== 4 || pin === '0000') return { ok: false, reason: 'codigo_errado', message: 'Nome ou código incorreto. Confira e tente de novo.' };
     return { ok: true, user, mustChangePin: false };
   },
+  // Protótipo: qualquer código de proprietário entra, exceto 0000.
+  async autorizarModoPdv(nome, pin) {
+    const p = STAFF.find((s) => chaveDeBusca(s.name) === chaveDeBusca(nome));
+    if (!p || pin.length !== 4 || pin === '0000') throw new Error('Nome ou código incorreto. Confira e tente de novo.');
+    if (p.profile !== 'proprietario') throw new Error('Só um proprietário autoriza o modo PDV');
+    return { autorizadoPor: p.name };
+  },
   async changePin() {
     return { ok: true };
   },

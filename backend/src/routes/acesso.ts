@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { buscarPessoa, carregarAtor } from '../acesso/pessoas.ts';
 import { pode } from '../acesso/permissoes.ts';
 import { definirExigencia, foraDaRede, foraDoRestaurante, registrarAparelho, revogarAparelho, situacaoDaRede } from '../acesso/rede.ts';
-import { entrar, pessoaPeloNome, pessoasParaEntrar, sair, trocarPin, type ParametrosAcesso } from '../acesso/sessao.ts';
+import { autorizarModoPdv, entrar, pessoaPeloNome, pessoasParaEntrar, sair, trocarPin, type ParametrosAcesso } from '../acesso/sessao.ts';
 import type { Db } from '../db/index.ts';
 import { exigirSessao, sessaoDe } from './autenticacao.ts';
 
@@ -49,6 +49,12 @@ export function rotasAcesso(app: FastifyInstance, db: Db, params: ParametrosAces
 
   // EST-10: aparelhos do restaurante e a regra da rede, só para os proprietários.
   const auth = { preHandler: exigirSessao(db) };
+
+  // INT-005 (d): quem está no aparelho liga ou desliga o modo PDV com o código de um proprietário.
+  app.post('/aparelho/modo-pdv', auth, async (request) => {
+    const d = z.object({ nome: z.string().max(80), pin: z.string(), ligar: z.boolean() }).parse(request.body);
+    return autorizarModoPdv(db, params, sessaoDe(request).ator, d);
+  });
   const ator = (request: Parameters<typeof sessaoDe>[0]) => sessaoDe(request).ator;
   app.get('/configuracoes/rede', auth, async (request) => situacaoDaRede(db, ator(request), request.ip));
   app.put('/configuracoes/rede', auth, async (request, reply) => {

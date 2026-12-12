@@ -211,3 +211,28 @@ describe('equipe pela API', () => {
     expect(res.json().erro.codigo).toBe('ultima_conta_acesso_total');
   });
 });
+
+describe('modo PDV com o código de um proprietário (INT-005 d)', () => {
+  it('a atendente liga com o código do Valdeci; código de outra pessoa ou errado não vale; fica nos logs', async () => {
+    const tokenV = await entrarDeVez(valdeciId, pinValdeci, '2580');
+    const { pessoa, pinInicial } = (await post('/pessoas', { nome: 'Camila', cargo: 'Atendente', perfil: 'atendente' }, tokenV)).json();
+    const tokenC = await entrarDeVez(pessoa.id, pinInicial, '3691');
+
+    // A própria Camila não é proprietária: o código dela não autoriza.
+    const dela = await post('/aparelho/modo-pdv', { nome: 'Camila', pin: '3691', ligar: true }, tokenC);
+    expect(dela.json().erro.codigo).toBe('so_proprietario');
+    // Código errado do Valdeci: recusado e contado nas tentativas dele.
+    expect((await post('/aparelho/modo-pdv', { nome: 'valdeci', pin: '1111', ligar: true }, tokenC)).json().erro.codigo).toBe('codigo_errado');
+    expect((await db.selectFrom('pessoa').select('tentativas_falhas').where('id', '=', valdeciId).executeTakeFirstOrThrow()).tentativas_falhas).toBe(1);
+
+    const ok = await post('/aparelho/modo-pdv', { nome: 'valdeci', pin: '2580', ligar: true }, tokenC);
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toEqual({ autorizadoPor: 'Valdeci' });
+    const log = await db.selectFrom('auditoria').selectAll().where('acao', '=', 'aparelho.modo_pdv_ligado').executeTakeFirstOrThrow();
+    expect(log).toMatchObject({ autor_id: pessoa.id, autorizador_id: valdeciId });
+    // Quem está no aparelho continua sendo a Camila; o Valdeci não ganhou sessão nova.
+    expect((await get('/acesso/eu', tokenC)).json().pessoa.id).toBe(pessoa.id);
+    // Sem sessão no aparelho, não dá.
+    expect((await post('/aparelho/modo-pdv', { nome: 'valdeci', pin: '2580', ligar: false })).statusCode).toBe(401);
+  });
+});

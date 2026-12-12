@@ -26,4 +26,9 @@ export interface AuthService {
   restoreSession(): Promise<StaffUser | null>;
   startSession(user: StaffUser): Promise<void>;
   endSession(): Promise<void>;
+  /**
+   * INT-005 (d): um proprietário autoriza, com nome e código, ligar ou desligar o modo PDV deste
+   * aparelho, sem trocar quem está nele. Erro chega como Error com a mensagem para a tela.
+   */
+  autorizarModoPdv(nome: string, pin: string, ligar: boolean): Promise<{ autorizadoPor: string }>;
 }
