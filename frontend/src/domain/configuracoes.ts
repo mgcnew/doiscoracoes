@@ -44,8 +44,8 @@ export interface Configuracoes {
  * Seções da tela e quem altera cada uma (D-06, CFG-001): as sensíveis só os proprietários;
  * as do dia a dia também quem tem "Alterar configurações do dia a dia".
  */
-export type SecaoId = 'restaurante' | 'horarios' | 'entrega' | 'servico' | 'cardapio' | 'salao' | 'caixa' | 'pagamento' | 'estoque' | 'usuarios' | 'impressao' | 'acesso' | 'backup';
-export type QuemAltera = 'proprietarios' | 'dia_a_dia' | 'ninguem';
+export type SecaoId = 'restaurante' | 'horarios' | 'entrega' | 'servico' | 'cardapio' | 'salao' | 'caixa' | 'pagamento' | 'estoque' | 'usuarios' | 'impressao' | 'aparelho' | 'acesso' | 'backup';
+export type QuemAltera = 'proprietarios' | 'dia_a_dia' | 'aparelho' | 'ninguem';
 
 export interface Secao {
   id: SecaoId;
@@ -88,7 +88,11 @@ export const GRUPOS_SECOES: Array<{ nome: string; secoes: Secao[] }> = [
   },
   {
     nome: 'Equipamentos',
-    secoes: [{ id: 'impressao', titulo: 'Impressão', resumo: 'Como as comandas e o cupom saem na Celark do caixa.', quem: 'ninguem' }],
+    secoes: [
+      { id: 'impressao', titulo: 'Impressão', resumo: 'Como as comandas e o cupom saem na Celark do caixa.', quem: 'ninguem' },
+      // INT-005: guardado no aparelho, não no servidor; também no menu da pessoa.
+      { id: 'aparelho', titulo: 'Este aparelho', resumo: 'Bobina de 80 ou 58 mm e modo PDV para tela de toque.', quem: 'aparelho' },
+    ],
   },
   {
     nome: 'Dados',
@@ -107,11 +111,13 @@ export function secaoPorId(id: SecaoId): Secao {
 export const QUEM_ALTERA: Record<QuemAltera, string> = {
   proprietarios: 'Só os proprietários alteram',
   dia_a_dia: 'Proprietários e quem tem "Alterar configurações do dia a dia"',
+  aparelho: 'Vale só para este aparelho, para quem entrar nele',
   ninguem: 'Só consulta',
 };
 
 export function podeAlterar(secao: Secao, quem: { proprietario: boolean; diaADia: boolean }): boolean {
   if (secao.quem === 'ninguem') return false;
+  if (secao.quem === 'aparelho') return true;
   return quem.proprietario || (secao.quem === 'dia_a_dia' && quem.diaADia);
 }
 

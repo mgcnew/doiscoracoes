@@ -12,6 +12,7 @@ import { AlertsDialog } from "./AlertsDialog";
 import { Atalhos } from "./Atalhos";
 import { AvisosDasMesas } from "./AvisosDasMesas";
 import { NotificacoesDoAparelho } from "./NotificacoesDoAparelho";
+import { EsteAparelho } from "./EsteAparelho";
 import { SonsDosAvisos } from "./SonsDosAvisos";
 import { useMenuRecolhido } from "./useMenuRecolhido";
 import { useScrollFades } from "@/hooks/useScrollFades";
@@ -514,6 +515,7 @@ export function AppShell() {
           </p>
         )}
         <NotificacoesDoAparelho />
+        <EsteAparelho noMenu />
         {(tem(user, 'ped_criar') || tem(user, 'cx_proprio')) && <SonsDosAvisos />}
         <button
           type="button"

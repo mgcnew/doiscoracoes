@@ -34,6 +34,7 @@ import { QrDasMesas } from './QrDasMesas';
 import { MesaDesenho } from '../mesas/MesaDesenho';
 import { FORMATO_PADRAO, type FormatoMesa } from '@/domain/pedidos';
 import { imprimirCartoesQr } from '@/lib/imprimirQr';
+import { EsteAparelho } from '@/components/layout/EsteAparelho';
 
 const EDITAVEIS: readonly SecaoId[] = ['restaurante', 'horarios', 'entrega', 'servico', 'cardapio', 'salao', 'caixa', 'pagamento', 'estoque'];
 const ehEditavel = (s: SecaoId): s is SecaoEditavel => EDITAVEIS.includes(s);
@@ -753,9 +754,12 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
               Abrir a tela da impressora
             </Link>
           </div>
-          <p className="m-0 text-13 text-meta">A impressão é feita pelo navegador do computador ligado à Celark, que deve ficar com a tela da impressora aberta.</p>
+          <p className="m-0 text-13 text-meta">A impressão é feita pelo navegador do computador ligado à Celark, que deve ficar com a tela da impressora aberta. Num aparelho com bobina de 58 mm, como o PDV, escolha a largura em Este aparelho.</p>
         </>
       );
+
+    case 'aparelho':
+      return <EsteAparelho />;
 
     case 'usuarios':
       return <p className="m-0 text-14 text-body">Cadastrar pessoas, mudar perfil e permissões e redefinir códigos de acesso ficam com os proprietários.</p>;

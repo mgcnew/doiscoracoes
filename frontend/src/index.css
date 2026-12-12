@@ -477,3 +477,35 @@
     min-height: 44px;
   }
 }
+
+/*
+ * INT-005: modo PDV, escolhido em cada aparelho (tela de toque de tablet, como o Elgin).
+ * Textos dois pontos maiores e o espaçamento 10% maior: as alturas de toque passam de 44 para
+ * 48 px e os botões de 48 para 53 px. Sem seleção de texto ao segurar o dedo e sem a espera
+ * do toque duplo.
+ */
+html[data-modo='pdv'] {
+  --spacing: 0.275rem;
+  --text-11: 13px;
+  --text-12: 14px;
+  --text-13: 15px;
+  --text-14: 16px;
+  --text-15: 17px;
+  --text-16: 18px;
+  --text-17: 19px;
+  --text-18: 20px;
+  --text-20: 22px;
+  --text-22: 24px;
+  --text-24: 26px;
+  touch-action: manipulation;
+}
+html[data-modo='pdv'] body {
+  font-size: 17px;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+html[data-modo='pdv'] :where(input, textarea, [contenteditable='true']) {
+  -webkit-user-select: text;
+  user-select: text;
+}

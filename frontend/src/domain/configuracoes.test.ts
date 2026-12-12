@@ -60,3 +60,10 @@ describe('rascunho das configurações', () => {
     expect(converter('salao', r)).toMatchObject({ ok: true, valor: { atrasoCozinha: 15 } });
   });
 });
+
+describe('Este aparelho (INT-005)', () => {
+  it('qualquer pessoa que abre a seção pode mudar', () => {
+    const s = secaoPorId('aparelho');
+    expect(podeAlterar(s, { proprietario: false, diaADia: false })).toBe(true);
+  });
+});

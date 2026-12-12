@@ -1,6 +1,8 @@
+import { preferenciasDoAparelho } from './aparelho';
+
 /**
  * Imprime um trecho de HTML pelo navegador na bobina de 80 mm da Celark CE-01509R (203 dpi, área
- * de impressão de 72 mm). Usa a impressora padrão do computador; com o Chrome aberto com
+ * de impressão de 72 mm) ou, se o aparelho foi marcado assim, na de 58 mm (INT-005). Usa a impressora padrão do computador; com o Chrome aberto com
  * `--kiosk-printing`, imprime sem abrir a janela de impressão (INT-003).
  *
  * Boas práticas da térmica (INT-004 g): letra sem serifa e encorpada (a fina sai clara), tudo em
@@ -34,6 +36,22 @@ const ESTILO = `
   hr.dupla { border-top: 3px double #000; }
 `;
 
+/**
+ * INT-005: bobina de 58 mm (a impressora embutida do PDV Elgin), com área de impressão de 48 mm.
+ * Letra um pouco menor para caber o valor na mesma linha do item; continua encorpada.
+ */
+const BOBINA_58 = `
+  @page { size: 58mm auto; }
+  body { width: 58mm; padding: 2mm 5mm 12mm; font-size: 12px; }
+  h1 { font-size: 16px; }
+  h2 { font-size: 13px; }
+  .pequeno { font-size: 11px; }
+  .grande { font-size: 14px; }
+  .total { font-size: 15px; }
+  .recuo { padding-left: 3mm; }
+  .qr svg { width: 26mm; height: 26mm; }
+`;
+
 /** REL-007 (e): a mesma impressão em folha A4 (ou PDF), para guardar na pasta. */
 const FOLHA = `
   @page { size: A4; margin: 15mm; }
@@ -56,7 +74,7 @@ export function imprimirHtml(corpo: string, titulo = 'Impressão', formato: 'bob
       return;
     }
     doc.open();
-    doc.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${escapar(titulo)}</title><style>${ESTILO}${formato === 'folha' ? FOLHA : ''}</style></head><body>${corpo}</body></html>`);
+    doc.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${escapar(titulo)}</title><style>${ESTILO}${formato === 'folha' ? FOLHA : preferenciasDoAparelho().bobina === '58' ? BOBINA_58 : ''}</style></head><body>${corpo}</body></html>`);
     doc.close();
     const fim = () => {
       iframe.remove();

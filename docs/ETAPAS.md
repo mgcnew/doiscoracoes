@@ -90,6 +90,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 10/12/2026 | 13 | Tela de entrada dividida e leve (apresentação com a ilustração do balcão e o caminho do pedido animado); limpar e lembrar mais tarde nos avisos do sino, por pessoa (AVI-002) |
 | 10/12/2026 | 13 | Som diferente para pedido novo, conta, chamado do garçom e pizza pronta; vibração por tipo no celular bloqueado; "Sons dos avisos" no menu da pessoa (AVI-003) |
 | 10/12/2026 | 13 | Pedidos por tamanho de tela: computador com o quadro de quatro colunas (rolagem por coluna); tela média (768 a 1023 px) sempre na tabela; tabela sem rolagem lateral, levando Pagamento, Itens, Etapa e Tempo para baixo de outra coluna quando falta espaço; celular com uma faixa por etapa e os pedidos deslizando para o lado (decisões do proprietário) |
+| 12/12/2026 | 13 | PDV Elgin (INT-005): cada aparelho escolhe a bobina, 80 mm (padrão, a Celark) ou 58 mm (a impressora embutida do PDV), e o modo PDV para tela de toque, com letras e botões maiores; as duas escolhas ficam gravadas no aparelho, para quem entrar nele, no menu da pessoa ("Este aparelho") e em Configurações → Este aparelho, com impressão de teste |
 
 ## Pendências deixadas pelas etapas
 
