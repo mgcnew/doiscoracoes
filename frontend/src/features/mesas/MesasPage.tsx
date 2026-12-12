@@ -48,11 +48,11 @@ function MesasPageConteudo() {
   return <MapaMesas mesas={res.data} />;
 }
 
-/** MES-003: "há 42 min", "há 1h05". */
+/** MES-003: "42 min", "1h05" (há quanto tempo a mesa abriu). */
 function tempoAberta(iso: string | null | undefined, agora: number): string | null {
   if (!iso) return null;
   const min = Math.max(0, Math.floor((agora - Date.parse(iso)) / 60_000));
-  return min < 60 ? `há ${min} min` : `há ${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`;
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`;
 }
 
 /** O relógio do mapa, de minuto em minuto, para o tempo das mesas andar sozinho. */
@@ -80,10 +80,10 @@ function MapaMesas({ mesas }: { mesas: Mesa[] }) {
         </span>
         <h1 className="m-0 font-display text-26 font-semibold">Mesas</h1>
       </header>
-      <div className="flex flex-wrap gap-x-3.5 gap-y-2 text-13 text-body">
-        <Legend cls="border-field bg-surface" label="Livre" />
-        <Legend cls="border-[#9DB8E0] bg-info-bg" label="Ocupada, com o tempo e o total" />
-        <Legend cls="border-[#E0B66A] bg-warn-bg" label="Pediu a conta" />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-13 text-body">
+        <Legend cor="bg-[#D9D2CF]" label="Livre" />
+        <Legend cor="bg-info" label="Ocupada" />
+        <Legend cor="bg-[#D49A2A]" label="Pediu a conta" />
         <span className="flex items-center gap-1.5">
           <Selo tipo="pronto" />
           para servir
@@ -93,7 +93,8 @@ function MapaMesas({ mesas }: { mesas: Mesa[] }) {
           pelo QR da mesa
         </span>
       </div>
-      <div className="grid grid-cols-2 gap-3 min-[420px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5">
+      {/* Modelo C (12/12/2026): as mesas direto no salão, sem cartão, como uma planta compacta. */}
+      <div className="grid grid-cols-3 gap-x-2 gap-y-3 min-[560px]:grid-cols-4 lg:grid-cols-6">
         {mesas.map((m) => {
           // Com a API, a mesa está ocupada enquanto a comanda tiver pedidos, servidos ou não (D-10).
           const daComanda = services.auth.demo ? [] : pedidosDaMesa(orders, m.n);
@@ -106,35 +107,41 @@ function MapaMesas({ mesas }: { mesas: Mesa[] }) {
           const comServico = m.totalComServico ?? total;
           // UX-34: pedido pronto na cozinha esperando o garçom levar.
           const prontos = services.auth.demo ? (m.prontos ?? 0) : daComanda.filter((o) => o.stage === 'pronto').length;
-          const info = estado === 'livre' ? 'Livre' : estado === 'conta' ? `Conta ${brl(comServico ?? 0)}` : brl(total ?? 0);
+          // Na mesa ocupada, o total; com a conta pedida, o que a conta cobra (com o serviço, MES-002 b).
+          const valor = estado === 'conta' ? (comServico ?? 0) : (total ?? 0);
           const tempo = estado === 'livre' ? null : tempoAberta(m.abertaEm, agora);
           return (
             <button
               key={m.n}
               type="button"
-              aria-label={`Mesa ${m.n}, ${estado === 'livre' ? 'livre' : estado === 'conta' ? 'pediu a conta, ' + brl(comServico ?? 0) : 'ocupada, ' + brl(total ?? 0)}${tempo ? `, aberta ${tempo}` : ''}${prontos ? ', pronto para servir' : ''}${m.garcom ? ', chamou o garçom' : ''}`}
+              aria-label={`Mesa ${m.n}, ${estado === 'livre' ? 'livre' : estado === 'conta' ? 'pediu a conta, ' + brl(valor) : 'ocupada, ' + brl(valor)}${tempo ? `, aberta há ${tempo}` : ''}${prontos ? ', pronto para servir' : ''}${m.garcom ? ', chamou o garçom' : ''}`}
               onClick={() => {
                 if (order) navigate(`/mesas/${m.n}`);
                 else if (estado === 'livre') navigate(`/pedidos/novo?mesa=${m.n}`);
                 else toast.show({ message: `Mesa ${m.n}: o design não detalha os itens desta mesa.`, actionLabel: 'Ok' });
               }}
-              className={cx(
-                'relative flex flex-col items-center gap-1 rounded-16 border bg-surface px-2 pt-4 pb-2.5 hover:bg-hover',
-                estado === 'livre' ? 'border-line text-body' : estado === 'conta' ? 'border-[#E0B66A] text-warn-ink' : 'border-[#9DB8E0] text-info-ink',
-              )}
+              className="relative flex min-h-[88px] flex-col items-center gap-0.5 rounded-14 border-0 bg-transparent px-1 pt-3 pb-1.5 hover:bg-hover"
             >
-              {/* MES-003: a mesa desenhada no formato dela; a cor do desenho diz o estado. */}
-              <MesaDesenho n={m.n} estado={estado} formato={{ formato: m.formato, lugares: m.lugares }} />
-              <span className="text-13 font-semibold">{info}</span>
-              {estado === 'ocupada' && comServico && comServico !== total ? <span aria-hidden className="text-11 opacity-80">{brl(comServico)} c/ serviço</span> : null}
-              {tempo && (
-                <span aria-hidden className="flex items-center gap-1 text-12 text-meta">
-                  <Icon name="relogio" size={13} />
-                  {tempo}
-                </span>
-              )}
+              {/* MES-003: a mesa desenhada no formato dela; a cor das cadeiras diz o estado. */}
+              <span className="block w-full max-w-[104px]">
+                <MesaDesenho n={m.n} estado={estado} formato={{ formato: m.formato, lugares: m.lugares }} />
+              </span>
+              {/* Livre não tem texto: a cor e o desenho já dizem. A linha fica reservada para a grade alinhar. */}
+              <span aria-hidden className="flex min-h-5 flex-wrap items-center justify-center gap-x-1.5 text-13 leading-tight whitespace-nowrap">
+                {estado !== 'livre' && (
+                  <>
+                    <strong className={cx('font-semibold tabular-nums', estado === 'conta' ? 'text-warn-ink' : 'text-ink-2')}>{brl(valor)}</strong>
+                    {tempo && (
+                      <span className="flex items-center gap-0.5 text-12 text-meta">
+                        <Icon name="relogio" size={12} />
+                        {tempo}
+                      </span>
+                    )}
+                  </>
+                )}
+              </span>
               {(prontos > 0 || m.garcom) && (
-                <span aria-hidden className="absolute -top-2.5 left-1/2 flex -translate-x-1/2 gap-1">
+                <span aria-hidden className="absolute top-0 left-1/2 flex -translate-x-1/2 -translate-y-1/3 gap-1">
                   {prontos > 0 && <Selo tipo="pronto" />}
                   {m.garcom && <Selo tipo="garcom" />}
                 </span>
@@ -162,10 +169,10 @@ function Selo({ tipo }: { tipo: 'pronto' | 'garcom' }) {
   );
 }
 
-function Legend({ cls, label }: { cls: string; label: string }) {
+function Legend({ cor, label }: { cor: string; label: string }) {
   return (
     <span className="flex items-center gap-1.5">
-      <span aria-hidden className={cx('size-3 rounded-[4px] border', cls)} />
+      <span aria-hidden className={cx('h-2.5 w-4 rounded-full', cor)} />
       {label}
     </span>
   );
