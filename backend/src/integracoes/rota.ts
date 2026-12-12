@@ -31,19 +31,35 @@ export function taxaPelaDistancia(metros: number, r: Pick<RegraEntrega, 'baseCen
 export type CalculaRota = (origem: string, destino: string) => Promise<{ metros: number }>;
 
 /**
- * Google Distance Matrix (EST-02). A chave fica na variável GOOGLE_MAPS_CHAVE do servidor.
- * Falha de rede, endereço não encontrado ou cota estourada viram erro, e a equipe informa a taxa.
+ * Google Routes API, `computeRouteMatrix` (EST-02): a distância de carro, sem trânsito (tarifa
+ * Essentials, a mais barata, com 10 mil cálculos grátis por mês). Substitui a Distance Matrix, que
+ * o Google tornou legada em 03/2025 e não liga mais em projeto novo. A chave fica na variável
+ * GOOGLE_MAPS_CHAVE do servidor. Falha de rede, endereço não encontrado ou cota estourada viram
+ * erro, e a equipe informa a taxa (FIN-040).
  */
 export function rotaGoogle(chave: string, fetcher: typeof fetch = fetch): CalculaRota {
   return async (origem, destino) => {
-    const url = new URL('https://maps.googleapis.com/maps/api/distancematrix/json');
-    url.search = new URLSearchParams({ origins: origem, destinations: destino, mode: 'driving', language: 'pt-BR', region: 'br', key: chave }).toString();
-    const res = await fetcher(url, { signal: AbortSignal.timeout(5000) });
-    if (!res.ok) throw new Error(`Google respondeu ${res.status}`);
-    const json = (await res.json()) as { status: string; rows?: Array<{ elements?: Array<{ status: string; distance?: { value: number } }> }> };
-    const el = json.rows?.[0]?.elements?.[0];
-    if (json.status !== 'OK' || el?.status !== 'OK' || !el.distance) throw new Error(`Rota não encontrada (${el?.status ?? json.status})`);
-    return { metros: el.distance.value };
+    const res = await fetcher('https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': chave, 'x-goog-fieldmask': 'originIndex,destinationIndex,status,condition,distanceMeters' },
+      body: JSON.stringify({
+        origins: [{ waypoint: { address: origem } }],
+        destinations: [{ waypoint: { address: destino } }],
+        travelMode: 'DRIVE',
+        routingPreference: 'TRAFFIC_UNAWARE',
+        languageCode: 'pt-BR',
+        regionCode: 'BR',
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) {
+      const erro = (await res.json().catch(() => null)) as { error?: { status?: string } } | null;
+      throw new Error(`Google respondeu ${res.status}${erro?.error?.status ? ` (${erro.error.status})` : ''}`);
+    }
+    const lista = (await res.json()) as Array<{ status?: { code?: number; message?: string }; condition?: string; distanceMeters?: number }>;
+    const el = lista[0];
+    if (!el || (el.status?.code ?? 0) !== 0 || el.condition !== 'ROUTE_EXISTS') throw new Error(`Rota não encontrada (${el?.condition ?? el?.status?.message ?? 'sem resposta'})`);
+    return { metros: el.distanceMeters ?? 0 };
   };
 }
 

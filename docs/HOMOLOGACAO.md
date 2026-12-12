@@ -41,7 +41,7 @@ Este roteiro é o que falta para a etapa 13, na ordem sugerida. A coluna "quem" 
 | 3.1 | **Backup diário no Google Drive**: autorizar a conta Google (o terminal mostra um link; leva 1 minuto). Tudo o mais já está pronto na VPS (`infra/vps/backup-drive.sh`, sai às 5h) | Proprietário + desenvolvimento | ⬜ |
 | 3.2 | **Testar a restauração** de um backup do Drive antes da virada (EST-07) | Desenvolvimento | ⬜ |
 | 3.3 | **Limpar os dados de teste** antes da virada: pedidos, caixas e lançamentos feitos no turno de teste (os cadastros ficam) | Desenvolvimento, com a confirmação do proprietário | ⬜ |
-| 3.4 | Chaves do **Google Maps** e do **WhatsApp**, quando chegarem (itens 4 e 5) | Proprietário | ⬜ |
+| 3.4 | Chaves do **Google Maps** (Routes API; gravar com `infra/vps/chave-google.sh`, e o endereço do restaurante em Configurações → Taxa de entrega) e do **WhatsApp**, quando chegarem (itens 4 e 5) | Proprietário | ⬜ |
 | 3.5 | Cancelar a hospedagem antiga na Hostinger, **sem** cancelar o domínio nem o e-mail | Proprietário | ⬜ |
 
 ## Já feito em 08/12/2026

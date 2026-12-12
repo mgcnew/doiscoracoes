@@ -114,10 +114,20 @@ describe('taxa pela rota (EST-02, FIN-040, INT-001)', () => {
   });
 
   it('cliente do Google lê a distância e trata endereço não encontrado', async () => {
-    const ok = rotaGoogle('k', (async () => new Response(JSON.stringify({ status: 'OK', rows: [{ elements: [{ status: 'OK', distance: { value: 4321 } }] }] }))) as typeof fetch);
-    expect(await ok('a', 'b')).toEqual({ metros: 4321 });
-    const nao = rotaGoogle('k', (async () => new Response(JSON.stringify({ status: 'OK', rows: [{ elements: [{ status: 'NOT_FOUND' }] }] }))) as typeof fetch);
-    await expect(nao('a', 'b')).rejects.toThrow(/NOT_FOUND/);
+    // Routes API (computeRouteMatrix): chave e campos no cabeçalho, endereços no corpo, sem trânsito.
+    let pedido: { url: string; init: RequestInit } | null = null;
+    const ok = rotaGoogle('k', (async (url: string, init: RequestInit) => {
+      pedido = { url, init };
+      return new Response(JSON.stringify([{ originIndex: 0, destinationIndex: 0, status: {}, condition: 'ROUTE_EXISTS', distanceMeters: 4321 }]));
+    }) as unknown as typeof fetch);
+    expect(await ok('Rua do Restaurante, 1', 'Rua A, 10')).toEqual({ metros: 4321 });
+    expect(pedido!.url).toContain('routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix');
+    expect((pedido!.init.headers as Record<string, string>)['x-goog-api-key']).toBe('k');
+    expect(JSON.parse(pedido!.init.body as string)).toMatchObject({ origins: [{ waypoint: { address: 'Rua do Restaurante, 1' } }], destinations: [{ waypoint: { address: 'Rua A, 10' } }], travelMode: 'DRIVE', routingPreference: 'TRAFFIC_UNAWARE' });
+    const nao = rotaGoogle('k', (async () => new Response(JSON.stringify([{ originIndex: 0, destinationIndex: 0, status: {}, condition: 'ROUTE_NOT_FOUND' }]))) as typeof fetch);
+    await expect(nao('a', 'b')).rejects.toThrow(/ROUTE_NOT_FOUND/);
+    const negado = rotaGoogle('k', (async () => new Response(JSON.stringify({ error: { status: 'PERMISSION_DENIED' } }), { status: 403 })) as typeof fetch);
+    await expect(negado('a', 'b')).rejects.toThrow(/403 \(PERMISSION_DENIED\)/);
   });
 
   it('cardápio: pela rota, ou recusa fora da área', async () => {
