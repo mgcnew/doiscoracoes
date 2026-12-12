@@ -93,6 +93,7 @@ Partes do sistema podem ir para a homologação antes do fim: com as etapas 5 a 
 | 12/12/2026 | 13 | PDV Elgin (INT-005): cada aparelho escolhe a bobina, 80 mm (padrão, a Celark) ou 58 mm (a impressora embutida do PDV), e o modo PDV para tela de toque, com letras e botões maiores; as duas escolhas ficam gravadas no aparelho, para quem entrar nele, no menu da pessoa ("Este aparelho") e em Configurações → Este aparelho, com impressão de teste |
 | 12/12/2026 | 13 | PDV da loja só com o operacional (INT-005 c, d): no modo PDV, o menu fica com Pedidos, Mesas e Entregas e as outras telas avisam que ficam no caixa; "Imprimir a conta" no lugar de receber (pré-conta da mesa e cupom do balcão saem no PDV); despacho com o cupom impresso no PDV e sem o "Entregue", a volta e o acerto; o modo PDV só os proprietários ligam e desligam |
 | 12/12/2026 | 13 | Mapa de mesas no modelo C (MES-003 d): sem cartão, mesas menores direto no fundo, cadeiras cheias na cor do estado, número escuro, valor e tempo numa linha só nas ocupadas e nada nas livres; 12 mesas em duas linhas no computador; referências do Dreamina em `docs/referencias/mesas/` |
+| 12/12/2026 | 13 | Mesas abrindo mais rápido: o mapa é buscado junto com os pedidos (antes, um depois do outro), a busca não é mais descartada quando os pedidos mudam no meio dela (eram 3 ou 4 buscas a cada entrada) e voltar à tela mostra o último mapa na hora, atualizando por trás; a impressão de teste do "Este aparelho" saiu do pacote inicial (176,5 → 171,4 kB comprimidos) |
 
 ## Pendências deixadas pelas etapas
 

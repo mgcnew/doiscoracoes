@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Button, Card, ErrorState, Icon, IconButton, LoadingRows, Modal, SelectField, Stepper, TextField, buttonClasses, useToast } from '@/components/ui';
+import { Button, ErrorState, Icon, IconButton, Modal, SelectField, Stepper, TextField, buttonClasses, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { useOrders } from '@/hooks/useOrders';
@@ -27,25 +27,51 @@ type LinhaDaConta = { descricao: string; valor: number; status?: OrderItem['stat
 const pedidosDaMesa = (orders: Order[], n: number) => orders.filter((o) => o.mesa === n && o.stage !== 'recusado' && o.stage !== 'cancelado');
 
 /** Garçom: mapa de mesas (artboard celular 390), adaptado a telas maiores. */
-/** Até a primeira carga chegar, o esqueleto da tela (e não "nada cadastrado"). */
+/**
+ * O último mapa visto: voltar à tela mostra as mesas na hora e atualiza por trás (sem esqueleto).
+ * Vale enquanto a página estiver aberta.
+ */
+let ultimoMapa: Mesa[] | null = null;
+
+/**
+ * Mapa do salão. As mesas são buscadas já na entrada, junto com os pedidos (antes era uma busca
+ * depois da outra). Os pedidos mudando durante a busca não a descartam mais: o mapa é relido uma
+ * vez quando ela termina.
+ */
 export function MesasPage() {
   const carregando = useCarregando(services.pedidos);
-  return carregando ? <EsqueletoPagina formato="cartoes" titulo="Mesas" /> : <MesasPageConteudo />;
-}
-
-function MesasPageConteudo() {
   const load = useCallback(() => services.pedidos.mesas(), []);
   const res = useResource(load);
   // O mapa acompanha os pedidos: pronto para servir, pediu a conta e total com serviço.
   const orders = useOrders();
-  const { reload } = res;
+  const { reload, status } = res;
+  const primeira = useRef(true);
+  const pendente = useRef(false);
   useEffect(() => {
-    if (!services.auth.demo) reload();
+    if (primeira.current) {
+      primeira.current = false;
+      return;
+    }
+    if (services.auth.demo) return;
+    if (status === 'loading') pendente.current = true;
+    else reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders]);
-  if (res.status === 'loading') return <Page className="max-w-[960px]"><Card className="esqueleto-atrasado p-5"><LoadingRows label="Carregando mesas" /></Card></Page>;
+  useEffect(() => {
+    if (status === 'ready' && pendente.current) {
+      pendente.current = false;
+      reload();
+    }
+  }, [status, reload]);
+
+  const dados = res.data;
+  useEffect(() => {
+    if (dados) ultimoMapa = dados;
+  }, [dados]);
+  const mesas = res.status === 'ready' ? res.data : ultimoMapa;
+  if (mesas && !carregando) return <MapaMesas mesas={mesas} />;
   if (res.status === 'error') return <Page className="max-w-[960px]"><ErrorState title="As mesas não carregaram" onRetry={res.reload} /></Page>;
-  return <MapaMesas mesas={res.data} />;
+  return <EsqueletoPagina formato="cartoes" titulo="Mesas" />;
 }
 
 /** MES-003: "42 min", "1h05" (há quanto tempo a mesa abriu). */

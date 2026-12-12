@@ -1,7 +1,5 @@
 import { Button, Icon, Segmented, Switch, useToast } from '@/components/ui';
-import { comandaHtml } from '@/domain/impressao';
 import { mudarAparelho, usePreferenciasDoAparelho, type Bobina } from '@/lib/aparelho';
-import { imprimirHtml } from '@/lib/imprimir';
 import { cx } from '@/lib/cx';
 import { useUser } from '@/app/session';
 
@@ -10,8 +8,10 @@ const BOBINAS: Array<{ value: Bobina; label: string }> = [
   { value: '58', label: '58 mm (PDV)' },
 ];
 
-const imprimirTeste = () =>
-  void imprimirHtml(
+/** O teste da bobina, carregado só quando alguém toca (fica fora do pacote inicial do menu). */
+async function imprimirTeste() {
+  const [{ comandaHtml }, { imprimirHtml }] = await Promise.all([import('@/domain/impressao'), import('@/lib/imprimir')]);
+  await imprimirHtml(
     comandaHtml('novo', {
       numero: 0,
       onde: 'Teste',
@@ -23,6 +23,7 @@ const imprimirTeste = () =>
     }),
     'Teste da bobina',
   );
+}
 
 /**
  * INT-005: largura da bobina e modo PDV deste aparelho. Vale para qualquer pessoa que entrar aqui;
@@ -62,7 +63,7 @@ export function EsteAparelho({ noMenu = false }: { noMenu?: boolean }) {
         </span>
         <div className="flex flex-wrap items-center gap-2">
           <Segmented label="Largura da bobina" options={BOBINAS} value={p.bobina} onChange={bobina} />
-          <Button size="sm" variant="quiet" icon="imprimir" onClick={imprimirTeste}>
+          <Button size="sm" variant="quiet" icon="imprimir" onClick={() => void imprimirTeste()}>
             Imprimir um teste
           </Button>
         </div>
