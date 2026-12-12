@@ -32,6 +32,8 @@ const etapaSchema = z.object({
   entregadorId: z.uuid().nullish(),
   /** ENT-003: nova taxa cobrada do cliente na nova saída, em centavos. */
   novaTaxa: z.number().int().min(0).nullish(),
+  /** INT-005: o PDV da loja imprime o cupom do despacho na própria bobina. */
+  cupomAqui: z.boolean().optional(),
 });
 
 /** Pedidos e comandas (D-08, D-10, D-12). Cada ação confere a permissão no serviço. */
@@ -47,8 +49,8 @@ export function rotasPedidos(app: FastifyInstance, db: Db): void {
   app.post('/pedidos', auth, async (request, reply) => reply.code(201).send(await criarPedido(db, sessaoDe(request).ator, request.body as never)));
 
   app.post('/pedidos/:id/etapa', auth, async (request) => {
-    const { para, entregadorId, novaTaxa } = etapaSchema.parse(request.body);
-    return mudarEtapa(db, sessaoDe(request).ator, idSchema.parse(request.params).id, para, { entregadorId, novaTaxa });
+    const { para, entregadorId, novaTaxa, cupomAqui } = etapaSchema.parse(request.body);
+    return mudarEtapa(db, sessaoDe(request).ator, idSchema.parse(request.params).id, para, { entregadorId, novaTaxa, cupomAqui });
   });
 
   app.post('/pedidos/:id/recusar', auth, async (request) => {
@@ -91,8 +93,10 @@ export function rotasPedidos(app: FastifyInstance, db: Db): void {
 
   app.post('/mesas/:mesa/pediu-conta', auth, async (request, reply) => {
     const { mesa } = z.object({ mesa: z.coerce.number().int() }).parse(request.params);
-    await pedirContaDaMesa(db, sessaoDe(request).ator, mesa);
-    return reply.code(204).send();
+    // INT-005: o PDV da loja imprime a pré-conta na própria bobina; o conteúdo volta na resposta.
+    const { imprimirAqui } = z.object({ imprimirAqui: z.boolean().default(false) }).parse(request.body ?? {});
+    const preConta = await pedirContaDaMesa(db, sessaoDe(request).ator, mesa, { imprimirAqui });
+    return imprimirAqui ? { preConta } : reply.code(204).send();
   });
 
   app.post('/mesas/:mesa/transferir', auth, async (request) => {

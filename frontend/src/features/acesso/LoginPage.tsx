@@ -5,6 +5,7 @@ import { Logo } from '@/components/layout/Logo';
 import { useSession } from '@/app/session';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
+import { telaInicialNoAparelho } from '@/lib/aparelho';
 import { homePathOf, type StaffUser } from '@/domain/user';
 import { iniciaisDe } from '@/domain/equipe';
 import { cx } from '@/lib/cx';
@@ -55,7 +56,7 @@ export function LoginPage() {
   const entrar = (u: StaffUser) => {
     signIn(u);
     toast.show({ message: `Bom trabalho, ${u.name}.` });
-    void navigate(homePathOf(u), { replace: true });
+    void navigate(telaInicialNoAparelho(homePathOf(u)), { replace: true });
   };
 
   const complete = async (code: string) => {
@@ -153,7 +154,7 @@ export function LoginPage() {
     };
   });
 
-  if (signed) return <Navigate to={homePathOf(signed)} replace />;
+  if (signed) return <Navigate to={telaInicialNoAparelho(homePathOf(signed))} replace />;
 
   return (
     <div className="flex min-h-dvh flex-col bg-login lg:flex-row">

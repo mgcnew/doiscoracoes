@@ -136,8 +136,8 @@ export const httpEntregas: EntregasService = {
     const m = await api<EntregadorApi & { anteriores: PeriodoApi[] }>('GET', '/entregas/minhas');
     return { ...entregador(m), anteriores: m.anteriores.map(periodo) } satisfies MinhasEntregas;
   },
-  async enviar(pedidoId, entregadorId, novaTaxa) {
-    await api('POST', `/pedidos/${pedidoId}/etapa`, { para: 'entrega', entregadorId, novaTaxa: novaTaxa || null });
+  async enviar(pedidoId, entregadorId, novaTaxa, cupomAqui) {
+    await api('POST', `/pedidos/${pedidoId}/etapa`, { para: 'entrega', entregadorId, novaTaxa: novaTaxa || null, ...(cupomAqui && { cupomAqui: true }) });
     await recarregar();
   },
   async voltou(pedidoId, d) {

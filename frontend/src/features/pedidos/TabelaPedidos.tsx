@@ -5,6 +5,8 @@ import { Flutuante } from '@/components/ui/Flutuante';
 import { LIVE_STAGES, TYPE_TAG, isLate, nextStep, type Order } from '@/domain/pedidos';
 import { brl } from '@/lib/format';
 import { cx } from '@/lib/cx';
+import { useImprimirConta } from './contaNoPdv';
+import { usePreferenciasDoAparelho } from '@/lib/aparelho';
 import { extrasDoPedido, type Extra } from './acoesDoPedido';
 
 export type Ordem = { campo: 'etapa' | 'tempo' | 'total'; crescente: boolean };
@@ -129,8 +131,11 @@ function Tempo({ o }: { o: Order }) {
 }
 
 function AcaoPrincipal({ o, acoes }: { o: Order; acoes: Acoes }) {
-  const step = nextStep(o);
-  const extras = extrasDoPedido(o, step, { onAlterar: acoes.onAlterar?.(o), onCancel: acoes.onCancel?.(o), onVoltou: acoes.onVoltou?.(o), onTrocar: acoes.onTrocar?.(o) });
+  // INT-005 (c): no PDV da loja, imprime a conta em vez de receber.
+  const { modoPdv } = usePreferenciasDoAparelho();
+  const imprimirConta = useImprimirConta();
+  const step = nextStep(o, undefined, modoPdv);
+  const extras = extrasDoPedido(o, step, { onAlterar: acoes.onAlterar?.(o), onCancel: acoes.onCancel?.(o), onVoltou: acoes.onVoltou?.(o), onTrocar: acoes.onTrocar?.(o), onImprimirConta: () => void imprimirConta(o) }, modoPdv);
   return (
     // Tabela estreita: os botões quebram em duas linhas em vez de empurrar a tabela para o lado.
     <span className="flex flex-wrap items-center justify-end gap-1.5 @max-[760px]:max-w-[220px]">

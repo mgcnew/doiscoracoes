@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { inicioNoPdv } from '@/domain/pdv';
 
 /**
  * INT-005: escolhas deste aparelho, que valem para qualquer pessoa que entrar nele (não acompanham
@@ -36,6 +37,11 @@ aplicarNaPagina(atual);
 
 export function preferenciasDoAparelho(): PreferenciasDoAparelho {
   return atual;
+}
+
+/** INT-005 (c): no PDV, a tela inicial de quem entra é uma das operacionais. */
+export function telaInicialNoAparelho(inicio: string): string {
+  return atual.modoPdv ? inicioNoPdv(inicio) : inicio;
 }
 
 export function mudarAparelho(p: Partial<PreferenciasDoAparelho>) {

@@ -17,18 +17,23 @@ export interface Extra {
 export function extrasDoPedido(
   o: Order,
   step: NextStep | null,
-  { onAlterar, onCancel, onVoltou, onTrocar }: { onAlterar?: () => void; onCancel?: () => void; onVoltou?: () => void; onTrocar?: () => void },
+  { onAlterar, onCancel, onVoltou, onTrocar, onImprimirConta }: { onAlterar?: () => void; onCancel?: () => void; onVoltou?: () => void; onTrocar?: () => void; onImprimirConta?: () => void },
+  pdv = false,
 ): Extra[] {
   const extras: Extra[] = [];
   // ENT-003: o delivery na rua que não deu certo.
   if (o.tipo === 'delivery' && o.stage === 'entrega') {
-    if (onVoltou) extras.push({ chave: 'voltou', rotulo: 'Voltou sem entregar', icone: 'devolucao', acao: onVoltou });
+    // INT-005 (c): "Voltou sem entregar" mexe no acerto do entregador; no PDV da loja, fica com o caixa.
+    if (onVoltou && !pdv) extras.push({ chave: 'voltou', rotulo: 'Voltou sem entregar', icone: 'devolucao', acao: onVoltou });
     if (onTrocar) extras.push({ chave: 'trocar', rotulo: 'Trocar o entregador', icone: 'entregas', acao: onTrocar });
   }
   if (onAlterar) extras.push({ chave: 'alterar', rotulo: 'Alterar o pedido', icone: 'config', acao: onAlterar });
   if (o.tipo === 'mesa' && o.mesa != null) extras.push({ chave: 'mesa', rotulo: 'Abrir a mesa', icone: 'mesas', para: `/mesas/${o.mesa}` });
   // Mesa e balcão (PED-003) recebem pelo pedido; sem repetir quando a ação principal já é receber.
-  if (o.tipo !== 'delivery' && (o.stage === 'preparo' || o.stage === 'pronto') && !step?.irPara)
+  // INT-005 (c): no PDV da loja, imprime a conta; o cliente paga no caixa.
+  if (pdv && o.tipo !== 'delivery' && (o.stage === 'preparo' || o.stage === 'pronto') && !step?.imprimirConta && onImprimirConta)
+    extras.push({ chave: 'conta', rotulo: 'Imprimir a conta', icone: 'imprimir', acao: onImprimirConta });
+  else if (!pdv && o.tipo !== 'delivery' && (o.stage === 'preparo' || o.stage === 'pronto') && !step?.irPara)
     extras.push({ chave: 'pagar', rotulo: o.falta === 0 ? 'Ver a conta' : 'Receber pagamento', icone: 'dinheiro', para: `/pedidos/${o.id}/pagamento` });
   if (o.stage === 'preparo' || o.stage === 'pronto') extras.push({ chave: 'imprimir', rotulo: 'Reimprimir comanda', icone: 'imprimir', acao: () => void reimprimir(o) });
   if (onCancel) extras.push({ chave: 'cancelar', rotulo: 'Cancelar pedido', icone: 'lixeira', acao: onCancel, perigo: true });

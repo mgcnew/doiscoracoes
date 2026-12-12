@@ -16,6 +16,8 @@ import type { CatalogCat, CatalogProduct } from '@/domain/catalogo';
 import { PesoModal } from '../pedidos/PesoModal';
 import { MesaDesenho } from './MesaDesenho';
 import { useAcabou } from '../pedidos/useAcabou';
+import { imprimirPreContaAqui } from '../pedidos/contaNoPdv';
+import { usePreferenciasDoAparelho } from '@/lib/aparelho';
 import { textoKg, valorDoPeso } from '@/domain/peso';
 
 /** Linha da conta da mesa; com a API, sabe de qual pedido e item veio (para cancelar). */
@@ -184,6 +186,7 @@ export function MesaPage() {
   const numeros = (mapa.data ?? []).map((m) => m.n);
   const estaMesa = mapa.data?.find((m) => m.n === Number(n));
   const [pedindoConta, setPedindoConta] = useState(false);
+  const { modoPdv } = usePreferenciasDoAparelho();
   const acabou = useAcabou();
   const user = useUser();
   const navigate = useNavigate();
@@ -386,9 +389,11 @@ export function MesaPage() {
           onClick={async () => {
             setPedindoConta(true);
             try {
-              await services.pedidos.pedirConta(Number(n));
+              // INT-005 (c): no PDV da loja, a pré-conta sai no próprio aparelho, para levar à mesa.
+              if (modoPdv) await imprimirPreContaAqui(Number(n));
+              else await services.pedidos.pedirConta(Number(n));
               mapa.reload();
-              toast.show({ message: services.auth.demo ? `Mesa ${n} marcada: pediu a conta.` : `Mesa ${n} marcada: a pré-conta saiu na impressora do caixa.` });
+              toast.show({ message: services.auth.demo ? `Mesa ${n} marcada: pediu a conta.` : modoPdv ? `Mesa ${n} marcada: a pré-conta saiu aqui. O cliente paga no caixa.` : `Mesa ${n} marcada: a pré-conta saiu na impressora do caixa.` });
             } catch (e) {
               toast.show({ message: e instanceof Error ? e.message : 'Não foi possível marcar a mesa.' });
             } finally {
@@ -399,7 +404,7 @@ export function MesaPage() {
         >
           {estaMesa?.estado === 'conta' ? 'Imprimir a pré-conta de novo' : 'Mesa pediu a conta'}
         </button>
-        {tem(user, 'cx_proprio') && (
+        {tem(user, 'cx_proprio') && !modoPdv && (
           <Link to={`/pedidos/${order.id}/pagamento`} className={buttonClasses('quiet', 'md', true, 'h-12')}>
             Receber pagamento
           </Link>

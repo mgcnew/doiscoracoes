@@ -3,6 +3,7 @@ import { comandaHtml } from '@/domain/impressao';
 import { mudarAparelho, usePreferenciasDoAparelho, type Bobina } from '@/lib/aparelho';
 import { imprimirHtml } from '@/lib/imprimir';
 import { cx } from '@/lib/cx';
+import { useUser } from '@/app/session';
 
 const BOBINAS: Array<{ value: Bobina; label: string }> = [
   { value: '80', label: '80 mm (Celark)' },
@@ -25,11 +26,13 @@ const imprimirTeste = () =>
 
 /**
  * INT-005: largura da bobina e modo PDV deste aparelho. Vale para qualquer pessoa que entrar aqui;
- * no menu da pessoa (todos abrem) e em Configurações → Este aparelho.
+ * no menu da pessoa (todos abrem) e em Configurações → Este aparelho. A bobina, qualquer um muda;
+ * o modo PDV, só os proprietários (INT-005 d), para o PDV da loja não virar caixa.
  */
 export function EsteAparelho({ noMenu = false }: { noMenu?: boolean }) {
   const toast = useToast();
   const p = usePreferenciasDoAparelho();
+  const proprietario = useUser().profile === 'proprietario';
 
   const bobina = (b: Bobina) => {
     if (b === p.bobina) return;
@@ -67,9 +70,12 @@ export function EsteAparelho({ noMenu = false }: { noMenu?: boolean }) {
       <div className="flex items-center justify-between gap-3">
         <span className="flex flex-col gap-0.5">
           <strong className="font-semibold">Modo PDV</strong>
-          <span className="text-13 text-support">Para tela de toque de tablet: botões, campos e letras maiores.</span>
+          <span className="text-13 text-support">
+            PDV da loja, com tela de toque: só pedidos, mesas e o despacho das entregas, com botões e letras maiores. Receber e o caixa ficam no computador do caixa.
+          </span>
+          {!proprietario && <span className="text-13 text-meta">Só os proprietários ligam ou desligam.</span>}
         </span>
-        <Switch checked={p.modoPdv} onChange={modo} label="Modo PDV" />
+        <Switch checked={p.modoPdv} onChange={modo} label="Modo PDV" disabled={!proprietario} />
       </div>
     </section>
   );

@@ -89,6 +89,7 @@ export const mockPedidos: PedidosService = {
   async pedirConta(mesa) {
     const m = MESAS.find((x) => x.n === mesa);
     if (m) m.estado = 'conta';
+    return null;
   },
   async motivosRecusa() {
     return REFUSE_REASONS;

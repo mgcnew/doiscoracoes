@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Avatar, EscolherFoto, Icon, IconButton, Modal, Tooltip } from "@/components/ui";
+import { Avatar, ButtonLink, EmptyState, EscolherFoto, Icon, IconButton, Modal, Tooltip } from "@/components/ui";
 import { BOTTOM_TABS } from "@/domain/access";
-import { moduloDoCaminho, podeVer, tem } from "@/domain/user";
+import { homePathOf, moduloDoCaminho, podeVer, tem } from "@/domain/user";
 import { useUser, useSession } from "@/app/session";
 import { services } from "@/services";
 import { cx } from "@/lib/cx";
@@ -23,6 +23,9 @@ import { useAvisos } from "@/lib/avisosStore";
 import { tituloComContagem } from "@/domain/avisos";
 import { reinscreverAoEntrar } from "@/lib/notificacoes";
 import { guardarLembrado, lerLembrado } from "@/features/acesso/lembrado";
+import { telaInicialNoAparelho, usePreferenciasDoAparelho } from "@/lib/aparelho";
+import { caminhoNoPdv } from "@/domain/pdv";
+import { Page } from "./Page";
 
 /** Se esta pessoa está lembrada no aparelho, a tela de entrada passa a mostrar a foto nova. */
 function lembrarFoto(nome: string, foto: string | undefined) {
@@ -94,14 +97,22 @@ export function AppShell() {
   // AVI-001 (f): no menu, Pedidos mostra quantos esperam a equipe confirmar (com o servidor; o protótipo tem número fixo).
   const orders = useOrders();
   const esperando = services.auth.demo ? 0 : orders.filter((o) => o.stage === "aguardando").length;
-  const groups = navFor(user).map((g) => ({
-    ...g,
-    items: g.items.map((it) => (it.id === "pedidos" && !services.auth.demo ? { ...it, badge: esperando ? String(esperando) : undefined } : it)),
-  }));
+  // INT-005 (c): no PDV da loja, o menu fica só com o operacional (pedidos, mesas, entregas).
+  const { modoPdv } = usePreferenciasDoAparelho();
+  const noAparelho = (caminho: string) => !modoPdv || caminhoNoPdv(caminho);
+  const groups = navFor(user)
+    .map((g) => ({
+      ...g,
+      items: g.items
+        .filter((it) => noAparelho(it.path))
+        .map((it) => (it.id === "pedidos" && !services.auth.demo ? { ...it, badge: esperando ? String(esperando) : undefined } : it)),
+    }))
+    .filter((g) => g.items.length > 0);
   const tabs = BOTTOM_TABS[user.profile].filter((t) => {
     const mod = moduloDoCaminho(t.path);
-    return !mod || podeVer(user, mod);
+    return (!mod || podeVer(user, mod)) && noAparelho(t.path);
   });
+  const verConfiguracoes = podeVer(user, "configuracoes") && !modoPdv;
   const showMore = user.profile !== "entregador";
   const [moreOpen, setMoreOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -224,7 +235,7 @@ export function AppShell() {
           </div>
         </ListaRolavel>
         <div className="flex flex-col gap-px border-t border-line-2 px-3.5 pt-2 pb-4 [@media(max-height:960px)]:pt-1.5 [@media(max-height:960px)]:pb-2.5 [@media(max-height:800px)]:pb-1.5!">
-          {podeVer(user, "configuracoes") && (
+          {verConfiguracoes && (
             <NavLink
               to="/configuracoes"
               aria-current={
@@ -312,7 +323,7 @@ export function AppShell() {
           </div>
         </ListaRolavel>
         <div className="flex flex-col items-center gap-0.5 border-t border-line-2 pt-2 pb-4">
-          {podeVer(user, "configuracoes") && (
+          {verConfiguracoes && (
             <Tooltip texto="Configurações">
               <NavLink
                 to="/configuracoes"
@@ -374,7 +385,24 @@ export function AppShell() {
 
         {/* Sem caixa própria (display: contents): só anima a tela que entra, sem mexer no layout. */}
         <div className="dc-tela contents">
-          <Outlet context={{ openAlerts: () => setAlertsOpen(true) }} />
+          {pathname === "/" || noAparelho(pathname) ? (
+            <Outlet context={{ openAlerts: () => setAlertsOpen(true) }} />
+          ) : (
+            <Page>
+              <EmptyState
+                asPageTitle
+                icon="caixa"
+                title="Esta parte fica no computador do caixa"
+                action={
+                  <ButtonLink to={telaInicialNoAparelho(homePathOf(user))} variant="primary">
+                    Voltar aos pedidos
+                  </ButtonLink>
+                }
+              >
+                Este aparelho é o PDV da loja: aqui ficam os pedidos, as mesas e o despacho das entregas. Receber pagamento, caixa e o resto ficam no caixa.
+              </EmptyState>
+            </Page>
+          )}
         </div>
 
         {/* Barra inferior (celular) */}
@@ -465,7 +493,7 @@ export function AppShell() {
               ))}
             </div>
           ))}
-          {podeVer(user, "configuracoes") && (
+          {verConfiguracoes && (
             <Link
               to="/configuracoes"
               onClick={() => setMoreOpen(false)}

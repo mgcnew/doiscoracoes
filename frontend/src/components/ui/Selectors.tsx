@@ -106,7 +106,7 @@ export function Switch({ checked, onChange, label, disabled }: SwitchProps) {
       onClick={() => onChange(!checked)}
       className={cx(
         // ::before amplia a área de toque para 44 px sem mudar o desenho do design.
-        "relative h-[30px] w-[52px] flex-none rounded-[15px] border-0 transition-colors before:absolute before:-inset-[7px] before:content-['']",
+        "relative h-[30px] w-[52px] flex-none rounded-[15px] border-0 transition-colors disabled:opacity-50 before:absolute before:-inset-[7px] before:content-['']",
         checked ? 'bg-ok' : 'bg-[#CFC6C3]',
       )}
     >

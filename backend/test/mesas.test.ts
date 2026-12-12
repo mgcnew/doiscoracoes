@@ -156,6 +156,15 @@ describe('garçom: mesa pediu a conta (MES-002)', () => {
 
     await expect(pedirContaDaMesa(db, camila, 9)).rejects.toThrow(/não tem conta aberta/);
   });
+
+  it('pedida pelo PDV da loja, a pré-conta volta para imprimir lá e não vai para a Celark (INT-005)', async () => {
+    await criarPedido(db, camila, { canal: 'salao', mesa: 5, itens: [{ quantidade: 1, sabores: [coca] }] }, noite);
+    const antes = (await db.selectFrom('impressao').select('id').where('tipo', '=', 'pre_conta').execute()).length;
+    const pre = await pedirContaDaMesa(db, camila, 5, { imprimirAqui: true });
+    expect(pre).toMatchObject({ onde: 'Mesa 5', totais: [{ rotulo: 'Produtos', valor: 1400 }, { rotulo: 'Serviço (10%)', valor: 140 }, { rotulo: 'Total', valor: 1540 }] });
+    expect((await db.selectFrom('impressao').select('id').where('tipo', '=', 'pre_conta').execute()).length).toBe(antes);
+    expect((await mapaDoSalao(db)).find((m) => m.mesa === 5)?.contaPedida).toBe(true);
+  });
 });
 
 describe('mesa desenhada no mapa (MES-003)', () => {

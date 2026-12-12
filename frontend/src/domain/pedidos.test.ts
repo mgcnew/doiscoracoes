@@ -20,6 +20,11 @@ describe('etapas do pedido', () => {
     expect(nextStep({ ...base, tipo: 'balcao', stage: 'pronto', falta: 0 })?.label).toBe('Retirado pelo cliente');
     // FIN-048: o delivery na rua conclui perguntando como o cliente pagou.
     expect(nextStep({ ...base, tipo: 'delivery', stage: 'entrega' })).toMatchObject({ label: 'Entregue', perguntar: 'entregue' });
+    // INT-005 (c): no PDV da loja, o dinheiro fica com o caixa.
+    expect(nextStep({ ...base, tipo: 'balcao', stage: 'pronto', falta: 1800 }, undefined, true)).toMatchObject({ label: 'Imprimir a conta', imprimirConta: true });
+    expect(nextStep({ ...base, tipo: 'balcao', stage: 'pronto', falta: 0 }, undefined, true)?.label).toBe('Retirado pelo cliente');
+    expect(nextStep({ ...base, tipo: 'delivery', stage: 'entrega' }, undefined, true)).toBeNull();
+    expect(nextStep({ ...base, tipo: 'delivery', stage: 'pronto' }, undefined, true)?.patch.stage).toBe('entrega');
   });
 });
 

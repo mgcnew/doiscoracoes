@@ -121,10 +121,15 @@ export interface NextStep {
   irPara?: string;
   /** Em vez de mudar a etapa direto, pergunta antes (o delivery entregue: como o cliente pagou). */
   perguntar?: 'entregue';
+  /** INT-005 (c): no PDV da loja, em vez de receber, imprime a conta; o cliente paga no caixa. */
+  imprimirConta?: boolean;
 }
 
-/** Ação do cartão no quadro: qual é a próxima etapa do pedido. */
-export function nextStep(o: Order, entregadorPadrao = 'Diego'): NextStep | null {
+/**
+ * Ação do cartão no quadro: qual é a próxima etapa do pedido. No PDV da loja (INT-005 c), o que
+ * envolve dinheiro fica com o caixa: balcão e retirada imprimem a conta, e o "Entregue" não aparece.
+ */
+export function nextStep(o: Order, entregadorPadrao = 'Diego', pdv = false): NextStep | null {
   const n = '#' + o.id;
   switch (o.stage) {
     case 'aguardando':
@@ -144,11 +149,13 @@ export function nextStep(o: Order, entregadorPadrao = 'Diego'): NextStep | null 
       }
       if (o.tipo === 'mesa') return { label: 'Servido na mesa', dica: 'O pedido foi servido e sai do quadro', variante: 'primary', patch: { stage: 'concluido' }, message: `Pedido ${n} concluído.` };
       // PED-003: com valor em aberto, primeiro receber; o servidor também recusa.
+      if ((o.falta ?? 0) > 0 && pdv)
+        return { label: 'Imprimir a conta', dica: `Falta receber ${brlCentavos(o.falta ?? 0)}: o cliente paga no caixa e depois sai como retirado`, variante: 'primary', patch: {}, message: '', imprimirConta: true };
       if ((o.falta ?? 0) > 0) return { label: 'Receber pagamento', dica: `Falta receber ${brlCentavos(o.falta ?? 0)}: só sai como retirado depois de pago`, variante: 'primary', patch: {}, message: '', irPara: `/pedidos/${o.id}/pagamento` };
       return { label: 'Retirado pelo cliente', dica: 'O cliente retirou e o pedido sai do quadro', variante: 'primary', patch: { stage: 'concluido' }, message: `Pedido ${n} retirado e concluído.` };
     case 'entrega':
       // FIN-048: o entregador voltou; quem está no quadro registra como o cliente pagou e conclui.
-      if (o.tipo !== 'delivery') return null;
+      if (o.tipo !== 'delivery' || pdv) return null;
       return { label: 'Entregue', dica: 'O entregador voltou: diga como o cliente pagou e o pedido é concluído', variante: 'primary', patch: {}, message: '', perguntar: 'entregue' };
     default:
       return null;

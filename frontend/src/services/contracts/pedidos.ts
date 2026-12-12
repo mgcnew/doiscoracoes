@@ -2,6 +2,7 @@ import type { PayMethod } from '@/domain/pagamento';
 import type { CanalPedido, ClienteDelivery, HistoryEntry, Mesa, Order, OrderItem, OrderType } from '@/domain/pedidos';
 import type { ItemMontado } from '@/domain/produtos';
 import type { PreviaTaxa } from '@/domain/endereco';
+import type { Comanda } from '@/domain/impressao';
 
 export interface HistoricoDia {
   pedidos: HistoryEntry[];
@@ -47,8 +48,11 @@ export interface PedidosService {
   /** Com o servidor: já chegou a primeira carga? (a tela mostra o esqueleto até lá) */
   carregado?(): boolean;
   subscribe(listener: () => void): () => void;
-  /** `opcoes.novaTaxa` (ENT-003): ao sair de novo depois de uma tentativa, a taxa cobrada de novo do cliente, em centavos. */
-  update(id: number, patch: Partial<Order>, opcoes?: { novaTaxa?: number }): Promise<void>;
+  /**
+   * `opcoes.novaTaxa` (ENT-003): ao sair de novo depois de uma tentativa, a taxa cobrada de novo do cliente, em centavos.
+   * `opcoes.cupomAqui` (INT-005): despachado pelo PDV da loja, o cupom não vai para a fila da Celark (sai no aparelho).
+   */
+  update(id: number, patch: Partial<Order>, opcoes?: { novaTaxa?: number; cupomAqui?: boolean }): Promise<void>;
   /** ENT-003: voltou sem entregar; `pagarAoEntregador` em centavos entra no acerto dele. */
   voltou(id: number, d: { motivo: string; pagarAoEntregador: number }): Promise<void>;
   /** ENT-003: outro entregador assume na rua; `pagarAoAnterior` em centavos para o primeiro. */
@@ -59,8 +63,11 @@ export interface PedidosService {
   history(): Promise<HistoricoDia>;
   /** Mapa do salão (tela do garçom). */
   mesas(): Promise<Mesa[]>;
-  /** MES-002: o garçom marca que a mesa pediu a conta; a pré-conta sai na Celark do caixa. */
-  pedirConta(mesa: number): Promise<void>;
+  /**
+   * MES-002: o garçom marca que a mesa pediu a conta; a pré-conta sai na Celark do caixa. Com
+   * `imprimirAqui` (INT-005, PDV da loja), não vai para a Celark e volta para imprimir no aparelho.
+   */
+  pedirConta(mesa: number, opcoes?: { imprimirAqui?: boolean }): Promise<Comanda | null>;
   motivosRecusa(): Promise<string[]>;
   /** FIN-048: o delivery voltou entregue; o que faltava, com como o cliente pagou (null se já estava pago). */
   entregue(id: number, pagamento: { chave: string; meio: PayMethod } | null): Promise<void>;

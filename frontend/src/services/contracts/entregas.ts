@@ -23,8 +23,11 @@ export interface EntregasService {
   subscribe(listener: () => void): () => void;
   /** Tela do entregador: o próprio período, pendências e acertos anteriores. */
   minhas(): Promise<MinhasEntregas>;
-  /** `novaTaxa` (ENT-003): na nova saída depois de uma tentativa, a taxa cobrada de novo do cliente, em centavos. */
-  enviar(pedidoId: string, entregadorId: string, novaTaxa?: number): Promise<void>;
+  /**
+   * `novaTaxa` (ENT-003): na nova saída depois de uma tentativa, a taxa cobrada de novo do cliente, em centavos.
+   * `cupomAqui` (INT-005): despachado pelo PDV da loja, o cupom sai no aparelho e não vai para a fila da Celark.
+   */
+  enviar(pedidoId: string, entregadorId: string, novaTaxa?: number, cupomAqui?: boolean): Promise<void>;
   /** ENT-003: voltou sem entregar; `pagarAoEntregador` em centavos entra como ajuste no acerto dele. */
   voltou(pedidoId: string, d: { motivo: string; pagarAoEntregador: number }): Promise<void>;
   /** ENT-003: outro entregador assume na rua; `pagarAoAnterior` em centavos para o primeiro. */

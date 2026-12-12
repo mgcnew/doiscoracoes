@@ -14,6 +14,8 @@ import { useEntregas } from './useEntregas';
 import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { EnderecoCampos } from '@/components/endereco/EnderecoCampos';
+import { imprimirContaAqui } from '../pedidos/contaNoPdv';
+import { usePreferenciasDoAparelho } from '@/lib/aparelho';
 import { ENDERECO_VAZIO, avisoDaTaxa, faltaNoEndereco, montarEndereco, type CamposEndereco, type PreviaTaxa } from '@/domain/endereco';
 
 const novaChave = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `e-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -51,6 +53,11 @@ function EntregasPageConteudo() {
   // ENT-003: nova taxa cobrada do cliente na nova saída, por pedido (0 = não cobra).
   const [novaTaxa, setNovaTaxa] = useState<Record<string, number>>({});
   const [dialogo, setDialogo] = useState<Dialogo | null>(null);
+  // INT-005 (c): no PDV da loja, só o despacho; o "Entregue", a volta e o acerto ficam com o caixa.
+  const { modoPdv } = usePreferenciasDoAparelho();
+  const cupomDoDespacho = (numero: number) => {
+    if (modoPdv) void imprimirContaAqui(numero).catch(() => toast.show({ message: `O cupom do pedido #${numero} não saiu: peça ao caixa para imprimir.` }));
+  };
 
   const periodoAberto = dialogo && 'entregador' in dialogo ? dialogo.entregador.periodo : null;
   const aDevolver = entregadores.reduce((t, e) => t + e.pendenteTotal, 0);
@@ -72,7 +79,8 @@ function EntregasPageConteudo() {
   const enviar = async (p: EntregaResumo, e: Entregador) => {
     try {
       const taxa = p.saiuAntes ? (novaTaxa[p.id] ?? 0) : 0;
-      await services.entregas.enviar(p.id, e.id, taxa);
+      await services.entregas.enviar(p.id, e.id, taxa, modoPdv);
+      cupomDoDespacho(p.numero);
       toast.show({ message: `Pedido #${p.numero} saiu com ${e.nome}${taxa ? `, com nova taxa de ${brlCentavos(taxa)}` : ''}.` });
     } catch (err) {
       if (codigo(err) === 'periodo_com_pendencias') setDialogo({ tipo: 'ciencia', entregador: e, depois: { pedidoId: p.id, numero: p.numero } });
@@ -89,63 +97,71 @@ function EntregasPageConteudo() {
     <Page className="xl:px-9 xl:pb-10">
       <PageHeader
         title="Entregas"
-        description="O entregador devolve tudo o que recebeu dos clientes. A remuneração dele é paga à parte, no acerto: uma não desconta a outra."
+        description={
+          modoPdv
+            ? 'Despache os pedidos prontos com o entregador. O "Entregue" e o acerto com os entregadores ficam no computador do caixa.'
+            : 'O entregador devolve tudo o que recebeu dos clientes. A remuneração dele é paga à parte, no acerto: uma não desconta a outra.'
+        }
       />
 
-      <Card as="section" aria-label="Resumo das entregas" className="grid grid-cols-2 divide-line-2 md:grid-cols-4 md:divide-x">
-        {[
-          ['Prontos para sair', String(prontos.length)],
-          ['Na rua agora', String(naRua)],
-          ['A devolver pelos entregadores', brlCentavos(aDevolver)],
-          ['Remuneração a pagar', brlCentavos(aPagar)],
-        ].map(([l, v]) => (
-          <div key={l} className="flex flex-col gap-0.5 px-5 py-4">
-            <span className="text-13 text-support">{l}</span>
-            <strong className="text-22 font-semibold tabular-nums">{v}</strong>
-          </div>
-        ))}
-      </Card>
+      {!modoPdv && (
+        <>
+          <Card as="section" aria-label="Resumo das entregas" className="grid grid-cols-2 divide-line-2 md:grid-cols-4 md:divide-x">
+            {[
+              ['Prontos para sair', String(prontos.length)],
+              ['Na rua agora', String(naRua)],
+              ['A devolver pelos entregadores', brlCentavos(aDevolver)],
+              ['Remuneração a pagar', brlCentavos(aPagar)],
+            ].map(([l, v]) => (
+              <div key={l} className="flex flex-col gap-0.5 px-5 py-4">
+                <span className="text-13 text-support">{l}</span>
+                <strong className="text-22 font-semibold tabular-nums">{v}</strong>
+              </div>
+            ))}
+          </Card>
 
-      <section aria-labelledby="ent-t" className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="ent-t" className="m-0 text-16 font-semibold">
-            Entregadores
-          </h2>
-          <span className="text-13 text-support">Toque no entregador para ver as entregas e fazer o acerto.</span>
-        </div>
-        {entregadores.length === 0 ? (
-          <p className="m-0 text-14 text-meta">Nenhum entregador ativo. Cadastre em Funcionários, com o perfil de entregador.</p>
-        ) : (
-          <ul className="no-scrollbar -mx-4 m-0 flex list-none gap-5 overflow-x-auto px-4 py-1 md:mx-0 md:flex-wrap md:px-0">
-            {entregadores.map((r) => {
-              const st = situacao(r);
-              return (
-                <li key={r.id} className="flex-none">
-                  <button
-                    type="button"
-                    onClick={() => abrir(r)}
-                    aria-label={`${r.nome}: ${SITUACAO_LABEL[st].label}`}
-                    className="group flex w-[84px] flex-col items-center gap-1.5 border-0 bg-transparent p-0 text-center text-ink"
-                  >
-                    <span className="relative">
-                      <span className={cx('flex rounded-full p-[3px] ring-2 transition-[box-shadow,transform] group-hover:scale-[1.04]', ANEL[st])}>
-                        <Avatar initials={iniciais(r.nome)} foto={r.foto} tone={TOM[st]} size={56} />
-                      </span>
-                      {r.naRua.length > 0 && (
-                        <span className="absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-info px-1 text-12 font-bold text-white tabular-nums ring-2 ring-bg">
-                          {r.naRua.length}
+          <section aria-labelledby="ent-t" className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="ent-t" className="m-0 text-16 font-semibold">
+                Entregadores
+              </h2>
+              <span className="text-13 text-support">Toque no entregador para ver as entregas e fazer o acerto.</span>
+            </div>
+            {entregadores.length === 0 ? (
+              <p className="m-0 text-14 text-meta">Nenhum entregador ativo. Cadastre em Funcionários, com o perfil de entregador.</p>
+            ) : (
+              <ul className="no-scrollbar -mx-4 m-0 flex list-none gap-5 overflow-x-auto px-4 py-1 md:mx-0 md:flex-wrap md:px-0">
+                {entregadores.map((r) => {
+                  const st = situacao(r);
+                  return (
+                    <li key={r.id} className="flex-none">
+                      <button
+                        type="button"
+                        onClick={() => abrir(r)}
+                        aria-label={`${r.nome}: ${SITUACAO_LABEL[st].label}`}
+                        className="group flex w-[84px] flex-col items-center gap-1.5 border-0 bg-transparent p-0 text-center text-ink"
+                      >
+                        <span className="relative">
+                          <span className={cx('flex rounded-full p-[3px] ring-2 transition-[box-shadow,transform] group-hover:scale-[1.04]', ANEL[st])}>
+                            <Avatar initials={iniciais(r.nome)} foto={r.foto} tone={TOM[st]} size={56} />
+                          </span>
+                          {r.naRua.length > 0 && (
+                            <span className="absolute -top-0.5 -right-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-info px-1 text-12 font-bold text-white tabular-nums ring-2 ring-bg">
+                              {r.naRua.length}
+                            </span>
+                          )}
                         </span>
-                      )}
-                    </span>
-                    <span className="w-full truncate text-14 font-semibold">{r.nome}</span>
-                    <span className={cx('w-full truncate text-12', st === 'deve' ? 'font-semibold text-warn-ink' : 'text-meta')}>{CURTO[st]}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+                        <span className="w-full truncate text-14 font-semibold">{r.nome}</span>
+                        <span className={cx('w-full truncate text-12', st === 'deve' ? 'font-semibold text-warn-ink' : 'text-meta')}>{CURTO[st]}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
 
       <div className="flex flex-wrap items-start gap-5">
         <Card as="section" radius={18} aria-labelledby="pr-t" className="flex w-full flex-[1_1_320px] flex-col gap-3 p-5">
@@ -214,92 +230,94 @@ function EntregasPageConteudo() {
               d={d}
               r={r}
               podeEndereco={podeEndereco}
-              onAbrir={() => abrir(r)}
-              onConcluir={() => setDialogo({ tipo: 'concluir', entrega: d })}
+              onAbrir={modoPdv ? undefined : () => abrir(r)}
+              onConcluir={modoPdv ? undefined : () => setDialogo({ tipo: 'concluir', entrega: d })}
               onEndereco={() => setDialogo({ tipo: 'endereco', entrega: d })}
-              onVoltou={() => setDialogo({ tipo: 'voltou', entrega: d, entregador: r })}
+              onVoltou={modoPdv ? undefined : () => setDialogo({ tipo: 'voltou', entrega: d, entregador: r })}
               onTrocar={() => setDialogo({ tipo: 'trocar', entrega: d, entregador: r })}
             />
           ))}
         </Card>
       </div>
 
-      <Card as="section" radius={18} aria-labelledby="ac-t" className="flex flex-col gap-2 px-4 py-5 md:px-[22px]">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="ac-t" className="m-0 text-16 font-semibold">
-            Acerto com os entregadores
-          </h2>
-          <span className="text-13 text-support">Encerrar o período não quita o que ficou pendente.</span>
-        </div>
-        <ul className="m-0 list-none p-0 md:hidden">
-          {entregadores.map((r) => {
-            const st = situacao(r);
-            const rem = r.periodo?.remuneracao;
-            return (
-              <li key={r.id}>
-                <button type="button" onClick={() => abrir(r)} className="flex w-full items-center gap-3 border-0 border-t border-line-3 bg-transparent py-3 text-left text-ink">
-                  <Avatar initials={iniciais(r.nome)} foto={r.foto} tone={TOM[st]} size={40} />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="font-semibold">{r.nome}</span>
-                    <span className="text-13 text-meta tabular-nums">
-                      {r.periodo?.quantidadeEntregas ?? 0} entregas
-                      {rem?.aPagar ? ` · a pagar ${brlCentavos(rem.aPagar)}` : ''}
-                      {r.pendenteTotal ? ` · deve ${brlCentavos(r.pendenteTotal)}` : ''}
-                    </span>
-                  </span>
-                  <span className={cx('rounded-full px-2 py-0.5 text-12 font-semibold whitespace-nowrap', SITUACAO_LABEL[st].cls)}>{CURTO[st]}</span>
-                  <Icon name="chevronDireita" size={18} className="text-meta" />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="overflow-x-auto max-md:hidden">
-          <table className="w-full min-w-[760px] border-collapse text-14">
-            <thead>
-              <tr>
-                {['Entregador', 'Entregas', 'Remuneração', 'A pagar', 'A devolver', 'Fundo de troco', 'Situação'].map((h, i) => (
-                  <th key={h} scope="col" className={cx('border-b border-line-2 px-2 py-2.5 text-13 font-semibold text-meta', i > 0 && i < 6 ? 'text-right' : 'text-left')}>
-                    {h}
-                  </th>
-                ))}
-                <th scope="col" className="relative w-24 border-b border-line-2 px-2 py-2.5">
-                  <span className="sr-only">Acertar</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {entregadores.map((r) => {
-                const st = situacao(r);
-                const rem = r.periodo?.remuneracao;
-                return (
-                  <tr key={r.id} className="transition-colors hover:bg-hover">
-                    <td className="border-b border-line-3 px-2 py-2.5">
-                      <span className="flex items-center gap-2.5 font-semibold">
-                        <Avatar initials={iniciais(r.nome)} foto={r.foto} tone={TOM[st]} size={32} />
-                        {r.nome}
+      {!modoPdv && (
+        <Card as="section" radius={18} aria-labelledby="ac-t" className="flex flex-col gap-2 px-4 py-5 md:px-[22px]">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="ac-t" className="m-0 text-16 font-semibold">
+              Acerto com os entregadores
+            </h2>
+            <span className="text-13 text-support">Encerrar o período não quita o que ficou pendente.</span>
+          </div>
+          <ul className="m-0 list-none p-0 md:hidden">
+            {entregadores.map((r) => {
+              const st = situacao(r);
+              const rem = r.periodo?.remuneracao;
+              return (
+                <li key={r.id}>
+                  <button type="button" onClick={() => abrir(r)} className="flex w-full items-center gap-3 border-0 border-t border-line-3 bg-transparent py-3 text-left text-ink">
+                    <Avatar initials={iniciais(r.nome)} foto={r.foto} tone={TOM[st]} size={40} />
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="font-semibold">{r.nome}</span>
+                      <span className="text-13 text-meta tabular-nums">
+                        {r.periodo?.quantidadeEntregas ?? 0} entregas
+                        {rem?.aPagar ? ` · a pagar ${brlCentavos(rem.aPagar)}` : ''}
+                        {r.pendenteTotal ? ` · deve ${brlCentavos(r.pendenteTotal)}` : ''}
                       </span>
-                    </td>
-                    <td className="border-b border-line-3 px-2 py-2.5 text-right tabular-nums">{r.periodo?.quantidadeEntregas ?? 0}</td>
-                    <td className="border-b border-line-3 px-2 py-2.5 text-right tabular-nums">{rem ? brlCentavos(rem.devida) : '—'}</td>
-                    <td className="border-b border-line-3 px-2 py-2.5 text-right font-bold tabular-nums">{rem?.aPagar ? brlCentavos(rem.aPagar) : '—'}</td>
-                    <td className="border-b border-line-3 px-2 py-2.5 text-right tabular-nums">{r.pendenteTotal ? brlCentavos(r.pendenteTotal) : '—'}</td>
-                    <td className="border-b border-line-3 px-2 py-2.5 text-right tabular-nums">{r.fundo ? brlCentavos(r.fundo) : '—'}</td>
-                    <td className="border-b border-line-3 px-2 py-2.5">
-                      <span className={cx('inline-flex rounded-full px-2.5 py-[3px] text-13 font-semibold whitespace-nowrap', SITUACAO_LABEL[st].cls)}>{SITUACAO_LABEL[st].label}</span>
-                    </td>
-                    <td className="border-b border-line-3 px-2 py-2.5 text-right">
-                      <Button size="sm" onClick={() => abrir(r)}>
-                        Acertar
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+                    </span>
+                    <span className={cx('rounded-full px-2 py-0.5 text-12 font-semibold whitespace-nowrap', SITUACAO_LABEL[st].cls)}>{CURTO[st]}</span>
+                    <Icon name="chevronDireita" size={18} className="text-meta" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="overflow-x-auto max-md:hidden">
+            <table className="w-full min-w-[760px] border-collapse text-14">
+              <thead>
+                <tr>
+                  {['Entregador', 'Entregas', 'Remuneração', 'A pagar', 'A devolver', 'Fundo de troco', 'Situação'].map((h, i) => (
+                    <th key={h} scope="col" className={cx('border-b border-line-2 px-2 py-2.5 text-13 font-semibold text-meta', i > 0 && i < 6 ? 'text-right' : 'text-left')}>
+                      {h}
+                    </th>
+                  ))}
+                  <th scope="col" className="relative w-24 border-b border-line-2 px-2 py-2.5">
+                    <span className="sr-only">Acertar</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {entregadores.map((r) => {
+                  const st = situacao(r);
+                  const rem = r.periodo?.remuneracao;
+                  return (
+                    <tr key={r.id} className="transition-colors hover:bg-hover">
+                      <td className="border-b border-line-3 px-2 py-2.5">
+                        <span className="flex items-center gap-2.5 font-semibold">
+                          <Avatar initials={iniciais(r.nome)} foto={r.foto} tone={TOM[st]} size={32} />
+                          {r.nome}
+                        </span>
+                      </td>
+                      <td className="border-b border-line-3 px-2 py-2.5 text-right tabular-nums">{r.periodo?.quantidadeEntregas ?? 0}</td>
+                      <td className="border-b border-line-3 px-2 py-2.5 text-right tabular-nums">{rem ? brlCentavos(rem.devida) : '—'}</td>
+                      <td className="border-b border-line-3 px-2 py-2.5 text-right font-bold tabular-nums">{rem?.aPagar ? brlCentavos(rem.aPagar) : '—'}</td>
+                      <td className="border-b border-line-3 px-2 py-2.5 text-right tabular-nums">{r.pendenteTotal ? brlCentavos(r.pendenteTotal) : '—'}</td>
+                      <td className="border-b border-line-3 px-2 py-2.5 text-right tabular-nums">{r.fundo ? brlCentavos(r.fundo) : '—'}</td>
+                      <td className="border-b border-line-3 px-2 py-2.5">
+                        <span className={cx('inline-flex rounded-full px-2.5 py-[3px] text-13 font-semibold whitespace-nowrap', SITUACAO_LABEL[st].cls)}>{SITUACAO_LABEL[st].label}</span>
+                      </td>
+                      <td className="border-b border-line-3 px-2 py-2.5 text-right">
+                        <Button size="sm" onClick={() => abrir(r)}>
+                          Acertar
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
 
       {detalhe && (
         <EntregadorDrawer
@@ -385,7 +403,10 @@ function EntregasPageConteudo() {
                 void acao(
                   async () => {
                     await services.entregas.iniciarPeriodo(e.id, true);
-                    if (depois) await services.entregas.enviar(depois.pedidoId, e.id);
+                    if (depois) {
+                      await services.entregas.enviar(depois.pedidoId, e.id, undefined, modoPdv);
+                      cupomDoDespacho(depois.numero);
+                    }
                   },
                   depois ? `Período iniciado. Pedido #${depois.numero} saiu com ${e.nome}.` : `Período de ${e.nome} iniciado.`,
                   'Não foi possível iniciar o período.',
@@ -736,9 +757,10 @@ function EntregaNaRua({
   estreito?: boolean;
   podeEndereco: boolean;
   onAbrir?: () => void;
-  onConcluir: () => void;
+  /** Sem ele (PDV da loja, INT-005 c), o "Entregue" fica com o caixa. */
+  onConcluir?: () => void;
   onEndereco: () => void;
-  onVoltou: () => void;
+  onVoltou?: () => void;
   onTrocar: () => void;
 }) {
   return (
@@ -755,11 +777,17 @@ function EntregaNaRua({
             {d.endereco}
           </span>
         </span>
-        {r && (
+        {r && onAbrir && (
           <button type="button" onClick={onAbrir} className="flex flex-none items-center gap-2 border-0 bg-transparent p-0 text-14 text-body hover:text-wine">
             <Avatar initials={iniciais(r.nome)} foto={r.foto} tone="blue" size={28} />
             {r.nome}
           </button>
+        )}
+        {r && !onAbrir && (
+          <span className="flex flex-none items-center gap-2 text-14 text-body">
+            <Avatar initials={iniciais(r.nome)} foto={r.foto} tone="blue" size={28} />
+            {r.nome}
+          </span>
         )}
         <span className={cx('flex-none text-14', !estreito && 'lg:w-[96px] lg:text-right')}>
           <span className={cx('text-12 text-meta', !estreito && 'lg:block')}>{d.falta > 0 ? 'Receber ' : 'Pagamento '}</span>
@@ -773,18 +801,22 @@ function EntregaNaRua({
             <Button size="sm" variant="quiet" onClick={onEndereco}>
               Mudar endereço
             </Button>
-            <Button size="sm" variant="quiet" onClick={onVoltou}>
-              Voltou
-            </Button>
+            {onVoltou && (
+              <Button size="sm" variant="quiet" onClick={onVoltou}>
+                Voltou
+              </Button>
+            )}
             <Button size="sm" variant="quiet" onClick={onTrocar}>
               Trocar entregador
             </Button>
           </>
         )}
         {/* UX-46: "Entregue" é a ação mais usada: em destaque, à direita. */}
-        <Button size="sm" variant="primary" className="ml-auto px-5" onClick={onConcluir}>
-          Entregue
-        </Button>
+        {onConcluir && (
+          <Button size="sm" variant="primary" className="ml-auto px-5" onClick={onConcluir}>
+            Entregue
+          </Button>
+        )}
       </div>
     </div>
   );

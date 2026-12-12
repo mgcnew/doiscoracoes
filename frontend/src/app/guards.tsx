@@ -4,6 +4,7 @@ import { ButtonLink, EmptyState } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { MODULES, type ModuleId, type ProfileId } from '@/domain/access';
 import type { PermissaoId } from '@/domain/equipe';
+import { telaInicialNoAparelho } from '@/lib/aparelho';
 import { homePathOf, podeVer, tem } from '@/domain/user';
 import { useSession } from './session';
 
@@ -42,7 +43,7 @@ export function RequireModule({
           icon="permissoes"
           title={`${MODULES[module].label} não está no seu perfil`}
           action={
-            <ButtonLink to={homePathOf(user)} variant="primary">
+            <ButtonLink to={telaInicialNoAparelho(homePathOf(user))} variant="primary">
               Ir para a tela inicial
             </ButtonLink>
           }
@@ -58,5 +59,5 @@ export function RequireModule({
 export function HomeRedirect() {
   const { user } = useSession();
   if (!user) return <Navigate to="/entrar" replace />;
-  return <Navigate to={homePathOf(user)} replace />;
+  return <Navigate to={telaInicialNoAparelho(homePathOf(user))} replace />;
 }

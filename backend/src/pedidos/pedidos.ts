@@ -431,6 +431,8 @@ export interface OpcoesDaEtapa {
   motivo?: string | null;
   /** ENT-003: ao sair de novo depois de uma tentativa, a nova taxa cobrada do cliente, em centavos. */
   novaTaxa?: number | null;
+  /** INT-005: despachado pelo PDV da loja, o cupom sai lá mesmo e não vai para a fila da Celark. */
+  cupomAqui?: boolean;
 }
 
 export async function mudarEtapa(db: Db, ator: Ator, pedidoId: string, para: EtapaPedido, opcoes: OpcoesDaEtapa = {}, instante = new Date()): Promise<PedidoDetalhe> {
@@ -513,7 +515,7 @@ export async function mudarEtapaEm(trx: Kysely<Database>, ator: Ator, pedidoId: 
   if (para === 'pronto' && p.etapa === 'preparo' && p.canal === 'retirada') await registrarAviso(trx, pedidoId, 'pronto');
   if (para === 'entrega') await registrarAviso(trx, pedidoId, 'saiu');
   // INT-004 (f): o cupom do cliente sai na Celark do caixa para ir junto com o pedido.
-  if (para === 'entrega') await registrarCupom(trx, pedidoId, instante);
+  if (para === 'entrega' && !opcoes.cupomAqui) await registrarCupom(trx, pedidoId, instante);
   await sincronizarPedido(trx, pedidoId, ator.id);
   await registrarAuditoria(trx, {
     autor_id: ator.id,

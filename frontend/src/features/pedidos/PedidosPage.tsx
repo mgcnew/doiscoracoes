@@ -15,6 +15,8 @@ import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { AlterarPedido } from './AlterarPedido';
 import { extrasDoPedido } from './acoesDoPedido';
+import { imprimirContaAqui, useImprimirConta } from './contaNoPdv';
+import { usePreferenciasDoAparelho } from '@/lib/aparelho';
 import { TabelaPedidos, type Ordem } from './TabelaPedidos';
 import { ConcluirEntregaModal } from '../entregas/ConcluirEntrega';
 import { CobrarNovaTaxa, TrocarEntregadorModal, VoltouModal } from '../entregas/NaoDeuCerto';
@@ -96,6 +98,10 @@ function PedidosPageConteudo() {
   const trocarDe = (o: Order) => (podeAlterar ? () => setTrocando(o) : undefined);
 
   const [despachando, setDespachando] = useState<Order | null>(null);
+  // INT-005 (c): no PDV da loja, a conta e o cupom do despacho saem no próprio aparelho.
+  const { modoPdv } = usePreferenciasDoAparelho();
+  const imprimirConta = useImprimirConta();
+  const cupomDoDespacho = (o: Order) => imprimirContaAqui(o.id).catch(() => toast.show({ message: `O cupom do pedido #${o.id} não saiu: peça ao caixa para imprimir.` }));
   // FIN-048: o delivery que voltou, para dizer como o cliente pagou.
   const [entregando, setEntregando] = useState<Order | null>(null);
   // ENT-003: voltou sem entregar, troca de entregador na rua e a nova taxa na nova saída.
@@ -139,13 +145,15 @@ function PedidosPageConteudo() {
       setNovaTaxa(0);
       return setDespachando(o);
     }
-    const step = nextStep(o);
+    const step = nextStep(o, undefined, modoPdv);
     if (!step) return;
+    if (step.imprimirConta) return void imprimirConta(o);
     if (step.irPara) return navigate(step.irPara);
     if (step.perguntar === 'entregue') return setEntregando(o);
     const before = { stage: o.stage, tempo: o.tempo, quem: o.quem, entregador: o.entregador };
     try {
       await services.pedidos.update(o.id, step.patch);
+      if (modoPdv && step.patch.stage === 'entrega') void cupomDoDespacho(o);
       toast.show({ message: step.message, undo: () => void services.pedidos.update(o.id, before).catch(falhou) });
     } catch (e) {
       falhou(e);
@@ -156,7 +164,8 @@ function PedidosPageConteudo() {
     setDespachando(null);
     try {
       const taxa = o.saiuAntes ? novaTaxa : 0;
-      await services.pedidos.update(o.id, { stage: 'entrega', entregadorId: entregador.id, entregador: entregador.nome }, { novaTaxa: taxa });
+      await services.pedidos.update(o.id, { stage: 'entrega', entregadorId: entregador.id, entregador: entregador.nome }, { novaTaxa: taxa, cupomAqui: modoPdv });
+      if (modoPdv) void cupomDoDespacho(o);
       // Com nova taxa cobrada, voltar atrás não tira a taxa: corrige-se pelo "Voltou sem entregar".
       toast.show({ message: `Pedido #${o.id} saiu para entrega com ${entregador.nome}${taxa ? `, com nova taxa de ${brlCentavos(taxa)}` : ''}.`, ...(!taxa && { undo: () => void services.pedidos.update(o.id, { stage: 'pronto' }).catch(falhou) }) });
     } catch (e) {
@@ -411,7 +420,9 @@ function PedidosPageConteudo() {
                   setMotivoCancelar('');
                   // FIN-001, FIN-016: pedido com pagamento vai para a devolução ao cliente.
                   const pago = o.pag.startsWith('Pago') || o.pag.includes('já pagos');
-                  if (pago) {
+                  if (pago && modoPdv) {
+                    toast.show({ message: `Pedido #${o.id} cancelado. Ele tinha pagamento: a devolução é registrada no caixa.` });
+                  } else if (pago) {
                     toast.show({ message: `Pedido #${o.id} cancelado. Ele tinha pagamento: registre a devolução.` });
                     navigate(`/pedidos/${o.id}/pagamento`);
                   } else {
@@ -469,11 +480,13 @@ function OrderCard({
   onVoltou?: () => void;
   onTrocar?: () => void;
 }) {
-  const step = nextStep(o);
+  const { modoPdv } = usePreferenciasDoAparelho();
+  const imprimirConta = useImprimirConta();
+  const step = nextStep(o, undefined, modoPdv);
   const atrasado = o.stage === 'preparo' && isLate(o);
   // À mostra só a mudança de etapa; o resto fica em "Mais opções", para o quadro caber na tela.
   const [aberto, setAberto] = useState(false);
-  const extras = extrasDoPedido(o, step, { onAlterar, onCancel, onVoltou, onTrocar });
+  const extras = extrasDoPedido(o, step, { onAlterar, onCancel, onVoltou, onTrocar, onImprimirConta: () => void imprimirConta(o) }, modoPdv);
   const listaId = `mais-${o.id}`;
 
   return (

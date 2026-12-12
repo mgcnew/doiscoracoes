@@ -52,7 +52,7 @@ export async function mapaDoSalao(db: Kysely<Database>) {
  * MES-002 (a): o garçom marca que a mesa pediu a conta. A mesa fica amarela no mapa e a pré-conta
  * sai na Celark do caixa, que assim fica sabendo. Receber continua com quem tem a permissão.
  */
-export async function pedirContaDaMesa(db: Db, ator: Ator, mesa: number) {
+export async function pedirContaDaMesa(db: Db, ator: Ator, mesa: number, opcoes: { imprimirAqui?: boolean } = {}): Promise<ConteudoComanda> {
   if (!pode(ator, 'ped_criar')) throw semPermissao();
   const comanda = await db.selectFrom('comanda').select('id').where('mesa', '=', mesa).where('fechada_em', 'is', null).executeTakeFirst();
   if (!comanda) throw new ErroDeRegra('mesa_livre', `A mesa ${mesa} não tem conta aberta`);
@@ -78,9 +78,11 @@ export async function pedirContaDaMesa(db: Db, ator: Ator, mesa: number) {
   };
   await db.transaction().execute(async (trx) => {
     await trx.updateTable('comanda').set({ conta_pedida_em: agora, conta_pedida_por: ator.id }).where('id', '=', comanda.id).execute();
-    await trx.insertInto('impressao').values({ pedido_id: primeiro.id, tipo: 'pre_conta', conteudo: JSON.stringify(conteudo) }).execute();
-    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'mesa.pediu_conta', entidade: 'mesa', entidade_id: String(mesa), depois: { total: conta.total } });
+    // INT-005: pedida pelo PDV da loja, a pré-conta sai lá mesmo e não vai para a fila da Celark.
+    if (!opcoes.imprimirAqui) await trx.insertInto('impressao').values({ pedido_id: primeiro.id, tipo: 'pre_conta', conteudo: JSON.stringify(conteudo) }).execute();
+    await registrarAuditoria(trx, { autor_id: ator.id, acao: 'mesa.pediu_conta', entidade: 'mesa', entidade_id: String(mesa), depois: { total: conta.total, ...(opcoes.imprimirAqui && { impressaNoAparelho: true }) } });
   });
   avisarPedidos();
   avisarEquipe(db, { tipo: 'conta', mesa, total: conta.total, pedido: primeiro.numero });
+  return conteudo;
 }

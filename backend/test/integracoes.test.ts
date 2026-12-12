@@ -211,6 +211,13 @@ describe('cupom do cliente na bobina de 80 mm (INT-004)', () => {
     const balcao = await criarPedido(db, camila, { canal: 'balcao', clienteNome: 'Sônia', itens: [{ quantidade: 1, sabores: [coca] }] }, new Date(), null);
     expect(await montarCupom(db, { tipo: 'pedido', id: balcao.id })).toMatchObject({ tipo: 'Balcão', cliente: null, aReceber: { valor: 1400, combinado: null, levarTroco: null } });
   });
+
+  it('despachado pelo PDV da loja, o cupom sai lá e não vai para a fila da Celark (INT-005)', async () => {
+    const p = await criarPedido(db, camila, { canal: 'delivery', clienteNome: 'Luciana', clienteTelefone: '(35) 99812-4470', endereco: 'Rua A, 10, Centro', pagamentoCombinado: 'Pix', taxaEntregaCentavos: 600, itens: [{ quantidade: 1, sabores: [coca] }] }, new Date(), null);
+    await mudarEtapa(db, camila, p.id, 'pronto');
+    await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id, cupomAqui: true });
+    expect((await comandasPendentes(db)).filter((c) => c.tipo === 'cupom')).toHaveLength(0);
+  });
 });
 
 describe('avisos pelo WhatsApp (D-13, INT-002)', () => {

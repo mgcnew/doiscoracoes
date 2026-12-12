@@ -4,6 +4,7 @@ import { catalogoPlano } from '@/domain/catalogo';
 import { comNumeros, type Catalogo, type ItemMontado } from '@/domain/produtos';
 import type { HistoryEntry, Mesa, Order, OrderType } from '@/domain/pedidos';
 import { brlCentavos } from '@/lib/format';
+import type { Comanda } from '@/domain/impressao';
 import { api, tokenStore } from './client';
 import { createStore } from '../mock/store';
 
@@ -238,7 +239,7 @@ export const httpPedidos: PedidosService = {
   },
   async update(id, patch, opcoes) {
     if (!patch.stage) return;
-    await api('POST', `/pedidos/${uuid(id)}/etapa`, { para: patch.stage, entregadorId: patch.entregadorId ?? null, novaTaxa: opcoes?.novaTaxa || null });
+    await api('POST', `/pedidos/${uuid(id)}/etapa`, { para: patch.stage, entregadorId: patch.entregadorId ?? null, novaTaxa: opcoes?.novaTaxa || null, ...(opcoes?.cupomAqui && { cupomAqui: true }) });
     await recarregar();
   },
   async voltou(id, d) {
@@ -325,9 +326,10 @@ export const httpPedidos: PedidosService = {
         : { ...desenho(m), n: m.mesa, estado: 'livre' },
     );
   },
-  async pedirConta(mesa) {
-    await api('POST', `/mesas/${mesa}/pediu-conta`);
+  async pedirConta(mesa, opcoes) {
+    const r = await api<{ preConta: Comanda } | undefined>('POST', `/mesas/${mesa}/pediu-conta`, opcoes?.imprimirAqui ? { imprimirAqui: true } : undefined);
     await recarregar();
+    return r?.preConta ?? null;
   },
   async motivosRecusa() {
     return (await api<{ motivos: string[] }>('GET', '/pedidos/motivos-recusa')).motivos;
