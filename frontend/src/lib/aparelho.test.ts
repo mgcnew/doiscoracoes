@@ -21,24 +21,24 @@ describe('preferências do aparelho (INT-005)', () => {
   it('sem escolha, 80 mm e modo normal', async () => {
     const { dataset } = aparelhoCom(null);
     const { preferenciasDoAparelho } = await import('./aparelho');
-    expect(preferenciasDoAparelho()).toEqual({ bobina: '80', modoPdv: false });
+    expect(preferenciasDoAparelho()).toEqual({ bobina: '80', impressao: 'navegador', modoPdv: false });
     expect(dataset.modo).toBeUndefined();
   });
 
   it('a escolha fica gravada e volta ao abrir de novo', async () => {
     const { guardado, dataset } = aparelhoCom(null);
     const { mudarAparelho } = await import('./aparelho');
-    mudarAparelho({ bobina: '58', modoPdv: true });
+    mudarAparelho({ bobina: '58', impressao: 'rawbt', modoPdv: true });
     expect(dataset.modo).toBe('pdv');
     vi.resetModules();
     aparelhoCom(guardado.get('dc.aparelho') ?? null);
     const { preferenciasDoAparelho } = await import('./aparelho');
-    expect(preferenciasDoAparelho()).toEqual({ bobina: '58', modoPdv: true });
+    expect(preferenciasDoAparelho()).toEqual({ bobina: '58', impressao: 'rawbt', modoPdv: true });
   });
 
   it('valor estranho guardado volta ao padrão', async () => {
     aparelhoCom('{"bobina":"110","modoPdv":"sim"}');
     const { preferenciasDoAparelho } = await import('./aparelho');
-    expect(preferenciasDoAparelho()).toEqual({ bobina: '80', modoPdv: false });
+    expect(preferenciasDoAparelho()).toEqual({ bobina: '80', impressao: 'navegador', modoPdv: false });
   });
 });

@@ -6,20 +6,23 @@ import { inicioNoPdv } from '@/domain/pdv';
  * a pessoa). Sem escolha, bobina de 80 mm (a Celark) e modo normal.
  */
 export type Bobina = '80' | '58';
+/** INT-006: pelo navegador (a Celark do caixa) ou direto pelo RawBT (o PDV Android, sem janela). */
+export type ComoImprimir = 'navegador' | 'rawbt';
 
 export interface PreferenciasDoAparelho {
   bobina: Bobina;
+  impressao: ComoImprimir;
   /** Modo PDV: tela de toque de tablet, com alvos e textos maiores. */
   modoPdv: boolean;
 }
 
 const CHAVE = 'dc.aparelho';
-const PADRAO: PreferenciasDoAparelho = { bobina: '80', modoPdv: false };
+const PADRAO: PreferenciasDoAparelho = { bobina: '80', impressao: 'navegador', modoPdv: false };
 
 function ler(): PreferenciasDoAparelho {
   try {
     const v = JSON.parse(window.localStorage.getItem(CHAVE) ?? 'null') as Partial<PreferenciasDoAparelho> | null;
-    return { bobina: v?.bobina === '58' ? '58' : '80', modoPdv: v?.modoPdv === true };
+    return { bobina: v?.bobina === '58' ? '58' : '80', impressao: v?.impressao === 'rawbt' ? 'rawbt' : 'navegador', modoPdv: v?.modoPdv === true };
   } catch {
     return PADRAO;
   }

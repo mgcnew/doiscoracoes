@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { comandaHtml, cupomHtml } from '@/domain/impressao';
+import { htmlParaEscPos } from './rawbt';
+
+/** As linhas de texto impressas, sem os comandos (ESC/GS e os bytes deles). */
+function linhas(bytes: Uint8Array): string[] {
+  const out: string[] = [];
+  let atual = '';
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i] ?? 0;
+    if (b === 0x1b || b === 0x1d) {
+      const cmd = bytes[i + 1];
+      if (b === 0x1d && cmd === 0x28) i += 4 + (bytes[i + 3] ?? 0) + ((bytes[i + 4] ?? 0) << 8);
+      else if (b === 0x1b && cmd === 0x40) i += 1;
+      else if (b === 0x1d && cmd === 0x56) i += 3;
+      else i += 2;
+      continue;
+    }
+    if (b === 0x0a) {
+      out.push(atual);
+      atual = '';
+    } else atual += b === 0x82 ? 'é' : b === 0xc7 ? 'Ã' : String.fromCharCode(b);
+  }
+  return out;
+}
+
+const comanda = comandaHtml('novo', {
+  numero: 1050,
+  onde: 'Mesa 7',
+  cliente: null,
+  hora: '20h41',
+  itens: [{ quantidade: 1, descricao: 'Pizza grande meio Calabresa, meio Portuguesa, borda Catupiry', observacao: 'sem cebola' }],
+  observacao: 'Cliente com pressa',
+  aviso: null,
+});
+
+describe('impressão direta pelo RawBT (INT-006)', () => {
+  it('cabe na bobina de 58 mm: nenhuma linha passa de 32 caracteres', () => {
+    for (const l of linhas(htmlParaEscPos(comanda, 32))) expect(l.length).toBeLessThanOrEqual(32);
+    for (const l of linhas(htmlParaEscPos(comanda, 48))) expect(l.length).toBeLessThanOrEqual(48);
+  });
+
+  it('título, mesa e hora na mesma linha, observação em faixa preta e em maiúsculas', () => {
+    const b = htmlParaEscPos(comanda, 32);
+    const l = linhas(b);
+    expect(l).toContain('PEDIDO #1050');
+    expect(l.find((x) => x.startsWith('Mesa 7'))).toMatch(/^Mesa 7 +20h41$/);
+    expect(l.some((x) => x.includes('OBS.: SEM CEBOLA'))).toBe(true);
+    // GS B 1: letra clara em fundo preto.
+    expect(Array.from(b).join(',')).toContain([0x1d, 0x42, 1].join(','));
+  });
+
+  it('acentos na página 850 e o QR do cardápio pela própria impressora', () => {
+    const cupom = cupomHtml(
+      {
+        restaurante: { nome: 'Dois Corações', cnpj: '', endereco: '', telefone: '' },
+        titulo: 'Pedido #7',
+        tipo: 'Balcão',
+        quando: '12/12 20h10',
+        cliente: null,
+        itens: [{ quantidade: 2, descricao: 'Café', observacao: null, total: 1000 }],
+        observacao: null,
+        totais: [{ rotulo: 'Total', valor: 1000 }],
+        pagamentos: [],
+        aReceber: null,
+      },
+      'https://exemplo.com/cardapio',
+    );
+    const b = htmlParaEscPos(cupom, 32);
+    expect(Array.from(b.slice(0, 5))).toEqual([0x1b, 0x40, 0x1b, 0x74, 2]);
+    expect(b.includes(0xe4) || b.includes(0xc7)).toBe(true); // "ÇÕ" do nome em maiúsculas
+    expect(linhas(b).find((x) => x.startsWith('2x Caf'))).toMatch(/^2x Café +10,00$/);
+    const qr = Array.from(b).join(',');
+    expect(qr).toContain([0x1d, 0x28, 0x6b].join(','));
+    expect(new TextDecoder().decode(b)).toContain('https://exemplo.com/cardapio');
+  });
+});
