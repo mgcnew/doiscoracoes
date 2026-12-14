@@ -128,25 +128,36 @@ function quebrar(t: string, largura: number): string[] {
   return linhas;
 }
 
+type Ajustes = Partial<Pick<import('./perfisImpressao').Perfil, 'simples' | 'compacto' | 'espacado' | 'compativel' | 'modelo'>>;
 class Saida {
   bytes: number[] = [ESC, 0x40, ESC, 0x74, 2];
   readonly colunas: number;
-  constructor(colunas: number) {
+  readonly ajustes: Ajustes;
+  constructor(colunas: number, ajustes: Ajustes) {
+    this.ajustes = ajustes;
+    if (ajustes.compativel) this.bytes = [ESC, 0x40];
+    if (ajustes.simples) this.bytes = [];
     this.colunas = colunas;
   }
 
   private estilo(e: Estilo) {
+    if (this.ajustes.simples) return;
     // A letra dupla ocupa 48 pontos. Reserve mais 12 para não encostar na linha seguinte.
     if (e.cozinha) this.bytes.push(ESC, 0x33, e.alto ? 60 : 36);
     this.bytes.push(ESC, 0x61, e.alinhar, ESC, 0x45, e.negrito ? 1 : 0, GS, 0x21, (e.largo ? 0x10 : 0) | (e.alto ? 0x01 : 0), GS, 0x42, e.inverso ? 1 : 0);
   }
 
   espaco(pontos: number) {
-    this.bytes.push(ESC, 0x4a, pontos);
+    if (this.ajustes.simples) this.bytes.push(10);
+    else this.bytes.push(ESC, 0x4a, pontos);
   }
 
   private crua(t: string) {
-    this.bytes.push(...bytesDoTexto(t), 0x0a);
+    const linha = this.ajustes.simples || this.ajustes.compativel
+      ? Array.from(t.normalize('NFD').replace(/[\u0300-\u036f]/g, ''), c => TROCAS[c] ?? c).join('').replace(/[^ -~]/g, '?')
+      : t;
+    this.bytes.push(...bytesDoTexto(linha), 0x0a);
+    if (this.ajustes.espacado) this.bytes.push(10);
   }
 
   /** Texto corrido, quebrado na largura (metade das colunas com a letra larga). */
@@ -175,13 +186,14 @@ class Saida {
   }
 
   traco(duplo: boolean, cozinha = false) {
-    if (cozinha) this.bytes.push(ESC, 0x33, 30);
+    if (cozinha && !this.ajustes.simples) this.bytes.push(ESC, 0x33, 30);
     this.estilo(BASE);
     this.crua((duplo ? '=' : '-').repeat(this.colunas));
   }
 
   /** QR pela própria impressora (GS ( k), centralizado. */
   qr(dados: string) {
+    if (this.ajustes.simples) return this.texto(dados, BASE);
     const d = bytesDoTexto(dados);
     const n = d.length + 3;
     this.bytes.push(ESC, 0x61, 1);
@@ -195,6 +207,7 @@ class Saida {
 
   /** Sobra para o corte não pegar a última linha, e o corte (onde houver guilhotina). */
   fim(corte = true): Uint8Array {
+    if (this.ajustes.simples) return Uint8Array.from([...this.bytes, 10, 10, 10, 10]);
     this.bytes.push(ESC, 0x64, 4);
     if (corte) this.bytes.push(GS, 0x56, 0x42, 0);
     return Uint8Array.from(this.bytes);
@@ -226,6 +239,8 @@ function blocoDe(n: No | string): boolean {
 }
 
 function desenhar(no: No, pai: Estilo, s: Saida): void {
+  // Remover acentos do domínio mudaria o endereço. O QR mantém a URL original.
+  if (no.classes.has('link-cardapio') && (s.ajustes.compativel || s.ajustes.simples)) return;
   if (no.tag === 'svg' || no.tag === 'style') return;
   if (no.tag === 'hr') {
     if (pai.cozinha) s.espaco(14);
@@ -234,6 +249,9 @@ function desenhar(no: No, pai: Estilo, s: Saida): void {
     return;
   }
   const e = estiloDe(no, pai);
+  // No M10 Pro a altura dupla isolada pode alargar as letras e cortar palavras.
+  if (s.ajustes.modelo === 'elgin' && !e.largo) e.alto = false;
+  if (s.ajustes.compacto || s.ajustes.simples) e.alto = e.largo = false;
   if (e.cozinha && no.classes.has('destaque')) s.espaco(10);
   if (no.classes.has('qr')) {
     if (no.attrs['data-qr']) s.qr(no.attrs['data-qr']);
@@ -247,6 +265,8 @@ function desenhar(no: No, pai: Estilo, s: Saida): void {
     // A classe do primeiro trecho (ex.: "grande" na mesa) vale para a linha toda.
     const primeiro = partes[0];
     const est = typeof primeiro === 'string' || !primeiro ? e : estiloDe(primeiro, e);
+    if (s.ajustes.modelo === 'elgin' && !est.largo) est.alto = false;
+    if (s.ajustes.compacto || s.ajustes.simples) est.alto = est.largo = false;
     return s.colunasDuplas(esq, dir, est);
   }
   const aviso = no.classes.has('aviso');
@@ -270,8 +290,8 @@ function desenhar(no: No, pai: Estilo, s: Saida): void {
 }
 
 /** O HTML de uma impressão em bytes ESC/POS, para `colunas` caracteres por linha. */
-export function htmlParaEscPos(html: string, colunas: number, corte = true): Uint8Array {
-  const s = new Saida(colunas);
+export function htmlParaEscPos(html: string, colunas: number, corte = true, ajustes: Ajustes = {}): Uint8Array {
+  const s = new Saida(colunas, ajustes);
   desenhar(arvore(html), BASE, s);
   return s.fim(corte);
 }
@@ -286,8 +306,11 @@ export function base64(bytes: Uint8Array): string {
  * Manda para o RawBT pelo endereço do Android (`intent:`), que abre o aplicativo certo; sem o RawBT
  * instalado, o Android leva à página dele na loja.
  */
-export async function imprimirNoRawbt(html: string, colunas: number): Promise<void> {
-  const dados = base64(htmlParaEscPos(html, colunas));
+export async function imprimirNoRawbt(html: string, colunas: number, perfil?: import('./perfisImpressao').Perfil): Promise<void> {
+  const via = htmlParaEscPos(html, colunas, perfil?.corte, perfil);
+  const lote = new Uint8Array(via.length * (perfil?.vias ?? 1));
+  for (let i = 0; i < lote.length; i += via.length) lote.set(via, i);
+  const dados = base64(lote);
   window.location.href = `intent:base64,${dados}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
   // O RawBT recebe e imprime por fora; a tela segue.
   await new Promise((r) => setTimeout(r, 300));

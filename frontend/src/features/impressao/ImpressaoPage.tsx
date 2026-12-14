@@ -67,7 +67,7 @@ export function ImpressaoPage() {
           const p = preferenciasDoAparelho();
           if (p.impressao === 'windows') {
             const fila = c.tipo === 'cupom' || c.tipo === 'pre_conta' ? p.windows?.fila : p.windows?.cozinha;
-            if (!fila || !(await filasWindows()).includes(fila)) throw new Error('Verifique a impressora USB. O pedido continua na fila.');
+            if (!fila || !(await filasWindows()).includes(fila)) throw new Error('Verifique a impressora do setor. O pedido continua na fila.');
           }
           // Marca antes de imprimir: se outro computador já marcou, não imprime de novo.
           if (!(await services.impressao.marcarImpressa(c.id))) continue;
@@ -131,7 +131,7 @@ export function ImpressaoPage() {
         {erro && <Banner tone="warning" title="Confira a impressão">{erro}</Banner>}
       </Card>
       <Banner tone="info" title="Para imprimir sem a janela de confirmação">
-        Em Configurações → Impressão, instale o serviço do Windows, conecte as filas USB e salve a seleção.
+        Em Configurações → Impressão, selecione o perfil Android ou conecte as filas do Windows e salve os destinos.
       </Banner>
       <Card className="flex flex-col gap-1 px-5 py-4">
         <h2 className="m-0 mb-1 text-16 font-semibold">Impressas agora</h2>

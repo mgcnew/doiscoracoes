@@ -1,18 +1,21 @@
 import { useSyncExternalStore } from 'react';
 import { siteOficial, type OpcoesWindows } from './windows';
 import { inicioNoPdv } from '@/domain/pdv';
+import { perfilValido, type Bobina, type Modelo, type Perfil } from './perfisImpressao';
 
 /**
  * INT-005: escolhas deste aparelho, que valem para qualquer pessoa que entrar nele (não acompanham
  * a pessoa). Sem escolha, bobina de 80 mm (a Celark) e modo normal.
  */
-export type Bobina = '80' | '58';
+export type { Bobina };
 /** INT-006: pelo navegador (a Celark do caixa) ou direto pelo RawBT (o PDV Android, sem janela). */
 export type ComoImprimir = 'navegador' | 'rawbt' | 'usb' | 'windows';
 export const usbLocal = import.meta.env.DEV && import.meta.env.VITE_CELARK === '1' &&
   typeof window !== 'undefined' && ['127.0.0.1', 'localhost', '[::1]'].includes(window.location?.hostname);
 
 export interface PreferenciasDoAparelho {
+  rawModelo?: Modelo;
+  rawPerfis?: Partial<Record<Modelo, Perfil>>;
   windows?: OpcoesWindows;
   bobina: Bobina;
   impressao: ComoImprimir;
@@ -33,7 +36,9 @@ function ler(): PreferenciasDoAparelho {
       [1, 2, 3].includes(w.vias) && typeof w.corte === 'boolean' ? w : undefined;
     const impressao = windows && v?.impressao === 'windows' ? 'windows' : v?.impressao === 'rawbt' ? 'rawbt'
       : v?.impressao === 'navegador' && v.navegadorManual ? 'navegador' : PADRAO.impressao;
-    return { bobina: v?.bobina === '58' ? '58' : '80', impressao, modoPdv: v?.modoPdv === true, windows };
+    const rawModelo = v?.rawModelo;
+    const raw = rawModelo && perfilValido(v.rawPerfis?.[rawModelo]) ? { rawModelo, rawPerfis: v.rawPerfis } : {};
+    return { bobina: v?.bobina === '58' ? '58' : '80', impressao, modoPdv: v?.modoPdv === true, windows, ...raw };
   } catch {
     return PADRAO;
   }

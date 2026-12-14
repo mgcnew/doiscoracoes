@@ -118,7 +118,7 @@ export function cupomHtml(c: Cupom, cardapio?: string): string {
         ]
       : []),
     ...(cardapio
-      ? ['<hr>', `<div class="qr" data-qr="${escapar(cardapio)}">${qrEmSvg(cardapio, { margem: 2 })}</div>`, '<div class="centro forte">Peça pelo nosso cardápio digital</div>', `<div class="centro pequeno">${escapar(enderecoLegivel(cardapio))}</div>`]
+      ? ['<hr>', `<div class="qr" data-qr="${escapar(cardapio)}">${qrEmSvg(cardapio, { margem: 2 })}</div>`, '<div class="centro forte">Peça pelo nosso cardápio digital</div>', `<div class="centro pequeno link-cardapio">${escapar(enderecoLegivel(cardapio))}</div>`]
       : []),
     '<hr class="dupla">',
     '<div class="centro forte">NÃO É DOCUMENTO FISCAL</div>',

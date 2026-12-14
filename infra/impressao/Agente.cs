@@ -45,17 +45,37 @@ class Agente {
     const string Nome = "Dois Corações - Impressão";
     const string Run = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static readonly string Pasta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DoisCoracoes");
-    static readonly string Exe = Path.Combine(Pasta, "Impressao-1.exe");
+    static readonly string Exe = Path.Combine(Pasta, "Impressao-2.exe");
     static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
-    static readonly TcpListener Servidor = new TcpListener(IPAddress.Loopback, 17841);
+    static TcpListener Servidor;
     static bool teste;
     static DateTime ultimo;
+    // A porta precisa pertencer a um dispositivo Bluetooth ou a uma fila RAW já instalada.
+    // Nunca aceitar um IP ou uma porta arbitrária enviada pelo site.
+    static HashSet<string> PortasExtras() {
+        var portas = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try {
+            using (var busca = new ManagementObjectSearcher("SELECT Name, PNPDeviceID FROM Win32_PnPEntity WHERE PNPClass='Ports'"))
+            using (var lista = busca.Get()) foreach (ManagementObject p in lista) {
+                if (!Convert.ToString(p["PNPDeviceID"]).StartsWith(@"BTHENUM\", StringComparison.OrdinalIgnoreCase)) continue;
+                var m = System.Text.RegularExpressions.Regex.Match(Convert.ToString(p["Name"]), @"\((COM[0-9]+)\)$");
+                if (m.Success) portas.Add(m.Groups[1].Value);
+            }
+        } catch (ManagementException) { /* O USB continua disponível. */ }
+        try {
+            using (var busca = new ManagementObjectSearcher("SELECT Name FROM Win32_TCPIPPrinterPort WHERE Protocol=1 AND PortNumber=9100"))
+            using (var lista = busca.Get()) foreach (ManagementObject p in lista) portas.Add((string)p["Name"]);
+        } catch (ManagementException) { /* Alguns sistemas não têm o provedor TCP/IP. */ }
+        return portas;
+    }
     static List<string> Filas() {
         var filas = new List<string>();
+        var extras = PortasExtras();
         using (var busca = new ManagementObjectSearcher("SELECT Name, PortName, WorkOffline FROM Win32_Printer")) {
             using (var lista = busca.Get()) foreach (ManagementObject p in lista) {
                 string porta = Convert.ToString(p["PortName"]).ToUpperInvariant();
-                if (!Convert.ToBoolean(p["WorkOffline"]) && (porta.StartsWith("USB") || porta.StartsWith("DOT4")))
+                if (!Convert.ToBoolean(p["WorkOffline"]) && (porta.StartsWith("USB") || porta.StartsWith("DOT4") ||
+                    porta.StartsWith("BTH") || extras.Contains(porta.TrimEnd(':'))))
                     filas.Add((string)p["Name"]);
             }
         }
@@ -71,7 +91,7 @@ class Agente {
         s.Write(h,0,h.Length);
         s.Write(dados,0,dados.Length);
     }
-    // Um pedido por conexão. Só a origem oficial e filas USB locais.
+    // Um pedido por conexão. Só a origem oficial e filas instaladas no Windows.
     static void Atender(Stream s) {
         var cab = new StringBuilder();
         while (cab.Length < 8192) {
@@ -89,10 +109,10 @@ class Agente {
         }
         string origem, host;
         if (!campos.TryGetValue("Origin",out origem) || origem != Site ||
-            !campos.TryGetValue("Host",out host) || host != "127.0.0.1:17841") { Responder(s,403); return; }
+            !campos.TryGetValue("Host",out host) || host != Servidor.LocalEndpoint.ToString()) { Responder(s,403); return; }
         if (linhas[0].StartsWith("OPTIONS ")) { Responder(s,204); return; }
         if (linhas[0] == "GET /filas HTTP/1.1") {
-            Responder(s,200,Json.Serialize(new { versao=1, filas=Filas() })); return;
+            Responder(s,200,Json.Serialize(new { versao=2, filas=Filas() })); return;
         }
         int tamanho;
         if (linhas[0] != "POST /imprimir HTTP/1.1" || campos.ContainsKey("Transfer-Encoding") ||
@@ -150,13 +170,14 @@ class Agente {
         teste = Array.IndexOf(args,"/teste")>=0;
         try {
             if (!teste && !String.Equals(Application.ExecutablePath,Exe,StringComparison.OrdinalIgnoreCase)) {
-                if (MessageBox.Show("Instalar para este usuário e iniciar ao entrar no Windows? O site do restaurante poderá imprimir nas filas USB locais.",Nome,MessageBoxButtons.YesNo)!=DialogResult.Yes) return;
+                if (MessageBox.Show("Instalar para este usuário e iniciar ao entrar no Windows? O site do restaurante poderá imprimir nas filas USB, Bluetooth e de rede compatíveis.",Nome,MessageBoxButtons.YesNo)!=DialogResult.Yes) return;
                 Directory.CreateDirectory(Pasta);
                 if(!File.Exists(Exe)) File.Copy(Application.ExecutablePath,Exe);
                 using(var chave=Registry.CurrentUser.CreateSubKey(Run)) chave.SetValue("DoisCoracoesImpressao","\""+Exe+"\"");
                 Process.Start(Exe);
                 return;
             }
+            Servidor = new TcpListener(IPAddress.Loopback, teste ? 17842 : 17841);
             Servidor.ExclusiveAddressUse=true;
             Servidor.Start(8);
             if (teste) { Ouvir(); return; }

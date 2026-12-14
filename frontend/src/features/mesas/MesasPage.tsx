@@ -18,6 +18,7 @@ import { MesaDesenho } from './MesaDesenho';
 import { useAcabou } from '../pedidos/useAcabou';
 import { imprimirPreContaAqui } from '../pedidos/contaNoPdv';
 import { usePreferenciasDoAparelho } from '@/lib/aparelho';
+import { modelos } from '@/lib/perfisImpressao';
 import { textoKg, valorDoPeso } from '@/domain/peso';
 
 /** Linha da conta da mesa; com a API, sabe de qual pedido e item veio (para cancelar). */
@@ -219,7 +220,10 @@ export function MesaPage() {
   const numeros = (mapa.data ?? []).map((m) => m.n);
   const estaMesa = mapa.data?.find((m) => m.n === Number(n));
   const [pedindoConta, setPedindoConta] = useState(false);
-  const { modoPdv } = usePreferenciasDoAparelho();
+  const { modoPdv, impressao, rawModelo, windows } = usePreferenciasDoAparelho();
+  const [usarCaixa, setUsarCaixa] = useState(false);
+  const android = impressao === 'rawbt' && rawModelo;
+  const imprimirAqui = android ? !usarCaixa : modoPdv || (impressao === 'windows' && !!windows?.mapa);
   const acabou = useAcabou();
   const user = useUser();
   const navigate = useNavigate();
@@ -415,18 +419,25 @@ export function MesaPage() {
           <Icon name="novo" size={20} />
           Adicionar itens
         </button>
-        {/* MES-002 (a): marca a mesa e a pré-conta sai na Celark do caixa; receber fica com quem pode. */}
+        {android && <label className="flex flex-col gap-1 text-14 font-semibold">
+          Destino da pré-conta
+          <select className="w-full min-w-0 rounded-12 border border-field bg-surface p-3" value={usarCaixa ? 'caixa' : 'aqui'}
+            disabled={pedindoConta} onChange={e => setUsarCaixa(e.target.value === 'caixa')}>
+            <option value="aqui">{modelos[android]} · RawBT</option>
+            <option value="caixa">Fila do caixa</option>
+          </select>
+        </label>}
         <button
           type="button"
           disabled={pedindoConta}
           onClick={async () => {
             setPedindoConta(true);
             try {
-              // INT-005 (c): no PDV da loja, a pré-conta sai no próprio aparelho, para levar à mesa.
-              if (modoPdv) await imprimirPreContaAqui(Number(n));
-              else await services.pedidos.pedirConta(Number(n));
+              if (imprimirAqui) {
+                if (!await imprimirPreContaAqui(Number(n))) return;
+              } else await services.pedidos.pedirConta(Number(n));
               mapa.reload();
-              toast.show({ message: services.auth.demo ? `Mesa ${n} marcada: pediu a conta.` : modoPdv ? `Mesa ${n} marcada: a pré-conta saiu aqui. O cliente paga no caixa.` : `Mesa ${n} marcada: a pré-conta saiu na impressora do caixa.` });
+              toast.show({ message: services.auth.demo || imprimirAqui ? `Mesa ${n} marcada: pediu a conta.` : `Mesa ${n} marcada: pré-conta enviada à fila do caixa.` });
             } catch (e) {
               toast.show({ message: e instanceof Error ? e.message : 'Não foi possível marcar a mesa.' });
             } finally {

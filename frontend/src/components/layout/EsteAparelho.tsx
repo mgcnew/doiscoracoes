@@ -4,6 +4,7 @@ import { services } from '@/services';
 import { mudarAparelho, usbLocal, usePreferenciasDoAparelho, type Bobina, type ComoImprimir } from '@/lib/aparelho';
 import { cx } from '@/lib/cx';
 import { useUser } from '@/app/session';
+import { PerfilAndroid } from './PerfilTermico';
 
 const BOBINAS: Array<{ value: Bobina; label: string }> = [
   { value: '80', label: '80 mm (Celark)' },
@@ -27,7 +28,7 @@ async function imprimirTeste() {
       hora: 'agora',
       itens: [{ quantidade: 1, descricao: '12. Pizza grande meio Calabresa, meio Portuguesa, borda Catupiry', observacao: 'Confira se nada foi cortado nas beiradas' }],
       observacao: null,
-      aviso: null,
+      aviso: 'TESTE — NÃO PREPARAR • Açaí, pão, limão, porção, açúcar, R$ 12,50',
     }),
     'Teste da bobina',
   );
@@ -72,24 +73,25 @@ export function EsteAparelho({ noMenu = false }: { noMenu?: boolean }) {
           <span className="text-13 text-body">Vale para quem entrar neste aparelho, até alguém mudar.</span>
         </span>
       )}
-      <div className="flex flex-col gap-2">
+      {p.impressao !== 'windows' && !(p.impressao === 'rawbt' && p.rawModelo) && <div className="flex flex-col gap-2">
         <span className="flex flex-col gap-0.5">
           <strong className="font-semibold">Largura da bobina</strong>
           <span className="text-13 text-support">Comanda, pré-conta, cupom e comprovantes impressos daqui saem nesta largura.</span>
         </span>
         <Segmented label="Largura da bobina" options={BOBINAS} value={p.bobina} onChange={bobina} className="self-start" />
-      </div>
+      </div>}
       {/* INT-006: no Android, o navegador sempre abre a janela de escolher impressora; o RawBT não. */}
       <div className="flex flex-col gap-2">
         <span className="flex flex-col gap-0.5">
           <strong className="font-semibold">Como imprimir</strong>
           <span className="text-13 text-support">
-            {p.impressao === 'windows' ? 'Filas USB definidas em Configurações → Impressão.' : p.impressao === 'usb' ? 'Envia direto para a fila “cupom” deste computador, sem abrir a janela de impressão.' : p.impressao === 'rawbt'
+            {p.impressao === 'windows' ? 'Filas por setor definidas em Configurações → Impressão.' : p.impressao === 'usb' ? 'Envia direto para a fila “cupom” deste computador, sem abrir a janela de impressão.' : p.impressao === 'rawbt'
               ? 'Vai direto para a impressora do aparelho, sem a janela de escolher impressora. O aplicativo RawBT precisa estar instalado e ligado à impressora.'
               : 'Pelo navegador, na impressora padrão. No computador do caixa, sem janela com o Chrome em modo quiosque; no Android, a janela sempre aparece.'}
           </span>
         </span>
         <Segmented label="Como imprimir" options={p.windows ? [...COMO, { value: 'windows' as const, label: 'Windows' }] : COMO} value={p.impressao} onChange={como} className="self-start" />
+        {p.impressao === 'rawbt' && <PerfilAndroid />}
         <Button size="sm" variant="quiet" icon="imprimir" className="self-start" onClick={() => void imprimirTeste()}>
           Imprimir um teste
         </Button>

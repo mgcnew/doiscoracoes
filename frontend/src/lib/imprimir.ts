@@ -1,4 +1,6 @@
-import { preferenciasDoAparelho } from './aparelho';
+import { mudarAparelho, preferenciasDoAparelho } from './aparelho';
+import { setorDoDocumento } from './perfisImpressao';
+import type { Destino } from './perfisImpressao';
 import { imprimirNaPagina } from './imprimirNaPagina';
 
 /**
@@ -62,13 +64,32 @@ const FOLHA = `
   .dc-imp .centro { text-align: left; }
 `;
 
-export async function imprimirHtml(corpo: string, titulo = 'Impressão', formato: 'bobina' | 'folha' = 'bobina', automatico = false): Promise<void> {
+export async function escolherDestinoWindows(titulo: string, comanda: boolean, automatico = false) {
+  const p = preferenciasDoAparelho();
+  if (p.impressao !== 'windows' || !p.windows) return undefined;
+  const { mapaWindows } = await import('./windows');
+  const mapa = mapaWindows(p.windows, p.bobina);
+  let setor = setorDoDocumento(mapa, comanda, automatico);
+  if (setor === 'escolher') {
+    const { escolherImpressora } = await import('./escolherImpressora');
+    const escolha = await escolherImpressora(mapa, titulo, comanda ? mapa.comandas : 'caixa');
+    if (!escolha) return null;
+    setor = escolha.setor;
+    if (escolha.lembrar) mudarAparelho({ windows: { ...p.windows, mapa: { ...mapa, manual: setor } } });
+  }
+  return mapa.destinos[setor];
+}
+
+export async function imprimirHtml(corpo: string, titulo = 'Impressão', formato: 'bobina' | 'folha' = 'bobina', automatico = false, escolhido?: Destino): Promise<void> {
   const p = preferenciasDoAparelho();
   if (formato === 'bobina' && p.impressao === 'windows') {
     try {
       if (!p.windows) throw new Error();
       const { enviarWindows } = await import('./windows');
-      await enviarWindows(corpo, p.bobina, p.windows);
+      const destino = escolhido ?? await escolherDestinoWindows(titulo, corpo.startsWith('<section class="cozinha">'), automatico);
+      if (destino === null) return;
+      if (!destino) throw new Error();
+      await enviarWindows(corpo, p.bobina, p.windows, destino);
     } catch {
       const mensagem = titulo + ' sem confirmação. Confira a fila do Windows antes de reimprimir e verifique o serviço em Configurações → Impressão.';
       if (automatico) throw new Error(mensagem);
@@ -97,7 +118,8 @@ export async function imprimirHtml(corpo: string, titulo = 'Impressão', formato
   // INT-006 (b): no PDV com o RawBT, vai direto para a impressora, sem a janela do Android.
   if (formato === 'bobina' && p.impressao === 'rawbt') {
     const { imprimirNoRawbt } = await import('./rawbt');
-    return imprimirNoRawbt(corpo, p.bobina === '58' ? 32 : 48);
+    const perfil = p.rawModelo && p.rawPerfis?.[p.rawModelo];
+    return imprimirNoRawbt(corpo, (perfil?.bobina ?? p.bobina) === '58' ? 32 : 48, perfil);
   }
   const folha = formato === 'folha';
   return imprimirNaPagina({
