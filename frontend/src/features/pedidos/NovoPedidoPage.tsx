@@ -301,10 +301,10 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   useAtalho('Ctrl+Enter', () => void send(), { ativo: !empty && !sending && !sent && !pesando && !montando });
 
   return (
-    // UX-02: no computador a tela tem a altura da janela; produtos e comanda rolam por dentro e o
-    // total com o botão de enviar fica sempre à vista. No celular, uma barra fixa leva o envio.
-    <div className={cx('flex min-h-0 flex-1 flex-col md:max-h-dvh', !empty && 'max-md:pb-[76px]')}>
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-3 py-3 md:px-5">
+    // No computador, formulário e produtos rolam juntos, separados da comanda.
+    // No celular, uma barra fixa leva ao envio.
+    <div className={cx('flex min-w-0 flex-1 flex-col md:h-dvh md:min-h-0 md:max-h-dvh', !empty && 'max-md:pb-[76px]')}>
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-3 py-3 md:px-5">
         <div className="flex items-center gap-1.5">
           <Link to="/pedidos" aria-label="Voltar para pedidos" className="flex size-11 items-center justify-center rounded-12 text-ink hover:bg-hover hover:text-ink">
             <Icon name="chevronEsquerda" size={22} />
@@ -324,6 +324,8 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         />}
       </header>
 
+      <div className="flex min-w-0 flex-col md:min-h-0 md:flex-1 md:flex-row">
+        <div className="@container min-w-0 md:min-h-0 md:flex-1 md:overflow-y-auto">
       {acrescentarA ? (
         <div className="flex min-h-[56px] items-center border-b border-line bg-surface px-4 py-3 text-14 text-body md:px-5">
           {alvo ? `${alvo.onde}${alvo.cliente ? `, ${alvo.cliente}` : ''}. ` : ''}Os itens entram no mesmo pedido, pelo preço de agora; na cozinha, saem como acréscimo.
@@ -392,7 +394,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           </div>
         )}
         {type === 'delivery' && !services.auth.demo && (
-          <div className="grid w-full gap-2 sm:grid-cols-[1fr_1fr_160px]">
+          <div className="grid min-w-0 w-full grid-cols-1 gap-2 @[620px]:grid-cols-[1fr_1fr_160px]">
             <TextField
               label={
                 <span className="inline-flex items-center gap-1.5">
@@ -429,7 +431,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
               onChange={(e) => setTaxaTexto(e.target.value)}
             />
             {achado !== undefined && (
-              <div className="flex flex-col gap-1.5 sm:col-span-3">
+              <div className="flex flex-col gap-1.5 @[620px]:col-span-3">
                 {achado ? (
                   <>
                     {achado.bloqueio && (
@@ -457,7 +459,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
               </div>
             )}
             {/* CLI-005: os endereços aparecem compactos; os campos só abrem para pôr um novo ou editar. */}
-            <div className="flex flex-col gap-2 sm:col-span-3">
+            <div className="flex flex-col gap-2 @[620px]:col-span-3">
               <span className="text-14 font-semibold">Endereço de entrega</span>
               <div className="flex flex-wrap gap-2">
                 {(achado?.enderecos ?? []).map((e) => {
@@ -469,7 +471,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                           {e.rotulo}
                           {e.preferido ? ' · preferido' : ''}
                         </span>
-                        <span className="text-14 leading-snug">{e.endereco}</span>
+                        <span className="text-14 leading-snug [overflow-wrap:anywhere]">{e.endereco}</span>
                       </button>
                       {e.id && (
                         <button type="button" onClick={() => setJanela({ modo: 'editar', id: e.id ?? '', rotulo: e.rotulo, texto: e.endereco, preferido: e.preferido })} className="h-8 border-0 bg-transparent px-1 text-13 font-semibold text-wine">
@@ -483,7 +485,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                   <div className={cx('flex max-w-full min-w-[220px] flex-1 items-start gap-2 rounded-12 border-2 border-wine bg-[#FBF3F3] px-3 py-2')}>
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="text-13 font-bold">{novoEndereco.rotulo} · novo</span>
-                      <span className="text-14 leading-snug">{montarEndereco(novoEndereco.campos)}</span>
+                      <span className="text-14 leading-snug [overflow-wrap:anywhere]">{montarEndereco(novoEndereco.campos)}</span>
                     </span>
                     <button type="button" onClick={() => setJanela({ modo: 'editarNovo' })} className="h-8 border-0 bg-transparent px-1 text-13 font-semibold text-wine">
                       Editar
@@ -498,7 +500,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
               )}
             </div>
             {podeDesconto && fee > 0 && (
-              <div className="flex flex-wrap items-end gap-2 sm:col-span-3">
+              <div className="flex flex-wrap items-end gap-2 @[620px]:col-span-3">
                 <Chips
                   label="Desconto na entrega"
                   value={descontoModo}
@@ -514,7 +516,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
               </div>
             )}
             {rota && rota.tipo !== 'rota' && (
-              <div className="flex flex-col gap-1.5 sm:col-span-3">
+              <div className="flex flex-col gap-1.5 @[620px]:col-span-3">
                 <span role="note" className="text-13 font-medium text-warn-ink">
                   {avisoDaTaxa(rota).texto}
                 </span>
@@ -560,8 +562,8 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         </div>
       )}
 
-      <div className="flex flex-1 flex-col md:min-h-[360px] md:flex-row md:overflow-hidden">
-        <section aria-label="Produtos" className="flex min-w-0 flex-1 flex-col gap-3 px-4 py-4 md:overflow-y-auto md:pr-4 md:pl-5">
+
+        <section aria-label="Produtos" className="flex min-w-0 flex-1 flex-col gap-3 px-4 py-4 md:pr-4 md:pl-5">
           <SearchField
             ref={buscaRef}
             label="Buscar produto"
@@ -616,14 +618,14 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                   key={g.id}
                   data-destaque={marcadoNaLinha}
                   className={cx(
-                    'group flex items-center gap-3 border-t border-line-3 px-3 py-2.5 first:border-t-0',
+                    'group flex flex-wrap items-center gap-3 border-t border-line-3 px-3 py-2.5 first:border-t-0',
                     marcadoNaLinha && 'pointer-fine:bg-subtle pointer-fine:outline-2 pointer-fine:-outline-offset-2 pointer-fine:outline-ink',
                     fora && 'bg-bg text-meta',
                   )}
                 >
                   {/* FOT-001: a foto ajuda a achar o produto de olho. */}
                   {base.foto && <img src={enderecoDaFoto(base.foto)} alt="" aria-hidden loading="lazy" className={cx('size-11 flex-none rounded-8 bg-chip object-cover', fora && 'opacity-50 grayscale')} />}
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5 [overflow-wrap:anywhere]">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span className="text-15 leading-[1.3] font-semibold">{base.sabor ?? base.nome}</span>
                       {tags.map((t) => (
@@ -645,7 +647,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                       </button>
                     )}
                   </span>
-                  <span className="flex flex-none flex-wrap justify-end gap-1.5">
+                  <span className="ml-auto flex max-w-full flex-wrap justify-end gap-1.5 @max-[480px]:w-full">
                     {g.linhas.map((p) => {
                       const f = flagDe(p);
                       const qty = qtyOf(p.id);
@@ -678,15 +680,16 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
             })}
           </ul>
         </section>
+        </div>
 
-        <aside id="comanda" aria-label="Comanda" className="flex scroll-mt-4 flex-col border-t border-line bg-surface md:min-h-0 md:w-[316px] md:flex-none md:border-t-0 md:border-l xl:w-[360px]">
+        <aside id="comanda" aria-label="Comanda" className="flex min-w-0 scroll-mt-4 flex-col border-t border-line bg-surface md:min-h-0 md:overflow-y-auto md:w-[316px] md:flex-none md:border-t-0 md:border-l xl:w-[360px]">
           <div className="flex items-baseline justify-between px-[18px] pt-4 pb-2">
-            <h2 className="m-0 text-17 font-semibold">{where}</h2>
+            <h2 className="m-0 min-w-0 text-17 font-semibold [overflow-wrap:anywhere]">{where}</h2>
             <span className="text-13 text-meta">
               {count} {count === 1 ? 'item' : 'itens'}
             </span>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-[18px]">
+          <div className="px-[18px] md:min-h-28 md:flex-1 md:overflow-y-auto">
             {empty && <p className="my-6 text-center text-14 text-meta">Toque nos produtos para adicionar.</p>}
             {cart.map((c) => {
               const p = linha(c);
@@ -749,7 +752,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
               );
             })}
           </div>
-          <div className="flex flex-col gap-2 border-t border-line px-[18px] pt-3.5 pb-[18px]">
+          <div className="flex shrink-0 flex-col gap-2 border-t border-line px-[18px] pt-3.5 pb-[18px]">
             <div className="flex justify-between text-14">
               <span className="text-body">Produtos</span>
               <span>{brl(subtotal)}</span>
