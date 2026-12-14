@@ -23,7 +23,9 @@ export const celark: Plugin = {
     server.middlewares.use('/imprimir-usb', async (req, res) => {
       const { host, origin } = req.headers;
       const fim = (status: number) => { res.writeHead(status).end(); };
-      if (req.socket.remoteAddress !== '127.0.0.1' || host !== '127.0.0.1:' + req.socket.localPort ||
+      const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress ?? '');
+      const hostLocal = ['127.0.0.1', 'localhost', '[::1]'].some(nome => host === nome + ':' + req.socket.localPort);
+      if (!local || !hostLocal ||
           origin !== 'http://' + host || req.method !== 'POST' || req.headers['content-type'] !== 'application/json') return fim(403);
       if (ocupado) return fim(409);
       ocupado = true;

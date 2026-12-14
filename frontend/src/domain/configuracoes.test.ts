@@ -14,7 +14,8 @@ describe('quem altera cada seção (D-06, CFG-001)', () => {
     expect(podeAlterar(secaoPorId('caixa'), diaADia)).toBe(false);
     expect(podeAlterar(secaoPorId('servico'), dono)).toBe(true);
     expect(podeAlterar(secaoPorId('horarios'), ninguem)).toBe(false);
-    expect(podeAlterar(secaoPorId('impressao'), dono)).toBe(false);
+    expect(secaoPorId('impressao').quem).toBe('aparelho');
+    expect(podeAlterar(secaoPorId('impressao'), dono)).toBe(true);
   });
 });
 

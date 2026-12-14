@@ -35,6 +35,7 @@ import { MesaDesenho } from '../mesas/MesaDesenho';
 import { FORMATO_PADRAO, type FormatoMesa } from '@/domain/pedidos';
 import { imprimirCartoesQr } from '@/lib/imprimirQr';
 import { EsteAparelho } from '@/components/layout/EsteAparelho';
+import { ImpressorasWindows } from './ImpressorasWindows';
 
 const EDITAVEIS: readonly SecaoId[] = ['restaurante', 'horarios', 'entrega', 'servico', 'cardapio', 'salao', 'caixa', 'pagamento', 'estoque'];
 const ehEditavel = (s: SecaoId): s is SecaoEditavel => EDITAVEIS.includes(s);
@@ -744,17 +745,17 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
     case 'impressao':
       return (
         <>
+          <ImpressorasWindows />
           <div className="flex flex-wrap items-center gap-3">
             <Icon name="imprimir" size={22} />
             <span className="flex min-w-[180px] flex-1 flex-col">
-              <strong className="font-semibold">Celark do caixa, bobina de 80 mm</strong>
-              <span className="text-13 text-support">Comandas da cozinha (pedido, acréscimo, cancelamento e mudança de mesa) saem sozinhas. O cupom do cliente, só quando alguém pede.</span>
+              <strong className="font-semibold">Fila automática</strong>
+              <span className="text-13 text-support">Para imprimir comandas e cupons de delivery automaticamente, ative a fila em um único computador e deixe a tela da impressora aberta.</span>
             </span>
             <Link to="/impressao" className="tap text-14 font-semibold no-underline">
               Abrir a tela da impressora
             </Link>
           </div>
-          <p className="m-0 text-13 text-meta">A impressão é feita pelo navegador do computador ligado à Celark, que deve ficar com a tela da impressora aberta. Num aparelho com bobina de 58 mm, como o PDV, escolha a largura em Este aparelho.</p>
         </>
       );
 

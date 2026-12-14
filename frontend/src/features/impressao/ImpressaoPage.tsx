@@ -4,6 +4,8 @@ import { Page, PageHeader } from '@/components/layout/Page';
 import { services } from '@/services';
 import { comandaHtml, cupomHtml, type Cupom, type TipoComanda } from '@/domain/impressao';
 import { imprimirHtml } from '@/lib/imprimir';
+import { preferenciasDoAparelho } from '@/lib/aparelho';
+import { filasWindows } from '@/lib/windows';
 
 const CHAVE = 'dc.impressoraComandas';
 const NOME: Record<TipoComanda, string> = { novo: 'Pedido', acrescimo: 'Acréscimo', cancelamento: 'Cancelamento', mudanca_mesa: 'Mudança de mesa', alteracao: 'Alteração', pre_conta: 'Pré-conta' };
@@ -59,21 +61,31 @@ export function ImpressaoPage() {
     const rodar = async () => {
       if (ocupado.current) return;
       ocupado.current = true;
+      let reservada = false;
       try {
         for (const c of await services.impressao.pendentes()) {
+          const p = preferenciasDoAparelho();
+          if (p.impressao === 'windows') {
+            const fila = c.tipo === 'cupom' || c.tipo === 'pre_conta' ? p.windows?.fila : p.windows?.cozinha;
+            if (!fila || !(await filasWindows()).includes(fila)) throw new Error('Verifique a impressora USB. O pedido continua na fila.');
+          }
           // Marca antes de imprimir: se outro computador já marcou, não imprime de novo.
           if (!(await services.impressao.marcarImpressa(c.id))) continue;
+          reservada = true;
           if (c.tipo === 'cupom') {
             // INT-004 (f): o cupom do delivery despachado, para ir junto com o pedido.
-            await imprimirHtml(cupomHtml(c.cupom, CARDAPIO()), `Cupom ${c.cupom.titulo}`);
+            await imprimirHtml(cupomHtml(c.cupom, CARDAPIO()), `Cupom ${c.cupom.titulo}`, 'bobina', true);
+            reservada = false;
             setLog((l) => [{ id: c.id, texto: `${c.cupom.quando}: cupom do cliente, ${c.cupom.titulo}` }, ...l].slice(0, 15));
             continue;
           }
-          await imprimirHtml(comandaHtml(c.tipo, c.comanda), `${NOME[c.tipo]} #${c.comanda.numero}`);
+          await imprimirHtml(comandaHtml(c.tipo, c.comanda), `${NOME[c.tipo]} #${c.comanda.numero}`, 'bobina', true);
+          reservada = false;
           setLog((l) => [{ id: c.id, texto: `${c.comanda.hora}: ${NOME[c.tipo]} #${c.comanda.numero}, ${c.comanda.onde}` }, ...l].slice(0, 15));
         }
         setErro('');
       } catch (e) {
+        if (reservada) setLigada(false);
         setErro(e instanceof Error ? e.message : 'Sem conexão com o servidor.');
       } finally {
         ocupado.current = false;
@@ -116,10 +128,10 @@ export function ImpressaoPage() {
             Cupom de teste
           </Button>
         </div>
-        {erro && <Banner tone="warning" title="Sem conexão">{erro} As comandas esperam na fila e saem quando a conexão voltar.</Banner>}
+        {erro && <Banner tone="warning" title="Confira a impressão">{erro}</Banner>}
       </Card>
       <Banner tone="info" title="Para imprimir sem a janela de confirmação">
-        No computador do caixa, abra o Chrome com a opção <code>--kiosk-printing</code> e deixe a Celark como impressora padrão, no papel de 80 mm. Sem isso, o navegador pede confirmação a cada comanda.
+        Em Configurações → Impressão, instale o serviço do Windows, conecte as filas USB e salve a seleção.
       </Banner>
       <Card className="flex flex-col gap-1 px-5 py-4">
         <h2 className="m-0 mb-1 text-16 font-semibold">Impressas agora</h2>

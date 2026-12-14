@@ -194,8 +194,9 @@ class Saida {
   }
 
   /** Sobra para o corte não pegar a última linha, e o corte (onde houver guilhotina). */
-  fim(): Uint8Array {
-    this.bytes.push(ESC, 0x64, 4, GS, 0x56, 0x42, 0);
+  fim(corte = true): Uint8Array {
+    this.bytes.push(ESC, 0x64, 4);
+    if (corte) this.bytes.push(GS, 0x56, 0x42, 0);
     return Uint8Array.from(this.bytes);
   }
 }
@@ -269,13 +270,13 @@ function desenhar(no: No, pai: Estilo, s: Saida): void {
 }
 
 /** O HTML de uma impressão em bytes ESC/POS, para `colunas` caracteres por linha. */
-export function htmlParaEscPos(html: string, colunas: number): Uint8Array {
+export function htmlParaEscPos(html: string, colunas: number, corte = true): Uint8Array {
   const s = new Saida(colunas);
   desenhar(arvore(html), BASE, s);
-  return s.fim();
+  return s.fim(corte);
 }
 
-function base64(bytes: Uint8Array): string {
+export function base64(bytes: Uint8Array): string {
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin);

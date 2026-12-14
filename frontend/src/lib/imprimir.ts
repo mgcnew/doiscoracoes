@@ -62,8 +62,20 @@ const FOLHA = `
   .dc-imp .centro { text-align: left; }
 `;
 
-export async function imprimirHtml(corpo: string, titulo = 'Impressão', formato: 'bobina' | 'folha' = 'bobina'): Promise<void> {
+export async function imprimirHtml(corpo: string, titulo = 'Impressão', formato: 'bobina' | 'folha' = 'bobina', automatico = false): Promise<void> {
   const p = preferenciasDoAparelho();
+  if (formato === 'bobina' && p.impressao === 'windows') {
+    try {
+      if (!p.windows) throw new Error();
+      const { enviarWindows } = await import('./windows');
+      await enviarWindows(corpo, p.bobina, p.windows);
+    } catch {
+      const mensagem = titulo + ' sem confirmação. Confira a fila do Windows antes de reimprimir e verifique o serviço em Configurações → Impressão.';
+      if (automatico) throw new Error(mensagem);
+      window.alert(mensagem);
+    }
+    return;
+  }
   if (formato === 'bobina' && p.impressao === 'usb') {
     try {
       const resposta = await fetch('/imprimir-usb', {

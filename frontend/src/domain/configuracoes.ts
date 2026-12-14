@@ -89,7 +89,7 @@ export const GRUPOS_SECOES: Array<{ nome: string; secoes: Secao[] }> = [
   {
     nome: 'Equipamentos',
     secoes: [
-      { id: 'impressao', titulo: 'Impressão', resumo: 'Como as comandas e o cupom saem na Celark do caixa.', quem: 'ninguem' },
+      { id: 'impressao', titulo: 'Impressão', resumo: 'Instalar o serviço para Windows e escolher as impressoras da cozinha e do caixa.', quem: 'aparelho' },
       // INT-005: guardado no aparelho, não no servidor; também no menu da pessoa.
       { id: 'aparelho', titulo: 'Este aparelho', resumo: 'Bobina de 80 ou 58 mm e modo PDV para tela de toque.', quem: 'aparelho' },
     ],

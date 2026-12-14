@@ -53,7 +53,7 @@ export function EsteAparelho({ noMenu = false }: { noMenu?: boolean }) {
   const como = (c: ComoImprimir) => {
     if (c === p.impressao) return;
     mudarAparelho({ impressao: c });
-    toast.show({ message: c === 'usb' ? 'Impressão direta na Celark ativada.' : c === 'rawbt' ? 'Este aparelho passa a imprimir direto pelo RawBT.' : 'Este aparelho passa a imprimir pelo navegador.' });
+    toast.show({ message: c === 'windows' || c === 'usb' ? 'Impressão direta ativada.' : c === 'rawbt' ? 'Este aparelho passa a imprimir direto pelo RawBT.' : 'Este aparelho passa a imprimir pelo navegador.' });
   };
   const autorizado = (ligado: boolean, por: string) => {
     mudarAparelho({ modoPdv: ligado });
@@ -84,12 +84,12 @@ export function EsteAparelho({ noMenu = false }: { noMenu?: boolean }) {
         <span className="flex flex-col gap-0.5">
           <strong className="font-semibold">Como imprimir</strong>
           <span className="text-13 text-support">
-            {p.impressao === 'usb' ? 'Envia direto para a fila “cupom” deste computador, sem abrir a janela de impressão.' : p.impressao === 'rawbt'
+            {p.impressao === 'windows' ? 'Filas USB definidas em Configurações → Impressão.' : p.impressao === 'usb' ? 'Envia direto para a fila “cupom” deste computador, sem abrir a janela de impressão.' : p.impressao === 'rawbt'
               ? 'Vai direto para a impressora do aparelho, sem a janela de escolher impressora. O aplicativo RawBT precisa estar instalado e ligado à impressora.'
               : 'Pelo navegador, na impressora padrão. No computador do caixa, sem janela com o Chrome em modo quiosque; no Android, a janela sempre aparece.'}
           </span>
         </span>
-        <Segmented label="Como imprimir" options={COMO} value={p.impressao} onChange={como} className="self-start" />
+        <Segmented label="Como imprimir" options={p.windows ? [...COMO, { value: 'windows' as const, label: 'Windows' }] : COMO} value={p.impressao} onChange={como} className="self-start" />
         <Button size="sm" variant="quiet" icon="imprimir" className="self-start" onClick={() => void imprimirTeste()}>
           Imprimir um teste
         </Button>

@@ -30,6 +30,23 @@ describe('preferências do aparelho (INT-005)', () => {
     expect((await import('./aparelho')).preferenciasDoAparelho().impressao).toBe('navegador');
   });
 
+  it.each(['localhost', '127.0.0.1', '[::1]'])('usa USB em %s mesmo com o padrão antigo salvo', async (hostname) => {
+    aparelhoCom(JSON.stringify({ impressao: 'navegador', modoPdv: true, bobina: '80' }));
+    vi.stubEnv('VITE_CELARK', '1');
+    Object.assign(window, { location: { hostname } });
+    const app = await import('./aparelho');
+    expect(app.preferenciasDoAparelho()).toEqual({ impressao: 'usb', modoPdv: true, bobina: '80' });
+    const enviar = vi.fn().mockResolvedValue({ status: 204 });
+    vi.stubGlobal('fetch', enviar);
+    const { imprimirHtml } = await import('./imprimir');
+    const corpo = '<h1>PEDIDO #1010</h1>';
+    await imprimirHtml(corpo);
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(enviar).toHaveBeenCalledWith('/imprimir-usb', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ corpo, bobina: '80' }),
+    }));
+  });
+
   it('sem escolha, 80 mm e modo normal', async () => {
     const { dataset } = aparelhoCom(null);
     const { preferenciasDoAparelho } = await import('./aparelho');
