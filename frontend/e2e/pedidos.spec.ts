@@ -14,6 +14,17 @@ async function abrirCardapio(page: Page) {
 }
 
 test.describe('pedidos', () => {
+  test('cardápio do cliente: frete em reais sem distância no carrinho', async ({ page }) => {
+    await abrirCardapio(page);
+    const mais = page.getByRole('region', { name: 'Mais pedidos' });
+    await mais.getByRole('button', { name: 'Adicionar Coca-Cola 2 L' }).or(mais.getByRole('button', { name: /Coca-Cola 2 L: 1 no carrinho/ })).click();
+    await page.getByRole('button', { name: /Ver carrinho/ }).click();
+    const taxa = page.getByText('Taxa de entrega', { exact: true });
+    await expect(taxa).toBeVisible();
+    await expect(taxa.locator('..')).toHaveText(/^Taxa de entrega\s*R\$\s*[\d.]+,\d{2}$/);
+    await expect(page.locator('body')).not.toContainText(/\d\s*km\b|distância da rota/i);
+  });
+
   test('recusar com motivo leva o pedido ao histórico', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/pedidos');
     const card = page.locator('article', { hasText: '#1051' });

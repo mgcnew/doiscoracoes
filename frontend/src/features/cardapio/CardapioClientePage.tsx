@@ -642,7 +642,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                     </button>
                   )}
                   {cliente.enderecos.length === 0 && !foraDaArea && (
-                    <span className="text-13 text-support">Taxa de entrega de {brl(fee)}. O restaurante confere o endereço ao confirmar.</span>
+                    <span className="text-13 text-support">Taxa de entrega: {brl(fee)}</span>
                   )}
                 </div>
               )}
