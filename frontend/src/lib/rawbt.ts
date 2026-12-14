@@ -95,6 +95,7 @@ function bytesDoTexto(t: string): number[] {
 }
 
 interface Estilo {
+  cozinha?: boolean;
   alinhar: 0 | 1 | 2;
   negrito: boolean;
   alto: boolean;
@@ -135,7 +136,13 @@ class Saida {
   }
 
   private estilo(e: Estilo) {
+    // A letra dupla ocupa 48 pontos. Reserve mais 12 para não encostar na linha seguinte.
+    if (e.cozinha) this.bytes.push(ESC, 0x33, e.alto ? 60 : 36);
     this.bytes.push(ESC, 0x61, e.alinhar, ESC, 0x45, e.negrito ? 1 : 0, GS, 0x21, (e.largo ? 0x10 : 0) | (e.alto ? 0x01 : 0), GS, 0x42, e.inverso ? 1 : 0);
+  }
+
+  espaco(pontos: number) {
+    this.bytes.push(ESC, 0x4a, pontos);
   }
 
   private crua(t: string) {
@@ -146,7 +153,7 @@ class Saida {
   texto(t: string, e: Estilo) {
     const s = limpo(e.maiusculas ? t.toLocaleUpperCase('pt-BR') : t);
     if (!s) return;
-    const largura = Math.floor(this.colunas / (e.largo ? 2 : 1)) - e.recuo;
+    const largura = Math.max(1, Math.floor(this.colunas / (e.largo ? 2 : 1)) - e.recuo - (e.inverso ? 2 : 0));
     this.estilo(e);
     for (const l of quebrar(s, largura)) this.crua(' '.repeat(e.recuo) + (e.inverso ? ` ${l} ` : l));
     this.estilo(BASE);
@@ -167,7 +174,8 @@ class Saida {
     this.estilo(BASE);
   }
 
-  traco(duplo: boolean) {
+  traco(duplo: boolean, cozinha = false) {
+    if (cozinha) this.bytes.push(ESC, 0x33, 30);
     this.estilo(BASE);
     this.crua((duplo ? '=' : '-').repeat(this.colunas));
   }
@@ -195,6 +203,8 @@ class Saida {
 function estiloDe(no: No, pai: Estilo): Estilo {
   const c = no.classes;
   const e: Estilo = { ...pai };
+  if (c.has('cozinha')) e.cozinha = true;
+  if (e.cozinha && c.has('item')) Object.assign(e, { largo: true, alto: true, negrito: true });
   if (no.tag === 'h1') Object.assign(e, { alinhar: 1, negrito: true, alto: true, largo: true, maiusculas: true });
   if (no.tag === 'h2') Object.assign(e, { negrito: true, maiusculas: true });
   if (no.tag === 'strong' || no.tag === 'b') e.negrito = true;
@@ -203,6 +213,7 @@ function estiloDe(no: No, pai: Estilo): Estilo {
   if (c.has('grande')) Object.assign(e, { negrito: true, alto: true });
   if (c.has('total')) Object.assign(e, { negrito: true, alto: true, largo: true });
   if (c.has('destaque')) Object.assign(e, { negrito: true, inverso: true, maiusculas: true });
+  if (e.cozinha && c.has('destaque')) Object.assign(e, { alto: true, largo: false });
   if (c.has('aviso')) Object.assign(e, { negrito: true, alinhar: 1 });
   if (c.has('recuo') || c.has('obs')) e.recuo = pai.recuo + 2;
   if (c.has('obs')) e.negrito = true;
@@ -215,8 +226,14 @@ function blocoDe(n: No | string): boolean {
 
 function desenhar(no: No, pai: Estilo, s: Saida): void {
   if (no.tag === 'svg' || no.tag === 'style') return;
-  if (no.tag === 'hr') return s.traco(no.classes.has('dupla'));
+  if (no.tag === 'hr') {
+    if (pai.cozinha) s.espaco(14);
+    s.traco(no.classes.has('dupla'), pai.cozinha);
+    if (pai.cozinha) s.espaco(18);
+    return;
+  }
   const e = estiloDe(no, pai);
+  if (e.cozinha && no.classes.has('destaque')) s.espaco(10);
   if (no.classes.has('qr')) {
     if (no.attrs['data-qr']) s.qr(no.attrs['data-qr']);
     return;
@@ -232,7 +249,7 @@ function desenhar(no: No, pai: Estilo, s: Saida): void {
     return s.colunasDuplas(esq, dir, est);
   }
   const aviso = no.classes.has('aviso');
-  if (aviso) s.traco(false);
+  if (aviso) s.traco(false, e.cozinha);
   // Texto corrido até o próximo bloco; cada bloco filho desenha o seu.
   let corrido = '';
   const soltar = () => {
@@ -247,7 +264,8 @@ function desenhar(no: No, pai: Estilo, s: Saida): void {
     } else corrido += typeof f === 'string' ? f : texto(f);
   }
   soltar();
-  if (aviso) s.traco(false);
+  if (e.cozinha && no.tag === 'h1') s.espaco(20);
+  if (aviso) s.traco(false, e.cozinha);
 }
 
 /** O HTML de uma impressão em bytes ESC/POS, para `colunas` caracteres por linha. */

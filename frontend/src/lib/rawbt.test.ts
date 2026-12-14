@@ -35,6 +35,27 @@ const comanda = comandaHtml('novo', {
 });
 
 describe('impressão direta pelo RawBT (INT-006)', () => {
+  it.each([32, 48])('separa pratos e reserva espaço para a letra dupla em %i colunas', (largura) => {
+    const html = comandaHtml('novo', {
+      numero: 7, onde: 'Mesa 2', cliente: null, hora: '19h', aviso: null, observacao: null,
+      itens: [
+        { quantidade: 2, descricao: 'Pizza grande de calabresa com catupiry', observacao: 'sem cebola e sem azeitona na metade esquerda' },
+        { quantidade: 1, descricao: 'Suco', observacao: null },
+      ],
+    });
+    const bytes = htmlParaEscPos(html, largura);
+    const texto = linhas(bytes);
+    const traco = '-'.repeat(largura);
+    expect(texto.filter(l => l === traco)).toHaveLength(2);
+    const prato = texto.slice(texto.indexOf(traco) + 1, texto.findIndex(l => l.includes('OBS.:')));
+    expect(prato.join(' ')).toBe('2x Pizza grande de calabresa com catupiry');
+    for (const linha of prato) expect(linha.length).toBeLessThanOrEqual(largura / 2);
+    for (const linha of texto) expect(linha.length).toBeLessThanOrEqual(largura);
+    expect(texto.at(-1)).toBe('1x Suco');
+    expect(Array.from(bytes).join(',')).toContain('27,51,60');
+    expect(Array.from(bytes).join(',')).toContain('27,74,18');
+  });
+
   it('cabe na bobina de 58 mm: nenhuma linha passa de 32 caracteres', () => {
     for (const l of linhas(htmlParaEscPos(comanda, 32))) expect(l.length).toBeLessThanOrEqual(32);
     for (const l of linhas(htmlParaEscPos(comanda, 48))) expect(l.length).toBeLessThanOrEqual(48);

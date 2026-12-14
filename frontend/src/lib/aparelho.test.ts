@@ -15,7 +15,19 @@ function aparelhoCom(salvo: string | null) {
 describe('preferências do aparelho (INT-005)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
     vi.resetModules();
+  });
+
+  it('ativa a Celark no caixa local e respeita a escolha do navegador', async () => {
+    aparelhoCom(null);
+    vi.stubEnv('VITE_CELARK', '1');
+    Object.assign(window, { location: { hostname: '127.0.0.1' } });
+    const app = await import('./aparelho');
+    expect(app.preferenciasDoAparelho().impressao).toBe('usb');
+    app.mudarAparelho({ impressao: 'navegador' });
+    vi.resetModules();
+    expect((await import('./aparelho')).preferenciasDoAparelho().impressao).toBe('navegador');
   });
 
   it('sem escolha, 80 mm e modo normal', async () => {

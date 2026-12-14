@@ -20,6 +20,17 @@ npm install
 npm run dev
 ```
 
+### Celark USB no Windows
+
+No computador com a fila `cupom`, defina `VITE_CELARK=1` em `frontend/.env.local`.
+Na pasta `frontend`, execute `npm run dev -- --host 127.0.0.1` ou
+`npm run dev:api -- --host 127.0.0.1`. Abra o endereço HTTP exibido com 127.0.0.1.
+Em **Este aparelho**, escolha **80 mm (Celark)**, **Celark USB** e **Imprimir um teste**.
+O servidor local do Vite converte o cupom em ESC/POS e usa o PowerShell para enviar
+os bytes à fila do Windows. A confirmação indica recebimento pela fila. Confira o papel
+antes de repetir um envio. Folhas A4 continuam pelo navegador.
+Essa integração não acompanha o build estático nem o servidor Docker.
+
 Acesso de demonstração (`npm run dev`): em `/entrar`, toque em uma pessoa e digite qualquer código de 4 números (exceto `0000`, que mostra o erro). **Não há segurança real.** O cardápio do cliente fica em `/cardapio`.
 
 Acesso pela API (`npm run dev:api`, com o Docker Compose rodando): a tela de entrada lista a equipe do banco e confere o código no servidor. Na primeira vez, crie a conta do proprietário e use o código provisório que o comando mostra; o sistema pede um código novo no primeiro acesso:

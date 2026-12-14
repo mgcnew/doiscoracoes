@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Banner, Button, Icon, Modal, Segmented, Switch, TextField, useToast } from '@/components/ui';
 import { services } from '@/services';
-import { mudarAparelho, usePreferenciasDoAparelho, type Bobina, type ComoImprimir } from '@/lib/aparelho';
+import { mudarAparelho, usbLocal, usePreferenciasDoAparelho, type Bobina, type ComoImprimir } from '@/lib/aparelho';
 import { cx } from '@/lib/cx';
 import { useUser } from '@/app/session';
 
@@ -11,9 +11,10 @@ const BOBINAS: Array<{ value: Bobina; label: string }> = [
 ];
 
 const COMO: Array<{ value: ComoImprimir; label: string }> = [
-  { value: 'navegador', label: 'Pelo navegador' },
-  { value: 'rawbt', label: 'Direto pelo RawBT' },
+  { value: 'navegador', label: 'Navegador' },
+  { value: 'rawbt', label: 'RawBT' },
 ];
+if (usbLocal) COMO.push({ value: 'usb', label: 'Celark USB' });
 
 /** O teste da bobina, carregado só quando alguém toca (fica fora do pacote inicial do menu). */
 async function imprimirTeste() {
@@ -52,7 +53,7 @@ export function EsteAparelho({ noMenu = false }: { noMenu?: boolean }) {
   const como = (c: ComoImprimir) => {
     if (c === p.impressao) return;
     mudarAparelho({ impressao: c });
-    toast.show({ message: c === 'rawbt' ? 'Este aparelho passa a imprimir direto pelo RawBT.' : 'Este aparelho passa a imprimir pelo navegador.' });
+    toast.show({ message: c === 'usb' ? 'Impressão direta na Celark ativada.' : c === 'rawbt' ? 'Este aparelho passa a imprimir direto pelo RawBT.' : 'Este aparelho passa a imprimir pelo navegador.' });
   };
   const autorizado = (ligado: boolean, por: string) => {
     mudarAparelho({ modoPdv: ligado });
@@ -83,7 +84,7 @@ export function EsteAparelho({ noMenu = false }: { noMenu?: boolean }) {
         <span className="flex flex-col gap-0.5">
           <strong className="font-semibold">Como imprimir</strong>
           <span className="text-13 text-support">
-            {p.impressao === 'rawbt'
+            {p.impressao === 'usb' ? 'Envia direto para a fila “cupom” deste computador, sem abrir a janela de impressão.' : p.impressao === 'rawbt'
               ? 'Vai direto para a impressora do aparelho, sem a janela de escolher impressora. O aplicativo RawBT precisa estar instalado e ligado à impressora.'
               : 'Pelo navegador, na impressora padrão. No computador do caixa, sem janela com o Chrome em modo quiosque; no Android, a janela sempre aparece.'}
           </span>

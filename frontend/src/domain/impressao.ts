@@ -36,8 +36,9 @@ export function comandaHtml(tipo: TipoComanda, c: Comanda): string {
   // INT-004 (b): a observação sai numa faixa preta, para a cozinha não passar batido.
   const itens = c.itens
     .map((i) => `<div class="item"><div class="grande">${i.quantidade}x ${escapar(i.descricao)}</div>${i.observacao ? `<div class="destaque">Obs.: ${escapar(i.observacao)}</div>` : ''}</div>`)
-    .join('');
+    .join('<hr>');
   return [
+    '<section class="cozinha">',
     `<h1>${TITULO[tipo]} #${c.numero}</h1>`,
     `<div class="linha"><span class="grande">${escapar(c.onde)}</span><span>${escapar(c.hora)}</span></div>`,
     c.cliente ? `<div>${escapar(c.cliente)}</div>` : '',
@@ -46,6 +47,7 @@ export function comandaHtml(tipo: TipoComanda, c: Comanda): string {
     '<hr>',
     itens,
     c.observacao ? `<hr><div class="destaque">Obs. do pedido: ${escapar(c.observacao)}</div>` : '',
+    '</section>',
   ].join('');
 }
 

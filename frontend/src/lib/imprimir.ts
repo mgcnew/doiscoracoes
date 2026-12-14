@@ -34,6 +34,10 @@ const ESTILO = `
   .dc-imp .qr svg { width: 32mm; height: 32mm; display: block; }
   .dc-imp hr { border: 0; border-top: 1.5px dashed #000; margin: 5px 0; height: 0; }
   .dc-imp hr.dupla { border-top: 3px double #000; }
+  .dc-imp .cozinha h1 { margin-bottom: 3mm; }
+  .dc-imp .cozinha hr { margin: 3mm 0; }
+  .dc-imp .cozinha .item .grande { font-size: 1.45em; line-height: 1.35; }
+  .dc-imp .cozinha .destaque { font-size: 1.15em; margin-top: 2mm; padding: 1mm 2mm; }
 `;
 
 /**
@@ -60,6 +64,24 @@ const FOLHA = `
 
 export async function imprimirHtml(corpo: string, titulo = 'Impressão', formato: 'bobina' | 'folha' = 'bobina'): Promise<void> {
   const p = preferenciasDoAparelho();
+  if (formato === 'bobina' && p.impressao === 'usb') {
+    try {
+      const resposta = await fetch('/imprimir-usb', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ corpo, bobina: p.bobina }),
+        signal: AbortSignal.timeout(25000),
+      });
+      if (resposta.status === 204) return;
+      if (resposta.status === 409) {
+        window.alert('A Celark está ocupada. Aguarde e imprima novamente.');
+        return;
+      }
+    } catch {
+      // O trabalho pode ter chegado à fila antes da perda de conexão.
+    }
+    if (!window.confirm('Envio USB sem confirmação. Confira a fila “cupom” para evitar uma segunda via. Deseja imprimir pelo navegador?')) return;
+  }
   // INT-006 (b): no PDV com o RawBT, vai direto para a impressora, sem a janela do Android.
   if (formato === 'bobina' && p.impressao === 'rawbt') {
     const { imprimirNoRawbt } = await import('./rawbt');
