@@ -7,6 +7,31 @@
 @import '@fontsource/bricolage-grotesque/700.css';
 @import 'tailwindcss';
 
+/* As faixas são medidas no painel de pedidos, descontando o menu lateral. */
+[data-dc-faixas~="max480"] [class~="@max-[480px]:w-full"] { width: 100%; }
+[data-dc-faixas~="min620"] [class~="@[620px]:col-span-3"] { grid-column: span 3 / span 3; }
+[data-dc-faixas~="min620"] [class~="@[620px]:grid-cols-[1fr_1fr_160px]"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 160px; }
+[data-dc-faixas~="max760"] [class~="@max-[760px]:max-w-[220px]"] { max-width: 220px; }
+[data-dc-faixas~="max640"] [class~="@max-[640px]:hidden"],
+[data-dc-faixas~="max760"] [class~="@max-[760px]:hidden"],
+[data-dc-faixas~="max780"] [class~="@max-[780px]:hidden"],
+[data-dc-faixas~="max940"] [class~="@max-[940px]:hidden"],
+[data-dc-faixas~="min640"] [class~="@min-[640px]:hidden"],
+[data-dc-faixas~="min760"] [class~="@min-[760px]:hidden"],
+[data-dc-faixas~="min780"] [class~="@min-[780px]:hidden"],
+[data-dc-faixas~="min940"] [class~="@min-[940px]:hidden"] { display: none; }
+
+@supports not (translate: 1px) {
+  .-translate-x-1\/2, .-translate-y-1\/2, .-translate-y-1\/3, .-translate-y-full {
+    transform: translate(var(--tw-translate-x, 0), var(--tw-translate-y, 0));
+  }
+  .rotate-180 { transform: rotate(180deg); }
+  .rotate-45 { transform: rotate(45deg); }
+}
+
+/* Tela baixa (celular pequeno, notebook de 768 px): telas que precisam caber sem rolar ficam mais compactas. */
+@custom-variant baixa (@media (max-height: 800px));
+
 /*
  * Tokens da "Direção visual" do Claude Design.
  * Fundo claro e quente, texto escuro e firme. O vinho marca a ação principal

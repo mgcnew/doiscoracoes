@@ -8,3 +8,5 @@ frontend/playwright-report
 backend
 docs
 .git
+android/
+frontend/dist-auditoria

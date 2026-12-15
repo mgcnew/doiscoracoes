@@ -1,12 +1,12 @@
 import { modelos, perfil, perfilValido, type Modelo, type Perfil } from '@/lib/perfisImpressao';
-import { mudarAparelho, usePreferenciasDoAparelho } from '@/lib/aparelho';
+import { appAndroid, mudarAparelho, usePreferenciasDoAparelho } from '@/lib/aparelho';
 
 const classe = 'block w-full min-w-0 rounded-12 border border-field bg-surface p-2.5 text-14 text-ink';
-export function PerfilTermico({ valor, mudar, selecionar }: {
-  valor: Perfil; mudar: (p: Perfil) => void; selecionar?: (m: Modelo) => void;
+export function PerfilTermico({ valor, mudar, selecionar, fixo }: {
+  valor: Perfil; mudar: (p: Perfil) => void; selecionar?: (m: Modelo) => void; fixo?: boolean;
 }) {
   return <div className="flex min-w-0 flex-col gap-3 text-14">
-    <label>Modelo
+    {!fixo && <label>Modelo
       <select className={classe} value={valor.modelo} onChange={e => {
         const modelo = e.target.value as Modelo;
         if (selecionar) selecionar(modelo);
@@ -14,7 +14,7 @@ export function PerfilTermico({ valor, mudar, selecionar }: {
       }}>
         {(Object.keys(modelos) as Modelo[]).map(k => <option value={k} key={k}>{modelos[k]}</option>)}
       </select>
-    </label>
+    </label>}
     <div className="grid grid-cols-2 gap-2">
       <label>Bobina<select className={classe} value={valor.bobina} onChange={e => mudar({ ...valor, bobina: e.target.value === '58' ? '58' : '80' })}>
         <option value="58">58 mm</option><option value="80">80 mm</option>
@@ -37,6 +37,15 @@ export function PerfilTermico({ valor, mudar, selecionar }: {
   </div>;
 }
 
+export function EscolherImpressoraApp() {
+  if (!appAndroid) return null;
+  if (/DoisCoracoesAndroid\/0\.[123]\b/.test(navigator.userAgent)) {
+    return <span className="text-13 text-support">Nesta versão, escolha a impressora na barra superior.</span>;
+  }
+  return <button type="button" className="tap self-start font-semibold text-wine underline"
+    onClick={() => { window.location.href = 'dc-impressora:configurar'; }}>Escolher impressora</button>;
+}
+
 export function PerfilAndroid() {
   const p = usePreferenciasDoAparelho();
   const atual = p.rawModelo && p.rawPerfis?.[p.rawModelo];
@@ -48,9 +57,10 @@ export function PerfilAndroid() {
   };
   return <div className="flex flex-col gap-3 rounded-12 border border-line p-3">
     <strong>Impressora deste Android</strong>
-    <span className="text-13 text-body">Para a Tomate, faça o pareamento nas configurações Bluetooth e selecione a MTI-773 no RawBT. No Elgin, use a impressora integrada. O perfil ajusta o papel e o texto. O destino físico é o que estiver ativo no RawBT.</span>
+    <EscolherImpressoraApp />
+    <span className="text-13 text-body">O perfil ajusta o papel e o texto. Selecione a mesma impressora {appAndroid ? 'no aplicativo' : 'no RawBT'} para definir onde o papel vai sair.</span>
     {atual ? <PerfilTermico valor={atual} mudar={salvar} selecionar={escolher} /> :
-      <label>Modelo no RawBT<select className={classe} value="" onChange={e => escolher(e.target.value as Modelo)}>
+      <label>Modelo da impressora<select className={classe} value="" onChange={e => escolher(e.target.value as Modelo)}>
         <option value="" disabled>Escolher modelo</option>
         {(Object.keys(modelos) as Modelo[]).map(k => <option value={k} key={k}>{modelos[k]}</option>)}
       </select></label>}

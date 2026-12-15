@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui';
-import { PerfilAndroid, PerfilTermico } from '@/components/layout/PerfilTermico';
+import { EscolherImpressoraApp, PerfilTermico } from '@/components/layout/PerfilTermico';
+import { appAndroid } from '@/lib/aparelho';
 import { mudarAparelho, usePreferenciasDoAparelho } from '@/lib/aparelho';
 import { enviarWindows, consultarAgente, mapaWindows, siteOficial, type OpcoesWindows } from '@/lib/windows';
-import { idsSetores, mapaValido, perfil, setores, type MapaImpressao, type Setor } from '@/lib/perfisImpressao';
+import { idsSetores, mapaValido, perfil, perfilValido, setores, type MapaImpressao, type Setor } from '@/lib/perfisImpressao';
 import { comandaHtml } from '@/domain/impressao';
 import { imprimirHtml } from '@/lib/imprimir';
 
@@ -22,6 +23,9 @@ function opcoes(mapa: MapaImpressao): OpcoesWindows {
 
 export function ImpressorasWindows() {
   const p = usePreferenciasDoAparelho();
+  const android = /Android/i.test(navigator.userAgent);
+  const [aba, abrir] = useState<'windows' | 'elgin' | 'tomate'>(() =>
+    !android ? 'windows' : p.rawModelo === 'elgin' || (!p.rawModelo && /M10/i.test(navigator.userAgent)) ? 'elgin' : 'tomate');
   const [mapa, definir] = useState<MapaImpressao>(() => p.windows ? mapaWindows(p.windows, p.bobina) :
     { destinos: { caixa: { ...perfil('celark'), fila: '' } }, comandas: 'caixa', manual: 'escolher' });
   const [filas, listar] = useState<string[]>([]);
@@ -73,14 +77,18 @@ export function ImpressorasWindows() {
   }
 
   return <section className="flex min-w-0 flex-col gap-4">
-    <details open={/Android/i.test(navigator.userAgent)} className="rounded-12 border border-line p-3">
-      <summary className="cursor-pointer font-semibold">Android · Tomate Bluetooth ou Elgin integrado</summary>
-      <div className="mt-3 flex flex-col gap-3">
-        <PerfilAndroid />
-        {p.impressao === 'rawbt' && <Button variant="quiet" onClick={() => void imprimirHtml(teste, 'Teste Android')}>Testar pelo RawBT</Button>}
-        <span className="text-13 text-support">Escolher o modelo ativa o RawBT neste aparelho. Para trocar de método, use Este aparelho.</span>
-      </div>
-    </details>
+    <div>
+      <strong>Qual aparelho vai imprimir?</strong>
+      <p className="m-0 text-13 text-support">Escolha para ver as instruções. Os ajustes ficam salvos apenas neste aplicativo ou navegador.</p>
+    </div>
+    <div role="group" aria-label="Aparelho de impressão" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      {([['windows', 'Caixa Windows', 'Celark e setores'], ['elgin', 'PDV Elgin', 'M10 Pro integrada'], ['tomate', 'Celular Android', 'Tomate Bluetooth']] as const).map(([id, nome, modelo]) =>
+        <button type="button" key={id} aria-pressed={aba === id} onClick={() => abrir(id)}
+          className={'min-w-0 cursor-pointer rounded-12 border p-3 text-left text-14 '+(aba === id ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-ink')}>
+          <strong className="block">{nome}</strong><span className="text-13">{modelo}</span>
+        </button>)}
+    </div>
+    {aba !== 'windows' ? <PainelAndroid modelo={aba} android={android} /> : <>
     <strong>Impressão direta no Windows {ativo && '· Ativada'}</strong>
     {ativo && <span>Caixa: {p.windows?.fila} · Comandas: {p.windows?.cozinha}</span>}
     <p className="m-0 text-14 text-body">Para atualizar, encerre o agente anterior pelo ícone perto do relógio. Execute o instalador e clique em Conectar. Para Bluetooth, pareie a Tomate e instale a fila de impressão na porta COM Bluetooth do Windows. Use apenas térmicas ESC/POS.</p>
@@ -126,5 +134,44 @@ export function ImpressorasWindows() {
       }}>Salvar e ativar</Button>
     </fieldset>}
     <span role="status" className="text-14 font-semibold">{mensagem}</span>
+    </>}
+  </section>;
+}
+
+function PainelAndroid({ modelo, android }: { modelo: 'elgin' | 'tomate'; android: boolean }) {
+  const p = usePreferenciasDoAparelho();
+  const elgin = modelo === 'elgin';
+  const nome = elgin ? 'Elgin M10 Pro' : 'Tomate MTI-773';
+  const salvo = p.rawPerfis?.[modelo];
+  const atual = perfilValido(salvo) ? salvo : perfil(modelo);
+  const ativo = p.impressao === 'rawbt' && p.rawModelo === modelo;
+  const salvar = (v: typeof atual) => mudarAparelho({ impressao: 'rawbt', rawModelo: modelo,
+    rawPerfis: { ...p.rawPerfis, [modelo]: v }, bobina: v.bobina });
+  return <section className="flex min-w-0 flex-col gap-3 rounded-12 border border-line p-3 text-14">
+    <strong>{nome} · {elgin ? 'Impressora do PDV' : 'Impressora portátil dos garçons'}</strong>
+    {!appAndroid && <>
+      <p className="m-0">Abra esta página {elgin ? 'no PDV Elgin' : 'no celular Android do garçom'}. O mesmo aplicativo atende os dois modelos. A impressão direta está em teste.</p>
+      {android && <a className="tap font-semibold underline" href="intent://abrir#Intent;scheme=doiscoracoes;package=com.doiscoracoes.app;end;">Abrir Dois Corações Teste</a>}
+    </>}
+    {!appAndroid && <a className="tap font-semibold underline" href="/DoisCoracoes-Android-0.5.apk" download>Baixar aplicativo Android · APK de teste 0.5</a>}
+    <EscolherImpressoraApp />
+    {appAndroid && <strong>Impressão direta · {navigator.userAgent.split('DoisCoracoesAndroid/')[1]?.split(' ')[0]}</strong>}
+    <ol className="m-0 flex list-decimal flex-col gap-2 pl-5">
+      {!appAndroid && <li>Instale o APK no Android, abra Dois Corações Teste e entre com seu usuário.</li>}
+      {!elgin && <li>Ligue a Tomate e pareie a MTI-773 nas configurações Bluetooth do celular.</li>}
+      <li>No aplicativo, abra Configurações → Impressão → {elgin ? 'PDV Elgin' : 'Celular Android'}.</li>
+      <li>Em “Escolher impressora”, selecione {elgin ? 'Elgin M10 Pro integrada' : 'Tomate, permita o Bluetooth e selecione a MTI-773'}. Ative o perfil e teste uma comanda.</li>
+    </ol>
+    {!appAndroid && android && <p className="m-0 text-support">Neste navegador, os controles abaixo usam o RawBT. Para continuar por aqui, selecione a {nome} no RawBT. Para imprimir sem ele, abra o aplicativo instalado.</p>}
+    {android && <>
+      <span className="text-support">O perfil ajusta o papel e o texto. Confira o destino {appAndroid ? 'no aplicativo' : 'no RawBT'} antes de imprimir.</span>
+      {!ativo ? <Button onClick={() => salvar(atual)}>Ativar perfil {nome}{!appAndroid && ' no RawBT'}</Button> : <>
+        <strong>Perfil ativo · {nome}</strong>
+        <Button variant="quiet" onClick={() => void imprimirHtml(teste, 'Teste Android')}>Testar comanda{!appAndroid && ' pelo RawBT'}</Button>
+        <details><summary className="cursor-pointer font-semibold">Papel e texto · {atual.bobina} mm</summary>
+          <div className="mt-3"><PerfilTermico fixo valor={atual} mudar={salvar} /></div>
+        </details>
+      </>}
+    </>}
   </section>;
 }

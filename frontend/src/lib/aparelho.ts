@@ -24,7 +24,8 @@ export interface PreferenciasDoAparelho {
 }
 
 const CHAVE = 'dc.aparelho';
-const PADRAO: PreferenciasDoAparelho = { bobina: '80', impressao: usbLocal ? 'usb' : 'navegador', modoPdv: false };
+export const appAndroid = typeof navigator !== 'undefined' && /DoisCoracoesAndroid\//.test(navigator.userAgent);
+const PADRAO: PreferenciasDoAparelho = { bobina: appAndroid ? '58' : '80', impressao: appAndroid ? 'rawbt' : usbLocal ? 'usb' : 'navegador', modoPdv: false };
 
 function ler(): PreferenciasDoAparelho {
   try {
@@ -38,7 +39,8 @@ function ler(): PreferenciasDoAparelho {
       : v?.impressao === 'navegador' && v.navegadorManual ? 'navegador' : PADRAO.impressao;
     const rawModelo = v?.rawModelo;
     const raw = rawModelo && perfilValido(v.rawPerfis?.[rawModelo]) ? { rawModelo, rawPerfis: v.rawPerfis } : {};
-    return { bobina: v?.bobina === '58' ? '58' : '80', impressao, modoPdv: v?.modoPdv === true, windows, ...raw };
+    const bobina = v?.bobina === '58' || v?.bobina === '80' ? v.bobina : PADRAO.bobina;
+    return { bobina, impressao, modoPdv: v?.modoPdv === true, windows, ...raw };
   } catch {
     return PADRAO;
   }
@@ -67,7 +69,7 @@ export function mudarAparelho(p: Partial<PreferenciasDoAparelho>) {
   atual = { ...atual, ...p };
   try {
     window.localStorage.setItem(CHAVE, JSON.stringify({
-      ...atual, navegadorManual: usbLocal && atual.impressao === 'navegador',
+      ...atual, navegadorManual: (usbLocal || appAndroid) && atual.impressao === 'navegador',
     }));
   } catch {
     /* sem armazenamento: vale enquanto a página estiver aberta */

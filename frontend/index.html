@@ -13,7 +13,18 @@
     <title>Dois Corações</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div style="padding:32px;font:16px sans-serif;color:#221b1b">
+        Abrindo Dois Corações…
+        <p id="demora" hidden>Se o sistema não abrir, confira a conexão e <a href="">recarregue a página</a>.</p>
+      </div>
+    </div>
+    <script>
+      setTimeout(function () {
+        var aviso = document.getElementById('demora');
+        if (aviso) aviso.hidden = false;
+      }, 10000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

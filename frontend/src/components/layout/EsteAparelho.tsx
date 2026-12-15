@@ -5,6 +5,7 @@ import { mudarAparelho, usbLocal, usePreferenciasDoAparelho, type Bobina, type C
 import { cx } from '@/lib/cx';
 import { useUser } from '@/app/session';
 import { PerfilAndroid } from './PerfilTermico';
+import { appAndroid } from '@/lib/aparelho';
 
 const BOBINAS: Array<{ value: Bobina; label: string }> = [
   { value: '80', label: '80 mm (Celark)' },
@@ -13,7 +14,7 @@ const BOBINAS: Array<{ value: Bobina; label: string }> = [
 
 const COMO: Array<{ value: ComoImprimir; label: string }> = [
   { value: 'navegador', label: 'Navegador' },
-  { value: 'rawbt', label: 'RawBT' },
+  { value: 'rawbt', label: appAndroid ? 'Aplicativo' : 'RawBT' },
 ];
 if (usbLocal) COMO.push({ value: 'usb', label: 'Celark USB' });
 
@@ -54,7 +55,7 @@ export function EsteAparelho({ noMenu = false }: { noMenu?: boolean }) {
   const como = (c: ComoImprimir) => {
     if (c === p.impressao) return;
     mudarAparelho({ impressao: c });
-    toast.show({ message: c === 'windows' || c === 'usb' ? 'Impressão direta ativada.' : c === 'rawbt' ? 'Este aparelho passa a imprimir direto pelo RawBT.' : 'Este aparelho passa a imprimir pelo navegador.' });
+    toast.show({ message: c === 'windows' || c === 'usb' || (appAndroid && c === 'rawbt') ? 'Impressão direta ativada.' : c === 'rawbt' ? 'Este aparelho passa a imprimir direto pelo RawBT.' : 'Este aparelho passa a imprimir pelo navegador.' });
   };
   const autorizado = (ligado: boolean, por: string) => {
     mudarAparelho({ modoPdv: ligado });
@@ -86,7 +87,7 @@ export function EsteAparelho({ noMenu = false }: { noMenu?: boolean }) {
           <strong className="font-semibold">Como imprimir</strong>
           <span className="text-13 text-support">
             {p.impressao === 'windows' ? 'Filas por setor definidas em Configurações → Impressão.' : p.impressao === 'usb' ? 'Envia direto para a fila “cupom” deste computador, sem abrir a janela de impressão.' : p.impressao === 'rawbt'
-              ? 'Vai direto para a impressora do aparelho, sem a janela de escolher impressora. O aplicativo RawBT precisa estar instalado e ligado à impressora.'
+              ? appAndroid ? 'Impressão direta na impressora selecionada neste aparelho.' : 'Vai direto para a impressora do aparelho, sem a janela de escolher impressora. O aplicativo RawBT precisa estar instalado e ligado à impressora.'
               : 'Pelo navegador, na impressora padrão. No computador do caixa, sem janela com o Chrome em modo quiosque; no Android, a janela sempre aparece.'}
           </span>
         </span>

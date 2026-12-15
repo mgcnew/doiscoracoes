@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { appAndroid } from '@/lib/aparelho';
 import { Link } from 'react-router';
 import { Button, Icon, Modal, TextField, useToast } from '@/components/ui';
 import { useUser } from '@/app/session';
@@ -81,7 +82,7 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
       const novos = vistos.current ? ids.filter((id) => !vistos.current?.has(id)) : [];
       vistos.current = new Set(ids);
       if (novos.length) {
-        setAberto(true);
+        if (!appAndroid) setAberto(true);
         // O som lido na hora: quem desligou em outra aba também fica em silêncio aqui.
         // AVI-003: o som do tipo mais urgente que chegou (garçom, conta, pedido).
         const chegaram = a.chamados.filter((c) => novos.includes(c.id));
@@ -104,7 +105,7 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
     if (!novos.length) return;
     novos.forEach((a) => avisosStore.registrar(a));
     setProntos((p) => [...novos, ...p]);
-    setAberto(true);
+    if (!appAndroid) setAberto(true);
     if (somLigado()) tocarAviso(prontosAgora.length ? 'pronto' : 'pedido');
     const t = setTimeout(() => setProntos((p) => p.filter((x) => !novos.includes(x))), PRONTO_MS);
     return () => clearTimeout(t);
@@ -125,7 +126,7 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
     fixosConhecidos.current = ids;
     fixos.forEach((a) => avisosStore.registrar(a));
     if (chegaram.length) {
-      setAberto(true);
+      if (!appAndroid) queueMicrotask(() => setAberto(true));
       if (somLigado()) tocarAviso(chegaram.some((a) => a.tipo === 'conta') ? 'conta' : 'pedido');
     }
   }, [fixos, pronto]);

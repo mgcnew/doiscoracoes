@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { CENTRO, carregarImagem, enderecoDaFoto, posicionar, recortar, type Enquadramento } from '@/lib/foto';
 import { cx } from '@/lib/cx';
 import { services } from '@/services';
+import { appAndroid } from '@/lib/aparelho';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
@@ -218,7 +219,9 @@ export function EscolherFoto({ aberto, titulo, formato, atual, onClose, onEscolh
               </Button>
             )}
           </div>
-          <span className="text-center text-13 text-meta">No celular, dá para tirar a foto na hora pela câmera. Ela é reduzida antes de enviar.</span>
+          <span className="text-center text-13 text-meta">{appAndroid
+            ? 'Escolha uma imagem salva no aparelho. Para usar uma foto nova, tire pela câmera antes de escolher.'
+            : 'No celular, dá para tirar a foto na hora pela câmera. Ela é reduzida antes de enviar.'}</span>
         </div>
       )}
       {erro && (

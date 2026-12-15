@@ -17,6 +17,9 @@
 
 	handle {
 		root * /srv
+		@apk path /DoisCoracoes-Android-0.5.apk
+		header @apk Content-Type application/vnd.android.package-archive
+		header @apk Content-Disposition "attachment; filename=DoisCoracoes-Android-0.5.apk"
 		# Arquivos com hash no nome nunca mudam: cache longo. O index.html sempre é conferido.
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"

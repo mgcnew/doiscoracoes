@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { comandaHtml, cupomHtml } from '@/domain/impressao';
-import { htmlParaEscPos } from './rawbt';
+import { enviarAndroid, htmlParaEscPos } from './rawbt';
+
+describe('saída Android', () => {
+  it('envia uma vez pela ponte nativa sem abrir outro app', () => {
+    const envios: string[] = [];
+    enviarAndroid('YWJj', 'DoisCoracoesAndroid/0.3', () => { throw Error('navegação'); },
+      { postMessage: dados => envios.push(dados) });
+    expect(envios).toEqual(['YWJj']);
+  });
+  it('usa a rota privada no WebView antigo e conserva o RawBT no navegador', () => {
+    const urls: string[] = [];
+    for (const agente of ['DoisCoracoesAndroid/0.3', 'Android Chrome']) enviarAndroid('YWJj', agente, url => urls.push(url));
+    expect(urls[0]).toBe('dc-imprimir:YWJj');
+    expect(urls[1]).toContain('package=ru.a402d.rawbtprinter');
+  });
+});
 
 /** As linhas de texto impressas, sem os comandos (ESC/GS e os bytes deles). */
 function linhas(bytes: Uint8Array): string[] {

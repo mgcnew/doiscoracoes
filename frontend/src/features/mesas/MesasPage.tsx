@@ -19,6 +19,7 @@ import { useAcabou } from '../pedidos/useAcabou';
 import { imprimirPreContaAqui } from '../pedidos/contaNoPdv';
 import { usePreferenciasDoAparelho } from '@/lib/aparelho';
 import { modelos } from '@/lib/perfisImpressao';
+import { appAndroid } from '@/lib/aparelho';
 import { textoKg, valorDoPeso } from '@/domain/peso';
 
 /** Linha da conta da mesa; com a API, sabe de qual pedido e item veio (para cancelar). */
@@ -423,7 +424,7 @@ export function MesaPage() {
           Destino da pré-conta
           <select className="w-full min-w-0 rounded-12 border border-field bg-surface p-3" value={usarCaixa ? 'caixa' : 'aqui'}
             disabled={pedindoConta} onChange={e => setUsarCaixa(e.target.value === 'caixa')}>
-            <option value="aqui">{modelos[android]} · RawBT</option>
+            <option value="aqui">{modelos[android]} · {appAndroid ? 'Impressão direta' : 'RawBT'}</option>
             <option value="caixa">Fila do caixa</option>
           </select>
         </label>}

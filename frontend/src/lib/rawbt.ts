@@ -302,16 +302,23 @@ export function base64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
-/**
- * Manda para o RawBT pelo endereço do Android (`intent:`), que abre o aplicativo certo; sem o RawBT
- * instalado, o Android leva à página dele na loja.
- */
+export function enviarAndroid(dados: string, agente: string, navegar: (url: string) => void,
+  impressora?: { postMessage: (dados: string) => void }) {
+  if (impressora) return impressora.postMessage(dados);
+  // WebViews antigos sem WebMessageListener usam uma rota privada do APK.
+  if (/DoisCoracoesAndroid\//.test(agente) && !/DoisCoracoesAndroid\/0\.2\b/.test(agente)) {
+    return navegar('dc-imprimir:' + dados);
+  }
+  // Compatibilidade com o navegador e com o interceptador do piloto 0.2.
+  navegar(`intent:base64,${dados}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`);
+}
+
 export async function imprimirNoRawbt(html: string, colunas: number, perfil?: import('./perfisImpressao').Perfil): Promise<void> {
   const via = htmlParaEscPos(html, colunas, perfil?.corte, perfil);
   const lote = new Uint8Array(via.length * (perfil?.vias ?? 1));
   for (let i = 0; i < lote.length; i += via.length) lote.set(via, i);
   const dados = base64(lote);
-  window.location.href = `intent:base64,${dados}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
-  // O RawBT recebe e imprime por fora; a tela segue.
+  const ponte = (window as Window & { ImpressoraDC?: { postMessage: (dados: string) => void } }).ImpressoraDC;
+  enviarAndroid(dados, navigator.userAgent, url => { window.location.href = url; }, ponte);
   await new Promise((r) => setTimeout(r, 300));
 }
