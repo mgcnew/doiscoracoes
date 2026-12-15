@@ -236,6 +236,22 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
       setErro('Não foi possível abrir o pedido agora. Tente de novo.');
     }
   };
+
+  // INT-002: o link dos avisos pelo WhatsApp (?pedido=chave) abre o acompanhamento, mesmo em outro
+  // celular. Pedido não encontrado: segue para o cardápio.
+  useEffect(() => {
+    const k = new URLSearchParams(window.location.search).get('pedido');
+    if (!k) return;
+    void services.cardapio.acompanhar(k).then(
+      (a) => {
+        setOrder(a);
+        setSeguindo({ chave: k, modo: a.modo });
+        setMode(a.modo === 'delivery' ? 'entrega' : 'retirada');
+        setScreen('ok');
+      },
+      () => undefined,
+    );
+  }, []);
   /** Histórico: o que ainda existe e está à venda volta ao carrinho, e segue para a finalização. */
   const pedirDeNovo = (p: PedidoDoAparelho) => {
     const vende = (id?: string) => !id || produtos.some((x) => x.id === id && !x.off && !x.hour);
@@ -679,7 +695,10 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 )}
               </div>
               <Checkbox checked={whatsapp} onChange={setWhatsapp}>
-                Quero receber avisos deste pedido pelo WhatsApp
+                <span className="flex flex-col">
+                  Quero receber avisos deste pedido pelo WhatsApp
+                  <span className="text-13 text-support">Para parar, é só responder PARAR.</span>
+                </span>
               </Checkbox>
               <section className="flex flex-col gap-1.5 text-15">
                 <div className="flex justify-between">

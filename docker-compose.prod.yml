@@ -35,11 +35,14 @@ services:
       TZ: America/Sao_Paulo
       # EST-10: atrás do Caddy, o endereço real de quem chama vem do cabeçalho do proxy.
       CONFIAR_PROXY: "true"
-      # FOT-001: endereço público da API (a Meta busca a foto do entregador por ele).
+      # FOT-001: endereço público da API (o WhatsApp busca a foto do entregador por ele).
       URL_PUBLICA: https://${DOMINIO:?defina DOMINIO no .env}/api
+      # INT-002: endereço do site, para os links do cardápio e do pedido nas mensagens.
+      URL_SITE: https://${DOMINIO}
       GOOGLE_MAPS_CHAVE: ${GOOGLE_MAPS_CHAVE:-}
-      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
-      WHATSAPP_NUMERO_ID: ${WHATSAPP_NUMERO_ID:-}
+      # INT-002: o WhatsApp do restaurante pelo Evolution, na rede interna.
+      EVOLUTION_URL: http://evolution:8080
+      EVOLUTION_CHAVE: ${EVOLUTION_CHAVE:?defina EVOLUTION_CHAVE no .env}
       # AVI-001 (g): chaves das notificações do celular (geradas na VPS; vazias, ficam desligadas).
       VAPID_PUBLICA: ${VAPID_PUBLICA:-}
       VAPID_PRIVADA: ${VAPID_PRIVADA:-}
@@ -52,6 +55,45 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+
+  # INT-002: Evolution API, que liga o WhatsApp do restaurante (lido pelo QR Code em Configurações).
+  # Sem porta publicada: só a API fala com ele. Guarda a sessão no banco "evolution" do mesmo Postgres
+  # (criado uma vez: ver infra/vps/README.md). Sem histórico de conversas nem grupos.
+  evolution:
+    image: evoapicloud/evolution-api:v2.3.8
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SERVER_TYPE: http
+      SERVER_PORT: 8080
+      SERVER_URL: http://evolution:8080
+      AUTHENTICATION_API_KEY: ${EVOLUTION_CHAVE:?defina EVOLUTION_CHAVE no .env}
+      AUTHENTICATION_EXPOSE_IN_FETCH_INSTANCES: "false"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://doiscoracoes:${POSTGRES_PASSWORD}@db:5432/evolution?schema=evolution_api
+      DATABASE_CONNECTION_CLIENT_NAME: evolution
+      DATABASE_SAVE_DATA_INSTANCE: "true"
+      DATABASE_SAVE_DATA_NEW_MESSAGE: "true"
+      DATABASE_SAVE_MESSAGE_UPDATE: "false"
+      DATABASE_SAVE_DATA_CONTACTS: "true"
+      DATABASE_SAVE_DATA_CHATS: "false"
+      DATABASE_SAVE_DATA_LABELS: "false"
+      DATABASE_SAVE_DATA_HISTORIC: "false"
+      CACHE_REDIS_ENABLED: "false"
+      CACHE_LOCAL_ENABLED: "true"
+      DEL_INSTANCE: "false"
+      WEBHOOK_GLOBAL_ENABLED: "false"
+      CONFIG_SESSION_PHONE_CLIENT: Dois Coracoes
+      CONFIG_SESSION_PHONE_NAME: Chrome
+      QRCODE_LIMIT: 30
+      LANGUAGE: pt-BR
+      TELEMETRY_ENABLED: "false"
+      LOG_LEVEL: ERROR,WARN,INFO
+      TZ: America/Sao_Paulo
+    volumes:
+      - evolution:/evolution/instances
 
   web:
     build:
@@ -77,3 +119,5 @@ volumes:
   # Certificados HTTPS: guardar evita pedir certificado novo a cada reinício.
   caddy-data:
   caddy-config:
+  # INT-002: arquivos da sessão do WhatsApp (o principal fica no banco "evolution").
+  evolution:

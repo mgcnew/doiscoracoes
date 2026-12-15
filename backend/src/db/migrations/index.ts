@@ -40,6 +40,9 @@ import * as m0038 from './0038_cupom_na_fila.ts';
 import * as m0039 from './0039_tamanhos_por_categoria.ts';
 import * as m0040 from './0040_telefone_normalizado.ts';
 import * as m0041 from './0041_indice_auditoria.ts';
+import * as m0042 from './0042_whatsapp_saudacao.ts';
+import * as m0043 from './0043_whatsapp_mensagens.ts';
+import * as m0044 from './0044_whatsapp_parar_e_resumo.ts';
 
 /** Lista explícita, em ordem. Uma migração nova entra aqui com o próximo número. */
 export const migrations: Record<string, Migration> = {
@@ -84,4 +87,7 @@ export const migrations: Record<string, Migration> = {
   '0039_tamanhos_por_categoria': m0039,
   '0040_telefone_normalizado': m0040,
   '0041_indice_auditoria': m0041,
+  '0042_whatsapp_saudacao': m0042,
+  '0043_whatsapp_mensagens': m0043,
+  '0044_whatsapp_parar_e_resumo': m0044,
 };

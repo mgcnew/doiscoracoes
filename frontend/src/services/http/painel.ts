@@ -66,6 +66,7 @@ const ALERTA: Record<string, Pick<Alert, 'icon' | 'tone'>> = {
   caixa: { icon: 'caixa', tone: 'warning' },
   maquininha: { icon: 'cartao', tone: 'warning' },
   entregadores: { icon: 'entregas', tone: 'warning' },
+  whatsapp: { icon: 'celular', tone: 'danger' },
 };
 
 function periodo(p: Omit<PeriodoApi, 'remuneracaoAPagar'> | null, chave: PeriodKey | 'outro'): SalesPeriod {

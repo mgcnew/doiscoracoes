@@ -1,6 +1,9 @@
 import { sql, type Kysely } from 'kysely';
 import type { Database, EventoAviso, TipoComanda } from '../db/schema.ts';
 import { parametro } from '../pedidos/pedidos.ts';
+import { mensagensEmUso, montarMensagem, primeiroNome, type TipoMensagem } from './mensagens.ts';
+import { linkDoPedido, saudacao, whatsappDoAmbiente, type Whatsapp } from './whatsapp.ts';
+import { bloqueado } from './whatsappSaude.ts';
 
 /**
  * O que um evento do pedido dispara fora do sistema: a comanda impressa na Celark do caixa
@@ -72,42 +75,49 @@ export async function registrarAviso(trx: Kysely<Database>, pedidoId: string, ev
 
 // ── WhatsApp ───────────────────────────────────────────────────────────────
 
-/** Envia um modelo aprovado na Meta, com imagem no cabeçalho quando houver. Devolve o id da mensagem. */
-export type EnviaWhatsapp = (telefone: string, modelo: string, parametros: string[], imagem?: string) => Promise<string>;
+/** Cliente de casa: 3 pedidos entregues ou mais antes deste. */
+const PEDIDOS_DO_CLIENTE_FIEL = 3;
 
-/**
- * WhatsApp Cloud API. Token e id do número ficam no ambiente do servidor (WHATSAPP_TOKEN,
- * WHATSAPP_NUMERO_ID). Os modelos se chamam `dc_<evento>` e precisam estar aprovados na Meta.
- */
-export function whatsappCloud(token: string, numeroId: string, fetcher: typeof fetch = fetch): EnviaWhatsapp {
-  return async (telefone, modelo, parametros, imagem) => {
-    const res = await fetcher(`https://graph.facebook.com/v21.0/${numeroId}/messages`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        messaging_product: 'whatsapp',
-        to: `55${telefone}`,
-        type: 'template',
-        template: {
-          name: modelo,
-          language: { code: 'pt_BR' },
-          components: [
-            // FOT-001: a foto do entregador no aviso de saída; o modelo precisa ter cabeçalho de imagem na Meta.
-            ...(imagem ? [{ type: 'header', parameters: [{ type: 'image', image: { link: imagem } }] }] : []),
-            { type: 'body', parameters: parametros.map((text) => ({ type: 'text', text })) },
-          ],
-        },
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-    const json = (await res.json().catch(() => ({}))) as { messages?: Array<{ id: string }>; error?: { message?: string } };
-    if (!res.ok || !json.messages?.[0]) throw new Error(json.error?.message ?? `WhatsApp respondeu ${res.status}`);
-    return json.messages[0].id;
-  };
-}
-
-export function whatsappDoAmbiente(env: NodeJS.ProcessEnv = process.env): EnviaWhatsapp | null {
-  return env.WHATSAPP_TOKEN && env.WHATSAPP_NUMERO_ID ? whatsappCloud(env.WHATSAPP_TOKEN, env.WHATSAPP_NUMERO_ID) : null;
+/** Monta o aviso com uma das versões da lista, sem repetir a última que este telefone recebeu. */
+async function montarAviso(
+  db: Kysely<Database>,
+  listas: Record<TipoMensagem, string[]>,
+  n: { id: string; evento: EventoAviso; telefone: string; numero: number; chave_publica: string | null; cliente_nome: string | null; cliente_id: string | null; motivo: string | null; entregador: string | null },
+  site: string | undefined,
+  sortear: () => number,
+) {
+  let tipo: TipoMensagem = n.evento;
+  if (n.evento === 'confirmado' && n.cliente_id) {
+    const { total } = await db
+      .selectFrom('pedido')
+      .select((eb) => eb.fn.countAll<string>().as('total'))
+      .where('cliente_id', '=', n.cliente_id)
+      .where('etapa', '=', 'concluido')
+      .executeTakeFirstOrThrow();
+    if (Number(total) >= PEDIDOS_DO_CLIENTE_FIEL) tipo = 'confirmado_fiel';
+  }
+  const ultima = await db
+    .selectFrom('notificacao')
+    .select('modelo')
+    .where('telefone', '=', n.telefone)
+    .where('evento', '=', n.evento)
+    .where('modelo', 'is not', null)
+    .where('id', '!=', n.id)
+    .orderBy('atualizada_em', 'desc')
+    .executeTakeFirst();
+  return montarMensagem(
+    listas[tipo],
+    {
+      saudacao: saudacao(new Date()),
+      nome: primeiroNome(n.cliente_nome),
+      numero: String(n.numero),
+      motivo: n.motivo,
+      entregador: n.entregador,
+      link: site && n.chave_publica ? linkDoPedido(site, n.chave_publica) : null,
+    },
+    ultima?.modelo ?? null,
+    sortear,
+  );
 }
 
 const MAX_TENTATIVAS = 3;
@@ -116,8 +126,15 @@ let enviando = false;
 /**
  * Envia os avisos pendentes (D-13: histórico e registro de falhas). Sem a integração ligada, o aviso
  * fica como "desligada"; falha conta tentativa e, na terceira, fica "falhou". Nunca derruba a operação.
+ * `site`: endereço do site, para o link do pedido; `urlPublica`: da API, para a foto do entregador.
  */
-export async function enviarAvisosPendentes(db: Kysely<Database>, enviar: EnviaWhatsapp | null = whatsappDoAmbiente(), urlPublica = process.env.URL_PUBLICA): Promise<void> {
+export async function enviarAvisosPendentes(
+  db: Kysely<Database>,
+  wa: Pick<Whatsapp, 'enviarTexto' | 'enviarImagem'> | null = whatsappDoAmbiente(),
+  site = process.env.URL_SITE,
+  urlPublica = process.env.URL_PUBLICA,
+  sortear: () => number = Math.random,
+): Promise<void> {
   if (enviando) return;
   enviando = true;
   try {
@@ -125,22 +142,57 @@ export async function enviarAvisosPendentes(db: Kysely<Database>, enviar: EnviaW
       .selectFrom('notificacao as n')
       .innerJoin('pedido as p', 'p.id', 'n.pedido_id')
       .leftJoin('pessoa as e', 'e.id', 'p.entregador_id')
-      .select(['n.id', 'n.evento', 'n.telefone', 'n.tentativas', 'p.numero', 'p.motivo_recusa', 'p.motivo_cancelamento', 'e.foto as fotoEntregador'])
+      .select([
+        'n.id',
+        'n.evento',
+        'n.telefone',
+        'n.tentativas',
+        'p.numero',
+        'p.chave_publica',
+        'p.cliente_nome',
+        'p.cliente_id',
+        'p.motivo_recusa',
+        'p.motivo_cancelamento',
+        'e.foto as fotoEntregador',
+        'e.nome as nomeEntregador',
+        'e.apelido as apelidoEntregador',
+      ])
       .where('n.situacao', '=', 'pendente')
       .orderBy('n.criada_em')
       .limit(20)
       .execute();
+    const listas = pendentes.length && wa ? await mensagensEmUso(db) : null;
     for (const n of pendentes) {
-      if (!enviar) {
+      if (!wa || !listas) {
         await db.updateTable('notificacao').set({ situacao: 'desligada', erro: 'Integração com o WhatsApp desligada', atualizada_em: new Date() }).where('id', '=', n.id).execute();
         continue;
       }
+      // "Parar": o cliente pediu para não receber mensagens automáticas.
+      if (await bloqueado(db, null, n.telefone)) {
+        await db.updateTable('notificacao').set({ situacao: 'desligada', erro: 'O cliente pediu para não receber mensagens', atualizada_em: new Date() }).where('id', '=', n.id).execute();
+        continue;
+      }
       try {
-        const extra = n.evento === 'recusado' ? (n.motivo_recusa ?? '') : n.evento === 'cancelado' ? (n.motivo_cancelamento ?? '') : '';
-        // A Meta busca a imagem pela internet: só com o endereço público do servidor (URL_PUBLICA).
+        const { texto, modelo } = await montarAviso(
+          db,
+          listas,
+          {
+            ...n,
+            motivo: n.evento === 'recusado' ? n.motivo_recusa : n.evento === 'cancelado' ? n.motivo_cancelamento : null,
+            entregador: n.apelidoEntregador ?? primeiroNome(n.nomeEntregador),
+          },
+          site,
+          sortear,
+        );
+        // FOT-001: o WhatsApp busca a foto pela internet, só com o endereço público da API (URL_PUBLICA).
         const imagem = n.evento === 'saiu' && n.fotoEntregador && urlPublica ? `${urlPublica.replace(/\/$/, '')}/fotos/${n.fotoEntregador}` : undefined;
-        const id = await enviar(n.telefone, `dc_${n.evento}`, [String(n.numero), ...(extra ? [extra] : [])], imagem);
-        await db.updateTable('notificacao').set({ situacao: 'enviada', mensagem_id: id, tentativas: n.tentativas + 1, erro: null, atualizada_em: new Date() }).where('id', '=', n.id).execute();
+        // Se a foto não passar, o aviso vai só em texto: o cliente precisa saber que saiu.
+        const id = imagem ? await wa.enviarImagem(n.telefone, imagem, texto).catch(() => wa.enviarTexto(n.telefone, texto)) : await wa.enviarTexto(n.telefone, texto);
+        await db
+          .updateTable('notificacao')
+          .set({ situacao: 'enviada', mensagem_id: id, modelo, texto, tentativas: n.tentativas + 1, erro: null, atualizada_em: new Date() })
+          .where('id', '=', n.id)
+          .execute();
       } catch (e) {
         const tentativas = n.tentativas + 1;
         await db

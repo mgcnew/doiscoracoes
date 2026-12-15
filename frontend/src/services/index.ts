@@ -18,6 +18,7 @@ import { httpClientes } from './http/clientes';
 import { httpConfiguracoes } from './http/configuracoes';
 import { httpImpressao } from './http/impressao';
 import { httpRede } from './http/rede';
+import { httpWhatsapp } from './http/whatsapp';
 import { httpFuncionarios } from './http/funcionarios';
 import { httpPainel } from './http/painel';
 import { httpRelatorios } from './http/relatorios';
@@ -51,6 +52,7 @@ import { mockMesaQr } from './mock/mesaQr';
 import { mockCompras } from './mock/compras';
 import { mockImpressao } from './mock/impressao';
 import { mockRede } from './mock/rede';
+import { mockWhatsapp } from './mock/whatsapp';
 
 export const services = {
   auth: import.meta.env.VITE_API_URL ? httpAuth : mockAuth,
@@ -75,6 +77,7 @@ export const services = {
   compras: import.meta.env.VITE_API_URL ? httpCompras : mockCompras,
   impressao: import.meta.env.VITE_API_URL ? httpImpressao : mockImpressao,
   rede: import.meta.env.VITE_API_URL ? httpRede : mockRede,
+  whatsapp: import.meta.env.VITE_API_URL ? httpWhatsapp : mockWhatsapp,
   fotos: import.meta.env.VITE_API_URL ? httpFotos : mockFotos,
   cep: import.meta.env.VITE_API_URL ? httpCep : mockCep,
   backup: import.meta.env.VITE_API_URL ? httpBackup : mockBackup,

@@ -744,6 +744,9 @@ export interface NotificacaoTable {
   tentativas: Generated<number>;
   erro: string | null;
   mensagem_id: string | null;
+  /** INT-002: versão sorteada e o texto que saiu. */
+  modelo: string | null;
+  texto: string | null;
   criada_em: ColumnType<Date, never, never>;
   atualizada_em: ColumnType<Date, Date | undefined, Date>;
 }
@@ -871,9 +874,35 @@ export interface Database {
   funcionario_documento: FuncionarioDocumentoTable;
   mesa_qr: MesaQrTable;
   mesa_chamado: MesaChamadoTable;
+  whatsapp_saudacao: WhatsappSaudacaoTable;
+  whatsapp_bloqueio: WhatsappBloqueioTable;
+  whatsapp_resposta: WhatsappRespostaTable;
 }
 
 export type Auditoria = Selectable<AuditoriaTable>;
 export type NovaAuditoria = Insertable<AuditoriaTable>;
 
 export type Pessoa = Selectable<PessoaTable>;
+
+/** INT-002: última conversa com cada contato do WhatsApp (a saudação sai uma vez a cada 12 horas). */
+export interface WhatsappSaudacaoTable {
+  contato: string;
+  respondida_em: Date;
+  /** Versão da última saudação, para não repetir. */
+  modelo: string | null;
+}
+
+/** INT-002: contatos que pediram para não receber mensagens automáticas ("parar"). */
+export interface WhatsappBloqueioTable {
+  contato: string;
+  telefone: string | null;
+  criado_em: ColumnType<Date, Date | undefined, never>;
+}
+
+/** INT-002: respostas automáticas enviadas (para o resumo do dia). */
+export interface WhatsappRespostaTable {
+  id: Generated<string>;
+  contato: string;
+  tipo: string;
+  enviada_em: ColumnType<Date, Date | undefined, never>;
+}

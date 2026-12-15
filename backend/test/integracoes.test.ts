@@ -4,7 +4,12 @@ import type { Ator } from '../src/acesso/permissoes.ts';
 import { criarPedidoDoCardapio, definirHorarios } from '../src/cardapio/cardapio.ts';
 import { criarCategoria, criarProduto } from '../src/catalogo/catalogo.ts';
 import { createDb } from '../src/db/index.ts';
-import { comandasPendentes, enviarAvisosPendentes, marcarImpressa, whatsappCloud } from '../src/integracoes/eventos.ts';
+import { comandasPendentes, enviarAvisosPendentes, marcarImpressa } from '../src/integracoes/eventos.ts';
+import { definirMensagens, listaDeMensagens, MENSAGENS_PADRAO, montarMensagem, primeiroNome } from '../src/integracoes/mensagens.ts';
+import { evolution, responderMensagem, saudacao, segredoDoWebhook, webhookConfere, type EstadoWhatsapp } from '../src/integracoes/whatsapp.ts';
+import { marcarDesconexaoProposital, pedidoDoContato, quedaAvisada, resumoDoWhatsapp, TEXTO_PARAR, TEXTO_VOLTAR, vigiarWhatsapp } from '../src/integracoes/whatsappSaude.ts';
+import { montarAviso } from '../src/integracoes/push.ts';
+import { painel } from '../src/relatorios/relatorios.ts';
 import { montarCupom, trocoPara, type ConteudoCupom } from '../src/integracoes/cupom.ts';
 import { calcularTaxaEntrega, definirRegraDeEntrega, enderecoParaRota, rotaGoogle, taxaPelaDistancia, type CalculaRota } from '../src/integracoes/rota.ts';
 import { buscaCep } from '../src/integracoes/cep.ts';
@@ -264,7 +269,9 @@ describe('avisos pelo WhatsApp (D-13, INT-002)', () => {
     expect(await eventos(d)).toEqual([]);
   });
 
-  it('envio: desligado fica registrado; falha tenta 3 vezes; sucesso guarda o id da mensagem', async () => {
+  const primeiro = () => 0;
+
+  it('envio: desligado fica registrado; falha tenta 3 vezes; sucesso guarda o id, a versão e o texto', async () => {
     const a = await pedidoComAceite('retirada');
     await mudarEtapa(db, camila, a, 'preparo');
     await enviarAvisosPendentes(db, null);
@@ -272,27 +279,301 @@ describe('avisos pelo WhatsApp (D-13, INT-002)', () => {
 
     const b = await pedidoComAceite('retirada');
     await mudarEtapa(db, camila, b, 'preparo');
-    const falha = async () => {
-      throw new Error('template not approved');
+    const falha = async (): Promise<string> => {
+      throw new Error('WhatsApp respondeu 500');
     };
-    for (let i = 0; i < 3; i++) await enviarAvisosPendentes(db, falha);
-    expect(await db.selectFrom('notificacao').select(['situacao', 'tentativas', 'erro']).where('pedido_id', '=', b).executeTakeFirstOrThrow()).toMatchObject({ situacao: 'falhou', tentativas: 3, erro: 'template not approved' });
+    for (let i = 0; i < 3; i++) await enviarAvisosPendentes(db, { enviarTexto: falha, enviarImagem: falha });
+    expect(await db.selectFrom('notificacao').select(['situacao', 'tentativas', 'erro']).where('pedido_id', '=', b).executeTakeFirstOrThrow()).toMatchObject({ situacao: 'falhou', tentativas: 3, erro: 'WhatsApp respondeu 500' });
 
     const c = await pedidoComAceite('retirada');
     await mudarEtapa(db, camila, c, 'preparo');
-    const enviados: Array<[string, string, string[]]> = [];
-    await enviarAvisosPendentes(db, async (tel, modelo, params) => (enviados.push([tel, modelo, params]), 'wamid.1'));
-    expect(enviados).toEqual([['35998124470', 'dc_confirmado', [expect.stringMatching(/^\d+$/)]]]);
-    expect(await db.selectFrom('notificacao').select(['situacao', 'mensagem_id']).where('pedido_id', '=', c).executeTakeFirstOrThrow()).toEqual({ situacao: 'enviada', mensagem_id: 'wamid.1' });
+    const enviados: Array<[string, string]> = [];
+    await enviarAvisosPendentes(db, { enviarTexto: async (tel, texto) => (enviados.push([tel, texto]), 'MSG1'), enviarImagem: falha }, 'https://site.test', undefined, primeiro);
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]![0]).toBe('35998124470');
+    expect(enviados[0]![1]).toMatch(/^Oi, Luciana! Recebemos seu pedido nº \d+ e ele já foi pra cozinha 😊\nDá pra acompanhar por aqui:\nhttps:\/\/site\.test\/cardapio\?pedido=integ-/);
+    const salvo = await db.selectFrom('notificacao').select(['situacao', 'mensagem_id', 'modelo', 'texto']).where('pedido_id', '=', c).executeTakeFirstOrThrow();
+    expect(salvo).toMatchObject({ situacao: 'enviada', mensagem_id: 'MSG1', texto: enviados[0]![1] });
+    expect(salvo.modelo).toHaveLength(12);
   });
 
-  it('cliente da API da Meta monta o modelo e lê o id', async () => {
-    let corpo: unknown;
-    const envia = whatsappCloud('tok', '123', (async (_u: unknown, init?: RequestInit) => {
-      corpo = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ messages: [{ id: 'wamid.X' }] }));
-    }) as typeof fetch);
-    expect(await envia('35998124470', 'dc_saiu', ['1050'])).toBe('wamid.X');
-    expect(corpo).toMatchObject({ to: '5535998124470', template: { name: 'dc_saiu', language: { code: 'pt_BR' } } });
+  it('o mesmo cliente não recebe a mesma versão duas vezes seguidas', async () => {
+    const textos: string[] = [];
+    const wa = { enviarTexto: async (_t: string, texto: string) => (textos.push(texto), 'M'), enviarImagem: async () => 'I' };
+    for (let i = 0; i < 3; i++) {
+      const p = await pedidoComAceite('retirada');
+      await mudarEtapa(db, camila, p, 'preparo');
+      await enviarAvisosPendentes(db, wa, 'https://site.test', undefined, primeiro);
+    }
+    const versao = (t: string) => t.replace(/\d+/g, '#').replace(/pedido=\S+/, '');
+    expect(versao(textos[1]!)).not.toBe(versao(textos[0]!));
+    expect(versao(textos[2]!)).not.toBe(versao(textos[1]!));
+    // Sorteio fixo no começo da lista: alterna entre as duas primeiras versões.
+    expect(versao(textos[2]!)).toBe(versao(textos[0]!));
+  });
+
+  it('cliente de casa (3 pedidos entregues) recebe o confirmado especial', async () => {
+    for (let i = 0; i < 3; i++) await pedidoComAceite('retirada');
+    await db.updateTable('pedido').set({ etapa: 'concluido' }).execute();
+    await db.deleteFrom('notificacao').execute();
+    await definirMensagens(db, dono, { tipo: 'confirmado_fiel', mensagens: ['{nome}, você de novo! ❤️ Pedido nº {numero} confirmado.'] });
+    const p = await pedidoComAceite('retirada');
+    await mudarEtapa(db, camila, p, 'preparo');
+    const textos: string[] = [];
+    await enviarAvisosPendentes(db, { enviarTexto: async (_t, texto) => (textos.push(texto), 'M'), enviarImagem: async () => 'I' }, 'https://site.test');
+    expect(textos).toEqual([expect.stringMatching(/^Luciana, você de novo! ❤️ Pedido nº \d+ confirmado\.$/)]);
+  });
+
+  it('saiu para entrega com a foto do entregador; se a foto falhar, vai em texto com o nome dele', async () => {
+    await db.updateTable('pessoa').set({ foto: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jpg', apelido: 'Marquinhos' }).where('id', '=', marcos.id).execute();
+    const d = await pedidoComAceite('delivery');
+    await mudarEtapa(db, camila, d, 'preparo');
+    await mudarEtapa(db, camila, d, 'pronto');
+    await mudarEtapa(db, camila, d, 'entrega', { entregadorId: marcos.id });
+    const fotos: string[] = [];
+    const textos: string[] = [];
+    await enviarAvisosPendentes(
+      db,
+      {
+        enviarTexto: async (_t, texto) => (textos.push(texto), 'T'),
+        enviarImagem: async (_t, imagem) => {
+          fotos.push(imagem);
+          throw new Error('imagem recusada');
+        },
+      },
+      'https://site.test',
+      'https://site.test/api',
+      primeiro,
+    );
+    expect(fotos).toEqual(['https://site.test/api/fotos/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.jpg']);
+    expect(textos.at(-1)).toBe('Luciana, seu pedido acabou de sair! O Marquinhos já está a caminho 🛵');
+  });
+
+  it('montar: só versões com todos os dados; saudação com maiúscula só ao abrir a frase', () => {
+    const modelos = ['{nome}, seu pedido nº {numero} saiu com o {entregador}!', 'Seu pedido nº {numero} saiu!'];
+    expect(montarMensagem(modelos, { numero: '7', nome: 'Lu' }, null, primeiro).texto).toBe('Seu pedido nº 7 saiu!');
+    expect(montarMensagem(modelos, { numero: '7', nome: 'Lu', entregador: 'Zé' }, null, primeiro).texto).toBe('Lu, seu pedido nº 7 saiu com o Zé!');
+    expect(montarMensagem(['Oi, {nome}, {saudacao}!'], { nome: 'Lu', saudacao: 'Boa noite' }).texto).toBe('Oi, Lu, boa noite!');
+    expect(montarMensagem(['{saudacao}, {nome}! Tudo bem?'], { nome: 'Lu', saudacao: 'Bom dia' }).texto).toBe('Bom dia, Lu! Tudo bem?');
+    // Sem versão completa: tira o que ficou vazio sem deixar vírgula sobrando.
+    expect(montarMensagem(['Oi, {nome}! Pedido {numero} cancelado.\nMotivo: {motivo}'], { numero: '9' }).texto).toBe('Oi! Pedido 9 cancelado.');
+    expect(primeiroNome('  luciana SOUZA')).toBe('Luciana');
+    expect(primeiroNome('🍕🍕')).toBeNull();
+  });
+
+  it('textos do sistema: muitas versões, e cada situação tem versões sem o nome', () => {
+    for (const [tipo, lista] of Object.entries(MENSAGENS_PADRAO)) {
+      expect(lista.length, tipo).toBeGreaterThanOrEqual(5);
+      expect(lista.some((m) => !m.includes('{nome}')), tipo).toBe(true);
+      expect(new Set(lista).size, tipo).toBe(lista.length);
+    }
+  });
+
+  it('proprietário edita as versões; marcador errado e quem não é proprietário são recusados', async () => {
+    await definirMensagens(db, dono, { tipo: 'pronto', mensagens: ['  {nome}, tá prontinho! ', '{nome}, tá prontinho!', 'Pode vir, {nome}!'] });
+    const lista = (await listaDeMensagens(db, dono)).tipos.find((t) => t.id === 'pronto')!;
+    expect(lista).toMatchObject({ padrao: false, mensagens: ['{nome}, tá prontinho!', 'Pode vir, {nome}!'] });
+    await expect(definirMensagens(db, dono, { tipo: 'pronto', mensagens: ['Saiu com {entregador}'] })).rejects.toThrow('{entregador} não pode ser usado');
+    await expect(definirMensagens(db, dono, { tipo: 'saudacao', mensagens: ['Oi, {nome}!'] })).rejects.toThrow('{link}');
+    await expect(definirMensagens(db, camila, { tipo: 'pronto', mensagens: ['Oi'] })).rejects.toThrow('proprietários');
+    // Lista vazia volta aos textos do sistema.
+    await definirMensagens(db, dono, { tipo: 'pronto', mensagens: [] });
+    expect((await listaDeMensagens(db, dono)).tipos.find((t) => t.id === 'pronto')).toMatchObject({ padrao: true, mensagens: MENSAGENS_PADRAO.pronto });
+  });
+
+  it('cliente do Evolution: texto, imagem, número com 55 e erro legível', async () => {
+    const chamadas: Array<{ url: string; corpo: unknown; chave: string | null }> = [];
+    const fetcher = (async (url: string, init?: RequestInit) => {
+      chamadas.push({ url, corpo: init?.body ? JSON.parse(String(init.body)) : null, chave: new Headers(init?.headers).get('apikey') });
+      if (url.includes('sendMedia')) return new Response(JSON.stringify({ response: { message: ['jpeg inválido'] } }), { status: 400 });
+      return new Response(JSON.stringify({ key: { id: 'ABC' } }), { status: 201 });
+    }) as typeof fetch;
+    const wa = evolution({ url: 'http://evo:8080/', chave: 'k', instancia: 'dc' }, fetcher);
+    expect(await wa.enviarTexto('(35) 99812-4470', 'oi')).toBe('ABC');
+    expect(await wa.enviarTexto('553598124470@s.whatsapp.net', 'oi')).toBe('ABC');
+    await expect(wa.enviarImagem('35998124470', 'https://x/f.jpg', 'saiu')).rejects.toThrow('WhatsApp respondeu 400: ["jpeg inválido"]');
+    expect(chamadas.map((c) => [c.url, (c.corpo as { number: string }).number, c.chave])).toEqual([
+      ['http://evo:8080/message/sendText/dc', '5535998124470', 'k'],
+      ['http://evo:8080/message/sendText/dc', '553598124470@s.whatsapp.net', 'k'],
+      ['http://evo:8080/message/sendMedia/dc', '5535998124470', 'k'],
+    ]);
+  });
+});
+
+describe('resposta a quem escreve no WhatsApp (INT-002)', () => {
+  const SITE = 'https://site.test';
+  const primeiro = () => 0;
+  const msg = (remoteJid: string, extra: Record<string, unknown> = {}) => ({ event: 'messages.upsert', instance: 'dc', data: { key: { remoteJid, fromMe: false, id: 'X' }, pushName: 'luciana souza', messageType: 'conversation', ...extra } });
+  const LU = '553598124470@s.whatsapp.net';
+  const manha = new Date('2026-12-02T13:30:00Z'); // quarta, 10h30 em Brasília
+
+  it('saudação pelo horário de Brasília', () => {
+    expect(saudacao(new Date('2026-12-02T10:00:00Z'))).toBe('Bom dia'); // 7h
+    expect(saudacao(new Date('2026-12-02T15:00:00Z'))).toBe('Boa tarde'); // 12h
+    expect(saudacao(new Date('2026-12-02T21:30:00Z'))).toBe('Boa noite'); // 18h30
+    expect(saudacao(new Date('2026-12-03T05:00:00Z'))).toBe('Boa noite'); // 2h
+  });
+
+  it('aberto: cumprimenta pelo nome e manda o cardápio; só uma vez a cada 12 horas; depois, outra versão', async () => {
+    await definirHorarios(db, dono, { turnos: [{ id: 'dia', nome: 'Dia', inicio: '10:00', fim: '23:30' }], dias: { '3': ['dia'] }, especiais: [] });
+    const enviados: Array<[string, string]> = [];
+    const wa = { enviarTexto: async (d: string, t: string) => (enviados.push([d, t]), 'M') };
+    expect(await responderMensagem(db, wa, msg(LU), SITE, manha, primeiro)).toMatchObject({ acao: 'responder' });
+    expect(enviados).toEqual([[LU, 'Bom dia, Luciana! Tudo bem? 😊\nPra fazer seu pedido é só abrir nosso cardápio:\nhttps://site.test/cardapio']]);
+    // Mais mensagens na mesma conversa: nada.
+    expect(await responderMensagem(db, wa, msg(LU), SITE, new Date(manha.getTime() + 60_000))).toMatchObject({ acao: 'ignorar' });
+    expect(await responderMensagem(db, wa, msg(LU), SITE, new Date(manha.getTime() + 11 * 3600_000))).toMatchObject({ acao: 'ignorar' });
+    // Duas mensagens ao mesmo tempo, de outro contato: uma só resposta.
+    const OUTRO = '5511988887777@s.whatsapp.net';
+    await Promise.all([responderMensagem(db, wa, msg(OUTRO), SITE, manha), responderMensagem(db, wa, msg(OUTRO), SITE, manha)]);
+    expect(enviados.filter(([d]) => d === OUTRO)).toHaveLength(1);
+    // Passadas 12 horas, cumprimenta de novo (22h30, boa noite), com outra versão.
+    expect(await responderMensagem(db, wa, msg(LU), SITE, new Date(manha.getTime() + 12 * 3600_000 + 60_000), primeiro)).toMatchObject({ acao: 'responder' });
+    expect(enviados.at(-1)![1]).toBe('Oi, Luciana, boa noite! Que bom falar com você 😊\nNosso cardápio tá aqui, é só escolher e pedir:\nhttps://site.test/cardapio');
+  });
+
+  it('fechado, grupo, status, mensagem do restaurante e outros eventos: não responde', async () => {
+    const wa = { enviarTexto: async () => 'M' };
+    // Quarta 10h30, e só abre às 18h.
+    expect(await responderMensagem(db, wa, msg(LU), SITE, manha)).toEqual({ acao: 'ignorar', motivo: 'fechado' });
+    expect(await responderMensagem(db, wa, msg('120363000000000000@g.us'), SITE, quartaNoite)).toMatchObject({ acao: 'ignorar' });
+    expect(await responderMensagem(db, wa, msg('status@broadcast'), SITE, quartaNoite)).toMatchObject({ acao: 'ignorar' });
+    expect(await responderMensagem(db, wa, { ...msg(LU), event: 'messages.update' }, SITE, quartaNoite)).toMatchObject({ acao: 'ignorar' });
+    // A equipe respondeu pelo celular: o sistema não cumprimenta no meio da conversa.
+    await responderMensagem(db, wa, { ...msg(LU), data: { key: { remoteJid: LU, fromMe: true } } }, SITE, quartaNoite);
+    expect(await responderMensagem(db, wa, msg(LU), SITE, new Date(quartaNoite.getTime() + 60_000))).toMatchObject({ acao: 'ignorar' });
+  });
+
+  it('com pedido em andamento, manda o link do pedido; sem nome, uma versão sem nome; sem o número (@lid), o cardápio', async () => {
+    const k = chave();
+    await criarPedidoDoCardapio(db, { chave: k, modo: 'retirada', nome: 'Luciana', telefone: '(35) 99812-4470', endereco: '', pagamento: 'pix', whatsapp: false, itens: [{ quantidade: 1, sabores: [coca] }] }, quartaNoite, rotaDe(1000));
+    const textos: string[] = [];
+    const wa = { enviarTexto: async (_d: string, t: string) => (textos.push(t), 'M') };
+    // O WhatsApp manda o celular antigo sem o 9: ainda é a Luciana.
+    await responderMensagem(db, wa, msg(LU, { pushName: '🍕🍕' }), SITE, quartaNoite, primeiro);
+    expect(textos[0]).toMatch(new RegExp(`^Boa noite! Seu pedido nº \\d+ está esperando a nossa confirmação 😊\\nAcompanhe por aqui:\\nhttps://site\\.test/cardapio\\?pedido=${k}$`));
+    await responderMensagem(db, wa, msg('123456789012345@lid'), SITE, quartaNoite, primeiro);
+    expect(textos[1]).toMatch(/cardápio:\nhttps:\/\/site\.test\/cardapio$/);
+  });
+
+  it('falha no envio devolve a vez para a próxima mensagem', async () => {
+    let falhar = true;
+    const wa = {
+      enviarTexto: async () => {
+        if (falhar) throw new Error('desconectado');
+        return 'M';
+      },
+    };
+    await expect(responderMensagem(db, wa, msg(LU), SITE, quartaNoite)).rejects.toThrow('desconectado');
+    falhar = false;
+    expect(await responderMensagem(db, wa, msg(LU), SITE, new Date(quartaNoite.getTime() + 60_000))).toMatchObject({ acao: 'responder' });
+  });
+
+  it('webhook só com a senha certa', () => {
+    expect(webhookConfere(segredoDoWebhook('k'), 'k')).toBe(true);
+    expect(webhookConfere(segredoDoWebhook('outra'), 'k')).toBe(false);
+    expect(webhookConfere(undefined, 'k')).toBe(false);
+  });
+});
+
+describe('cuidados com o WhatsApp (INT-002): vigia, resumo e "parar"', () => {
+  const SITE = 'https://site.test';
+  const LU = '553598124470@s.whatsapp.net';
+  const texto = (remoteJid: string, t: string) => ({ event: 'messages.upsert', data: { key: { remoteJid, fromMe: false }, pushName: 'Luciana', messageType: 'conversation', message: { conversation: t } } });
+  const comEstado = (...estados: Array<EstadoWhatsapp | 'erro'>) => {
+    let i = 0;
+    return {
+      estado: async (): Promise<EstadoWhatsapp> => {
+        const e = estados[Math.min(i++, estados.length - 1)];
+        if (e === 'erro') throw new Error('Evolution fora do ar');
+        return e!;
+      },
+    };
+  };
+  const min = (m: number) => new Date(quartaNoite.getTime() + m * 60_000);
+
+  it('vigia: antes da primeira conexão não avisa; queda de 3 minutos avisa uma vez; a volta também', async () => {
+    const avisos: string[] = [];
+    const avisar = async (a: string) => avisos.push(a);
+    const wa = comEstado('desconectado', 'conectado', 'conectando', 'erro', 'desconectado', 'desconectado', 'conectado');
+    expect(await vigiarWhatsapp(db, wa, avisar, min(0))).toBeNull(); // nunca conectou
+    expect(await vigiarWhatsapp(db, wa, avisar, min(1))).toBeNull(); // primeira conexão: sem "voltou"
+    expect(await vigiarWhatsapp(db, wa, avisar, min(2))).toBeNull(); // reconectando: normal
+    expect(await vigiarWhatsapp(db, wa, avisar, min(4))).toBeNull(); // Evolution fora, só 2 minutos
+    expect(await quedaAvisada(db)).toBeNull();
+    expect(await vigiarWhatsapp(db, wa, avisar, min(5))).toBe('caiu');
+    expect(await vigiarWhatsapp(db, wa, avisar, min(6))).toBeNull(); // não repete
+    expect(await quedaAvisada(db)).toMatchObject({ estado: 'desconectado', desde: min(2).toISOString() });
+    // O painel dos proprietários mostra; o da atendente, não.
+    expect((await painel(db, dono, 'hoje', min(6))).alertas.find((a) => a.tipo === 'whatsapp')).toMatchObject({ para: '/configuracoes?secao=whatsapp' });
+    expect((await painel(db, camila, 'hoje', min(6))).alertas.find((a) => a.tipo === 'whatsapp')).toBeUndefined();
+    expect(await vigiarWhatsapp(db, wa, avisar, min(7))).toBe('voltou');
+    expect(avisos).toEqual(['caiu', 'voltou']);
+    expect(await quedaAvisada(db)).toBeNull();
+  });
+
+  it('vigia: desconectar pela tela não avisa, nem na queda nem na volta', async () => {
+    const avisos: string[] = [];
+    const avisar = async (a: string) => avisos.push(a);
+    await vigiarWhatsapp(db, comEstado('conectado'), avisar, min(0));
+    await marcarDesconexaoProposital(db, min(1));
+    await vigiarWhatsapp(db, comEstado('desconectado'), avisar, min(10));
+    await vigiarWhatsapp(db, comEstado('conectado'), avisar, min(20));
+    expect(avisos).toEqual([]);
+  });
+
+  it('a notificação de queda vai só para os proprietários', () => {
+    const { para, n } = montarAviso({ tipo: 'whatsapp', aviso: 'caiu' });
+    expect(n).toMatchObject({ url: '/configuracoes?secao=whatsapp', fixo: true });
+    expect(para({ ...dono, telaInicial: null })).toBe(true);
+    expect(para({ ...camila, telaInicial: null })).toBe(false);
+  });
+
+  it('"parar" vale a qualquer hora, corta respostas e avisos; "voltar" desfaz', async () => {
+    const enviados: string[] = [];
+    const wa = { enviarTexto: async (_d: string, t: string) => (enviados.push(t), 'M') };
+    const manha = new Date('2026-12-02T13:30:00Z'); // fechado
+    expect(pedidoDoContato('  PARAR! ')).toBe('parar');
+    expect(pedidoDoContato('Não quero mais receber')).toBe('parar');
+    expect(pedidoDoContato('cancelar')).toBeNull();
+    expect(pedidoDoContato('quero parar de comer pizza')).toBeNull();
+
+    expect(await responderMensagem(db, wa, texto(LU, 'Parar'), SITE, manha)).toMatchObject({ acao: 'responder', tipo: 'parar', texto: TEXTO_PARAR });
+    // Aberto e sem saudação recente: ainda assim, não responde.
+    expect(await responderMensagem(db, wa, texto(LU, 'oi, boa noite'), SITE, quartaNoite)).toEqual({ acao: 'ignorar', motivo: 'pediu para não receber mensagens' });
+    // O aviso do pedido também não sai, e fica registrado o porquê.
+    const k = chave();
+    await criarPedidoDoCardapio(db, { chave: k, modo: 'retirada', nome: 'Luciana', telefone: '(35) 99812-4470', endereco: '', pagamento: 'pix', whatsapp: true, itens: [{ quantidade: 1, sabores: [coca] }] }, quartaNoite, rotaDe(1000));
+    const id = (await db.selectFrom('pedido').select('id').where('chave_publica', '=', k).executeTakeFirstOrThrow()).id;
+    await mudarEtapa(db, camila, id, 'preparo');
+    await enviarAvisosPendentes(db, { enviarTexto: wa.enviarTexto, enviarImagem: async () => 'I' }, SITE);
+    expect(await db.selectFrom('notificacao').select(['situacao', 'erro']).where('pedido_id', '=', id).executeTakeFirstOrThrow()).toEqual({ situacao: 'desligada', erro: 'O cliente pediu para não receber mensagens' });
+
+    expect(await responderMensagem(db, wa, texto(LU, 'voltar'), SITE, manha)).toMatchObject({ tipo: 'voltar', texto: TEXTO_VOLTAR });
+    expect(await responderMensagem(db, wa, texto(LU, 'oi'), SITE, quartaNoite)).toMatchObject({ acao: 'responder', tipo: 'saudacao_pedido' });
+    // "Voltar" de quem nunca pediu para parar não gera resposta.
+    expect(await responderMensagem(db, wa, texto('5511999990000@s.whatsapp.net', 'voltar'), SITE, quartaNoite)).toMatchObject({ acao: 'ignorar' });
+    expect(enviados).toHaveLength(3);
+  });
+
+  it('resumo do dia: avisos por situação, respostas, quem parou e as últimas falhas', async () => {
+    const wa = { enviarTexto: async () => 'M' };
+    const agora = new Date();
+    // Dentro do horário (todo dia, o dia inteiro), para a saudação sair agora.
+    await definirHorarios(db, dono, { turnos: [{ id: 'dia', nome: 'Dia', inicio: '00:00', fim: '23:59' }], dias: { '0': ['dia'], '1': ['dia'], '2': ['dia'], '3': ['dia'], '4': ['dia'], '5': ['dia'], '6': ['dia'] }, especiais: [] });
+    await responderMensagem(db, wa, texto(LU, 'oi'), SITE, agora);
+    await responderMensagem(db, wa, texto('5511988887777@s.whatsapp.net', 'sair'), SITE, agora);
+    const k = chave();
+    await criarPedidoDoCardapio(db, { chave: k, modo: 'retirada', nome: 'Luciana', telefone: '(35) 99812-4470', endereco: '', pagamento: 'pix', whatsapp: true, itens: [{ quantidade: 1, sabores: [coca] }] }, agora, rotaDe(1000));
+    const id = (await db.selectFrom('pedido').select('id').where('chave_publica', '=', k).executeTakeFirstOrThrow()).id;
+    await mudarEtapa(db, camila, id, 'preparo');
+    const falha = async (): Promise<string> => {
+      throw new Error('WhatsApp respondeu 500');
+    };
+    for (let i = 0; i < 3; i++) await enviarAvisosPendentes(db, { enviarTexto: falha, enviarImagem: falha }, SITE);
+    const r = await resumoDoWhatsapp(db);
+    expect(r.hoje).toEqual({ avisosEnviados: 0, avisosComFalha: 1, avisosNaFila: 0, avisosNaoEnviados: 0, respostas: 1, pediramParaParar: 1 });
+    expect(r.bloqueados).toBe(1);
+    expect(r.ultimasFalhas).toEqual([expect.objectContaining({ evento: 'confirmado', situacao: 'falhou', erro: 'WhatsApp respondeu 500' })]);
   });
 });

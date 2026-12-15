@@ -1,6 +1,6 @@
 import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
-import { pode, type Ator } from '../acesso/permissoes.ts';
+import { pode, temAcessoTotal, type Ator } from '../acesso/permissoes.ts';
 import { horarios } from '../cardapio/cardapio.ts';
 import { situacaoDoHorario } from '../cardapio/horarios.ts';
 import { horaLocal } from '../catalogo/preco.ts';
@@ -11,6 +11,7 @@ import { recebiveis } from '../financeiro/maquininha.ts';
 import { disponivelParaRepasse } from '../financeiro/repasses.ts';
 import { situacaoDaValidade } from '../compras/compras.ts';
 import { parametro, pedidosEmAndamento } from '../pedidos/pedidos.ts';
+import { quedaAvisada } from '../integracoes/whatsappSaude.ts';
 import { avisosOcultos } from './avisosOcultos.ts';
 import { inicioDoDia, maisVendidos, recebimentosEntre, resumir, somarDias, vendasEntre, type Venda } from './vendas.ts';
 
@@ -162,6 +163,9 @@ export async function painel(db: Kysely<Database>, ator: Ator, chave: ChavePerio
       itens: validade.map((i) => `${i.id}:${i.situacao}`),
     });
   }
+  // INT-002: o WhatsApp do restaurante caiu; só os proprietários conectam de novo.
+  const queda = temAcessoTotal(ator.perfil) ? await quedaAvisada(db) : null;
+  if (queda) alertas.push({ tipo: 'whatsapp', titulo: 'WhatsApp do restaurante desconectado', texto: 'Os clientes não estão recebendo os avisos dos pedidos.', para: '/configuracoes?secao=whatsapp', itens: [queda.desde] });
   if (abaixo.length) alertas.push({ tipo: 'estoque', titulo: `${abaixo.length} ${abaixo.length === 1 ? 'item abaixo' : 'itens abaixo'} do mínimo`, texto: abaixo.slice(0, 3).map((i) => i.nome).join(', '), para: '/estoque', itens: abaixo.map((i) => i.id) });
 
   const operacional = {

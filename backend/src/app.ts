@@ -21,6 +21,9 @@ import { rotasBackup } from './routes/backup.ts';
 import { backupAutomatico } from './backup/backup.ts';
 import { gerarContasDeSalario } from './funcionarios/salarios.ts';
 import { enviarAvisosPendentes } from './integracoes/eventos.ts';
+import { enviarAvisoEquipe } from './integracoes/push.ts';
+import { whatsappDoAmbiente } from './integracoes/whatsapp.ts';
+import { vigiarWhatsapp } from './integracoes/whatsappSaude.ts';
 import { ouvirPedidos } from './pedidos/avisos.ts';
 import { rotasCatalogo } from './routes/catalogo.ts';
 import { rotasPedidos } from './routes/pedidos.ts';
@@ -115,6 +118,14 @@ export function buildApp({ db, acesso, logger = false, confiarProxy = false, arq
     const timerBackup = setInterval(backup, 60 * 60 * 1000);
     timerBackup.unref();
     app.addHook('onClose', async () => clearInterval(timerBackup));
+    // INT-002: confere a conexão do WhatsApp a cada minuto; caído por 3 minutos, avisa os proprietários.
+    const wa = whatsappDoAmbiente();
+    if (wa) {
+      const vigiar = () => void vigiarWhatsapp(db, wa, (aviso) => enviarAvisoEquipe(db, { tipo: 'whatsapp', aviso })).catch((e: unknown) => app.log.error(e, 'falha ao vigiar o WhatsApp'));
+      const timerWhatsapp = setInterval(vigiar, 60_000);
+      timerWhatsapp.unref();
+      app.addHook('onClose', async () => clearInterval(timerWhatsapp));
+    }
   }
   return app;
 }

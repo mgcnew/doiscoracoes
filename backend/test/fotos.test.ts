@@ -86,7 +86,12 @@ describe('fotos (FOT-001)', () => {
 
     await db.insertInto('notificacao').values({ pedido_id: p.id, evento: 'saiu', telefone: '35998124470', situacao: 'pendente' }).execute();
     const imagens: Array<string | undefined> = [];
-    await enviarAvisosPendentes(db, async (_t, _m, _p, imagem) => (imagens.push(imagem), 'wamid.1'), 'https://pedidos.exemplo.test/api/');
+    await enviarAvisosPendentes(
+      db,
+      { enviarImagem: async (_t, imagem) => (imagens.push(imagem), 'M1'), enviarTexto: async () => 'M2' },
+      'https://pedidos.exemplo.test',
+      'https://pedidos.exemplo.test/api/',
+    );
     expect(imagens).toEqual([`https://pedidos.exemplo.test/api${foto ?? ''}`]);
   });
 });

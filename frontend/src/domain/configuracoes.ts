@@ -44,7 +44,7 @@ export interface Configuracoes {
  * Seções da tela e quem altera cada uma (D-06, CFG-001): as sensíveis só os proprietários;
  * as do dia a dia também quem tem "Alterar configurações do dia a dia".
  */
-export type SecaoId = 'restaurante' | 'horarios' | 'entrega' | 'servico' | 'cardapio' | 'salao' | 'caixa' | 'pagamento' | 'estoque' | 'usuarios' | 'impressao' | 'aparelho' | 'acesso' | 'backup';
+export type SecaoId = 'restaurante' | 'horarios' | 'entrega' | 'servico' | 'cardapio' | 'salao' | 'caixa' | 'pagamento' | 'estoque' | 'usuarios' | 'impressao' | 'aparelho' | 'acesso' | 'whatsapp' | 'backup';
 export type QuemAltera = 'proprietarios' | 'dia_a_dia' | 'aparelho' | 'ninguem';
 
 export interface Secao {
@@ -68,6 +68,7 @@ export const GRUPOS_SECOES: Array<{ nome: string; secoes: Secao[] }> = [
       { id: 'entrega', titulo: 'Taxa de entrega', resumo: 'Valor-base, valor por km e até onde o restaurante entrega.', quem: 'proprietarios' },
       { id: 'servico', titulo: 'Taxa de serviço', resumo: 'Percentual e em quais canais ela é cobrada.', quem: 'proprietarios' },
       { id: 'cardapio', titulo: 'Cardápio digital', resumo: 'Link do cardápio e se os pedidos esperam confirmação.', quem: 'dia_a_dia' },
+      { id: 'whatsapp', titulo: 'WhatsApp', resumo: 'Conectar o WhatsApp do restaurante para avisar o cliente e responder a quem escreve.', quem: 'proprietarios' },
       { id: 'salao', titulo: 'Salão e cozinha', resumo: 'Mesas do mapa, motivos para recusar um pedido e quando o pedido fica atrasado na cozinha.', quem: 'dia_a_dia' },
       { id: 'estoque', titulo: 'Estoque e validade', resumo: 'Esconder do cardápio digital o que acabou e quantos dias antes avisar da validade.', quem: 'proprietarios' },
     ],

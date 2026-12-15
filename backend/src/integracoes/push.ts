@@ -2,7 +2,7 @@ import type { Kysely } from 'kysely';
 import webpush from 'web-push';
 import { z } from 'zod';
 import { carregarAtor } from '../acesso/pessoas.ts';
-import { pode, type Ator } from '../acesso/permissoes.ts';
+import { pode, temAcessoTotal, type Ator } from '../acesso/permissoes.ts';
 import type { Db } from '../db/index.ts';
 import type { Database } from '../db/schema.ts';
 
@@ -103,7 +103,9 @@ export type EventoAvisoEquipe =
   | { tipo: 'pronto'; numero: number; canal: string; mesa: number | null; criadoPor: string | null; itens: string }
   | { tipo: 'conta'; mesa: number; total: number; pedido: number | null }
   | { tipo: 'chamado'; mesa: number; chamado: 'garcom' | 'conta' }
-  | { tipo: 'pedido_qr'; mesa: number; numero: number };
+  | { tipo: 'pedido_qr'; mesa: number; numero: number }
+  /** INT-002: o WhatsApp do restaurante caiu ou voltou (só para os proprietários). */
+  | { tipo: 'whatsapp'; aviso: 'caiu' | 'voltou' };
 
 const reais = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -138,6 +140,14 @@ export function montarAviso(e: EventoAvisoEquipe): { para: (p: Pessoa) => boolea
         : { para: atendeMesa, n: { titulo: `Mesa ${e.mesa} chamou o garçom`, texto: 'Pelo QR da mesa.', url: `/mesas/${e.mesa}`, tag: `chamado-${e.mesa}`, fixo: true, som: 'garcom' } };
     case 'pedido_qr':
       return { para: atendeMesa, n: { titulo: `Mesa ${e.mesa} pediu pelo QR`, texto: `Pedido #${e.numero}: confirme para ir à cozinha.`, url: `/mesas/${e.mesa}`, tag: `qr-${e.numero}`, fixo: true, som: 'pedido' } };
+    case 'whatsapp':
+      return {
+        para: (p) => temAcessoTotal(p.perfil),
+        n:
+          e.aviso === 'caiu'
+            ? { titulo: 'WhatsApp do restaurante desconectado', texto: 'Os clientes não estão recebendo os avisos. Toque para conectar de novo.', url: '/configuracoes?secao=whatsapp', tag: 'whatsapp', fixo: true }
+            : { titulo: 'WhatsApp do restaurante conectado de novo', texto: 'Os avisos aos clientes voltaram a sair.', url: '/configuracoes?secao=whatsapp', tag: 'whatsapp', fixo: false },
+      };
   }
 }
 

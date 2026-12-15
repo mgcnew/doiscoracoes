@@ -27,6 +27,7 @@ import { brl } from '@/lib/format';
 import { copyText } from '@/lib/clipboard';
 import { cx } from '@/lib/cx';
 import { AcessoRede } from './AcessoRede';
+import { WhatsappConexao } from './WhatsappConexao';
 import { UsuariosEPermissoes } from '../permissoes/PermissoesPage';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { BackupSecao } from './BackupSecao';
@@ -649,8 +650,8 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
           </div>
           <Banner tone={salvo.integracoes.whatsapp ? 'success' : 'info'} title={salvo.integracoes.whatsapp ? 'Avisos pelo WhatsApp ligados' : 'Avisos pelo WhatsApp desligados'}>
             {salvo.integracoes.whatsapp
-              ? 'Quem aceitar no cardápio recebe: confirmado, alterado, pronto para retirar, saiu para entrega, recusado ou cancelado.'
-              : 'Falta a conta do WhatsApp oficial no servidor. Os avisos ficam registrados como não enviados.'}
+              ? 'Quem aceitar no cardápio recebe: confirmado, alterado, pronto para retirar, saiu para entrega, recusado ou cancelado. A conexão do número fica na seção WhatsApp.'
+              : 'O WhatsApp ainda não foi instalado no servidor. Os avisos ficam registrados como não enviados.'}
           </Banner>
         </>
       );
@@ -767,6 +768,9 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
 
     case 'acesso':
       return pode ? <AcessoRede /> : <p className="m-0 text-14 text-body">Os aparelhos do restaurante e a regra da rede ficam com os proprietários.</p>;
+
+    case 'whatsapp':
+      return pode ? <WhatsappConexao /> : <p className="m-0 text-14 text-body">Conectar o WhatsApp do restaurante fica com os proprietários.</p>;
 
     case 'backup':
       return pode ? <BackupSecao /> : <p className="m-0 text-14 text-body">Backup e restauração ficam com os proprietários.</p>;

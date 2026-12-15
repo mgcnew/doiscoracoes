@@ -56,6 +56,20 @@ O `docker-compose.yml` de desenvolvimento publica a API na rede local e não dev
 3. Na VPS, trocar `DOMINIO=` no `.env` e rodar `docker compose -f docker-compose.prod.yml up -d`. O certificado novo sai sozinho.
 4. Imprimir de novo os QR codes das mesas e do cardápio (Configurações), porque eles levam o endereço.
 
+## WhatsApp do restaurante (INT-002)
+
+Decisão de 15/12/2026: o número que o restaurante já usa, ligado pelo **Evolution API** (serviço `evolution` do compose, imagem fixa `evoapicloud/evolution-api:v2.3.8`). Ele manda os avisos do pedido a quem aceitou no cardápio e responde a quem escreve com a saudação e o link (só no horário de funcionamento, uma vez a cada 12 horas por contato).
+
+- **Sem porta aberta:** só a API fala com ele, pela rede interna do Docker. O webhook das mensagens recebidas vai para `http://api:3333/whatsapp/entrada`, com uma senha no cabeçalho que sai da `EVOLUTION_CHAVE`.
+- **Preparação feita uma vez** (antes da primeira publicação com o serviço):
+  1. `EVOLUTION_CHAVE=` no `.env`, gerada com `openssl rand -hex 24`;
+  2. o banco dele: `docker compose -f docker-compose.prod.yml exec db createdb -U doiscoracoes evolution`.
+- **Conectar o número:** em Configurações → WhatsApp, um proprietário toca em "Conectar o WhatsApp" e lê o QR Code no celular do restaurante (Aparelhos conectados). O celular pode continuar sendo usado normalmente.
+- A sessão fica no banco `evolution`, que **não** entra no backup diário: se ele se perder, basta ler o QR Code de novo.
+- **Vigia:** a API confere a conexão a cada minuto (e na hora, quando o Evolution avisa). Desconectado por mais de 3 minutos, os proprietários recebem notificação no celular e um alerta no painel; desconectar pela tela não avisa.
+- **Parar:** quem responde PARAR (ou SAIR, STOP) deixa de receber mensagens automáticas, a qualquer hora; VOLTAR desfaz. Fica na tabela `whatsapp_bloqueio`.
+- Risco conhecido: o Evolution não é a API oficial da Meta. O uso é só para quem aceitou os avisos e para responder a quem escreveu, o que mantém o risco de bloqueio baixo.
+
 ## Notificações do celular (AVI-001 g)
 
 - Chaves VAPID geradas na VPS em 08/12/2026, guardadas no `.env` (`VAPID_PUBLICA` e `VAPID_PRIVADA`).
