@@ -157,14 +157,20 @@ export function LoginPage() {
   if (signed) return <Navigate to={telaInicialNoAparelho(homePathOf(signed))} replace />;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-login lg:flex-row">
+    <div className="flex min-h-dvh flex-col bg-login lg:h-dvh lg:flex-row">
       {/* No celular, a faixa só aparece no nome: no código, o teclado precisa da tela toda. */}
       <ApresentacaoDoSistema naFaixa={step === 'nome'} />
-      <main className="flex flex-1 justify-center md:items-center md:py-10 lg:px-8">
-      <div className="flex w-full max-w-[440px] flex-col md:min-h-[min(760px,calc(100dvh-80px))] md:rounded-22 md:border md:border-line md:bg-login md:shadow-pop lg:min-h-[min(720px,calc(100dvh-80px))] lg:border-0 lg:bg-transparent lg:shadow-none">
+      <main className="flex flex-1 justify-center md:items-center md:py-10 baixa:md:py-3 lg:min-h-0 lg:overflow-y-auto lg:px-8">
+      <div
+        className={cx(
+          'flex w-full max-w-[440px] flex-col md:rounded-22 md:border md:border-line md:bg-login md:shadow-pop lg:border-0 lg:bg-transparent lg:shadow-none',
+          // No nome, a faixa de cima já ocupa a tela do tablet: o cartão fica do tamanho do conteúdo.
+          step !== 'nome' && 'md:min-h-[min(760px,calc(100dvh-80px))] baixa:md:min-h-0 lg:min-h-0',
+        )}
+      >
         {step === 'nome' && (
-          <div className="flex flex-1 flex-col gap-[18px] px-5 pt-9 pb-6">
-            <Logo width={220} className="self-center" />
+          <div className="flex flex-1 flex-col gap-[18px] px-5 pt-9 pb-6 baixa:gap-3 baixa:pt-5 baixa:pb-4">
+            <Logo width={220} className="self-center baixa:w-[160px]!" />
             <div className="flex flex-col gap-0.5 text-center">
               <h1 className="m-0 font-display text-26 font-semibold">Acesso ao sistema</h1>
               <p className="m-0 text-body">Entre com seu nome e seu código.</p>
@@ -223,7 +229,7 @@ export function LoginPage() {
         )}
 
         {(step === 'pin' || step === 'novo' || step === 'confirma') && who && (
-          <div className="flex flex-1 flex-col items-center gap-4 px-6 pt-4 pb-7">
+          <div className="flex flex-1 flex-col items-center gap-4 px-6 pt-4 pb-7 baixa:gap-2 baixa:pt-1 baixa:pb-3">
             <button
               type="button"
               onClick={() => restart(!!lembrado && step === 'pin')}
@@ -232,7 +238,7 @@ export function LoginPage() {
               <Icon name="chevronEsquerda" size={20} />
               {lembrado && step === 'pin' ? `Não é ${lembrado.nome}?` : 'Voltar'}
             </button>
-            <Avatar initials={who.initials} tone={who.avatar} foto={who.foto} size={72} />
+            <Avatar initials={who.initials} tone={who.avatar} foto={who.foto} size={72} className="baixa:size-14! baixa:text-20!" />
             <h1 className="m-0 font-display text-24 font-semibold">{pinTitle}</h1>
             <p className="m-0 max-w-[320px] text-center text-body">{pinHelp}</p>
             <div role="img" aria-label={`${pin.length} de 4 números digitados`} className="flex gap-3.5">
@@ -245,17 +251,17 @@ export function LoginPage() {
                 {err}
               </span>
             )}
-            <div className="mt-auto grid grid-cols-[repeat(3,72px)] gap-3">
+            <div className="mt-auto grid grid-cols-[repeat(3,72px)] gap-3 baixa:grid-cols-[repeat(3,60px)] baixa:gap-2.5">
               {KEYS.map((k, i) =>
                 k === '' ? (
-                  <span key={i} aria-hidden className="size-[72px]" />
+                  <span key={i} aria-hidden className="size-[72px] baixa:size-[60px]" />
                 ) : k === '<' ? (
                   <button
                     key={i}
                     type="button"
                     aria-label="Apagar"
                     onClick={() => setPin(pin.slice(0, -1))}
-                    className="flex size-[72px] items-center justify-center rounded-full border-0 bg-transparent text-22 font-semibold text-ink"
+                    className="flex size-[72px] items-center justify-center rounded-full border-0 bg-transparent text-22 font-semibold text-ink baixa:size-[60px]"
                   >
                     ⌫
                   </button>
@@ -265,7 +271,7 @@ export function LoginPage() {
                     type="button"
                     aria-label={k}
                     onClick={() => press(k)}
-                    className="flex size-[72px] items-center justify-center rounded-full border border-line bg-surface text-26 font-semibold text-ink active:bg-hover"
+                    className="flex size-[72px] items-center justify-center rounded-full border border-line bg-surface text-26 font-semibold text-ink active:bg-hover baixa:size-[60px] baixa:text-24"
                   >
                     {k}
                   </button>

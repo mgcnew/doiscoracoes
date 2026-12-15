@@ -160,7 +160,8 @@ export function ApresentacaoDoSistema({ naFaixa }: { naFaixa: boolean }) {
       aria-label="Sobre o sistema"
       className={cx(
         'relative isolate overflow-hidden bg-[#fcefe3] text-ink',
-        'lg:flex lg:w-[56%] lg:max-w-[900px] lg:flex-col lg:justify-between lg:gap-6 lg:px-14 lg:py-12 xl:px-20',
+        // Na tela grande, cabe na altura: a ilustração e o pedido encolhem em vez de a página rolar.
+        'lg:flex lg:h-dvh lg:w-[56%] lg:max-w-[900px] lg:flex-col lg:justify-between lg:gap-[clamp(0.75rem,2.5vh,1.5rem)] lg:px-14 lg:py-[clamp(1.25rem,5vh,3rem)] xl:px-20',
         naFaixa ? 'border-b border-[#f1dcc8] px-5 pt-5 pb-3' : 'max-lg:hidden',
       )}
     >
@@ -174,9 +175,9 @@ export function ApresentacaoDoSistema({ naFaixa }: { naFaixa: boolean }) {
           Salão, balcão, delivery e cozinha da Dois Corações num sistema só, do primeiro pedido da noite ao fechamento do caixa.
         </p>
       </div>
-      <div className="flex flex-col items-center gap-2 max-lg:mt-1 lg:gap-6">
-        <img src={balcaoUrl} alt="" width={1200} height={729} decoding="async" className="h-auto w-full max-w-[600px] object-contain max-lg:hidden lg:max-h-[38vh]" />
-        <Cena className="mx-auto max-w-[620px] max-lg:max-h-[150px]" />
+      <div className="flex flex-col items-center gap-2 max-lg:mt-1 lg:min-h-0 lg:flex-1 lg:justify-center lg:gap-[clamp(0.5rem,2.5vh,1.5rem)]">
+        <img src={balcaoUrl} alt="" width={1200} height={729} decoding="async" className="h-auto w-full max-w-[600px] object-contain max-lg:hidden lg:min-h-0 lg:max-h-[34vh]" />
+        <Cena className="mx-auto max-w-[620px] max-lg:max-h-[150px] baixa:max-lg:max-h-[96px] lg:max-h-[24vh]" />
       </div>
       <ul aria-label="O que tem no sistema" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1.5 p-0 text-14 font-medium text-body max-lg:hidden">
         {MODULOS.map((m) => (
