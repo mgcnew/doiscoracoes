@@ -14,7 +14,7 @@ import { cx } from '@/lib/cx';
 import { useCarregando } from '@/hooks/useLive';
 import { EsqueletoPagina } from '@/components/ui/Esqueleto';
 import { AlterarPedido } from './AlterarPedido';
-import { extrasDoPedido } from './acoesDoPedido';
+import { extrasDoPedido, reimprimir } from './acoesDoPedido';
 import { imprimirContaAqui, useImprimirConta } from './contaNoPdv';
 import { usePreferenciasDoAparelho } from '@/lib/aparelho';
 import { TabelaPedidos, type Ordem } from './TabelaPedidos';
@@ -484,9 +484,21 @@ function OrderCard({
   const imprimirConta = useImprimirConta();
   const step = nextStep(o, undefined, modoPdv);
   const atrasado = o.stage === 'preparo' && isLate(o);
-  // À mostra só a mudança de etapa; o resto fica em "Mais opções", para o quadro caber na tela.
+  const toast = useToast();
+  const [imprimindo, setImprimindo] = useState(false);
+  const imprimir = async () => {
+    if (imprimindo) return;
+    setImprimindo(true);
+    try {
+      await reimprimir(o, true);
+    } catch {
+      toast.show({ message: 'Impressão sem confirmação. Confira a fila antes de tentar novamente.' });
+    } finally {
+      setImprimindo(false);
+    }
+  };
   const [aberto, setAberto] = useState(false);
-  const extras = extrasDoPedido(o, step, { onAlterar, onCancel, onVoltou, onTrocar, onImprimirConta: () => void imprimirConta(o) }, modoPdv);
+  const extras = extrasDoPedido(o, step, { onAlterar, onCancel, onVoltou, onTrocar, onImprimirConta: () => void imprimirConta(o) }, modoPdv).filter((x) => x.chave !== 'imprimir');
   const listaId = `mais-${o.id}`;
 
   return (
@@ -542,19 +554,33 @@ function OrderCard({
           </Tooltip>
         </div>
       )}
-      {extras.length > 0 && (
-        <button
-          type="button"
-          aria-expanded={aberto}
-          aria-controls={listaId}
-          aria-label={`${aberto ? 'Menos' : 'Mais'} opções do pedido #${o.id}`}
-          onClick={() => setAberto((v) => !v)}
-          className="-mb-1 flex h-9 items-center gap-1 self-start rounded-8 border-0 bg-transparent px-1 text-13 font-semibold text-support hover:text-ink"
-        >
-          {aberto ? 'Menos opções' : 'Mais opções'}
-          <Icon name="chevronBaixo" size={16} className={cx('transition-transform', aberto && 'rotate-180')} />
-        </button>
-      )}
+      <div className="-mb-1 flex items-center justify-between gap-2">
+        {extras.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={aberto}
+            aria-controls={listaId}
+            aria-label={`${aberto ? 'Menos' : 'Mais'} opções do pedido #${o.id}`}
+            onClick={() => setAberto((v) => !v)}
+            className="flex h-11 items-center gap-1 rounded-8 border-0 bg-transparent px-1 text-13 font-semibold text-support hover:text-ink"
+          >
+            {aberto ? 'Menos opções' : 'Mais opções'}
+            <Icon name="chevronBaixo" size={16} className={cx('transition-transform', aberto && 'rotate-180')} />
+          </button>
+        )}
+        <Tooltip lado="acima" texto="Imprimir comanda" className="ml-auto">
+          <button
+            type="button"
+            aria-label={`Imprimir comanda do pedido #${o.id}`}
+            disabled={imprimindo}
+            aria-busy={imprimindo}
+            onClick={() => void imprimir()}
+            className="inline-flex size-11 items-center justify-center rounded-10 border-0 bg-transparent text-support hover:bg-hover hover:text-wine focus-visible:text-wine disabled:opacity-50"
+          >
+            <Icon name="imprimir" size={20} />
+          </button>
+        </Tooltip>
+      </div>
       {aberto && extras.length > 0 && (
         <ul id={listaId} className="m-0 flex list-none flex-col border-t border-line-3 p-0 pt-1">
           {extras.map((x) => {

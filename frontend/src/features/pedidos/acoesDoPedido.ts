@@ -1,7 +1,7 @@
 import type { IconName } from '@/components/ui';
 import { comandaHtml } from '@/domain/impressao';
 import type { NextStep, Order } from '@/domain/pedidos';
-import { imprimirHtml } from '@/lib/imprimir';
+import { imprimirComandaDoCartao, imprimirHtml } from '@/lib/imprimir';
 
 /** Ação de "Mais opções" do pedido: um botão ou um link para outra tela. */
 export interface Extra {
@@ -41,7 +41,9 @@ export function extrasDoPedido(
 }
 
 /** INT-003: se a comanda não saiu (papel acabou, impressora desligada), imprime de novo pelo quadro. */
-function reimprimir(o: Order) {
+export function reimprimir(o: Order, peloCartao = false) {
   const itens = o.itens.filter((i) => i.q - (i.cancelados ?? 0) > 0).map((i) => ({ quantidade: i.q - (i.cancelados ?? 0), descricao: i.nome, observacao: i.obs ?? null }));
-  return imprimirHtml(comandaHtml('novo', { numero: o.id, onde: o.onde, cliente: o.cliente ?? null, hora: o.hora, itens, observacao: null, aviso: 'Reimpressão' }), `Pedido #${o.id}`);
+  const aviso = o.stage === 'aguardando' ? 'AGUARDANDO CONFIRMAÇÃO' : 'Reimpressão';
+  const imprimir = peloCartao ? imprimirComandaDoCartao : imprimirHtml;
+  return imprimir(comandaHtml('novo', { numero: o.id, onde: o.onde, cliente: o.cliente ?? null, hora: o.hora, itens, observacao: null, aviso }), `Pedido #${o.id}`);
 }

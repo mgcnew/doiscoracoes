@@ -4,8 +4,8 @@ import { idsSetores, modelos, setores, type MapaImpressao, type Setor } from '@/
 
 type Escolha = { setor: Setor; lembrar: boolean } | null;
 
-export function EscolherImpressora({ mapa, titulo, sugerido, concluir }: {
-  mapa: MapaImpressao; titulo: string; sugerido: Setor; concluir: (v: Escolha) => void;
+export function EscolherImpressora({ mapa, titulo, sugerido, opcoes, concluir }: {
+  mapa: MapaImpressao; titulo: string; sugerido: Setor; opcoes?: Setor[]; concluir: (v: Escolha) => void;
 }) {
   const [setor, selecionar] = useState(sugerido);
   const [lembrar, salvar] = useState(false);
@@ -15,7 +15,7 @@ export function EscolherImpressora({ mapa, titulo, sugerido, concluir }: {
       <Button icon="imprimir" onClick={() => concluir({ setor, lembrar })}>Imprimir</Button>
     </>}>
     <div className="flex flex-col gap-3">
-      {idsSetores.map(id => {
+      {(opcoes ?? idsSetores).map(id => {
         const d = mapa.destinos[id];
         if (!d) return null;
         return <label key={id} className={'flex cursor-pointer items-center gap-3 rounded-12 border p-3 ' +
@@ -27,7 +27,7 @@ export function EscolherImpressora({ mapa, titulo, sugerido, concluir }: {
           </span>
         </label>;
       })}
-      <Checkbox checked={lembrar} onChange={salvar}>Usar sempre para impressões manuais neste aparelho</Checkbox>
+      {!opcoes && <Checkbox checked={lembrar} onChange={salvar}>Usar sempre para impressões manuais neste aparelho</Checkbox>}
     </div>
   </Modal>;
 }

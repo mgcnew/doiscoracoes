@@ -1,5 +1,5 @@
 import { mudarAparelho, preferenciasDoAparelho } from './aparelho';
-import { setorDoDocumento } from './perfisImpressao';
+import { setorDoDocumento, setoresPorFila } from './perfisImpressao';
 import type { Destino } from './perfisImpressao';
 import { imprimirNaPagina } from './imprimirNaPagina';
 
@@ -78,6 +78,25 @@ export async function escolherDestinoWindows(titulo: string, comanda: boolean, a
     if (escolha.lembrar) mudarAparelho({ windows: { ...p.windows, mapa: { ...mapa, manual: setor } } });
   }
   return mapa.destinos[setor];
+}
+
+/** Atalho do cartão. Mantém as preferências das demais impressões manuais e automáticas. */
+export async function imprimirComandaDoCartao(corpo: string, titulo: string) {
+  const p = preferenciasDoAparelho();
+  if (p.impressao !== 'windows' || !p.windows) return imprimirHtml(corpo, titulo);
+  const { mapaWindows } = await import('./windows');
+  const mapa = mapaWindows(p.windows, p.bobina);
+  const opcoes = setoresPorFila(mapa);
+  let setor = mapa.comandas;
+  if (opcoes.length > 1) {
+    const { escolherImpressora } = await import('./escolherImpressora');
+    const escolha = await escolherImpressora(mapa, titulo, setor, opcoes);
+    if (!escolha) return;
+    setor = escolha.setor;
+  }
+  const destino = mapa.destinos[setor];
+  if (!destino) throw new Error('Impressora não configurada.');
+  return imprimirHtml(corpo, titulo, 'bobina', false, destino);
 }
 
 export async function imprimirHtml(corpo: string, titulo = 'Impressão', formato: 'bobina' | 'folha' = 'bobina', automatico = false, escolhido?: Destino): Promise<void> {

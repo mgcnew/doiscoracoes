@@ -46,3 +46,16 @@ export function setorDoDocumento(m: MapaImpressao, comanda: boolean, automatico:
   if (!automatico && m.manual !== 'automatico') return m.manual;
   return comanda ? m.comandas : 'caixa';
 }
+
+/** Uma opção por fila do Windows. A comanda mantém o perfil do setor sugerido. */
+export function setoresPorFila(mapa: MapaImpressao): Setor[] {
+  const filas = new Set<string>();
+  const opcoes: Setor[] = [];
+  for (const setor of [mapa.comandas, ...idsSetores]) {
+    const fila = mapa.destinos[setor]?.fila.trim().toLowerCase();
+    if (!fila || filas.has(fila)) continue;
+    filas.add(fila);
+    opcoes.push(setor);
+  }
+  return opcoes;
+}
