@@ -6,8 +6,8 @@ import { api } from './client';
 /** Rotas `/catalogo` e `/produtos` do backend. */
 export const httpProdutos: ProdutosService = {
   catalogo: () => api<Catalogo>('GET', '/catalogo?canal=salao'),
-  async definirDisponivel(id, disponivel) {
-    await api('POST', `/produtos/${id}/disponibilidade`, { disponivel });
+  async definirDisponivel(id, disponivel, variacaoId) {
+    await api('POST', `/produtos/${id}/disponibilidade`, { disponivel, variacaoId });
   },
   async salvar(id, dados, precos) {
     // Tipo, categoria e preços numa operação só (CAR-003 d).

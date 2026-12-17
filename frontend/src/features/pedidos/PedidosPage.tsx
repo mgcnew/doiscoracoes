@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Avatar, Button, ButtonLink, Dot, FiltroResponsivo, Icon, Modal, SearchField, Segmented, SelectField, TextField, Tooltip, useToast, type Tone } from '@/components/ui';
+import { Avatar, Button, ButtonLink, Checkbox, Dot, FiltroResponsivo, Icon, Modal, SearchField, Segmented, SelectField, TextField, Tooltip, useToast, type Tone } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useOrders } from '@/hooks/useOrders';
 import { diaEHora, useAgora } from '@/hooks/useAgora';
@@ -97,6 +97,7 @@ function PedidosPageConteudo() {
   const voltouDe = (o: Order) => (podeAlterar ? () => setVoltando(o) : undefined);
   const trocarDe = (o: Order) => (podeAlterar ? () => setTrocando(o) : undefined);
 
+  const [viaDespacho, setViaDespacho] = useState(true);
   const [despachando, setDespachando] = useState<Order | null>(null);
   // INT-005 (c): no PDV da loja, a conta e o cupom do despacho saem no próprio aparelho.
   const { modoPdv } = usePreferenciasDoAparelho();
@@ -143,6 +144,7 @@ function PedidosPageConteudo() {
     // C-07: com a API, quem despacha escolhe o entregador (no protótipo vai sempre com o padrão).
     if (!services.auth.demo && o.tipo === 'delivery' && o.stage === 'pronto') {
       setNovaTaxa(0);
+      setViaDespacho(true);
       return setDespachando(o);
     }
     const step = nextStep(o, undefined, modoPdv);
@@ -164,8 +166,8 @@ function PedidosPageConteudo() {
     setDespachando(null);
     try {
       const taxa = o.saiuAntes ? novaTaxa : 0;
-      await services.pedidos.update(o.id, { stage: 'entrega', entregadorId: entregador.id, entregador: entregador.nome }, { novaTaxa: taxa, cupomAqui: modoPdv });
-      if (modoPdv) void cupomDoDespacho(o);
+      await services.pedidos.update(o.id, { stage: 'entrega', entregadorId: entregador.id, entregador: entregador.nome }, { novaTaxa: taxa, cupomAqui: modoPdv || !viaDespacho });
+      if (modoPdv && viaDespacho) void cupomDoDespacho(o);
       // Com nova taxa cobrada, voltar atrás não tira a taxa: corrige-se pelo "Voltou sem entregar".
       toast.show({ message: `Pedido #${o.id} saiu para entrega com ${entregador.nome}${taxa ? `, com nova taxa de ${brlCentavos(taxa)}` : ''}.`, ...(!taxa && { undo: () => void services.pedidos.update(o.id, { stage: 'pronto' }).catch(falhou) }) });
     } catch (e) {
@@ -450,6 +452,8 @@ function PedidosPageConteudo() {
         ) : (
           <div className="flex flex-col gap-2">
             {despachando?.saiuAntes && <CobrarNovaTaxa key={despachando.id} sugestao={despachando.taxaCalculada ?? 0} onChange={setNovaTaxa} />}
+            <Checkbox checked={viaDespacho} onChange={setViaDespacho}>Imprimir cupom não fiscal ao despachar</Checkbox>
+            <span className="mb-2 text-13 text-support">{viaDespacho ? 'Desmarque se já imprimiu a via do cliente.' : 'O pedido sairá sem outra via do cupom.'}</span>
             {entregadores.map((e) => (
               <Button key={e.id} className="h-14 justify-start gap-3" onClick={() => despachando && void despachar(despachando, e)}>
                 <Avatar initials={iniciaisDe(e.nome)} tone="neutral" foto={e.foto} size={36} />
@@ -485,12 +489,15 @@ function OrderCard({
   const step = nextStep(o, undefined, modoPdv);
   const atrasado = o.stage === 'preparo' && isLate(o);
   const toast = useToast();
+  const cupomCliente = o.tipo === 'delivery' && (o.stage === 'pronto' || o.stage === 'entrega');
+  const rotuloImpressao = cupomCliente ? 'Imprimir cupom não fiscal' : 'Imprimir comanda';
   const [imprimindo, setImprimindo] = useState(false);
   const imprimir = async () => {
     if (imprimindo) return;
     setImprimindo(true);
     try {
-      await reimprimir(o, true);
+      if (cupomCliente) await imprimirContaAqui(o.id, true);
+      else await reimprimir(o, true);
     } catch {
       toast.show({ message: 'Impressão sem confirmação. Confira a fila antes de tentar novamente.' });
     } finally {
@@ -498,7 +505,7 @@ function OrderCard({
     }
   };
   const [aberto, setAberto] = useState(false);
-  const extras = extrasDoPedido(o, step, { onAlterar, onCancel, onVoltou, onTrocar, onImprimirConta: () => void imprimirConta(o) }, modoPdv).filter((x) => x.chave !== 'imprimir');
+  const extras = extrasDoPedido(o, step, { onAlterar, onCancel, onVoltou, onTrocar, onImprimirConta: () => void imprimirConta(o) }, modoPdv).filter((x) => cupomCliente || x.chave !== 'imprimir');
   const listaId = `mais-${o.id}`;
 
   return (
@@ -568,10 +575,10 @@ function OrderCard({
             <Icon name="chevronBaixo" size={16} className={cx('transition-transform', aberto && 'rotate-180')} />
           </button>
         )}
-        <Tooltip lado="acima" texto="Imprimir comanda" className="ml-auto">
+        <Tooltip lado="acima" texto={rotuloImpressao} className="ml-auto">
           <button
             type="button"
-            aria-label={`Imprimir comanda do pedido #${o.id}`}
+            aria-label={`${rotuloImpressao} do pedido #${o.id}`}
             disabled={imprimindo}
             aria-busy={imprimindo}
             onClick={() => void imprimir()}

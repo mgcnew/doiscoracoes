@@ -122,7 +122,7 @@ function Conteudo({ s, recarregar }: { s: SituacaoWhatsapp; recarregar: () => vo
 
       {qr && (
         <div className="flex flex-wrap items-start gap-5">
-          <img src={qr} alt="QR Code para conectar o WhatsApp" width={240} height={240} className="rounded-lg border border-line-3 bg-white p-2" />
+          <img src={qr} alt="QR Code para conectar o WhatsApp" width={240} height={240} className="mx-auto h-auto max-w-full rounded-lg border border-line-3 bg-white p-2 sm:mx-0" />
           <ol className="m-0 flex max-w-[40ch] flex-col gap-1.5 pl-5 text-14 text-body">
             <li>No celular do restaurante, abra o WhatsApp.</li>
             <li>Toque em Mais opções (⋮) ou em Configurações e depois em Aparelhos conectados.</li>

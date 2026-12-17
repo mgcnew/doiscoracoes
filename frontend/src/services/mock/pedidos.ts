@@ -3,6 +3,7 @@ import type { Order } from '@/domain/pedidos';
 import { brl } from '@/lib/format';
 import { HISTORY, LIVE_ORDERS, MESAS, PEDIDOS_NO_DIA, REFUSE_REASONS } from '@/mocks/pedidos';
 import { DELIVERY_CLIENTE, MESAS_OCUPADAS } from '@/mocks/catalogo';
+import { CATALOGO } from '@/mocks/produtos';
 import { RIDERS } from '@/mocks/entregas';
 import { createStore } from './store';
 
@@ -51,9 +52,12 @@ export const mockPedidos: PedidosService = {
         : input.tipo === 'balcao'
           ? input.chamarPor || 'Balcão'
           : `${input.cliente?.nome ?? ''}, ${doCardapio ? 'pelo cardápio digital' : 'no balcão'}`;
+    const semPreparo = input.tipo === 'balcao' && input.itens.every((i) =>
+      i.pesoGramas || CATALOGO.categorias.some((c) => c.produtos.some((p) => p.id === i.ref?.split('|')[0] && p.vaiCozinha === false)));
     const order: Order = {
       id: nextId++,
-      stage: doCardapio || doQr ? 'aguardando' : 'preparo',
+      stage: doCardapio || doQr ? 'aguardando' : semPreparo ? 'pronto' : 'preparo',
+      ...(semPreparo && { falta: Math.round(subtotal * 100) }),
       tipo: input.tipo,
       mesa: input.mesa,
       onde,
@@ -67,7 +71,7 @@ export const mockPedidos: PedidosService = {
       ...(input.pagamentoCombinado && { pagamentoCombinado: input.pagamentoCombinado }),
       pag: input.pagamento ?? (input.pagamentoCombinado ? `A receber: ${input.pagamentoCombinado}` : input.tipo === 'mesa' ? 'Paga ao fechar a mesa' : taxa ? `A receber, taxa ${brl(taxa)}` : 'A receber'),
       total: subtotal + taxa,
-      timeline: [{ hora: '20h40', evento: doQr ? 'Pedido pelo QR da mesa: esperando a equipe confirmar' : doCardapio ? 'Recebido pelo cardápio digital' : input.imprimirComanda ? 'Enviado para preparo, comanda impressa' : 'Enviado para preparo' }],
+      timeline: [{ hora: '20h40', evento: doQr ? 'Pedido pelo QR da mesa: esperando a equipe confirmar' : doCardapio ? 'Recebido pelo cardápio digital' : 'Pedido registrado' }],
     };
     store.set((list) => [order, ...list]);
     return order;

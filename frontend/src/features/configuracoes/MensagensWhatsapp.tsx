@@ -18,7 +18,7 @@ export function MensagensWhatsapp() {
   if (!res.data.length) return null;
 
   return (
-    <section className="flex flex-col gap-3 border-t border-line-3 pt-5">
+    <section className="flex flex-col gap-3 border-t border-line-3 pt-5 [overflow-wrap:anywhere]">
       <div className="flex max-w-[62ch] flex-col gap-1">
         <h3 className="m-0 text-16 font-semibold">Mensagens</h3>
         <p className="m-0 text-14 text-body">
@@ -97,7 +97,7 @@ function Editor({ tipo, aoSalvar }: { tipo: MensagensDoTipo; aoSalvar: () => voi
               value={m}
               rows={Math.min(6, Math.max(2, m.split('\n').length + 1))}
               maxLength={1000}
-              wrapperClassName="flex-1"
+              wrapperClassName="min-w-0 flex-1"
               onChange={(e) => setLista(lista.map((x, j) => (j === i ? e.target.value : x)))}
             />
             <IconButton icon="lixeira" label={`Apagar a versão ${i + 1}`} className="mt-7" disabled={lista.length === 1} onClick={() => setLista(lista.filter((_, j) => j !== i))} />

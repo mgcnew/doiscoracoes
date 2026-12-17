@@ -28,6 +28,8 @@ export interface Tamanho {
 }
 
 export interface Variacao {
+  sabor?: string;
+  disponivel?: boolean;
   id: string;
   /** Nulo no item de preço único. */
   tamanho: Tamanho | null;
@@ -54,6 +56,8 @@ export interface Produto {
   estoqueItemId?: string | null;
   estoqueQuantidade?: number;
   turnos: Turno[];
+  diasVenda?: number[];
+  foraDoDia?: boolean;
   variacoes: Variacao[];
   /** CAR-005 (cardápio público): produto do outro turno, com o aviso para o cliente. */
   foraDoTurno?: string;
@@ -123,6 +127,7 @@ export function comDesconto(unitario: number, d: ItemMontado['desconto']): numbe
 }
 
 export interface PrecoDe {
+  sabor?: string;
   /** Nulo no item de preço único. */
   tamanhoId: string | null;
   centavos: number;
@@ -132,6 +137,7 @@ export interface DadosProduto {
   nome: string;
   descricao: string | null;
   turnos: Turno[];
+  diasVenda?: number[];
   controlaEstoque: boolean;
   /** PED-005: vai para a tela da cozinha e para a comanda. */
   vaiCozinha: boolean;
@@ -202,8 +208,16 @@ export interface NovaPromocao {
 }
 
 /** "Calabresa, Grande" ou só o nome no item de preço único. */
+export function opcao(v: Variacao) {
+  return [v.sabor, v.tamanho?.nome].filter(Boolean).join(' · ');
+}
+
+export function referencia(p: Produto, v: Variacao) {
+  return v.sabor ? [p.id, v.tamanho?.id, v.id].join('|') : v.tamanho ? [p.id, v.tamanho.id].join('|') : p.id;
+}
+
 export function nomeDaVariacao(p: Produto, v: Variacao): string {
-  return v.tamanho ? `${p.nome}, ${v.tamanho.nome}` : p.nome;
+  return [p.nome, opcao(v)].filter(Boolean).join(', ');
 }
 
 /** dd/mm/aaaa → aaaa-mm-dd */

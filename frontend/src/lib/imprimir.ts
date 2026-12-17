@@ -36,6 +36,14 @@ const ESTILO = `
   .dc-imp .qr svg { width: 32mm; height: 32mm; display: block; }
   .dc-imp hr { border: 0; border-top: 1.5px dashed #000; margin: 5px 0; height: 0; }
   .dc-imp hr.dupla { border-top: 3px double #000; }
+  .dc-imp .cozinha, .dc-imp .pre-conta { overflow-wrap: anywhere; line-height: 1.4; }
+  .dc-imp .item { break-inside: avoid; }
+  .dc-imp .pre-conta .item { margin: 2mm 0; }
+  .dc-imp .pre-conta .linha { flex-wrap: wrap; }
+  .dc-imp .pre-conta .linha > span:first-child { flex: 1 1 45%; min-width: 0; }
+  .dc-imp .pre-conta .linha > span:last-child { margin-left: auto; max-width: 100%; white-space: normal; }
+  .dc-imp .pre-conta .grande { margin-top: 2mm; }
+  .dc-imp .cozinha .complemento { margin-top: 1mm; font-size: 1.2em; }
   .dc-imp .cozinha h1 { margin-bottom: 3mm; }
   .dc-imp .cozinha hr { margin: 3mm 0; }
   .dc-imp .cozinha .item .grande { font-size: 1.45em; line-height: 1.35; }
@@ -91,7 +99,7 @@ export async function imprimirComandaDoCartao(corpo: string, titulo: string) {
   if (opcoes.length > 1) {
     const { escolherImpressora } = await import('./escolherImpressora');
     const escolha = await escolherImpressora(mapa, titulo, setor, opcoes);
-    if (!escolha) return;
+    if (!escolha) return 'cancelado' as const;
     setor = escolha.setor;
   }
   const destino = mapa.destinos[setor];

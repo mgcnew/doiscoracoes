@@ -3,7 +3,8 @@ import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/ace
 import type { Ator } from '../src/acesso/permissoes.ts';
 import { acompanhar, cardapioPublico, criarPedidoDoCardapio, definirHorarios, horarios, maisPedidos } from '../src/cardapio/cardapio.ts';
 import { situacaoDoHorario, type Horarios } from '../src/cardapio/horarios.ts';
-import { criarCategoria, criarProduto, criarTamanho, definirDisponivel } from '../src/catalogo/catalogo.ts';
+import { alterarProduto, criarCategoria, criarProduto, criarTamanho, definirDisponivel, montarCatalogo } from '../src/catalogo/catalogo.ts';
+import { codigosDasMesas, pedirPelaMesa } from '../src/mesas/mesaQr.ts';
 import { adicionarEndereco, alterarEnderecoDoCliente, bloquearCliente, cadastrarCliente, definirCredito, listarClientes, removerEnderecoDoCliente } from '../src/clientes/clientes.ts';
 import { createDb } from '../src/db/index.ts';
 import { converterEmFiado } from '../src/pagamentos/pagamentos.ts';
@@ -77,6 +78,36 @@ const pedido = (extra: Partial<Parameters<typeof criarPedidoDoCardapio>[1]> = {}
     { quantidade: 1, sabores: [coca] },
   ],
   ...extra,
+});
+
+it('feijoada de quarta e sábado fica bloqueada para todos os canais nos outros dias', async () => {
+  const categoriaId = (await criarCategoria(db, dono, { nome: 'Refeições' })).id;
+  const { id } = await criarProduto(db, dono, {
+    categoriaId, nome: 'Feijoada', tipo: 'item', turnos: ['almoco'], diasVenda: [6, 3],
+    precos: [{ tamanhoId: null, centavos: 2500 }],
+  });
+  await definirHorarios(db, dono, { ...H, dias: { '1': ['almoco'], '3': ['almoco'], '6': ['almoco'] } });
+  const segunda = new Date('2026-11-30T15:00:00Z');
+  const quarta = new Date('2026-12-02T15:00:00Z');
+  const sabado = new Date('2026-12-05T15:00:00Z');
+  const itens = [{ quantidade: 1, sabores: [id] }];
+  const visivel = async (instante: Date) => (await cardapioPublico(db, 'retirada', instante)).catalogo.categorias.some(c => c.produtos.some(p => p.id === id));
+  expect(await visivel(segunda)).toBe(false);
+  expect(await visivel(quarta)).toBe(true);
+  expect(await visivel(sabado)).toBe(true);
+  const bloqueado = { code: 'fora_do_dia' };
+  await expect(criarPedidoDoCardapio(db, pedido({ itens }), segunda)).rejects.toMatchObject(bloqueado);
+  const codigo = (await codigosDasMesas(db, dono))[0]!.codigo;
+  await expect(pedirPelaMesa(db, codigo, { chave: chave(), itens }, segunda)).rejects.toMatchObject(bloqueado);
+  await expect(criarPedido(db, camila, { canal: 'balcao', itens }, segunda)).rejects.toMatchObject(bloqueado);
+  await expect(criarPedido(db, camila, { canal: 'salao', mesa: 7, itens }, segunda)).rejects.toMatchObject(bloqueado);
+  await expect(criarPedido(db, camila, { canal: 'balcao', itens }, quarta)).resolves.toMatchObject({ total: 2500 });
+  const admin = await montarCatalogo(db, { canal: 'salao', instante: segunda });
+  expect(admin.categorias.flatMap(c => c.produtos).find(p => p.id === id)).toMatchObject({ disponivel: true, foraDoDia: true, diasVenda: [3, 6] });
+  await alterarProduto(db, dono, id, { diasVenda: [1] });
+  expect(await visivel(segunda)).toBe(true);
+  expect(await visivel(quarta)).toBe(false);
+  await expect(alterarProduto(db, dono, id, { diasVenda: [] })).rejects.toThrow();
 });
 
 describe('pedido do cardápio (C-05, C-Q10, FIN-035)', () => {

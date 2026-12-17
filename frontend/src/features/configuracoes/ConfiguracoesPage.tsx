@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { AvisoSairSemSalvar, Banner, Button, Card, Checkbox, DateField, ErrorState, Icon, IconButton, MoneyField, SelectField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
@@ -83,6 +83,17 @@ function Configuracoes({ inicial }: { inicial: Configuracoes }) {
   const [params, setParams] = useSearchParams();
   // CFG-002: sem seção escolhida, o painel de cartões; com ela, a seção na largura toda.
   const atual = SECOES.find((s) => s.id === params.get('secao')) ?? null;
+  const abas = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = abas.current;
+    const ativa = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !ativa) return;
+    const item = ativa.getBoundingClientRect();
+    const faixa = nav.getBoundingClientRect();
+    if (item.left < faixa.left || item.right > faixa.right) {
+      nav.scrollLeft += item.left - faixa.left - (faixa.width - item.width) / 2;
+    }
+  }, [atual?.id]);
   const [salvo, setSalvo] = useState(inicial);
   const [r, setR] = useState(() => rascunhoDe(inicial));
   const [erros, setErros] = useState<Partial<Record<SecaoEditavel, string>>>({});
@@ -158,7 +169,7 @@ function Configuracoes({ inicial }: { inicial: Configuracoes }) {
           Configurações
         </button>
         {grupo && grupo.secoes.length > 1 && (
-          <nav aria-label={`Seções de ${grupo.nome}`} className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 md:mx-0 md:px-0">
+          <nav ref={abas} aria-label={`Seções de ${grupo.nome}`} className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 md:mx-0 md:px-0">
             {grupo.secoes.map((x) => (
               <ItemNavegacao key={x.id} s={x} compacto atual={atual.id} quem={quem} pendentes={pendentes} onEscolher={(id) => escolher(id, true)} />
             ))}

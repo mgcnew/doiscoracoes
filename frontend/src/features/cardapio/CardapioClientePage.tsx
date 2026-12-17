@@ -1,3 +1,4 @@
+import { grupos, pertence } from './grupos';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Avatar, Button, Checkbox, ErrorState, Icon, LoadingRows, Radio, Segmented, TextField } from '@/components/ui';
@@ -145,20 +146,24 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   const sub = cart.reduce((t, c) => t + precoDe(c) * c.q, 0);
   const grupoDe = (id: string) => {
     const p = byId(id);
-    return p ? grupos(produtos.filter((x) => x.cat === p.cat)).find((g) => g.id === (p.grupo ?? p.id)) : undefined;
+    return p ? grupos(produtos.filter((x) => x.cat === p.cat)).find((g) => pertence(g, p.id)) : undefined;
   };
   const count = cart.reduce((t, c) => t + c.q, 0);
   const todosOsGrupos = grupos(produtos);
   const nomeDaCategoria = (id: string) => categorias.find((c) => c.id === id)?.label ?? '';
   const iconeDoGrupo = (g: GrupoDoCardapio) => iconeDaCategoria(nomeDaCategoria(g.linhas[0]?.cat ?? ''));
   // CAR-004: os mais pedidos (até 5), na ordem do servidor.
-  const maisPedidos = (cardapio.maisPedidos ?? []).map((id) => todosOsGrupos.find((g) => g.id === id)).filter((g): g is GrupoDoCardapio => !!g);
+  const maisPedidos = [...new Set((cardapio.maisPedidos ?? []).map((id) => todosOsGrupos.find((g) => pertence(g, id))).filter((g): g is GrupoDoCardapio => !!g))];
   const emAndamento = meusPedidos.filter((p) => !ETAPAS_FINAIS.includes(p.etapa)).length;
-  const favoritar = (id: string) => setFavoritos(alternarFavorito(id));
+  const grupoFavorito = (g: GrupoDoCardapio) => favoritos.some((id) => pertence(g, id));
+  const favoritar = (g: GrupoDoCardapio) => {
+    const ids = favoritos.filter((id) => pertence(g, id));
+    for (const id of ids.length ? ids : [g.id]) setFavoritos(alternarFavorito(id));
+  };
   /** PRM-001: produto abre o painel de montar; categoria rola até ela já escolhida. */
   const abrirPromocao = (p: PromocaoDoCardapio) => {
     if (p.link.tipo === 'produto') {
-      const g = todosOsGrupos.find((x) => x.id === p.link.id);
+      const g = todosOsGrupos.find((x) => pertence(x, p.link.id ?? undefined));
       if (g) setMontando({ grupo: g });
     } else if (p.link.tipo === 'categoria' && p.link.id && categorias.some((c) => c.id === p.link.id)) {
       setBusca('');
@@ -202,7 +207,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
     }
   };
   const favoritoNoTopo = favorito && album?.adesivos.some((a) => a.id === favorito) ? favorito : '';
-  const achados = busca.trim() ? todosOsGrupos.filter((g) => combina(`${g.nome} ${g.desc} ${nomeDaCategoria(g.linhas[0]?.cat ?? '')}`, busca)) : [];
+  const achados = busca.trim() ? todosOsGrupos.filter((g) => g.linhas.some((l) => combina([g.nome, l.sabor, l.tamanho, l.desc, nomeDaCategoria(l.cat)].join(" "), busca))) : [];
 
   // Ao abrir o cardápio, Pedidos ou Histórico, relê a etapa dos pedidos que ainda não terminaram
   // (e avisa o adesivo perdido, FID-004).
@@ -450,7 +455,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 ) : (
                   <div className="flex flex-col lg:grid lg:grid-cols-2 lg:gap-x-8">
                     {achados.map((g) => (
-                      <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setMontando({ grupo: g })} favorito={favoritos.includes(g.id)} onFavoritar={() => favoritar(g.id)} />
+                      <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setMontando({ grupo: g })} favorito={grupoFavorito(g)} onFavoritar={() => favoritar(g)} />
                     ))}
                   </div>
                 )}
@@ -469,7 +474,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
             {/* Celular: uma coluna, a foto à direita e a descrição embaixo do nome. Tela larga: duas colunas. */}
             <div className="flex flex-col px-4 pt-1 pb-44 lg:grid lg:grid-cols-2 lg:gap-x-8">
               {grupos(produtos.filter((p) => p.cat === cat)).map((g) => (
-                <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setMontando({ grupo: g })} favorito={favoritos.includes(g.id)} onFavoritar={() => favoritar(g.id)} />
+                <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setMontando({ grupo: g })} favorito={grupoFavorito(g)} onFavoritar={() => favoritar(g)} />
               ))}
             </div>
               </>
@@ -484,7 +489,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
               <section className="flex flex-col px-4 pt-4 pb-44">
                 <h1 className="m-0 font-display text-24 font-semibold">Favoritos</h1>
                 <p className="m-0 mb-1 text-14 text-support">Toque no coração de um produto para guardar aqui. Fica salvo neste celular.</p>
-                {todosOsGrupos.filter((g) => favoritos.includes(g.id)).length === 0 ? (
+                {todosOsGrupos.filter((g) => grupoFavorito(g)).length === 0 ? (
                   <div className="mt-2 flex flex-col items-center gap-3 rounded-16 border border-dashed border-line bg-surface px-5 py-8 text-center">
                     <span className="flex size-14 items-center justify-center rounded-full bg-wine-50 text-wine">
                       <Icon name="coracao" size={26} />
@@ -497,9 +502,9 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
                 ) : (
                   <div className="flex flex-col lg:grid lg:grid-cols-2 lg:gap-x-8">
                     {todosOsGrupos
-                      .filter((g) => favoritos.includes(g.id))
+                      .filter((g) => grupoFavorito(g))
                       .map((g) => (
-                        <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setMontando({ grupo: g })} favorito onFavoritar={() => favoritar(g.id)} />
+                        <CartaoProduto key={g.id} grupo={g} qtd={qtdDe} onMais={add} onMenos={menos} onAbrir={() => setMontando({ grupo: g })} favorito onFavoritar={() => favoritar(g)} />
                       ))}
                   </div>
                 )}
@@ -880,17 +885,7 @@ function CardapioCliente({ cardapio }: { cardapio: Cardapio }) {
   );
 }
 
-/** Junta os tamanhos da mesma pizza num cartão só, na ordem em que aparecem. */
-export function grupos(lista: MenuProduct[]): GrupoDoCardapio[] {
-  const saida: GrupoDoCardapio[] = [];
-  for (const p of lista) {
-    const id = p.grupo ?? p.id;
-    const g = saida.find((x) => x.id === id);
-    if (g) g.linhas.push(p);
-    else saida.push({ id, nome: p.nome, desc: p.desc, ...(p.foto && { foto: p.foto }), linhas: [p] });
-  }
-  return saida;
-}
+export { grupos };
 
 const bloqueada = (p: MenuProduct) => !!(p.off || p.hour);
 
@@ -976,7 +971,12 @@ export function CartaoProduto({
       <button type="button" onClick={onAbrir} aria-label={`Ver ${g.nome}`} className="flex min-w-0 flex-1 flex-col items-start gap-1 border-0 bg-transparent p-0 text-left">
         <span className={cx('text-16 font-semibold', off ? 'text-meta' : 'text-ink')}>{g.nome}</span>
         {g.desc && <span className="line-clamp-2 text-13 text-support">{g.desc}</span>}
-        {tamanhos ? (
+        {unica?.sabor ? (
+          <span className="flex flex-col gap-1 text-14">
+            <span className="text-support">{[...new Set((off ? g.linhas : vendaveis).map((p) => p.sabor))].join(' · ')}</span>
+            {!off && <strong>A partir de {brl(Math.min(...vendaveis.map((p) => p.preco)))}</strong>}
+          </span>
+        ) : tamanhos ? (
           <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-14">
             {g.linhas.map((p) => (
               <span key={p.id} className={cx(bloqueada(p) ? 'text-meta' : 'text-ink')}>
@@ -1007,7 +1007,7 @@ export function CartaoProduto({
             <button
               type="button"
               onClick={onAbrir}
-              aria-label={noCarrinho ? `${g.nome}: ${noCarrinho} no carrinho, escolher tamanho` : `Escolher o tamanho de ${g.nome}`}
+              aria-label={unica?.sabor ? `Escolher sabor de ${g.nome}` : noCarrinho ? `${g.nome}: ${noCarrinho} no carrinho, escolher tamanho` : `Escolher o tamanho de ${g.nome}`}
               className={cx('flex h-11 items-center gap-1.5 rounded-12 px-3 text-14 font-semibold', noCarrinho ? 'border-0 bg-wine text-white' : 'border-[1.5px] border-wine bg-surface text-wine')}
             >
               {noCarrinho ? `${noCarrinho} no carrinho` : (

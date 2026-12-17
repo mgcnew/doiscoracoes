@@ -27,7 +27,7 @@ export function ResumoWhatsapp() {
 
 function Numero({ valor, rotulo, alerta }: { valor: number; rotulo: string; alerta?: boolean }) {
   return (
-    <div className="flex min-w-[120px] flex-1 flex-col gap-0.5 rounded-14 border border-line-3 px-3.5 py-3">
+    <div className="flex min-w-0 flex-col gap-0.5 rounded-14 border border-line-3 px-2.5 py-3 sm:px-3.5">
       <strong className={alerta && valor > 0 ? 'text-22 font-semibold text-bad-ink tabular-nums' : 'text-22 font-semibold tabular-nums'}>{valor}</strong>
       <span className="text-13 text-support">{rotulo}</span>
     </div>
@@ -39,7 +39,7 @@ function Conteudo({ r }: { r: Resumo }) {
   return (
     <section className="flex flex-col gap-3 border-t border-line-3 pt-5">
       <h3 className="m-0 text-16 font-semibold">Hoje</h3>
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Numero valor={hoje.avisosEnviados} rotulo="avisos enviados" />
         <Numero valor={hoje.respostas} rotulo="respostas a quem escreveu" />
         <Numero valor={hoje.avisosComFalha} rotulo="avisos com falha" alerta />
@@ -56,12 +56,12 @@ function Conteudo({ r }: { r: Resumo }) {
           <span className="text-13 font-semibold text-body">Avisos que não saíram (últimos 7 dias)</span>
           <ul className="m-0 flex list-none flex-col p-0">
             {r.ultimasFalhas.map((f, i) => (
-              <li key={i} className="flex flex-wrap items-baseline gap-x-3 border-b border-line-3 py-2 text-14 last:border-b-0">
+              <li key={i} className="flex flex-col gap-x-3 gap-y-1 border-b border-line-3 py-2 text-14 [overflow-wrap:anywhere] last:border-b-0 md:flex-row md:items-baseline">
                 <span className="w-[92px] flex-none text-13 text-meta tabular-nums">{quando(f.quando)}</span>
                 <span className="font-semibold">
                   Pedido #{f.numero} · {EVENTO[f.evento] ?? f.evento}
                 </span>
-                <span className="min-w-0 flex-1 text-13 text-support">{f.erro ?? (f.situacao === 'falhou' ? 'Falhou depois de 3 tentativas' : 'Não enviado')}</span>
+                <span className="min-w-0 text-13 text-support md:flex-1">{f.erro ?? (f.situacao === 'falhou' ? 'Falhou depois de 3 tentativas' : 'Não enviado')}</span>
               </li>
             ))}
           </ul>

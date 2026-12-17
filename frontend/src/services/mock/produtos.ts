@@ -2,6 +2,7 @@ import { comFotos } from './fotos';
 import type { ProdutosService } from '../contracts/produtos';
 import type { Catalogo, EstruturaCatalogo, Produto } from '@/domain/produtos';
 import { CATALOGO } from '@/mocks/produtos';
+import { hojeSP } from '@/domain/fidelidade';
 
 /** SIMULADO: guarda na memória da aba. O preço de promoção não é recalculado aqui. */
 let catalogo: Catalogo = structuredClone(CATALOGO);
@@ -65,9 +66,16 @@ export const mockProdutos: ProdutosService = {
     mudarEstrutura((e) => ({ ...e, complementos: e.complementos.map((c) => (c.id === id ? { ...c, disponivel } : c)) }));
   },
   async catalogo() {
-    return comFotos(structuredClone(catalogo));
+    const copia = structuredClone(catalogo);
+    const hoje = new Date(hojeSP()).getUTCDay();
+    for (const c of copia.categorias) for (const p of c.produtos) {
+      p.foraDoDia = !!p.diasVenda && !p.diasVenda.includes(hoje);
+      for (const v of p.variacoes) v.disponivel ??= true;
+    }
+    return comFotos(copia);
   },
-  async definirDisponivel(id, disponivel) {
+  async definirDisponivel(id, disponivel, variacaoId) {
+    if (variacaoId) return mudar(id, (p) => ({ ...p, variacoes: p.variacoes.map((v) => v.id === variacaoId ? { ...v, disponivel } : v) }));
     mudar(id, (p) => ({ ...p, disponivel }));
   },
   async salvar(id, { categoriaId, ...dados }, precos) {
@@ -79,9 +87,9 @@ export const mockProdutos: ProdutosService = {
       ...p,
       ...dados,
       variacoes: precos.map((x) => {
-        const v = p.variacoes.find((y) => (y.tamanho?.id ?? null) === x.tamanhoId);
+        const v = p.variacoes.find((y) => (y.tamanho?.id ?? null) === x.tamanhoId && (y.sabor ?? "") === (x.sabor ?? ""));
         const tamanho = catalogo.tamanhos.find((t) => t.id === x.tamanhoId) ?? null;
-        return { id: v?.id ?? `${id}-${x.tamanhoId ?? 'u'}`, tamanho, base: x.centavos, preco: x.centavos, promocao: null };
+        return { sabor: x.sabor, disponivel: v?.disponivel, id: v?.id ?? `${id}-${x.tamanhoId ?? 'u'}-${x.sabor ?? ''}`, tamanho, base: x.centavos, preco: x.centavos, promocao: null };
       }),
     }));
   },
@@ -96,8 +104,10 @@ export const mockProdutos: ProdutosService = {
       controlaEstoque: n.controlaEstoque,
       vaiCozinha: n.vaiCozinha,
       turnos: n.turnos,
+      diasVenda: n.diasVenda,
       variacoes: n.precos.map((x) => ({
-        id: `${id}-${x.tamanhoId ?? 'u'}`,
+        id: `${id}-${x.tamanhoId ?? 'u'}-${x.sabor ?? ''}`,
+        sabor: x.sabor,
         tamanho: catalogo.tamanhos.find((t) => t.id === x.tamanhoId) ?? null,
         base: x.centavos,
         preco: x.centavos,

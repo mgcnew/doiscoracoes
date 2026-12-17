@@ -23,7 +23,7 @@ export function perfilValido(p?: Perfil): p is Perfil {
     && [1, 2, 3].includes(p.vias) && [p.corte, p.simples, p.compacto, p.espacado].every(v => typeof v === 'boolean');
 }
 
-export const setores = { caixa: 'Caixa', cozinha: 'Cozinha', pizzaria: 'Pizzaria' };
+export const setores = { caixa: 'Caixa', cozinha: 'Impressora adicional', pizzaria: 'Portátil' };
 export type Setor = keyof typeof setores;
 export const idsSetores = Object.keys(setores) as Setor[];
 export type Destino = Perfil & { fila: string };
@@ -43,7 +43,8 @@ export function mapaValido(m?: MapaImpressao): m is MapaImpressao {
 }
 
 export function setorDoDocumento(m: MapaImpressao, comanda: boolean, automatico: boolean): Setor | 'escolher' {
-  if (!automatico && m.manual !== 'automatico') return m.manual;
+  if (automatico) return 'caixa';
+  if (m.manual !== 'automatico') return m.manual;
   return comanda ? m.comandas : 'caixa';
 }
 

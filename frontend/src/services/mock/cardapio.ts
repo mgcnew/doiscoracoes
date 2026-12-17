@@ -3,6 +3,7 @@ import { fotosDemo } from './fotos';
 import type { CardapioService } from '../contracts/cardapio';
 import { MENU, MENU_CATS, MENU_CLIENTE, MENU_COMPLEMENTOS, MENU_PROMOCOES, RESTAURANTE_TEL } from '@/mocks/cardapio';
 import { mockPedidos } from './pedidos';
+import { mockProdutos } from './produtos';
 
 const PAGAMENTO = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão' } as const;
 const enviados = new Map<string, { numero: number; total: number; modo: 'delivery' | 'retirada' }>();
@@ -18,7 +19,9 @@ function situacaoDe(r: { numero: number; total: number; modo: 'delivery' | 'reti
 export const mockCardapio: CardapioService = {
   async getCardapio() {
     // A foto posta no cadastro da demonstração aparece no cardápio (o id da pizza leva o tamanho depois do "|").
-    const produtos = MENU.map((p) => {
+    const catalogo = await mockProdutos.catalogo();
+    const fora = new Set(catalogo.categorias.flatMap(c => c.produtos.filter(p => p.foraDoDia).map(p => p.id)));
+    const produtos = MENU.filter(p => !fora.has(p.id.split('|')[0] ?? p.id)).map((p) => {
       const foto = fotosDemo.get(p.id.split('|')[0] ?? p.id);
       return foto ? { ...p, foto } : p;
     });
@@ -33,7 +36,6 @@ export const mockCardapio: CardapioService = {
       chamarPor: p.modo === 'retirada' ? p.nome : undefined,
       cliente: { nome: p.nome, tel: p.telefone, endereco: p.endereco, taxa: p.modo === 'delivery' ? (endereco?.taxa ?? 0) : 0 },
       itens: p.itens.map((i) => ({ q: i.q, nome: i.nome, preco: i.preco, ...(i.obs?.trim() && { obs: i.obs.trim() }) })),
-      imprimirComanda: false,
       origem: 'cardapio',
       pagamento: `${PAGAMENTO[p.pagamento]} na ${p.modo === 'delivery' ? 'entrega' : 'retirada'}${p.pagamento === 'dinheiro' && p.trocoPara ? `, troco para R$ ${p.trocoPara.toFixed(2).replace('.', ',')}` : ''}`,
     });

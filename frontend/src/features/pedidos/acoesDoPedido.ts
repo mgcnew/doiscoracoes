@@ -42,8 +42,11 @@ export function extrasDoPedido(
 
 /** INT-003: se a comanda não saiu (papel acabou, impressora desligada), imprime de novo pelo quadro. */
 export function reimprimir(o: Order, peloCartao = false) {
+  return imprimirViaPedido(o, peloCartao, o.stage === 'aguardando' ? 'AGUARDANDO CONFIRMAÇÃO' : 'Reimpressão');
+}
+
+export function imprimirViaPedido(o: Order, peloCartao = true, aviso: string | null = null) {
   const itens = o.itens.filter((i) => i.q - (i.cancelados ?? 0) > 0).map((i) => ({ quantidade: i.q - (i.cancelados ?? 0), descricao: i.nome, observacao: i.obs ?? null }));
-  const aviso = o.stage === 'aguardando' ? 'AGUARDANDO CONFIRMAÇÃO' : 'Reimpressão';
   const imprimir = peloCartao ? imprimirComandaDoCartao : imprimirHtml;
   return imprimir(comandaHtml('novo', { numero: o.id, onde: o.onde, cliente: o.cliente ?? null, hora: o.hora, itens, observacao: null, aviso }), `Pedido #${o.id}`);
 }

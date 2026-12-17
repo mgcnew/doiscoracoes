@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { StaffUser } from '@/domain/user';
 import { services } from '@/services';
 import { SESSAO_ENCERRADA } from '@/services/http/client';
+import { limparRascunhos } from '@/hooks/useRascunho';
 import { preCarregar } from './preCarga';
 import { soltarAoSair } from '@/lib/notificacoes';
 
@@ -43,11 +44,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!restored || !user) return;
     const onVisible = () => {
-      if (document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
       void services.auth.restoreSession().then(setUser);
     };
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onVisible);
+    };
   }, [restored, user]);
 
   // A API recusou a sessão em uso (EST-10, ou sessão encerrada): volta para a entrada com o motivo.
@@ -73,6 +78,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(() => {
+    limparRascunhos();
     setUser(null);
     // AVI-001 (g): o aparelho para de receber os avisos de quem saiu (antes de encerrar a sessão).
     void soltarAoSair().finally(() => void services.auth.endSession());

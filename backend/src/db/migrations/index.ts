@@ -42,6 +42,8 @@ import * as m0040 from './0040_telefone_normalizado.ts';
 import * as m0041 from './0041_indice_auditoria.ts';
 import * as m0042 from './0042_whatsapp_saudacao.ts';
 import * as m0043 from './0043_whatsapp_mensagens.ts';
+import * as m0045 from './0045_sabores.ts';
+import * as m0046 from './0046_dias_venda_produto.ts';
 import * as m0044 from './0044_whatsapp_parar_e_resumo.ts';
 
 /** Lista explícita, em ordem. Uma migração nova entra aqui com o próximo número. */
@@ -90,4 +92,6 @@ export const migrations: Record<string, Migration> = {
   '0042_whatsapp_saudacao': m0042,
   '0043_whatsapp_mensagens': m0043,
   '0044_whatsapp_parar_e_resumo': m0044,
+  '0045_sabores': m0045,
+  '0046_dias_venda_produto': m0046,
 };

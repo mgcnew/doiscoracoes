@@ -1,3 +1,4 @@
+import { opcoesDeSabor } from './grupos';
 import { useState } from 'react';
 import { Button, Modal, Radio, SAIDA_DA_JANELA_MS, Segmented, Stepper, TextArea, TextField } from '@/components/ui';
 import { complementosDe, precoDoComplemento, precoDoItem, type ComplementoCardapio, type ItemCarrinho, type MenuProduct } from '@/domain/cardapio';
@@ -50,6 +51,9 @@ export function MontarNoCardapio({
   const vendaveis = grupo.linhas.filter((l) => !bloqueada(l));
   const [linhaId, setLinhaId] = useState(inicial?.id ?? (vendaveis.length === 1 ? (vendaveis[0]?.id ?? '') : ''));
   const linha = grupo.linhas.find((l) => l.id === linhaId);
+  const sabores = [...new Set(grupo.linhas.flatMap((l) => l.sabor ? [l.sabor] : []))];
+  const [saborAtual, setSaborAtual] = useState(linha?.sabor ?? '');
+  const tamanhos = sabores.length ? opcoesDeSabor(grupo.linhas, saborAtual) : grupo.linhas;
   const [meio, setMeio] = useState(!!inicial?.segundo);
   const [segundo, setSegundo] = useState(inicial?.segundo ?? '');
   const [busca, setBusca] = useState('');
@@ -88,11 +92,11 @@ export function MontarNoCardapio({
     setEscolhidos((e) => e.filter((x) => validos.has(x)));
   };
 
-  const item: Omit<ItemCarrinho, 'q'> | null = linha ? { id: linha.id, ...(meio && segundo && { segundo }), complementos: escolhidos, obs: obs.trim() } : null;
+  const item: Omit<ItemCarrinho, 'q'> | null = linha && !bloqueada(linha) ? { id: linha.id, ...(meio && segundo && { segundo }), complementos: escolhidos, obs: obs.trim() } : null;
   const unitario = item ? precoDoItem(produtos, complementos, item) : 0;
 
   const pronto = () => {
-    if (!item) return setErro('Escolha o tamanho.');
+    if (!item) return setErro(sabores.length && !saborAtual ? 'Escolha o sabor.' : 'Escolha o tamanho.');
     if (meio && !segundo) return setErro('Escolha o sabor da outra metade, ou peça a pizza inteira.');
     if (fechando) return;
     setFechando(true);
@@ -150,13 +154,35 @@ export function MontarNoCardapio({
         )
       )}
 
-      {pizza && (
+      {sabores.length > 0 && (
+        <section aria-label="Sabor">
+          {titulo('Sabor', true)}
+          <div className="flex flex-wrap gap-2">
+            {sabores.map((sabor) => {
+              const opcoes = opcoesDeSabor(grupo.linhas, sabor);
+              const ativo = sabor === saborAtual;
+              return (
+                <button type="button" key={sabor} aria-pressed={ativo} disabled={!opcoes.length}
+                  className={cx('min-h-11 rounded-12 border px-4 font-semibold disabled:opacity-50', ativo ? 'border-wine bg-wine text-white' : 'border-line bg-surface text-ink')}
+                  onClick={() => {
+                    if (ativo) return;
+                    setSaborAtual(sabor);
+                    trocarTamanho(opcoes.length === 1 ? opcoes[0]!.id : '');
+                  }}>
+                  {sabor}{!opcoes.length ? ' · Indisponível' : !opcoes[0]?.tamanhoId ? ' · ' + brl(opcoes[0]!.preco) : ''}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {pizza && (!sabores.length || tamanhos.some((l) => l.tamanhoId)) && (
         <div role="radiogroup" aria-label="Tamanho" className="flex flex-col">
           {titulo('Tamanho', true)}
-          {grupo.linhas.map((l) => (
+          {tamanhos.map((l) => (
             <Radio key={l.id} name={`tamanho-${grupo.id}`} checked={linhaId === l.id} onChange={() => !bloqueada(l) && trocarTamanho(l.id)} className={cx('border-b border-line-3 last:border-b-0', bloqueada(l) && 'pointer-events-none opacity-50')}>
               <span className="flex flex-1 items-center justify-between gap-2">
-                <span className="font-semibold">{l.tamanho}</span>
+                <span className="font-semibold">{l.sabor ? l.tamanho?.replace(l.sabor + ' · ', '') : l.tamanho}</span>
                 <span className="flex items-center gap-2 text-14">
                   {l.old && <span className="text-13 text-meta line-through">{brl(l.old)}</span>}
                   {bloqueada(l) ? <span className="font-semibold text-bad-ink">{l.off ?? l.hour}</span> : <strong>{brl(l.preco)}</strong>}

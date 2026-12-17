@@ -96,6 +96,7 @@ function bytesDoTexto(t: string): number[] {
 
 interface Estilo {
   cozinha?: boolean;
+  preConta?: boolean;
   alinhar: 0 | 1 | 2;
   negrito: boolean;
   alto: boolean;
@@ -175,7 +176,12 @@ class Saida {
     const largura = Math.floor(this.colunas / (e.largo ? 2 : 1)) - e.recuo;
     const a = limpo(e.maiusculas ? esq.toLocaleUpperCase('pt-BR') : esq);
     const b = limpo(dir);
-    const linhas = quebrar(a, Math.max(8, largura - b.length - 1));
+    if (largura - b.length < 9) {
+      this.texto(a, e);
+      this.texto(b, { ...e, alinhar: 2 });
+      return;
+    }
+    const linhas = quebrar(a, largura - b.length - 1);
     if (linhas.length === 0) linhas.push('');
     this.estilo({ ...e, alinhar: 0 });
     linhas.forEach((l, i) => {
@@ -218,6 +224,8 @@ function estiloDe(no: No, pai: Estilo): Estilo {
   const c = no.classes;
   const e: Estilo = { ...pai };
   if (c.has('cozinha')) e.cozinha = true;
+  if (c.has('pre-conta')) e.preConta = true;
+  if (c.has('complemento')) Object.assign(e, { largo: false, alto: true });
   if (e.cozinha && c.has('item')) Object.assign(e, { largo: true, alto: true, negrito: true });
   if (no.tag === 'h1') Object.assign(e, { alinhar: 1, negrito: true, alto: true, largo: true, maiusculas: true });
   if (no.tag === 'h2') Object.assign(e, { negrito: true, maiusculas: true });
@@ -253,6 +261,7 @@ function desenhar(no: No, pai: Estilo, s: Saida): void {
   if (s.ajustes.modelo === 'elgin' && !e.largo) e.alto = false;
   if (s.ajustes.compacto || s.ajustes.simples) e.alto = e.largo = false;
   if (e.cozinha && no.classes.has('destaque')) s.espaco(10);
+  if (e.preConta && (no.classes.has('item') || no.classes.has('grande'))) s.espaco(16);
   if (no.classes.has('qr')) {
     if (no.attrs['data-qr']) s.qr(no.attrs['data-qr']);
     return;

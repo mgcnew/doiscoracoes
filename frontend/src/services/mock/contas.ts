@@ -69,6 +69,8 @@ function montar(numero: number): Conta {
     pagamentos: e.pagamentos,
     devolucoes: e.devolucoes,
     fechada: e.fechada,
+    prontoParaRetirar: o.tipo === 'balcao' && o.stage === 'pronto',
+    retirado: o.tipo === 'balcao' && o.stage === 'concluido',
     naCozinha: false,
   };
 }
@@ -118,6 +120,7 @@ export const mockContas: ContasService = {
       reversao: false,
       motivo: null,
     });
+    if (p.vendaRapida && conta.prontoParaRetirar && montar(n).falta === 0) await mockPedidos.update(n, { stage: 'concluido' });
     return montar(n);
   },
   async desfazer(id, motivo) {

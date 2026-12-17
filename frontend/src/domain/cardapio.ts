@@ -20,6 +20,7 @@ export interface MenuProduct {
   tamanho?: string;
   /** Id do tamanho (pizza), para o preço da borda e do adicional e para o meio a meio. */
   tamanhoId?: string;
+  sabor?: string;
   /** CAT-001: com tamanhos, mas não é pizza (marmita, bebida): sem meio a meio. */
   semMeioAMeio?: true;
 }

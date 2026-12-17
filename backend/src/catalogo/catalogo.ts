@@ -7,7 +7,7 @@ import { registrarAuditoria } from '../auditoria.ts';
 import type { Db } from '../db/index.ts';
 import type { Canal, Database } from '../db/schema.ts';
 import { ErroDeRegra, naoEncontrado, semPermissao } from '../erros.ts';
-import { melhorPreco, precoItem, situacao, type Contexto, type PrecoEfetivo, type PrecoItem, type Promocao } from './preco.ts';
+import { horaLocal, melhorPreco, precoItem, situacao, type Contexto, type PrecoEfetivo, type PrecoItem, type Promocao } from './preco.ts';
 
 export const CANAIS = ['salao', 'balcao', 'retirada', 'delivery'] as const satisfies readonly Canal[];
 
@@ -64,9 +64,11 @@ export interface ProdutoCatalogo {
   estoqueItemId: string | null;
   estoqueQuantidade: number;
   turnos: string[];
+  diasVenda: number[];
+  foraDoDia: boolean;
   /** FOT-001: endereço da foto na API, ou null. */
   foto: string | null;
-  variacoes: Array<{ id: string; tamanho: { id: string; nome: string; fatias: number | null } | null } & PrecoEfetivo>;
+  variacoes: Array<{ id: string; sabor: string; disponivel: boolean; tamanho: { id: string; nome: string; fatias: number | null } | null } & PrecoEfetivo>;
 }
 
 export interface ComplementoCatalogo {
@@ -91,6 +93,7 @@ export interface Catalogo {
 
 /** Catálogo com o preço de agora no canal pedido (D-02): o mesmo para todas as telas. */
 export async function montarCatalogo(db: Kysely<Database>, ctx: Contexto): Promise<Catalogo> {
+  const { diaSemana } = horaLocal(ctx.instante);
   const [categorias, tamanhos, produtos, variacoes, complementos, cPrecos, cCats, promocoes, cTams] = await Promise.all([
     db.selectFrom('categoria').selectAll().where('ativo', '=', true).orderBy('ordem').orderBy('nome').execute(),
     db.selectFrom('tamanho').selectAll().where('ativo', '=', true).orderBy('ordem').execute(),
@@ -126,12 +129,16 @@ export async function montarCatalogo(db: Kysely<Database>, ctx: Contexto): Promi
           estoqueItemId: p.estoque_item_id,
           estoqueQuantidade: p.estoque_quantidade_mil,
           turnos: p.turnos,
+          diasVenda: p.dias_venda,
+          foraDoDia: !p.dias_venda.includes(diaSemana),
           foto: urlDaFoto(p.foto),
           variacoes: variacoes
             .filter((v) => v.produto_id === p.id && (v.tamanho_id === null || tamanhoDe.has(v.tamanho_id)))
             .sort((a, b) => (ordemTamanho.get(a.tamanho_id ?? '') ?? 0) - (ordemTamanho.get(b.tamanho_id ?? '') ?? 0))
             .map((v) => ({
               id: v.id,
+              sabor: v.sabor,
+              disponivel: v.disponivel,
               tamanho: v.tamanho_id ? (tamanhoDe.get(v.tamanho_id) ?? null) : null,
               ...melhorPreco({ produtoId: p.id, variacaoId: v.id }, v.preco_centavos, promocoes, ctx),
             })),
@@ -154,6 +161,7 @@ export const itemSchema = z.object({
   /** Um sabor, ou dois no meio a meio. */
   sabores: z.array(id).min(1).max(2),
   /** Obrigatório na pizza; ausente no item de preço único. */
+  variacaoId: id.optional(),
   tamanhoId: id.nullish(),
   complementos: z.array(id).max(10).default([]),
 });
@@ -178,10 +186,12 @@ export async function calcularItem(db: Kysely<Database>, entrada: ItemPedido, in
   const tamanhoId = item.tamanhoId ?? null;
   const produtos = await db.selectFrom('produto').selectAll().where('id', 'in', item.sabores).where('ativo', '=', true).execute();
   const porId = new Map(produtos.map((p) => [p.id, p]));
+  const { diaSemana } = horaLocal(instante);
   const sabores = item.sabores.map((s) => {
     const p = porId.get(s);
     if (!p) throw naoEncontrado('Produto');
     if (!p.disponivel) throw new ErroDeRegra('indisponivel', `${p.nome} está indisponível`);
+    if (!p.dias_venda.includes(diaSemana)) throw new ErroDeRegra('fora_do_dia', `${p.nome} não é vendido hoje. Retire do pedido para continuar.`, 409);
     return p;
   });
   const [primeiro] = sabores;
@@ -199,7 +209,8 @@ export async function calcularItem(db: Kysely<Database>, entrada: ItemPedido, in
     .where((eb) => (tamanhoId ? eb('tamanho_id', '=', tamanhoId) : eb('tamanho_id', 'is', null)))
     .execute();
   const lista = sabores.map((s) => {
-    const v = variacoes.find((x) => x.produto_id === s.id);
+    const v = variacoes.find((x) => x.produto_id === s.id && (item.variacaoId ? x.id === item.variacaoId : !x.sabor));
+    if (v && !v.disponivel) throw new ErroDeRegra('indisponivel', [s.nome, v.sabor, 'indisponível'].filter(Boolean).join(' '));
     if (!v) throw new ErroDeRegra('sem_preco', `${s.nome} não tem preço neste tamanho`);
     return { produtoId: s.id, variacaoId: v.id, base: v.preco_centavos };
   });
@@ -226,13 +237,18 @@ export async function calcularItem(db: Kysely<Database>, entrada: ItemPedido, in
       precosComplementos.find((x) => x.complemento_id === cid && x.tamanho_id === tamanhoId) ??
       precosComplementos.find((x) => x.complemento_id === cid && x.tamanho_id === null);
     if (!preco) throw new ErroDeRegra('sem_preco', `${c.nome} não tem preço neste tamanho`);
-    return { nome: c.nome, centavos: preco.preco_centavos };
+    const nome = c.tipo === 'borda' && !/^(?:sem )?borda\b/i.test(c.nome) ? 'Borda de ' + c.nome : c.nome;
+    return { nome, tipo: c.tipo, centavos: preco.preco_centavos };
   });
 
   const calculado = precoItem(lista, valoresComplementos.map((c) => c.centavos), await carregarPromocoes(db), ctx);
   const tamanho = tamanhoId ? (await db.selectFrom('tamanho').select('nome').where('id', '=', tamanhoId).executeTakeFirst())?.nome : null;
-  const nomes = sabores.length === 2 ? `meio ${nomeComNumero(sabores[0])} e meio ${nomeComNumero(sabores[1])}` : nomeComNumero(primeiro);
-  const extras = valoresComplementos.map((c) => c.nome).join(', ');
+  const sabor = variacoes.find((v) => v.id === item.variacaoId)?.sabor;
+  const nomes = sabores.length === 2 ? `meio ${nomeComNumero(sabores[0])} e meio ${nomeComNumero(sabores[1])}` : [nomeComNumero(primeiro), sabor].filter(Boolean).join(' ');
+  const extras = [
+    ...valoresComplementos.filter((c) => c.tipo === 'borda').map((c) => c.nome),
+    valoresComplementos.filter((c) => c.tipo !== 'borda').map((c) => c.nome).join(', '),
+  ].filter(Boolean).join(' + ');
   return {
     ...calculado,
     descricao: [tamanho ? `${nomes}, ${tamanho}` : nomes, extras].filter(Boolean).join(' + '),
@@ -271,10 +287,17 @@ export async function criarTamanho(db: Db, ator: Ator, entrada: z.input<typeof t
   });
 }
 
-const precosSchema = z
+const precosComplementoSchema = z
   .array(z.object({ tamanhoId: id.nullable(), centavos }))
   .min(1)
   .refine((ps) => new Set(ps.map((p) => p.tamanhoId)).size === ps.length, 'Um preço por tamanho');
+
+const precosSchema = z.array(z.object({ tamanhoId: id.nullable(), centavos, sabor: z.string().trim().max(60).default('') })).min(1)
+  .refine((ps) => new Set(ps.map((p) => [p.tamanhoId, p.sabor.toLowerCase()].join('|'))).size === ps.length, 'Um preço por tamanho e sabor');
+
+const diasVendaSchema = z.array(z.number().int().min(0).max(6)).min(1).max(7)
+  .refine(dias => new Set(dias).size === dias.length, 'Cada dia só pode ser escolhido uma vez.')
+  .transform(dias => dias.sort((a, b) => a - b));
 
 export const produtoSchema = z.object({
   categoriaId: id,
@@ -288,6 +311,7 @@ export const produtoSchema = z.object({
   /** Milésimos: 1000 = uma unidade do item por unidade vendida. */
   estoqueQuantidade: z.number().int().positive().default(1000),
   turnos: z.array(z.enum(['almoco', 'noite'])).min(1).default(['almoco', 'noite']),
+  diasVenda: diasVendaSchema.default([0, 1, 2, 3, 4, 5, 6]),
   /** CAR-006: número no cardápio; único entre os produtos ativos. */
   numero: z.number().int().min(1).max(999).nullish().transform((v) => v ?? null),
   ordem: z.number().int().default(0),
@@ -307,9 +331,12 @@ async function conferirNumero(trx: Kysely<Database>, numero: number | null | und
   if (dono) throw new ErroDeRegra('numero_em_uso', `O número ${String(numero).padStart(2, '0')} já é de ${dono.nome}`, 409);
 }
 
-function conferirPrecos(tipo: TipoProduto, precos: Array<{ tamanhoId: string | null }>): void {
+function conferirPrecos(tipo: TipoProduto, precos: z.output<typeof precosSchema>): void {
+  if (precos.some((p) => p.sabor) && (tipo === 'pizza' || tipo === 'peso' || precos.some((p) => !p.sabor))) {
+    throw new ErroDeRegra('sabor_invalido', 'Informe todos os sabores em um item ou produto com tamanhos');
+  }
   if (porTamanho(tipo) && precos.some((p) => p.tamanhoId === null)) throw new ErroDeRegra('tamanho_obrigatorio', 'Produto com tamanhos tem preço por tamanho');
-  if (tipo === 'item' && (precos.length !== 1 || precos[0]?.tamanhoId !== null)) {
+  if (tipo === 'item' && precos.some((p) => p.tamanhoId !== null)) {
     throw new ErroDeRegra('preco_unico', 'Item tem um preço só, sem tamanho');
   }
   if (tipo === 'peso' && (precos.length !== 1 || precos[0]?.tamanhoId !== null)) {
@@ -340,7 +367,7 @@ async function conferirTamanhosDaCategoria(trx: Kysely<Database>, categoriaId: s
 
 export async function criarProduto(db: Db, ator: Ator, entrada: z.input<typeof produtoSchema>) {
   exigir(ator, 'pr_preco');
-  const { precos, categoriaId, controlaEstoque, vaiCozinha, estoqueItemId, estoqueQuantidade, ...d } = produtoSchema.parse(entrada);
+  const { precos, categoriaId, controlaEstoque, vaiCozinha, estoqueItemId, estoqueQuantidade, diasVenda, ...d } = produtoSchema.parse(entrada);
   conferirPrecos(d.tipo, precos);
   return db.transaction().execute(async (trx) => {
     await conferirNumero(trx, d.numero);
@@ -353,6 +380,7 @@ export async function criarProduto(db: Db, ator: Ator, entrada: z.input<typeof p
       .values({
         ...d,
         categoria_id: categoriaId,
+        dias_venda: diasVenda,
         controla_estoque: controlaEstoque,
         vai_cozinha: vaiCozinha ?? !(d.tipo !== 'pizza' && /bebida/i.test(categoria?.nome ?? '')),
         estoque_item_id: item,
@@ -362,7 +390,7 @@ export async function criarProduto(db: Db, ator: Ator, entrada: z.input<typeof p
       .executeTakeFirstOrThrow();
     await trx
       .insertInto('variacao')
-      .values(precos.map((x) => ({ produto_id: p.id, tamanho_id: x.tamanhoId, preco_centavos: x.centavos })))
+      .values(precos.map((x) => ({ produto_id: p.id, sabor: x.sabor, tamanho_id: x.tamanhoId, preco_centavos: x.centavos })))
       .execute();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'produto.criar', entidade: 'produto', entidade_id: p.id, depois: { ...d, categoriaId, precos } });
     return p;
@@ -380,6 +408,7 @@ export const alteracaoProdutoSchema = z
     estoqueItemId: id.nullable(),
     estoqueQuantidade: z.number().int().positive(),
     turnos: z.array(z.enum(['almoco', 'noite'])).min(1),
+    diasVenda: diasVendaSchema,
     numero: z.number().int().min(1).max(999).nullable(),
     ordem: z.number().int(),
     /** CAR-003 (d): qualquer troca de tipo; preço único ↔ pizza exige os preços novos juntos. */
@@ -422,6 +451,7 @@ export async function alterarProduto(db: Db, ator: Ator, produtoId: string, entr
         ...(d.estoqueItemId !== undefined && { estoque_item_id: d.estoqueItemId }),
         ...(d.estoqueQuantidade !== undefined && { estoque_quantidade_mil: d.estoqueQuantidade }),
         ...(d.turnos && { turnos: d.turnos }),
+        ...(d.diasVenda && { dias_venda: d.diasVenda }),
         ...(d.ordem !== undefined && { ordem: d.ordem }),
         ...(d.numero !== undefined && { numero: d.numero }),
         atualizado_em: new Date(),
@@ -454,14 +484,14 @@ export async function definirPrecos(db: Db, ator: Ator, produtoId: string, entra
 async function gravarPrecos(trx: Kysely<Database>, ator: Ator, produtoId: string, precos: z.output<typeof precosSchema>) {
   const antes = await trx.selectFrom('variacao').selectAll().where('produto_id', '=', produtoId).execute();
   for (const x of precos) {
-    const existente = antes.find((v) => v.tamanho_id === x.tamanhoId);
+    const existente = antes.find((v) => v.tamanho_id === x.tamanhoId && v.sabor.toLowerCase() === x.sabor.toLowerCase());
     if (existente) {
-      await trx.updateTable('variacao').set({ preco_centavos: x.centavos, ativo: true }).where('id', '=', existente.id).execute();
+      await trx.updateTable('variacao').set({ sabor: x.sabor, preco_centavos: x.centavos, ativo: true }).where('id', '=', existente.id).execute();
     } else {
-      await trx.insertInto('variacao').values({ produto_id: produtoId, tamanho_id: x.tamanhoId, preco_centavos: x.centavos }).execute();
+      await trx.insertInto('variacao').values({ produto_id: produtoId, sabor: x.sabor, tamanho_id: x.tamanhoId, preco_centavos: x.centavos }).execute();
     }
   }
-  const saem = antes.filter((v) => !precos.some((x) => x.tamanhoId === v.tamanho_id)).map((v) => v.id);
+  const saem = antes.filter((v) => !precos.some((x) => x.tamanhoId === v.tamanho_id && v.sabor.toLowerCase() === x.sabor.toLowerCase())).map((v) => v.id);
   if (saem.length) await trx.updateTable('variacao').set({ ativo: false }).where('id', 'in', saem).execute();
   const depois = await trx.selectFrom('variacao').selectAll().where('produto_id', '=', produtoId).execute();
   await registrarAuditoria(trx, { autor_id: ator.id, acao: 'produto.precos', entidade: 'produto', entidade_id: produtoId, antes, depois });
@@ -469,9 +499,16 @@ async function gravarPrecos(trx: Kysely<Database>, ator: Ator, produtoId: string
 }
 
 /** Liga ou desliga no cardápio (C-12): não mexe no estoque. */
-export async function definirDisponivel(db: Db, ator: Ator, produtoId: string, disponivel: boolean) {
+export async function definirDisponivel(db: Db, ator: Ator, produtoId: string, disponivel: boolean, variacaoId?: string) {
   exigir(ator, 'pr_disp');
   return db.transaction().execute(async (trx) => {
+    if (variacaoId) {
+      const v = await trx.updateTable('variacao').set({ disponivel }).where('id', '=', variacaoId)
+        .where('produto_id', '=', produtoId).where('ativo', '=', true).returning(['id', 'disponivel']).executeTakeFirst();
+      if (!v) throw naoEncontrado('Variação');
+      await registrarAuditoria(trx, { autor_id: ator.id, acao: 'produto.disponibilidade', entidade: 'produto', entidade_id: produtoId, depois: { variacaoId, disponivel } });
+      return v;
+    }
     const r = await trx
       .updateTable('produto')
       .set({ disponivel, atualizado_em: new Date() })
@@ -490,7 +527,7 @@ export const complementoSchema = z
     nome: texto,
     /** CAR-006: borda que já vem marcada. */
     padrao: z.boolean().default(false),
-    precos: precosSchema,
+    precos: precosComplementoSchema,
     categorias: z.array(id).min(1),
   })
   .refine((c) => !c.padrao || c.tipo === 'borda', { message: 'Só borda pode vir marcada', path: ['padrao'] });

@@ -577,3 +577,22 @@ describe('cuidados com o WhatsApp (INT-002): vigia, resumo e "parar"', () => {
     expect(r.ultimasFalhas).toEqual([expect.objectContaining({ evento: 'confirmado', situacao: 'falhou', erro: 'WhatsApp respondeu 500' })]);
   });
 });
+
+it('destino da comanda é independente do preparo e inclui bebida sem duplicar a via local', async () => {
+  const bebida = await criarProduto(db, dono, {
+    categoriaId: (await db.selectFrom('categoria').select('id').where('nome', '=', 'Bebidas').executeTakeFirstOrThrow()).id,
+    nome: 'Água', tipo: 'item', vaiCozinha: false, precos: [{ tamanhoId: null, centavos: 350 }],
+  });
+  const agua = { quantidade: 2, sabores: [bebida.id], observacao: 'gelada' };
+  const p = await criarPedido(db, camila, { canal: 'balcao', destinoComanda: 'caixa', itens: [agua] });
+  expect(p.etapa).toBe('pronto');
+  const misto = [agua, { quantidade: 1, sabores: [coca] }];
+  for (const destinoComanda of ['local', 'nenhum', 'caixa'] as const) {
+    const pedido = await criarPedido(db, camila, { canal: 'balcao', destinoComanda, itens: misto });
+    expect(pedido.etapa).toBe('preparo');
+  }
+  const fila = await comandasPendentes(db);
+  expect(fila).toHaveLength(2);
+  expect(fila[0]?.conteudo.itens).toEqual([{ quantidade: 2, descricao: 'Água', observacao: 'gelada' }]);
+  expect(fila[1]?.conteudo.itens).toHaveLength(2);
+});

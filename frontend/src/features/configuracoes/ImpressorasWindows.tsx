@@ -18,7 +18,7 @@ const testeCaixa = '<h1>Dois Corações</h1><hr><div class="centro">TESTE DO CAI
 
 function opcoes(mapa: MapaImpressao): OpcoesWindows {
   const { fila, corte, vias } = mapa.destinos.caixa;
-  return { fila, corte, vias, cozinha: mapa.destinos[mapa.comandas]?.fila ?? fila, mapa };
+  return { fila, corte, vias, cozinha: fila, mapa: { ...mapa, comandas: 'caixa' } };
 }
 
 export function ImpressorasWindows() {
@@ -82,7 +82,7 @@ export function ImpressorasWindows() {
       <p className="m-0 text-13 text-support">Escolha para ver as instruções. Os ajustes ficam salvos apenas neste aplicativo ou navegador.</p>
     </div>
     <div role="group" aria-label="Aparelho de impressão" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-      {([['windows', 'Caixa Windows', 'Celark e setores'], ['elgin', 'PDV Elgin', 'M10 Pro integrada'], ['tomate', 'Celular Android', 'Tomate Bluetooth']] as const).map(([id, nome, modelo]) =>
+      {([['windows', 'Caixa Windows', 'Celark e Tomate'], ['elgin', 'PDV Elgin', 'M10 Pro integrada'], ['tomate', 'Celular Android', 'Tomate Bluetooth']] as const).map(([id, nome, modelo]) =>
         <button type="button" key={id} aria-pressed={aba === id} onClick={() => abrir(id)}
           className={'min-w-0 cursor-pointer rounded-12 border p-3 text-left text-14 '+(aba === id ? 'border-ink bg-ink text-white' : 'border-line bg-surface text-ink')}>
           <strong className="block">{nome}</strong><span className="text-13">{modelo}</span>
@@ -90,7 +90,7 @@ export function ImpressorasWindows() {
     </div>
     {aba !== 'windows' ? <PainelAndroid modelo={aba} android={android} /> : <>
     <strong>Impressão direta no Windows {ativo && '· Ativada'}</strong>
-    {ativo && <span>Caixa: {p.windows?.fila} · Comandas: {p.windows?.cozinha}</span>}
+    {ativo && <span>Caixa: {p.windows?.fila} · Comandas automáticas no caixa</span>}
     <p className="m-0 text-14 text-body">Para atualizar, encerre o agente anterior pelo ícone perto do relógio. Execute o instalador e clique em Conectar. Para Bluetooth, pareie a Tomate e instale a fila de impressão na porta COM Bluetooth do Windows. Use apenas térmicas ESC/POS.</p>
     <div className="flex flex-wrap items-center gap-3">
       <a href="/DoisCoracoes-Impressao.exe?v=2" download className="tap font-semibold underline">Baixar instalador para Windows</a>
@@ -119,10 +119,7 @@ export function ImpressorasWindows() {
           </>}
         </section>;
       })}
-      <label>Comandas automáticas<select className={campo} value={mapa.comandas} onChange={e => definir({ ...mapa, comandas: e.target.value as Setor })}>
-        {configurados.map(id => <option key={id} value={id}>{setores[id]}</option>)}
-      </select></label>
-      <span className="text-13 text-support">A comanda completa vai para um setor. Contas e cupons automáticos vão para o caixa.</span>
+      <span className="text-13 text-support">O caixa recebe a fila automática. Para usar a Tomate neste computador, selecione a fila Bluetooth em Portátil e teste antes de salvar.</span>
       <label>Impressões manuais<select className={campo} value={mapa.manual} onChange={e => definir({ ...mapa, manual: e.target.value as MapaImpressao['manual'] })}>
         <option value="escolher">Perguntar onde imprimir</option>
         <option value="automatico">Seguir o destino do documento</option>

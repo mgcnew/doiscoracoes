@@ -1,6 +1,63 @@
 import { test, expect, entrarComo, escolher, opcoesDe } from './fixtures';
 
 test.describe('gestão', () => {
+  test('produtos: dias de venda combinam quarta e sábado com o almoço', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/produtos');
+    await page.getByRole('tab', { name: /Refeições/ }).click();
+    const editar = page.getByRole('button', { name: 'Editar Prato do dia' }).filter({ visible: true }).first();
+    await editar.click();
+    const modal = page.getByRole('dialog');
+    const dias = modal.getByRole('group', { name: 'Dias de venda' });
+    await expect(dias.getByRole('button', { name: 'Todos os dias' })).toHaveAttribute('aria-pressed', 'true');
+    for (const name of ['Quarta', 'Sábado']) await dias.getByRole('button', { name }).click();
+    await modal.getByRole('button', { name: 'Salvar alterações' }).click();
+    await expect(page.getByRole('row', { name: /Prato do dia/ })).toContainText('Só almoço · Quarta e sábado');
+    await editar.click();
+    await expect(dias.getByRole('button', { pressed: true })).toHaveCount(2);
+    await dias.getByRole('button', { name: 'Todos os dias' }).click();
+    await modal.getByRole('button', { name: 'Salvar alterações' }).click();
+    await expect(page.getByRole('row', { name: /Prato do dia/ })).not.toContainText('Quarta e sábado');
+  });
+  test('produtos: Fanta reúne os sabores, edita apenas Uva e prepara o cadastro de Guaraná', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/produtos');
+    await page.getByRole('tab', { name: /Bebidas/ }).click();
+    const modal = page.getByRole('dialog');
+    for (const sabor of ['Laranja', 'Uva']) {
+      await page.getByRole('button', { name: 'Novo produto' }).click();
+      await modal.getByLabel('Nome', { exact: true }).fill('Fanta ' + sabor);
+      await modal.getByLabel('Preço lata 350 ml').fill('6,00');
+      await modal.getByLabel('Preço garrafa 600 ml').fill('8,00');
+      await modal.getByLabel('Preço garrafa 2 l').fill('17,00');
+      await modal.getByRole('button', { name: 'Cadastrar produto' }).click();
+      await expect(modal).toBeHidden();
+    }
+    await page.getByLabel('Buscar produto').fill('Fanta Uva');
+    await expect(page.getByRole('row', { name: /Fanta/ })).toHaveCount(1);
+    await page.getByRole('button', { name: 'Editar Fanta', exact: true }).click();
+    await expect(modal).toContainText('2 sabores · 6 variações cadastradas');
+    await modal.getByRole('button', { name: 'Editar Fanta Uva' }).click();
+    await modal.getByLabel('Preço garrafa 2 l').fill('18,00');
+    await modal.getByRole('button', { name: 'Salvar alterações' }).click();
+    await expect(modal.getByRole('region', { name: 'Uva' })).toContainText('18,00');
+    await expect(modal.getByRole('region', { name: 'Laranja' })).toContainText('17,00');
+    await modal.getByRole('button', { name: 'Cadastrar Guaraná' }).click();
+    await expect(modal.getByLabel('Nome', { exact: true })).toHaveValue('Fanta Guaraná');
+    await expect(modal.getByRole('switch', { name: 'Vende Garrafa 2 L' })).toHaveAttribute('aria-checked', 'false');
+  });
+
+  test('produtos: controla um tamanho no modal sem desligar os demais', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/produtos');
+    const linha = page.getByRole('row', { name: /Calabresa/ }).first();
+    await expect(linha.getByRole('switch')).toHaveCount(0);
+    await linha.getByRole('button', { name: /Disponibilidade de/ }).click();
+    const painel = page.getByRole('dialog');
+    await painel.getByRole('switch', { name: /Média/ }).click();
+    await expect(painel.getByRole('switch', { name: /Média/ })).toHaveAttribute('aria-checked', 'false');
+    await expect(painel.getByRole('switch', { name: /Grande/ })).toHaveAttribute('aria-checked', 'true');
+    await painel.getByRole('button', { name: 'Concluir' }).click();
+    await expect(linha).toContainText('1 de 2 disponíveis');
+  });
+
   test('produtos: desligar, desfazer e salvar preço', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/produtos');
     await page.getByRole('tab', { name: /Bebidas/ }).click();

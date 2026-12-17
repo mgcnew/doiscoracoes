@@ -1,23 +1,24 @@
-import { comFotos } from './fotos';
+import { mockProdutos } from './produtos';
 import type { CatalogoService } from '../contracts/catalogo';
 import { catalogoPlano } from '@/domain/catalogo';
 import { precoDoComplemento } from '@/domain/produtos';
-import { CATALOGO } from '@/mocks/produtos';
 
 /** SIMULADO: o mesmo catálogo de `mocks/produtos`, sem promoções no cálculo. */
 export const mockCatalogo: CatalogoService = {
   async getCatalogo() {
-    return catalogoPlano(comFotos(CATALOGO));
+    return catalogoPlano(await mockProdutos.catalogo());
   },
   async completo() {
-    return structuredClone(CATALOGO);
+    return mockProdutos.catalogo();
   },
   async preco(_canal, item) {
-    const produtos = CATALOGO.categorias.flatMap((c) => c.produtos);
+    const catalogo = await mockProdutos.catalogo();
+    const produtos = catalogo.categorias.flatMap((c) => c.produtos);
     const sabores = item.sabores.map((id) => produtos.find((p) => p.id === id));
+    if (sabores.some(p => p?.foraDoDia)) throw new Error('Este produto não é vendido hoje.');
     const precos = sabores.map((p) => p?.variacoes.find((v) => (v.tamanho?.id ?? null) === item.tamanhoId)?.preco ?? 0);
-    const extras = item.complementos.map((id) => CATALOGO.complementos?.find((c) => c.id === id));
-    const tamanho = CATALOGO.tamanhos.find((t) => t.id === item.tamanhoId)?.nome;
+    const extras = item.complementos.map((id) => catalogo.complementos?.find((c) => c.id === id));
+    const tamanho = catalogo.tamanhos.find((t) => t.id === item.tamanhoId)?.nome;
     const nomes = sabores.length === 2 ? `meio ${sabores[0]?.nome} e meio ${sabores[1]?.nome}` : (sabores[0]?.nome ?? '');
     return {
       unitario: Math.max(...precos) + extras.reduce((t, c) => t + ((c && precoDoComplemento(c, item.tamanhoId)) ?? 0), 0),

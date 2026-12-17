@@ -18,24 +18,46 @@ export type TipoComanda = 'novo' | 'acrescimo' | 'cancelamento' | 'mudanca_mesa'
 
 const TITULO: Record<TipoComanda, string> = { novo: 'PEDIDO', acrescimo: 'ACRÉSCIMO', cancelamento: 'CANCELAMENTO', mudanca_mesa: 'MUDOU DE MESA', alteracao: 'ALTERAÇÃO', pre_conta: 'PRÉ-CONTA' };
 
+const multiline = (s: string) => escapar(s).replace(/\r\n?|\n/g, '<br>');
+
+function detalhesItem(descricao: string, cozinha: boolean) {
+  const [nome = '', ...extras] = descricao.split(/\s+\+\s+|,\s+(?=(?:sem )?borda\b)/i);
+  const detalhes = extras.map((extra) => {
+    const borda = /^borda\b\s*(?:de\s+|:\s*)?/i;
+    const texto = borda.test(extra) ? 'BORDA: ' + extra.replace(borda, '') : /^sem borda\b/i.test(extra) ? extra : '+ ' + extra;
+    return `<div class="${cozinha ? 'complemento forte' : 'recuo'}">${multiline(texto)}</div>`;
+  }).join('');
+  return { nome: multiline(nome), detalhes };
+}
+
 export function comandaHtml(tipo: TipoComanda, c: Comanda): string {
   // MES-002: a pré-conta vai para a mesa, com valores; não é comanda da cozinha.
   if (tipo === 'pre_conta') {
     const valor = (v: number) => (v / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     return [
-      `<h1>PRÉ-CONTA</h1>`,
+      '<section class="pre-conta"><h1>PRÉ-CONTA</h1>',
+      '<div class="centro">Para conferência da mesa</div><hr>',
       `<div class="linha"><span class="grande">${escapar(c.onde)}</span><span>${escapar(c.hora)}</span></div>`,
       '<hr>',
-      ...c.itens.map((i) => `<div class="linha"><span>${i.quantidade}x ${escapar(i.descricao)}</span><span>${i.total !== undefined ? valor(i.total) : ''}</span></div>`),
-      '<hr>',
+      '<div class="linha forte"><span>Qtd. e produto</span><span>Subtotal</span></div>',
+      ...c.itens.map((i) => {
+        const { nome, detalhes } = detalhesItem(i.descricao, false);
+        return `<div class="item"><div class="linha"><span>${i.quantidade}x ${nome}</span><span>${i.total !== undefined ? valor(i.total) : ''}</span></div>${detalhes}</div>`;
+      }),
+      '<hr class="dupla">',
       ...(c.totais ?? []).map((t) => `<div class="linha${t.rotulo === 'Total' || t.rotulo === 'Falta' ? ' grande' : ''}"><span>${escapar(t.rotulo)}</span><span>${valor(t.valor)}</span></div>`),
       '<hr>',
-      '<div class="centro">NÃO É DOCUMENTO FISCAL</div>',
+      '<div class="centro forte">NÃO COMPROVA PAGAMENTO</div>',
+      '<div class="centro">NÃO É DOCUMENTO FISCAL</div></section>',
     ].join('');
   }
   // INT-004 (b): a observação sai numa faixa preta, para a cozinha não passar batido.
   const itens = c.itens
-    .map((i) => `<div class="item"><div class="grande">${i.quantidade}x ${escapar(i.descricao)}</div>${i.observacao ? `<div class="destaque">Obs.: ${escapar(i.observacao)}</div>` : ''}</div>`)
+    .map((i) => {
+      const { nome, detalhes } = detalhesItem(i.descricao, true);
+      const obs = i.observacao?.trim();
+      return `<div class="item"><div class="grande">${i.quantidade}x ${nome}</div>${detalhes}${obs ? `<div class="destaque">Obs.: ${multiline(obs)}</div>` : ''}</div>`;
+    })
     .join('<hr>');
   return [
     '<section class="cozinha">',
@@ -46,7 +68,7 @@ export function comandaHtml(tipo: TipoComanda, c: Comanda): string {
     c.aviso ? `<div class="aviso">${escapar(c.aviso)}</div>` : '',
     '<hr>',
     itens,
-    c.observacao ? `<hr><div class="destaque">Obs. do pedido: ${escapar(c.observacao)}</div>` : '',
+    c.observacao ? `<hr><div class="destaque">Obs. do pedido: ${multiline(c.observacao)}</div>` : '',
     '</section>',
   ].join('');
 }

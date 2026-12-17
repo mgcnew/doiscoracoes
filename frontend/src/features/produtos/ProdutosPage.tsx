@@ -1,10 +1,13 @@
+import { saboresPorMarca, marcaESabor } from '@/domain/marcas';
+import { agruparProdutos, corresponde, type LinhaProduto } from './agruparProdutos';
+import { opcao } from '@/domain/produtos';
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router';
 import { Button, ButtonLink, Card, ErrorState, EscolherFoto, dicaDaFoto, FiltroResponsivo, Icon, LoadingRows, Modal, MoneyField, SearchField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import { ehCategoriaDePizza, nomeComNumero, porTamanho, TURNO_LABEL, type Catalogo, type PrecoDe, type Produto, type TipoProduto, type Turno } from '@/domain/produtos';
+import { DIAS_SEMANA, diasDaSemana, ehCategoriaDePizza, nomeComNumero, porTamanho, TURNO_LABEL, type Catalogo, type PrecoDe, type Produto, type TipoProduto, type Turno } from '@/domain/produtos';
 import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { combina } from '@/lib/busca';
@@ -17,6 +20,15 @@ type Modo = 'tamanhos' | 'item' | 'peso';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Não foi possível salvar. Tente de novo.');
 const TURNOS: Turno[] = ['almoco', 'noite'];
+const TODOS_DIAS = DIAS_SEMANA.map((_, i) => i);
+
+function horarioProduto(p: LinhaProduto) {
+  const dias = p.diasVenda ?? TODOS_DIAS;
+  if (p.membros?.some(({ produto }) => produto.turnos.join() !== p.turnos.join() ||
+    (produto.diasVenda ?? TODOS_DIAS).join() !== dias.join())) return 'Por sabor';
+  const turno = p.turnos.length === TURNOS.length ? 'Almoço e noite' : `Só ${TURNO_LABEL[p.turnos[0] ?? 'almoco'].toLowerCase()}`;
+  return dias.length === 7 ? turno : `${turno} · ${diasDaSemana(dias)}`;
+}
 
 /** FOT-001: miniatura do produto; sem foto, um quadro neutro com o ícone, para ver o que ainda falta. */
 function Miniatura({ foto, tamanho = 44 }: { foto?: string | null; tamanho?: number }) {
@@ -73,7 +85,16 @@ function ProdutosAba({ onComplementos, onTamanhos }: { onComplementos: () => voi
   );
 }
 
-type Selecao = { tipo: 'editar'; id: string } | { tipo: 'novo' };
+function resumoPreco(p: Produto) {
+  const valores = p.variacoes.map((v) => v.preco);
+  if (!valores.length) return 'Sem preço';
+  const min = Math.min(...valores);
+  const max = Math.max(...valores);
+  if (min !== max) return [min, max].map((valor) => brlCentavos(valor)).join(' – ');
+  return brlCentavos(min) + (p.tipo === 'peso' ? ' o quilo' : '');
+}
+
+type Selecao = { tipo: 'editar'; id: string } | { tipo: 'novo'; nome?: string; categoriaId?: string };
 
 function Produtos({ inicial, onComplementos, onTamanhos }: { inicial: Catalogo; onComplementos: () => void; onTamanhos: () => void }) {
   const toast = useToast();
@@ -85,29 +106,162 @@ function Produtos({ inicial, onComplementos, onTamanhos }: { inicial: Catalogo; 
   // Busca em todas as categorias: pelo número ("19"), pelo nome ou pelo ingrediente, sem acento.
   const [busca, setBusca] = useState('');
   const buscando = busca.trim().length > 0;
-  const categoria = catalogo.categorias.find((c) => c.id === cat);
-  const rows = buscando
-    ? catalogo.categorias.flatMap((c) => c.produtos).filter((p) => combina(`${nomeComNumero(p)} ${p.descricao ?? ''}`, busca))
-    : (categoria?.produtos ?? []);
+  const categorias = catalogo.categorias.map((c) => ({ ...c, produtos: agruparProdutos(c) }));
+  const todas = categorias.flatMap((c) => c.produtos);
+  const categoria = categorias.find((c) => c.id === cat);
+  const rows = buscando ? todas.filter((p) => corresponde(p, busca)) : categoria?.produtos ?? [];
+  const [marcaId, setMarcaId] = useState<string>();
+  const marca = todas.find((p) => p.id === marcaId);
+  const abrirMarca = (p: LinhaProduto) => {
+    setErro('');
+    setMarcaId(p.id);
+  };
+  const editar = (p: LinhaProduto) => p.membros ? abrirMarca(p) : setSel({ tipo: 'editar', id: p.id });
   const editando = sel?.tipo === 'editar' ? catalogo.categorias.flatMap((c) => c.produtos).find((p) => p.id === sel.id) : undefined;
 
   const recarregar = async () => setCatalogo(await services.produtos.catalogo());
 
-  const toggle = async (p: Produto) => {
+  const [produtoAberto, setProdutoAberto] = useState<string>();
+  const [filtro, setFiltro] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
+  const aberto = catalogo.categorias.flatMap((c) => c.produtos).find((p) => p.id === produtoAberto);
+  const grupos = new Map<string, Produto['variacoes']>();
+  for (const v of aberto?.variacoes ?? []) {
+    if (!combina(opcao(v), filtro)) continue;
+    const sabor = v.sabor ?? '';
+    const grupo = grupos.get(sabor) ?? [];
+    grupo.push(v);
+    grupos.set(sabor, grupo);
+  }
+
+  const geral = (p: Produto) => (
+    <Switch checked={p.disponivel} disabled={salvando} onChange={() => void toggle(p)} label={`Disponível no cardápio: ${p.nome}`} />
+  );
+
+  const controle = (p: LinhaProduto) => {
+    const total = p.variacoes.length;
+    if (!p.membros && (p.variacoes.some((v) => v.disponivel === undefined) || total <= 1) && !p.variacoes.some((v) => v.disponivel === false)) {
+      return (
+        <span className="flex flex-col items-center gap-1 md:flex-row md:gap-2">
+          {geral(p)}
+          <span className={cx('text-12 font-semibold md:text-14', p.disponivel ? 'text-ok-ink' : 'text-bad-ink')}>{p.disponivel ? 'Disponível' : 'Indisponível'}</span>
+        </span>
+      );
+    }
+    const ativas = p.disponivel ? p.variacoes.filter((v) => v.disponivel !== false).length : 0;
+    const resumo = !p.disponivel ? 'Indisponível' : `${ativas} de ${total} disponíveis`;
+    return (
+      <button type="button" aria-haspopup="dialog" aria-label={`Disponibilidade de ${p.nome}, ${resumo}`}
+        className="inline-flex min-h-11 items-center gap-1 rounded-12 border border-line bg-surface px-2 text-13 font-semibold hover:bg-hover md:px-3"
+        onClick={() => { if (p.membros) return abrirMarca(p); setProdutoAberto(p.id); setFiltro(''); setErro(''); }}>
+        <span className={cx(!ativas ? 'text-bad-ink' : ativas === total ? 'text-ok-ink' : 'text-warn-ink')}>{resumo}</span>
+        <Icon name="chevronDireita" size={16} />
+      </button>
+    );
+  };
+
+  const toggle = async (p: Produto, v?: Produto['variacoes'][number]) => {
+    if (salvando) return;
+    setSalvando(true);
+    setErro('');
+    const atual = v ? v.disponivel !== false : p.disponivel;
+    const mudar = (valor: boolean) => v ? services.produtos.definirDisponivel(p.id, valor, v.id) : services.produtos.definirDisponivel(p.id, valor);
     try {
-      await services.produtos.definirDisponivel(p.id, !p.disponivel);
+      await mudar(!atual);
       await recarregar();
+      if (aberto || marca) return;
       toast.show({
-        message: `${p.nome}${p.disponivel ? ' agora aparece como indisponível.' : ' voltou ao cardápio.'}`,
-        undo: () => void services.produtos.definirDisponivel(p.id, p.disponivel).then(recarregar),
+        message: `${p.nome}${v ? " " + opcao(v) : ""}${atual ? ' agora aparece como indisponível.' : ' voltou ao cardápio.'}`,
+        undo: () => void mudar(atual).then(recarregar),
       });
     } catch (e) {
-      toast.show({ message: msg(e) });
+      if (aberto || marca) setErro(msg(e));
+      else toast.show({ message: msg(e) });
+    } finally {
+      setSalvando(false);
     }
   };
 
   return (
     <>
+      {marca?.membros && !sel && (
+        <Modal open title={marca.nome} width={520}
+          subtitle={`${marca.membros.length} ${marca.membros.length === 1 ? 'sabor' : 'sabores'} · ${marca.variacoes.length} ${marca.variacoes.length === 1 ? 'variação cadastrada' : 'variações cadastradas'}`}
+          onClose={() => setMarcaId(undefined)}
+          footer={<Button block onClick={() => setMarcaId(undefined)}>Concluir</Button>}>
+          <div className="flex flex-col gap-3">
+            <p className="m-0 text-14 text-support">O interruptor controla o sabor inteiro e salva na hora. Para corrigir preços ou incluir tamanhos, use Editar.</p>
+            {erro && <p role="alert" className="text-14 text-bad-ink">{erro}</p>}
+            {marca.membros.map(({ produto, sabor }) => (
+              <section key={produto.id} aria-label={sabor} className="rounded-12 border border-line-2 p-3">
+                <div className="flex items-center gap-2">
+                  <strong className="flex-1">{sabor}</strong>
+                  <Button size="sm" variant="quiet" disabled={salvando} aria-label={`Editar ${produto.nome}`} onClick={() => setSel({ tipo: 'editar', id: produto.id })}>Editar</Button>
+                  {geral(produto)}
+                </div>
+                {produto.variacoes.map((v) => (
+                  <div key={v.id} className="flex items-center justify-between gap-2 border-t border-line-3 py-2 text-14">
+                    <span>{opcao(v)}{v.disponivel === false && ' · Indisponível'}</span>
+                    <span className="ml-auto tabular-nums">
+                      {v.promocao && <span className="mr-2 text-meta line-through">{brlCentavos(v.base)}</span>}
+                      {brlCentavos(v.preco)}
+                    </span>
+                    {v.disponivel !== undefined && <Switch checked={produto.disponivel && v.disponivel} disabled={salvando || !produto.disponivel}
+                      label={`Disponível: ${produto.nome} ${opcao(v)}`} onChange={() => void toggle(produto, v)} />}
+                  </div>
+                ))}
+              </section>
+            ))}
+            {saboresPorMarca[marca.nome]?.filter((sabor) => !marca.membros?.some((m) => m.sabor === sabor)).map((sabor) => (
+              <div key={sabor} className="flex flex-wrap items-center justify-between gap-2 rounded-12 border border-dashed border-line p-3">
+                <span className="text-14 text-support">{sabor} · Sem cadastro</span>
+                <Button size="sm" icon="novo" onClick={() => setSel({ tipo: 'novo', nome: marca.nome + ' ' + sabor, categoriaId: marca.categoriaId })}>Cadastrar {sabor}</Button>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {aberto && (
+        <Modal open title={nomeComNumero(aberto)} subtitle="Disponibilidade no cardápio"
+          onClose={() => setProdutoAberto(undefined)}
+          footer={<Button block variant="primary" disabled={salvando} onClick={() => setProdutoAberto(undefined)}>Concluir</Button>}>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3 rounded-12 bg-chip p-3">
+              <div>
+                <strong>Produto inteiro</strong>
+                <p className="m-0 text-13 text-support">{aberto.disponivel ? 'Cada alteração é salva na hora.' : 'Ao reativar, as opções anteriores serão mantidas.'}</p>
+              </div>
+              {geral(aberto)}
+            </div>
+            {aberto.variacoes.length > 6 && (
+              <SearchField label="Buscar variação" placeholder="Buscar sabor ou tamanho" value={filtro} onChange={(e) => setFiltro(e.target.value)} />
+            )}
+            {erro && <p role="alert" className="m-0 text-14 text-bad-ink">{erro}</p>}
+            {!grupos.size && <p className="text-14 text-meta">Nenhuma variação encontrada.</p>}
+            {[...grupos].map(([sabor, linhas]) => (
+              <section key={sabor}>
+                {sabor && linhas.some((v) => v.tamanho) && <h3 className="m-0 text-14 font-bold text-wine">{sabor}</h3>}
+                {linhas.map((v) => (
+                  <div key={v.id} className="flex min-h-14 items-center gap-3 border-b border-line-3 py-2 last:border-b-0">
+                    <span className="min-w-0 flex-1 font-semibold">{v.tamanho?.nome ?? sabor}</span>
+                    <span className="text-14 tabular-nums">
+                      {v.promocao && <span className="mr-2 text-13 text-meta line-through">{brlCentavos(v.base)}</span>}
+                      {brlCentavos(v.preco)}
+                    </span>
+                    <Switch checked={aberto.disponivel && v.disponivel !== false}
+                      disabled={salvando || !aberto.disponivel || v.disponivel === undefined}
+                      label={`Disponível: ${aberto.nome} ${opcao(v)}`} onChange={() => void toggle(aberto, v)} />
+                  </div>
+                ))}
+              </section>
+            ))}
+            {aberto.variacoes.some((v) => v.disponivel === undefined) && (
+              <p className="m-0 text-13 text-warn-ink">Este servidor só permite alterar o produto inteiro.</p>
+            )}
+          </div>
+        </Modal>
+      )}
       <PageHeader
         title="Produtos e cardápio"
         description="Disponível desligado: o produto some do cardápio e da mesa, e ninguém vende, com ou sem estoque. Pizzas têm preço por tamanho; o preço com promoção aparece ao lado."
@@ -116,7 +270,7 @@ function Produtos({ inicial, onComplementos, onTamanhos }: { inicial: Catalogo; 
       <div className="flex flex-wrap items-center gap-3">
         <SearchField
           label="Buscar produto"
-          placeholder="Buscar pelo número, nome ou ingrediente"
+          placeholder="Buscar produto, sabor, tamanho ou ingrediente"
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           wrapperClassName="min-w-[240px] flex-1 md:max-w-[520px]"
@@ -135,9 +289,9 @@ function Produtos({ inicial, onComplementos, onTamanhos }: { inicial: Catalogo; 
           {rows.length === 0 ? 'Nenhum produto encontrado' : `${rows.length} ${rows.length === 1 ? 'produto encontrado' : 'produtos encontrados'}`} para “{busca.trim()}”, em todas as categorias.
         </p>
       ) : (
-      <FiltroResponsivo label="Categoria" value={cat} onChange={setCat} options={catalogo.categorias.map((c) => ({ value: c.id, label: c.nome, count: c.produtos.length }))}>
+      <FiltroResponsivo label="Categoria" value={cat} onChange={setCat} options={categorias.map((c) => ({ value: c.id, label: c.nome, count: c.produtos.length }))}>
       <div role="tablist" aria-label="Categorias" className="flex flex-wrap gap-2">
-        {catalogo.categorias.map((c) => {
+        {categorias.map((c) => {
           const on = c.id === cat;
           return (
             <button
@@ -171,23 +325,21 @@ function Produtos({ inicial, onComplementos, onTamanhos }: { inicial: Catalogo; 
           {/* Celular: um cartão por produto, com o liga e desliga à mão. */}
           <ul className="m-0 list-none p-0 md:hidden">
             {rows.map((p) => (
-              <li key={p.id} className={cx('flex items-center gap-3 border-b border-line-3 py-3 last:border-b-0', !p.disponivel && 'text-meta')}>
+              <li key={p.id} className={cx('flex flex-wrap items-center gap-3 border-b border-line-3 py-3 last:border-b-0', !p.disponivel && 'text-meta')}>
                 <Miniatura foto={p.foto} tamanho={52} />
-                <button type="button" onClick={() => setSel({ tipo: 'editar', id: p.id })} className="flex min-w-0 flex-1 flex-col items-start gap-0.5 border-0 bg-transparent p-0 text-left text-ink">
+                <button type="button" onClick={() => editar(p)} className="flex min-w-0 flex-1 flex-col items-start gap-0.5 border-0 bg-transparent p-0 text-left text-ink">
                   <span className="font-semibold">{nomeComNumero(p)}</span>
+                  {p.membros && <span className="text-13 text-meta">{p.descricao}</span>}
                   <span className="text-14 text-body tabular-nums">
-                    {p.variacoes.map((v) => `${v.tamanho ? `${v.tamanho.nome} ` : ''}${brlCentavos(v.preco)}${p.tipo === 'peso' ? ' o quilo' : ''}`).join(' · ')}
+                    {resumoPreco(p)}
                   </span>
                   <span className="text-13 text-meta">
-                    {p.turnos.length === TURNOS.length ? 'Almoço e noite' : `Só ${TURNO_LABEL[p.turnos[0] ?? 'almoco'].toLowerCase()}`}
+                    {horarioProduto(p)}
                     {p.controlaEstoque ? ' · baixa no estoque' : ''}
                     {p.variacoes.some((v) => v.promocao) ? ' · em promoção' : ''}
                   </span>
                 </button>
-                <span className="flex flex-none flex-col items-center gap-0.5">
-                  <Switch checked={p.disponivel} onChange={() => void toggle(p)} label={`Disponível no cardápio: ${p.nome}`} />
-                  <span className={cx('text-12 font-semibold', p.disponivel ? 'text-ok-ink' : 'text-bad-ink')}>{p.disponivel ? 'Disponível' : 'Indisponível'}</span>
-                </span>
+                {controle(p)}
               </li>
             ))}
           </ul>
@@ -210,7 +362,7 @@ function Produtos({ inicial, onComplementos, onTamanhos }: { inicial: Catalogo; 
                   <td className="border-b border-line-3 px-3 py-2.5">
                     <button
                       type="button"
-                      onClick={() => setSel({ tipo: 'editar', id: p.id })}
+                      onClick={() => editar(p)}
                       className="flex min-h-11 items-center gap-3 border-0 bg-transparent p-0 text-left text-ink hover:text-wine focus-visible:text-wine"
                     >
                       <Miniatura foto={p.foto} />
@@ -221,9 +373,9 @@ function Produtos({ inicial, onComplementos, onTamanhos }: { inicial: Catalogo; 
                     </button>
                   </td>
                   <td className="border-b border-line-3 px-3 py-2.5 text-right whitespace-nowrap tabular-nums">
-                    {p.variacoes.map((v) => (
+                    {p.membros || p.variacoes.length > 2 ? resumoPreco(p) : p.variacoes.map((v) => (
                       <span key={v.id} className="flex items-baseline justify-end gap-1.5">
-                        {v.tamanho && <span className="text-13 text-meta">{v.tamanho.nome}</span>}
+                        <span className="text-13 text-meta">{opcao(v)}</span>
                         {v.promocao && <span className="text-13 text-meta line-through">{brlCentavos(v.base)}</span>}
                         <span className={cx('font-semibold', v.promocao && 'text-wine')} title={v.promocao ? `Promoção: ${v.promocao.nome}` : undefined}>
                           {brlCentavos(v.preco)}
@@ -232,19 +384,16 @@ function Produtos({ inicial, onComplementos, onTamanhos }: { inicial: Catalogo; 
                       </span>
                     ))}
                   </td>
-                  <td className="border-b border-line-3 px-3 py-2.5 text-body">{p.turnos.length === TURNOS.length ? 'Almoço e noite' : `Só ${TURNO_LABEL[p.turnos[0] ?? 'almoco'].toLowerCase()}`}</td>
-                  <td className="border-b border-line-3 px-3 py-2.5 text-13 text-body">{p.controlaEstoque ? 'Baixa automática' : 'Sem controle'}</td>
+                  <td className="border-b border-line-3 px-3 py-2.5 text-body">{horarioProduto(p)}</td>
+                  <td className="border-b border-line-3 px-3 py-2.5 text-13 text-body">{p.membros?.some((m) => m.produto.controlaEstoque !== p.controlaEstoque) ? 'Por sabor' : p.controlaEstoque ? 'Baixa automática' : 'Sem controle'}</td>
                   <td className="border-b border-line-3 px-3 py-2.5">
-                    <span className="flex items-center gap-2.5">
-                      <Switch checked={p.disponivel} onChange={() => void toggle(p)} label={`Disponível no cardápio: ${p.nome}`} />
-                      <span className={cx('text-14 font-semibold', p.disponivel ? 'text-ok-ink' : 'text-bad-ink')}>{p.disponivel ? 'Disponível' : 'Indisponível'}</span>
-                    </span>
+                    {controle(p)}
                   </td>
                   <td className="border-b border-line-3 px-1 py-2.5 text-right">
                     <button
                       type="button"
                       aria-label={`Editar ${p.nome}`}
-                      onClick={() => setSel({ tipo: 'editar', id: p.id })}
+                      onClick={() => editar(p)}
                       className="inline-flex size-10 items-center justify-center rounded-10 border-0 bg-transparent text-meta transition-colors group-hover:text-ink hover:bg-surface hover:text-wine"
                     >
                       <Icon name="chevronDireita" size={18} />
@@ -261,7 +410,8 @@ function Produtos({ inicial, onComplementos, onTamanhos }: { inicial: Catalogo; 
         <EditPanel
           key="novo"
           catalogo={catalogo}
-          categoriaInicial={cat}
+          categoriaInicial={sel.categoriaId ?? cat}
+          nomeInicial={sel.nome}
           onComplementos={onComplementos}
           onTamanhos={onTamanhos}
           onClose={() => setSel(null)}
@@ -297,6 +447,7 @@ function EditPanel({
   catalogo,
   produto,
   categoriaInicial,
+  nomeInicial,
   onClose,
   onSalvo,
   onFotoMudou,
@@ -310,6 +461,7 @@ function EditPanel({
   onTamanhos: () => void;
   produto?: Produto;
   categoriaInicial?: string;
+  nomeInicial?: string;
   onClose: () => void;
   onSalvo: (nome: string) => Promise<void>;
   /** A foto salva na hora, sem esperar o "Salvar alterações". */
@@ -333,7 +485,7 @@ function EditPanel({
   const tipo: TipoProduto = modo === 'tamanhos' ? (ehDePizza(categoriaId) ? 'pizza' : 'tamanhos') : modo;
   const [tipoMexido, setTipoMexido] = useState(!!produto);
   const tamanhosDaCategoria = catalogo.tamanhos.filter((t) => categoriaDe(categoriaId)?.tamanhos?.includes(t.id) ?? true);
-  const [nome, setNome] = useState(produto?.nome ?? '');
+  const [nome, setNome] = useState(produto?.nome ?? nomeInicial ?? '');
   const [descricao, setDescricao] = useState(produto?.descricao ?? '');
   // CAR-006: número no cardápio (01 a 65), único entre os produtos ativos.
   const [numero, setNumero] = useState(produto?.numero ? String(produto.numero) : '');
@@ -343,9 +495,10 @@ function EditPanel({
   );
   // Pizza: cada tamanho com "vende" ligado ou não; ligado sem preço é erro.
   const [vende, setVende] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(catalogo.tamanhos.map((t) => [t.id, novo || !produto.variacoes.some((v) => v.tamanho) ? true : produto.variacoes.some((v) => v.tamanho?.id === t.id)])),
+    Object.fromEntries(catalogo.tamanhos.map((t) => [t.id, novo ? !nomeInicial : !produto.variacoes.some((v) => v.tamanho) ? true : produto.variacoes.some((v) => v.tamanho?.id === t.id)])),
   );
   const [turnos, setTurnos] = useState<Turno[]>(produto?.turnos ?? ['almoco', 'noite']);
+  const [diasVenda, setDiasVenda] = useState(produto?.diasVenda ?? TODOS_DIAS);
   const [estoque, setEstoque] = useState(produto?.controlaEstoque ?? false);
   // PED-005: produto novo vai para a cozinha, menos as bebidas; o interruptor muda.
   const ehBebida = (id: string) => /bebida/i.test(catalogo.categorias.find((c) => c.id === id)?.nome ?? '');
@@ -358,6 +511,12 @@ function EditPanel({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const [sabores, setSabores] = useState(() => (produto?.variacoes ?? []).filter((v) => v.sabor).map((v) => ({
+    sabor: v.sabor ?? '', tamanho: v.tamanho?.id ?? '', preco: brlInput(v.base / 100),
+  })));
+  const suporteSabor = catalogo.categorias.some((c) => c.produtos.some((p) => p.variacoes.some((v) => v.disponivel !== undefined)));
+  const permiteSabor = suporteSabor && (!marcaESabor(nome) || !!sabores.length) && !nomeInicial && (tipo === 'item' || tipo === 'tamanhos');
+  const comSabores = permiteSabor && sabores.length > 0;
   const campos = modo === 'tamanhos' ? tamanhosDaCategoria.map((t) => ({ key: t.id, label: `Preço ${t.nome.toLowerCase()}` })) : [{ key: '', label: modo === 'peso' ? 'Preço do quilo' : 'Preço' }];
   // O que o cliente vai poder escolher nesta pizza (bordas e adicionais da categoria).
   const opcoes = (catalogo.complementos ?? []).filter((c) => c.disponivel && c.categorias.includes(categoriaId));
@@ -365,9 +524,21 @@ function EditPanel({
   const adicionais = opcoes.filter((c) => c.tipo === 'adicional').map((c) => c.nome);
 
   const save = async () => {
+    if (nomeInicial && categoriaDe(categoriaId)?.produtos.some((p) => p.nome.trim().toLowerCase() === nome.trim().toLowerCase())) return setError('Esse sabor já está cadastrado. Edite o cadastro existente.');
     if (!nome.trim()) return setError('O produto precisa de um nome.');
     const lista: PrecoDe[] = [];
-    for (const c of campos) {
+    if (comSabores) {
+      for (const linha of sabores) {
+        const sabor = linha.sabor.trim();
+        const tamanhoId = tipo === 'tamanhos' ? linha.tamanho : null;
+        const valor = parseBRL(linha.preco);
+        if (!sabor || sabor.length > 60) return setError('Informe o sabor com até 60 caracteres.');
+        if (tipo === 'tamanhos' && !tamanhosDaCategoria.some((t) => t.id === tamanhoId)) return setError('Escolha um tamanho para ' + sabor + '.');
+        if (!valor || valor <= 0) return setError('Informe o preço de ' + sabor + '.');
+        if (lista.some((x) => x.sabor?.toLowerCase() === sabor.toLowerCase() && x.tamanhoId === tamanhoId)) return setError('Esta combinação de sabor e tamanho já existe.');
+        lista.push({ sabor, tamanhoId, centavos: Math.round(valor * 100) });
+      }
+    } else for (const c of campos) {
       if (modo === 'tamanhos' && !vende[c.key]) continue;
       const texto = (precos[c.key] ?? '').trim();
       if (!texto) {
@@ -380,6 +551,7 @@ function EditPanel({
     }
     if (lista.length === 0) return setError(modo === 'tamanhos' ? (tamanhosDaCategoria.length ? 'Ligue pelo menos um tamanho e informe o preço.' : 'Escolha os tamanhos desta categoria em Categorias e tamanhos.') : 'Informe o preço.');
     if (turnos.length === 0) return setError('Escolha pelo menos um horário de venda.');
+    if (!diasVenda.length) return setError('Escolha pelo menos um dia de venda.');
     const n = numero.trim() ? Number(numero.trim()) : null;
     if (n !== null && (!Number.isInteger(n) || n < 1 || n > 999)) return setError('Número: use de 1 a 999, ou deixe vazio.');
     const qtd = parseBRL(estoqueQtd);
@@ -391,6 +563,7 @@ function EditPanel({
       descricao: descricao.trim() || null,
       numero: n,
       turnos,
+      diasVenda,
       controlaEstoque: estoque,
       vaiCozinha: cozinha,
       estoqueItemId: estoque ? estoqueItem || null : null,
@@ -422,7 +595,7 @@ function EditPanel({
       onClose={onClose}
       variant="drawer"
       width={480}
-      title={novo ? 'Novo produto' : produto.nome}
+      title={novo ? nomeInicial ?? 'Novo produto' : produto.nome}
       subtitle={novo ? 'Aparece no cardápio assim que for cadastrado.' : 'Mudanças valem para os próximos pedidos.'}
       footer={
         <Button variant="primary" size="lg" block loading={busy} onClick={() => void save()}>
@@ -430,6 +603,7 @@ function EditPanel({
         </Button>
       }
     >
+      {nomeInicial && <p className="m-0 rounded-12 bg-chip p-3 text-14">Ligue somente os tamanhos disponíveis para este sabor e informe os preços. Ao salvar, o sabor entra em venda imediatamente.</p>}
       <div className="flex items-center gap-3.5">
         <Miniatura foto={fotoNova?.dataUrl ?? produto?.foto} tamanho={96} />
         <div className="flex flex-col items-start gap-1">
@@ -492,7 +666,7 @@ function EditPanel({
               ? 'Um preço para cada tamanho da categoria (ex.: Individual e Reforçada, Lata e Garrafa 2 L). Sem meio a meio.'
               : tipo === 'peso'
                 ? 'O preço é o do quilo; quem pesa digita o peso.'
-                : 'Um preço só, com − e + direto no cardápio. Para vender em tamanhos, escolha "Com tamanhos".'}
+                : 'Informe um preço único ou adicione sabores com preços próprios.'}
         </span>
         {!novo && porTamanho(tipo) !== porTamanho(produto.tipo) && (
           <span className="text-13 text-warn-ink">
@@ -518,7 +692,40 @@ function EditPanel({
         <TextField label="Nome" value={nome} onChange={(ev) => setNome(ev.target.value)} wrapperClassName="flex-1" />
       </div>
       <TextField label="Descrição" value={descricao} onChange={(ev) => setDescricao(ev.target.value)} placeholder="Opcional, aparece no cardápio" />
-      {modo === 'tamanhos' ? (
+      {permiteSabor && (
+        <section className="flex flex-col gap-2">
+          {sabores.map((linha, i) => {
+            const alterar = (dados: Partial<typeof linha>) => setSabores(sabores.map((x) => x === linha ? { ...x, ...dados } : x));
+            return (
+              <div key={i} className="flex flex-wrap items-end gap-2 rounded-12 border border-line-2 p-3">
+                <TextField label="Sabor" placeholder="Ex. Guaraná" value={linha.sabor} onChange={(e) => alterar({ sabor: e.target.value })} wrapperClassName="min-w-32 flex-1" />
+                {tipo === 'tamanhos' && <label className="flex flex-col gap-1 text-14">Tamanho
+                  <select className="h-11 rounded-10 border border-line bg-surface px-2" value={linha.tamanho} onChange={(e) => alterar({ tamanho: e.target.value })}>
+                    <option value="">Escolha</option>
+                    {tamanhosDaCategoria.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+                  </select>
+                </label>}
+                <MoneyField label="Preço" value={linha.preco} onChange={(e) => alterar({ preco: e.target.value })} wrapperClassName="w-28" />
+                <button type="button" className="min-h-11 text-13 text-wine" onClick={() => setSabores(sabores.filter((x) => x !== linha))}>Remover</button>
+              </div>
+            );
+          })}
+          <button type="button" className="min-h-11 self-start font-semibold text-wine" onClick={() => {
+            if (!sabores.length && tipo === 'tamanhos') {
+              const existentes = tamanhosDaCategoria.filter((t) => vende[t.id] && precos[t.id]);
+              if (existentes.length) {
+                setSabores(existentes.map((t) => ({ sabor: '', tamanho: t.id, preco: precos[t.id] ?? '' })));
+                return;
+              }
+            }
+            const tamanho = tipo === 'tamanhos' ? tamanhosDaCategoria[0]?.id ?? '' : '';
+            setSabores([...sabores, { sabor: '', tamanho, preco: precos[tamanho] ?? '' }]);
+          }}>+ Adicionar sabor</button>
+          {comSabores && tipo === 'tamanhos' && !tamanhosDaCategoria.length && <button type="button" onClick={onTamanhos}>Escolher em Categorias e tamanhos</button>}
+          {comSabores && tipo === 'tamanhos' && <span className="text-13 text-meta">Adicione uma linha para cada combinação de sabor e tamanho.</span>}
+        </section>
+      )}
+      {comSabores ? null : modo === 'tamanhos' ? (
         <div role="group" aria-label="Preço por tamanho" className="flex flex-col gap-1.5">
           <span className="text-14 font-semibold">Preço por tamanho</span>
           {tamanhosDaCategoria.length === 0 && (
@@ -579,7 +786,28 @@ function EditPanel({
             );
           })}
         </div>
-        <span className="text-13 text-support">Fora destes turnos, some do cardápio digital; a equipe ainda vende, com aviso.</span>
+        <span className="text-13 text-support">Fora do turno, a equipe ainda pode vender com aviso.</span>
+      </div>
+      <div role="group" aria-label="Dias de venda" className="flex flex-col gap-2">
+        <span className="text-14 font-semibold">Dias de venda</span>
+        <div className="flex flex-wrap gap-1.5">
+          {['Todos os dias', ...DIAS_SEMANA].map((nome, i) => {
+            const dia = i - 1;
+            const todos = diasVenda.length === 7;
+            const ativo = dia < 0 ? todos : !todos && diasVenda.includes(dia);
+            return (
+              <button key={nome} type="button" aria-pressed={ativo}
+                onClick={() => setDiasVenda(dia < 0 ? TODOS_DIAS : todos ? [dia] : ativo
+                  ? diasVenda.filter(d => d !== dia) : [...diasVenda, dia].sort((a, b) => a - b))}
+                className={cx('min-h-11 rounded-full px-3 text-13 font-semibold', ativo
+                  ? 'border-2 border-wine bg-wine-50 text-wine' : 'border border-line bg-surface text-body')}>
+                {nome}
+              </button>
+            );
+          })}
+        </div>
+        <span aria-live="polite" className="text-14 font-semibold text-ink">{diasVenda.length ? diasDaSemana(diasVenda) : 'Escolha pelo menos um dia.'}</span>
+        <span className="text-13 text-support">Nos outros dias, o produto fica oculto no cardápio e a venda é bloqueada para toda a equipe.</span>
       </div>
       <div className="flex items-center justify-between gap-2.5 border-t border-line-2 py-3">
         <span className="flex flex-col">

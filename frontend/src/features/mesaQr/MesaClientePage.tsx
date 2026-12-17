@@ -97,7 +97,7 @@ function MesaCliente({ codigo, inicial }: { codigo: string; inicial: MesaDoClien
   const qtdDe = (id: string) => cart.reduce((t, x) => t + (x.id === id ? x.q : 0), 0);
   const grupoDe = (id: string) => {
     const p = byId(id);
-    return p ? grupos(produtos.filter((x) => x.cat === p.cat)).find((g) => g.id === (p.grupo ?? p.id)) : undefined;
+    return p ? grupos(produtos.filter((x) => x.cat === p.cat)).find((g) => g.linhas.some((l) => l.id === p.id)) : undefined;
   };
 
   // Conta, chamados e os pedidos deste celular se atualizam sozinhos enquanto a página está aberta.

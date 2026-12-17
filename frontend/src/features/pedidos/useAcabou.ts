@@ -4,7 +4,6 @@ import { useUser } from '@/app/session';
 import { tem } from '@/domain/user';
 import { services } from '@/services';
 
-/** A pizza vem como "produto|tamanho": acabou é o produto inteiro. */
 const produtoDe = (id: string) => id.split('|')[0] ?? id;
 
 /**
@@ -23,22 +22,23 @@ export function useAcabou() {
       else n.delete(id);
       return n;
     });
-  const marcar = async (p: { id: string; nome: string }) => {
+  const marcar = async (p: { id: string; nome: string; variacaoId?: string }) => {
     const id = produtoDe(p.id);
+    const chave = p.variacaoId ? p.id : id;
     try {
-      await services.produtos.definirDisponivel(id, false);
-      mudar(id, true);
+      await services.produtos.definirDisponivel(id, false, p.variacaoId);
+      mudar(chave, true);
       toast.show({
         message: `${p.nome}: acabou. Saiu do cardápio e da mesa.`,
         undo: () =>
           void services.produtos
-            .definirDisponivel(id, true)
-            .then(() => mudar(id, false))
+            .definirDisponivel(id, true, p.variacaoId)
+            .then(() => mudar(chave, false))
             .catch((e: unknown) => toast.show({ message: e instanceof Error ? e.message : 'Não foi possível desfazer.' })),
       });
     } catch (e) {
       toast.show({ message: e instanceof Error ? e.message : 'Não foi possível marcar como acabou.' });
     }
   };
-  return { pode: tem(user, 'pr_disp'), marcar, acabou: (id: string) => acabados.has(produtoDe(id)) };
+  return { pode: tem(user, 'pr_disp'), marcar, acabou: (id: string) => acabados.has(id) || acabados.has(produtoDe(id)) };
 }

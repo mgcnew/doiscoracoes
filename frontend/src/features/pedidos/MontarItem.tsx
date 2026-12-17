@@ -30,7 +30,7 @@ export function MontarItem({
   catalogo: Catalogo;
   canal: Canal;
   /** Sabor e tamanho tocados na lista. */
-  inicial: { produtoId: string; tamanhoId: string } | null;
+  inicial: { produtoId: string; tamanhoId: string; quantidade?: number } | null;
   onClose: () => void;
   onPronto: (i: ItemPronto) => void;
 }) {
@@ -44,12 +44,12 @@ export function MontarItem({
   const [texto2, setTexto2] = useState('');
   const [borda, setBorda] = useState('');
   const [adicionais, setAdicionais] = useState<string[]>([]);
-  const [quantidade, setQuantidade] = useState(1);
+  const [quantidade, setQuantidade] = useState(inicial?.quantidade ?? 1);
   const [obs, setObs] = useState('');
   const [preco, setPreco] = useState<{ unitario: number; descricao: string } | null>(null);
   const [erro, setErro] = useState('');
 
-  const temTamanho = (p: Produto, t: string) => p.disponivel && p.variacoes.some((v) => v.tamanho?.id === t);
+  const temTamanho = (p: Produto, t: string) => !p.foraDoDia && p.disponivel && p.variacoes.some((v) => v.disponivel !== false && v.tamanho?.id === t);
   const opcoesSabor = pizzas.filter((p) => temTamanho(p, tamanhoId));
   const saborDe = (t: string) => opcoesSabor.find((p) => chaveDeBusca(p.nome) === chaveDeBusca(t))?.id ?? '';
   const categoria = pizzas.find((p) => p.id === sabor1)?.categoriaId;
@@ -174,7 +174,7 @@ export function MontarItem({
         )}
         <div className="flex items-end justify-between gap-3">
           <TextField label="Observação para a cozinha" value={obs} placeholder="Ex.: sem cebola" onChange={(e) => setObs(e.target.value)} wrapperClassName="flex-1" />
-          <Stepper label="Quantidade" value={quantidade} min={1} max={20} onChange={setQuantidade} />
+          <Stepper label="Quantidade" value={quantidade} min={1} max={99} onChange={setQuantidade} />
         </div>
         <div className="flex items-baseline justify-between gap-2 border-t border-line-3 pt-3">
           <span className="text-14 text-body">{preco?.descricao ?? 'Calculando…'}</span>

@@ -4,7 +4,7 @@ import { Page, PageHeader } from '@/components/layout/Page';
 import { services } from '@/services';
 import { comandaHtml, cupomHtml, type Cupom, type TipoComanda } from '@/domain/impressao';
 import { imprimirHtml } from '@/lib/imprimir';
-import { preferenciasDoAparelho } from '@/lib/aparelho';
+import { appAndroid, preferenciasDoAparelho, usePreferenciasDoAparelho } from '@/lib/aparelho';
 import { filasWindows } from '@/lib/windows';
 
 const CHAVE = 'dc.impressoraComandas';
@@ -46,7 +46,10 @@ function lerLigada(): boolean {
  * sozinha as comandas da cozinha (pedido novo, acréscimo, cancelamento, mudança de mesa).
  */
 export function ImpressaoPage() {
-  const [ligada, setLigada] = useState(lerLigada);
+  const preferencias = usePreferenciasDoAparelho();
+  const somenteLocal = appAndroid || /Android/i.test(navigator.userAgent) || preferencias.impressao === 'rawbt';
+  const [ativa, setLigada] = useState(lerLigada);
+  const ligada = ativa && !somenteLocal;
   const [log, setLog] = useState<Array<{ id: string; texto: string }>>([]);
   const [erro, setErro] = useState('');
   const ocupado = useRef(false);
@@ -66,8 +69,8 @@ export function ImpressaoPage() {
         for (const c of await services.impressao.pendentes()) {
           const p = preferenciasDoAparelho();
           if (p.impressao === 'windows') {
-            const fila = c.tipo === 'cupom' || c.tipo === 'pre_conta' ? p.windows?.fila : p.windows?.cozinha;
-            if (!fila || !(await filasWindows()).includes(fila)) throw new Error('Verifique a impressora do setor. O pedido continua na fila.');
+            const fila = p.windows?.mapa?.destinos.caixa.fila ?? p.windows?.fila;
+            if (!fila || !(await filasWindows()).includes(fila)) throw new Error('Verifique a impressora do caixa. O pedido continua na fila.');
           }
           // Marca antes de imprimir: se outro computador já marcou, não imprime de novo.
           if (!(await services.impressao.marcarImpressa(c.id))) continue;
@@ -111,14 +114,14 @@ export function ImpressaoPage() {
 
   return (
     <Page className="max-w-[760px]">
-      <PageHeader title="Impressora do caixa" description="Deixe esta tela aberta no computador ligado à Celark. As comandas da cozinha e o cupom do delivery despachado saem sozinhos." />
+      <PageHeader title="Impressora do caixa" description="Deixe esta tela aberta no computador ligado à Celark. O caixa recebe as comandas e os cupons automáticos." />
       <Card className="flex flex-col gap-3 p-5">
         <div className="flex items-center justify-between gap-3">
           <span className="flex flex-col">
             <strong className="font-semibold">Este computador imprime as comandas</strong>
-            <span className="text-13 text-support">Ligue em um computador só. Se ligar em dois, cada comanda sai uma vez, no primeiro que pegar.</span>
+            <span className="text-13 text-support">{somenteLocal ? 'No Android, use Neste aparelho no pedido. A fila automática fica no computador do caixa.' : 'Ative em um único computador e mantenha esta tela aberta.'}</span>
           </span>
-          <Switch checked={ligada} onChange={setLigada} label="Este computador imprime as comandas" />
+          <Switch disabled={somenteLocal} checked={ligada} onChange={setLigada} label="Este computador imprime as comandas" />
         </div>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" icon="imprimir" onClick={teste}>

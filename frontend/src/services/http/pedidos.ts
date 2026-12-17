@@ -202,8 +202,8 @@ const uuid = (numero: number) => {
 function itemApi(ref: string | undefined, q: number, obs?: string, montado?: ItemMontado, pesoGramas?: number) {
   if (montado) return { quantidade: q, ...montado, observacao: obs || null };
   if (!ref) throw new Error('Item sem produto do catálogo');
-  const [produtoId, tamanhoId] = ref.split('|');
-  return { quantidade: q, sabores: [produtoId], tamanhoId: tamanhoId || null, observacao: obs || null, ...(pesoGramas && { pesoGramas }) };
+  const [produtoId, tamanhoId, variacaoId] = ref.split('|');
+  return { quantidade: q, sabores: [produtoId], tamanhoId: tamanhoId || null, ...(variacaoId && { variacaoId }), observacao: obs || null, ...(pesoGramas && { pesoGramas }) };
 }
 
 export const httpPedidos: PedidosService = {
@@ -258,6 +258,7 @@ export const httpPedidos: PedidosService = {
     const canal = input.tipo === 'mesa' ? 'salao' : input.tipo;
     const p = await api<PedidoApi>('POST', '/pedidos', {
       canal,
+      destinoComanda: input.destinoComanda,
       mesa: input.tipo === 'mesa' ? input.mesa : null,
       clienteNome: input.tipo === 'balcao' ? input.chamarPor || null : (input.cliente?.nome ?? null),
       consumoFuncionarioId: input.tipo === 'balcao' ? (input.consumoFuncionarioId ?? null) : null,

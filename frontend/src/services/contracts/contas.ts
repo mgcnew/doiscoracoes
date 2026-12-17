@@ -82,11 +82,13 @@ export interface Conta {
   fechada: boolean;
   /** PED-003: balcão ou retirada pronto, que pode sair como retirado quando quitado. */
   prontoParaRetirar?: boolean;
+  retirado?: boolean;
   /** Há pedido da mesa ainda na cozinha: a conta não fecha. */
   naCozinha: boolean;
 }
 
 export interface NovoPagamento {
+  vendaRapida?: boolean;
   /** FIN-051: a mesma chave num reenvio não cria outro pagamento. */
   chave: string;
   meio: PayMethod;

@@ -35,7 +35,7 @@ it('preserva as letras, o troco e o QR do cupom de retirada no Elgin', () => {
 it('separa escolha manual e fila automática, incluindo reimpressão no caixa', () => {
   expect(setorDoDocumento(mapa, true, false)).toBe('escolher');
   expect(setorDoDocumento({ ...mapa, manual: 'caixa' }, true, false)).toBe('caixa');
-  expect(setorDoDocumento({ ...mapa, manual: 'caixa' }, true, true)).toBe('pizzaria');
+  expect(setorDoDocumento({ ...mapa, manual: 'caixa' }, true, true)).toBe('caixa');
   expect(setorDoDocumento(mapa, false, true)).toBe('caixa');
   expect(mapaValido({ ...mapa, manual: 'cozinha' })).toBe(false);
   expect(mapaValido({ ...mapa, destinos: { caixa: { ...celark, vias: 999 }, pizzaria: tomate } })).toBe(false);

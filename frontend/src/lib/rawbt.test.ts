@@ -50,6 +50,19 @@ const comanda = comandaHtml('novo', {
 });
 
 describe('impressão direta pelo RawBT (INT-006)', () => {
+  it.each([32, 48])('separa borda e observações e preserva os valores em %i colunas', (largura) => {
+    const dados = {
+      numero: 8, onde: 'Mesa 3', cliente: null, hora: '21h', aviso: null, observacao: null,
+      itens: [{ quantidade: 2, descricao: 'Pizza ' + 'a'.repeat(60) + ' + Borda de Catupiry + Bacon', observacao: 'sem sal\nsem cebola', total: 12000 }],
+      totais: [{ rotulo: 'Total', valor: 12000 }, { rotulo: 'Falta', valor: 10000 }],
+    };
+    const cozinha = linhas(htmlParaEscPos(comandaHtml('novo', dados), largura));
+    expect(cozinha.map(l => l.trim())).toEqual(expect.arrayContaining(['BORDA: Catupiry', '+ Bacon', 'OBS.: SEM SAL', 'SEM CEBOLA']));
+    const mesa = linhas(htmlParaEscPos(comandaHtml('pre_conta', dados), largura));
+    expect(mesa.join(' ')).toMatch(/Falta +R\$ 100,00/);
+    for (const linha of [...mesa, ...cozinha]) expect(linha.length).toBeLessThanOrEqual(largura);
+  });
+
   it.each([32, 48])('separa pratos e reserva espaço para a letra dupla em %i colunas', (largura) => {
     const html = comandaHtml('novo', {
       numero: 7, onde: 'Mesa 2', cliente: null, hora: '19h', aviso: null, observacao: null,

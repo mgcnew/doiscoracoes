@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Avatar, ButtonLink, EmptyState, EscolherFoto, Icon, IconButton, Modal, Tooltip } from "@/components/ui";
+import { Avatar, ButtonLink, EmptyState, EscolherFoto, Icon, Modal, Tooltip } from "@/components/ui";
 import { BOTTOM_TABS } from "@/domain/access";
+import { MonitorConexao } from "./MonitorConexao";
 import { homePathOf, moduloDoCaminho, podeVer, tem } from "@/domain/user";
 import { useUser, useSession } from "@/app/session";
 import { services } from "@/services";
@@ -109,7 +110,8 @@ export function AppShell() {
     }))
     .filter((g) => g.items.length > 0);
   const tabs = BOTTOM_TABS[user.profile].filter((t) => {
-    const mod = moduloDoCaminho(t.path);
+    if (t.path === "/pedidos/novo" && !tem(user, "ped_criar")) return false;
+    const mod = t.path === "/mesas" ? "pedidos" : moduloDoCaminho(t.path);
     return (!mod || podeVer(user, mod)) && noAparelho(t.path);
   });
   const verConfiguracoes = podeVer(user, "configuracoes") && !modoPdv;
@@ -148,7 +150,27 @@ export function AppShell() {
     .map((t) => t.path)
     .filter((p) => isActive(pathname, p))
     .sort((a, b) => b.length - a.length)[0];
-  const isRootTab = tabs.some((t) => t.path === pathname);
+  const [operacaoAberta, setOperacaoAberta] = useState(false);
+  const total = avisos.pendentes;
+  const sino = (
+    <button
+      type="button"
+      aria-label={total ? `Abrir avisos (${total})` : "Avisos"}
+      aria-expanded={alertsOpen || operacaoAberta}
+      onClick={() => total ? setOperacaoAberta(!operacaoAberta) : setAlertsOpen(true)}
+      className={cx(
+        "relative flex size-11 shrink-0 items-center justify-center rounded-full border-0",
+        total ? "bg-wine text-white" : "bg-surface text-ink hover:bg-hover",
+      )}
+    >
+      <Icon name="sino" size={22} />
+      {total > 0 && (
+        <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-ink px-1 text-12 font-bold text-white ring-2 ring-surface">
+          {total > 99 ? "99+" : total}
+        </span>
+      )}
+    </button>
+  );
 
   const switchPerson = () => {
     setProfileOpen(false);
@@ -177,9 +199,10 @@ export function AppShell() {
       >
         {/* Telas baixas (até ~960 px de altura): espaços menores para o menu inteiro caber sem rolar. */}
         <div className="flex flex-col gap-3.5 px-3.5 pt-5 pb-3 [@media(max-height:960px)]:gap-2.5 [@media(max-height:960px)]:pt-3.5 [@media(max-height:960px)]:pb-2 [@media(max-height:800px)]:gap-2! [@media(max-height:800px)]:pt-2.5! [@media(max-height:800px)]:pb-1.5!">
-          <Link to="/" aria-label="Início" className="ml-1.5 block">
-            <Logo width={176} />
-          </Link>
+          <div className="flex items-center justify-between gap-2">
+            <Link to="/" aria-label="Início"><Logo width={166} /></Link>
+            {sino}
+          </div>
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
@@ -282,6 +305,7 @@ export function AppShell() {
               <Avatar initials={user.initials} tone={user.avatar} foto={user.foto} size={42} />
             </button>
           </Tooltip>
+          <div className="mt-2">{sino}</div>
         </div>
         <ListaRolavel className="w-full">
           <div className="flex flex-col items-center gap-1.5 pb-1">
@@ -358,19 +382,12 @@ export function AppShell() {
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Topo do celular nas telas principais de cada aba */}
-        {isRootTab && (
-          <header className="flex items-center justify-between gap-3 px-4 pt-3.5 pb-1 md:hidden">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 bg-bg px-4 md:hidden">
             <Link to="/" aria-label="Início">
               <Logo width={136} />
             </Link>
             <div className="flex items-center gap-2">
-              <IconButton
-                icon="sino"
-                label={avisos.pendentes ? `Avisos (${avisos.pendentes})` : "Avisos"}
-                dot={avisos.pendentes > 0}
-                onClick={() => setAlertsOpen(true)}
-              />
+              {sino}
               <button
                 type="button"
                 aria-label={`Perfil de ${user.name}`}
@@ -380,13 +397,14 @@ export function AppShell() {
                 <Avatar initials={user.initials} tone={user.avatar} foto={user.foto} size={44} />
               </button>
             </div>
-          </header>
-        )}
+        </header>
 
         {/* Sem caixa própria (display: contents): só anima a tela que entra, sem mexer no layout. */}
         <div className="dc-tela contents">
           {pathname === "/" || noAparelho(pathname) ? (
-            <Outlet context={{ openAlerts: () => setAlertsOpen(true) }} />
+            <MonitorConexao>
+              <Outlet />
+            </MonitorConexao>
           ) : (
             <Page>
               <EmptyState
@@ -415,28 +433,34 @@ export function AppShell() {
         >
           {tabs.map((t) => {
             const on = t.path === activeTab;
+            const novo = t.path === "/pedidos/novo";
             return (
-              <NavLink
+              <Link
                 key={t.path}
                 to={t.path}
+                onClick={novo && on ? (event) => event.preventDefault() : undefined}
+                aria-label={novo ? "Novo pedido" : undefined}
                 aria-current={on ? "page" : undefined}
                 className={cx(
-                  "flex min-h-[52px] flex-col items-center justify-center gap-0.5 text-center text-12 leading-tight no-underline",
-                  on
+                  "flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 text-center text-12 leading-tight no-underline",
+                  on || novo
                     ? "font-bold text-wine hover:text-wine"
                     : "font-medium text-support hover:text-support",
                 )}
               >
                 <span
                   className={cx(
-                    "flex h-[30px] w-[52px] items-center justify-center rounded-[15px]",
-                    on && "bg-wine-50",
+                    "flex items-center justify-center",
+                    novo
+                      ? "-mt-3.5 size-11 rounded-full bg-wine text-white shadow-md ring-4 ring-surface"
+                      : "h-[30px] w-[52px] rounded-[15px]",
+                    on && (novo ? "outline-2 outline-offset-2 outline-wine" : "bg-wine-50"),
                   )}
                 >
-                  <Icon name={t.icon} size={22} />
+                  <Icon name={t.icon} size={novo ? 28 : 22} />
                 </span>
                 <span>{t.label}</span>
-              </NavLink>
+              </Link>
             );
           })}
           {showMore && (
@@ -584,7 +608,7 @@ export function AppShell() {
         }}
       />
       <Atalhos ajuda={atalhosOpen} setAjuda={setAtalhosOpen} />
-      <AvisosDasMesas />
+      <AvisosDasMesas aberto={operacaoAberta && !alertsOpen} setAberto={setOperacaoAberta} historico={() => { setOperacaoAberta(false); setAlertsOpen(true); }} />
     </div>
   );
 }

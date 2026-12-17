@@ -86,33 +86,18 @@ export interface TabDef {
   path: string;
 }
 
-/** Barra inferior no celular, por perfil (até 5 itens; "Mais" abre o menu completo). */
+const pedidos: TabDef = { label: 'Pedidos', icon: 'pedidos', path: '/pedidos' };
+const novo: TabDef = { label: 'Novo', icon: 'novo', path: '/pedidos/novo' };
+const mesas: TabDef = { label: 'Mesas', icon: 'mesas', path: '/mesas' };
+const operacao = [pedidos, novo, mesas];
+const inicio: TabDef = { label: 'Início', icon: 'home', path: '/inicio' };
+
+/** No celular, "Mais" abre o menu completo ao lado dos atalhos da operação. */
 export const BOTTOM_TABS: Record<ProfileId, TabDef[]> = {
-  proprietario: [
-    { label: 'Início', icon: 'home', path: '/inicio' },
-    { label: 'Pedidos', icon: 'pedidos', path: '/pedidos' },
-    { label: 'Caixa', icon: 'caixa', path: '/caixa' },
-    { label: 'Financeiro', icon: 'financeiro', path: '/financeiro' },
-  ],
-  gerente: [
-    { label: 'Início', icon: 'home', path: '/inicio' },
-    { label: 'Pedidos', icon: 'pedidos', path: '/pedidos' },
-    { label: 'Caixa', icon: 'caixa', path: '/caixa' },
-    { label: 'Entregas', icon: 'entregas', path: '/entregas' },
-  ],
-  caixa: [
-    { label: 'Caixa', icon: 'caixa', path: '/caixa' },
-    { label: 'Pedidos', icon: 'pedidos', path: '/pedidos' },
-    { label: 'Novo', icon: 'novo', path: '/pedidos/novo' },
-    { label: 'Entregas', icon: 'entregas', path: '/entregas' },
-  ],
-  // A tela "Garçom" usa Mesas, Pedidos, Novo e Mais; a Arquitetura listava também
-  // "Cardápio". Seguimos a tela (ver AUDITORIA, D-03); Cardápio fica em "Mais".
-  atendente: [
-    { label: 'Mesas', icon: 'mesas', path: '/mesas' },
-    { label: 'Pedidos', icon: 'pedidos', path: '/pedidos' },
-    { label: 'Novo', icon: 'novo', path: '/pedidos/novo' },
-  ],
+  proprietario: [inicio, ...operacao],
+  gerente: [inicio, ...operacao],
+  caixa: [{ label: 'Caixa', icon: 'caixa', path: '/caixa' }, ...operacao],
+  atendente: [mesas, pedidos, novo, { label: 'Produtos', icon: 'produtos', path: '/produtos' }],
   // A tela do entregador tem 2 abas; a Arquitetura previa também "Perfil"
   // (ver AUDITORIA, D-04). O perfil abre pelo avatar no topo.
   entregador: [

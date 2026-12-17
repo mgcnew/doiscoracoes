@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { Button, Card, Checkbox, Chips, DateField, EmptyState, Icon, Kbd, LoadingRows, Modal, MoneyField, PayPicker, Segmented, SelectField, TextField, buttonClasses, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
@@ -10,7 +10,8 @@ import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { useAtalho } from '@/lib/atalhos';
 import { cupomHtml } from '@/domain/impressao';
-import { imprimirHtml } from '@/lib/imprimir';
+import { PerguntaImpressao } from './PerguntaImpressao';
+import { imprimirComandaDoCartao, imprimirHtml } from '@/lib/imprimir';
 import { tem } from '@/domain/user';
 import type { Customer } from '@/domain/clientes';
 import { ClienteForm } from '../cadastros/ClienteForm';
@@ -54,9 +55,11 @@ const parteIgual = (total: number, partes: number) => Math.floor(total / partes)
 export function ReceberPagamentoPage() {
   const { id } = useParams();
   const numero = Number(id);
+  const vendaRapida = useLocation().state?.vendaRapida === numero;
   const toast = useToast();
   const navigate = useNavigate();
 
+  const [oferecerCupom, setOferecerCupom] = useState(false);
   const [conta, setConta] = useState<Conta | null>(null);
   const [erroCarga, setErroCarga] = useState<string | null>(null);
   const [method, setMethod] = useState<PayMethod>('dinheiro');
@@ -144,6 +147,7 @@ export function ReceberPagamentoPage() {
     try {
       const c = await services.contas.receber(conta.ref, p);
       setConta(c);
+      if (vendaRapida && c.retirado) setOferecerCupom(true);
       chave.current = novaChave();
       limparForm();
       setErro('');
@@ -161,6 +165,7 @@ export function ReceberPagamentoPage() {
     if (motivoBloqueio) return;
     void enviar({
       chave: chave.current,
+      ...(vendaRapida && { vendaRapida: true }),
       meio: method,
       destino: dest,
       valor: val,
@@ -197,6 +202,7 @@ export function ReceberPagamentoPage() {
           {ehMesa ? 'Mesas' : 'Pedidos'}
         </Link>
         <h1 className="m-0 font-display text-24 font-semibold md:text-30">Receber pagamento, {conta.titulo}</h1>
+        {vendaRapida && conta.prontoParaRetirar && <span className="text-14 text-support">Venda rápida · Ao quitar, o pedido será concluído. Se sair antes, ele ficará em Pronto.</span>}
       </header>
 
       {conta.fechada ? (
@@ -455,12 +461,14 @@ export function ReceberPagamentoPage() {
               </Button>
             ) : quitada ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-14 bg-ok-bg px-4 py-3 text-ok-ink">
-                <strong className="font-semibold">Pedido pago. {destinoResumo(resumo)}</strong>
+                <strong className="font-semibold">{vendaRapida && conta.retirado ? 'Venda concluída.' : 'Pedido pago.'} {destinoResumo(resumo)}</strong>
                 <span className="flex gap-2">
                   <Button className="h-11 px-4" icon="imprimir" onClick={() => void imprimirCupom(conta)}>
                     Imprimir cupom
                   </Button>
-                  {conta.prontoParaRetirar ? (
+                  {vendaRapida && conta.retirado ? (
+                    <Link to="/pedidos/novo?balcao=1" replace className={buttonClasses('primary', 'md', false, 'h-11 px-4')}>Nova venda</Link>
+                  ) : conta.prontoParaRetirar ? (
                     // PED-003: pago, o pedido pronto já pode sair como retirado.
                     <Button
                       variant="primary"
@@ -485,6 +493,17 @@ export function ReceberPagamentoPage() {
           </Card>
         </div>
       )}
+
+      <Modal open={oferecerCupom} onClose={() => setOferecerCupom(false)} title="Pagamento recebido" width={420} variant="dialog">
+        <PerguntaImpressao
+          documento="o cupom não fiscal"
+          imprimir={() => imprimirCupom(conta, true)}
+          finalizar={(message) => {
+            setOferecerCupom(false);
+            toast.show({ message });
+          }}
+        />
+      </Modal>
 
       <Modal
         open={!!semelhante}
@@ -732,6 +751,7 @@ function FiadoModal({ open, valor, onClose, onConfirm }: { open: boolean; valor:
 }
 
 /** Cupom não fiscal do cliente (C-Q09, INT-004), montado pelo servidor; aqui, quando alguém pede. */
-async function imprimirCupom(conta: Conta) {
-  await imprimirHtml(cupomHtml(await services.contas.cupom(conta.ref), `${window.location.origin}/cardapio`), `Cupom ${conta.titulo}`);
+async function imprimirCupom(conta: Conta, escolher = false) {
+  const imprimir = escolher ? imprimirComandaDoCartao : imprimirHtml;
+  return imprimir(cupomHtml(await services.contas.cupom(conta.ref), `${window.location.origin}/cardapio`), `Cupom ${conta.titulo}`);
 }

@@ -1,6 +1,81 @@
 import type { Page } from '@playwright/test';
 import { test, expect, entrarComo, escolher } from './fixtures';
 
+test('venda rápida com bebidas abre pagamento e conclui ao quitar', async ({ page }) => {
+  await entrarComo(page, 'valdeci', '/pedidos/novo?balcao=1');
+  await page.getByRole('button', { name: 'Bebidas', exact: true }).click();
+  await page.getByRole('button', { name: 'Adicionar Coca-Cola 2 L' }).click();
+  await page.getByRole('button', { name: /Adicionar Guaraná/ }).first().click();
+  await expect(page.getByRole('button', { name: 'Receber depois' })).toBeVisible();
+  await page.getByRole('button', { name: 'Receber agora' }).click();
+  await page.getByRole('button', { name: /Registrar .* em dinheiro/ }).click();
+  await expect(page.getByText('Deseja imprimir o cupom não fiscal?')).toBeVisible();
+  await page.getByRole('button', { name: 'Não imprimir' }).click();
+  await expect(page.getByText(/Venda concluída/)).toBeVisible();
+});
+
+test('cupom do delivery pronto inclui endereço', async ({ page }) => {
+  await entrarComo(page, 'valdeci', '/pedidos');
+  await page.evaluate(() => {
+    window.print = () => {
+      document.body.dataset.via = document.querySelector('.dc-imp')?.textContent ?? '';
+      window.dispatchEvent(new Event('afterprint'));
+    };
+  });
+  await page.getByRole('button', { name: 'Imprimir cupom não fiscal' }).first().click();
+  await expect(page.locator('body')).toHaveAttribute('data-via', /Rua das Palmeiras, 58/);
+});
+
+test('novo pedido: multiplicador por toque, Enter e montagem de pizza', async ({ page }) => {
+  await entrarComo(page, 'valdeci', '/pedidos/novo?balcao=1');
+  const busca = page.getByLabel('Buscar produto');
+  const carrinho = page.getByRole('complementary', { name: 'Comanda' });
+  await busca.fill('10*coca');
+  await page.getByRole('button', { name: 'Adicionar Coca-Cola 2 L' }).click();
+  await expect(carrinho.getByText('10', { exact: true })).toBeVisible();
+  await busca.fill('2 * coca');
+  await busca.press('Enter');
+  await expect(carrinho.getByText('12', { exact: true })).toBeVisible();
+  await busca.fill('3*calabresa');
+  await page.getByRole('button', { name: 'Adicionar Pizza G calabresa' }).click();
+  await page.getByRole('button', { name: /Adicionar 3 pizzas/ }).click();
+  await expect(carrinho.getByText('3', { exact: true })).toBeVisible();
+});
+
+test('novo pedido: busca apenas pelo nome, sem ingredientes', async ({ page }) => {
+  await entrarComo(page, 'valdeci', '/pedidos/novo');
+  const lista = page.getByLabel('Sabores e produtos');
+  await page.getByLabel('Buscar produto').fill('MUSSARELA');
+  await expect(lista).toContainText(/mussarela/i);
+  await expect(lista).not.toContainText(/portuguesa|marguerita|quatro queijos/i);
+  await page.getByLabel('Buscar produto').fill('calabresa');
+  await expect(lista).toContainText(/calabresa/i);
+  await page.getByLabel('Buscar produto').fill('guarana');
+  await expect(lista).toContainText(/guaraná/i);
+});
+
+test('novo pedido: oferece impressão depois de registrar e inclui bebidas', async ({ page }) => {
+  await entrarComo(page, 'valdeci', '/pedidos/novo');
+  await page.evaluate(() => {
+    window.print = () => {
+      document.body.dataset.via = document.querySelector('.dc-imp')?.textContent ?? '';
+      window.dispatchEvent(new Event('afterprint'));
+    };
+  });
+  await page.getByRole('button', { name: 'Balcão', exact: true }).click();
+  await expect(page.getByText('Vai para a fila de preparo').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Receber agora' })).toHaveCount(0);
+  await expect(page.getByLabel('Imprimir comanda')).toHaveCount(0);
+  await page.getByRole('button', { name: /Enviar para preparo/ }).click();
+  await expect(page.getByText('Deseja imprimir a comanda?')).toBeVisible();
+  await expect(page.locator('body')).not.toHaveAttribute('data-via', /.+/);
+  await page.getByRole('button', { name: 'Imprimir', exact: true }).click();
+  await expect(page.getByText(/Impressão solicitada/)).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-via', /Guaraná/i);
+  await page.getByRole('button', { name: 'Outro pedido' }).click();
+  await expect(page.getByLabel('Buscar produto')).toBeVisible();
+});
+
 /**
  * FID-002: no simulado a Luciana já tem álbum, e a primeira visita comemora o adesivo mais
  * novo; o teste confere a comemoração e segue para o cardápio.
@@ -55,7 +130,10 @@ test.describe('pedidos', () => {
     await page.getByRole('group', { name: 'Como o cliente vai pagar' }).getByRole('button', { name: 'Dinheiro' }).click();
     await page.getByLabel('Troco para (opcional)').fill('100,00');
     await page.getByRole('button', { name: /Enviar para preparo/ }).click();
-    await expect(page.getByText('#1053 enviado para a cozinha')).toBeVisible();
+    await expect(page.getByText('#1053 registrado')).toBeVisible();
+    await page.getByRole('button', { name: 'Não imprimir' }).click();
+    await expect(page.getByText('Sem impressão.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ver pedidos' })).toBeVisible();
   });
 
   test('novo pedido: marmita com tamanho entra direto, sem montar pizza (CAT-001)', async ({ page }) => {
@@ -137,7 +215,7 @@ test.describe('pedidos', () => {
     await page.getByRole('button', { name: 'Adicionar Coca-Cola 2 L' }).click();
     await page.getByRole('button', { name: /Voltar para a mesa com 1 item novo/ }).click();
     await page.getByRole('button', { name: 'Enviar 1 item para a cozinha' }).click();
-    await expect(page.getByText('Itens da mesa 7 enviados. A comanda saiu na cozinha.')).toBeVisible();
+    await expect(page.getByText('Itens da mesa 7 enviados.')).toBeVisible();
     await expect(page.getByText('R$ 160,50')).toBeVisible();
   });
 

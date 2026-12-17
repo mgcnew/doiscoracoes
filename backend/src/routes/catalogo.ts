@@ -63,8 +63,8 @@ export function rotasCatalogo(app: FastifyInstance, db: Db): void {
   app.patch('/produtos/:id', auth, async (request) => alterarProduto(db, ator(request), idSchema.parse(request.params).id, request.body as never));
   app.put('/produtos/:id/precos', auth, async (request) => definirPrecos(db, ator(request), idSchema.parse(request.params).id, request.body as never));
   app.post('/produtos/:id/disponibilidade', auth, async (request) => {
-    const { disponivel } = z.object({ disponivel: z.boolean() }).parse(request.body);
-    return definirDisponivel(db, ator(request), idSchema.parse(request.params).id, disponivel);
+    const { disponivel, variacaoId } = z.object({ disponivel: z.boolean(), variacaoId: z.uuid().optional() }).parse(request.body);
+    return definirDisponivel(db, ator(request), idSchema.parse(request.params).id, disponivel, variacaoId);
   });
 
   app.get('/promocoes', auth, async () => ({ promocoes: await listarPromocoes(db) }));

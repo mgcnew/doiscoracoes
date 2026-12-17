@@ -38,13 +38,16 @@ const PRONTO_MS = 15_000;
  * garçons e caixa; o primeiro que toca em "Vou lá" (ou confirma o pedido) assume e o aviso some para
  * os outros. AVI-001: pedido novo do cardápio digital, pedido pronto e mesa pedindo a conta.
  */
-export function AvisosDasMesas() {
+type Controle = { aberto: boolean; setAberto: (valor: boolean) => void; historico: () => void };
+const abrirAutomaticamente = () => !appAndroid && window.matchMedia('(min-width: 768px)').matches;
+
+export function AvisosDasMesas(controle: Controle) {
   const user = useUser();
   const atende = tem(user, 'ped_criar') || tem(user, 'cx_proprio');
-  return atende ? <Painel user={user} podeConfirmar={tem(user, 'ped_criar')} podeRecusar={tem(user, 'ped_cancel')} /> : null;
+  return atende ? <Painel {...controle} user={user} podeConfirmar={tem(user, 'ped_criar')} podeRecusar={tem(user, 'ped_cancel')} /> : null;
 }
 
-function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeConfirmar: boolean; podeRecusar: boolean }) {
+function Painel({ user, podeConfirmar, podeRecusar, aberto, setAberto, historico }: Controle & { user: StaffUser; podeConfirmar: boolean; podeRecusar: boolean }) {
   const toast = useToast();
   const orders = useOrders();
   const [avisos, setAvisos] = useState<Avisos>(VAZIO);
@@ -58,9 +61,11 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
   const etapas = useRef<Map<number, Order['stage']> | null>(null);
   const fixosConhecidos = useRef<Set<string> | null>(null);
   const [som, setSom] = useState(somLigado);
-  // Abre sozinho quando chega aviso novo; o que já existia ao abrir a tela começa recolhido, para não
-  // cobrir os botões da página (o número, o título da aba e o som continuam avisando).
-  const [aberto, setAberto] = useState(false);
+  const temporarios = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const timers = temporarios.current;
+    return () => timers.forEach(clearTimeout);
+  }, []);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [recusando, setRecusando] = useState<Avisos['pedidos'][number] | null>(null);
   const vistos = useRef<Set<string> | null>(null);
@@ -82,7 +87,7 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
       const novos = vistos.current ? ids.filter((id) => !vistos.current?.has(id)) : [];
       vistos.current = new Set(ids);
       if (novos.length) {
-        if (!appAndroid) setAberto(true);
+        if (abrirAutomaticamente()) setAberto(true);
         // O som lido na hora: quem desligou em outra aba também fica em silêncio aqui.
         // AVI-003: o som do tipo mais urgente que chegou (garçom, conta, pedido).
         const chegaram = a.chamados.filter((c) => novos.includes(c.id));
@@ -92,7 +97,7 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
     } catch {
       // Sem conexão: fica o que está na tela.
     }
-  }, [user]);
+  }, [user, setAberto]);
 
   // AVI-001 (b): pedido que ficou pronto com a tela aberta; toca uma vez e some em 15 segundos.
   useEffect(() => {
@@ -105,11 +110,14 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
     if (!novos.length) return;
     novos.forEach((a) => avisosStore.registrar(a));
     setProntos((p) => [...novos, ...p]);
-    if (!appAndroid) setAberto(true);
+    if (abrirAutomaticamente()) setAberto(true);
     if (somLigado()) tocarAviso(prontosAgora.length ? 'pronto' : 'pedido');
-    const t = setTimeout(() => setProntos((p) => p.filter((x) => !novos.includes(x))), PRONTO_MS);
-    return () => clearTimeout(t);
-  }, [orders, user, pronto]);
+    const t = setTimeout(() => {
+      temporarios.current.delete(t);
+      setProntos(p => p.filter(x => !novos.includes(x)));
+    }, PRONTO_MS);
+    temporarios.current.add(t);
+  }, [orders, user, pronto, setAberto]);
 
   // AVI-001 (a) e (c): fixos até "Vi" neste aparelho; somem para todos quando o pedido sai da espera ou a conta é recebida.
   const chamados = avisos.chamados;
@@ -126,10 +134,10 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
     fixosConhecidos.current = ids;
     fixos.forEach((a) => avisosStore.registrar(a));
     if (chegaram.length) {
-      if (!appAndroid) queueMicrotask(() => setAberto(true));
+      if (abrirAutomaticamente()) queueMicrotask(() => setAberto(true));
       if (somLigado()) tocarAviso(chegaram.some((a) => a.tipo === 'conta') ? 'conta' : 'pedido');
     }
-  }, [fixos, pronto]);
+  }, [fixos, pronto, setAberto]);
   // AVI-003: enquanto houver aviso esperando, repete a cada 30 s o som do mais urgente.
   const garcons = chamados.filter((c) => c.tipo === 'garcom').length;
   const somQueRepete: SomDoAviso | null = garcons ? 'garcom' : fixos.some((a) => a.tipo === 'conta') ? 'conta' : fixos.length ? 'pedido' : null;
@@ -189,45 +197,37 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
   };
 
   const pendentes = avisos.chamados.length + avisos.pedidos.length + fixos.length;
-  useEffect(() => avisosStore.definirPendentes(pendentes), [pendentes]);
-  useEffect(() => () => avisosStore.definirPendentes(0), []);
   const total = pendentes + prontos.length;
-  if (total === 0) return null;
-
-  if (!aberto) {
-    return (
-      <button
-        type="button"
-        onClick={() => setAberto(true)}
-        aria-label={`Abrir avisos (${total})`}
-        className={cx(
-          'fixed right-3 bottom-[96px] z-40 flex h-12 items-center gap-2 rounded-full border-0 bg-wine px-4 text-15 font-semibold text-white shadow-pop md:right-5 md:bottom-5',
-          fixos.length > 0 && 'motion-safe:animate-pulse',
-        )}
-      >
-        <Icon name="sino" size={18} />
-        {total}
-      </button>
-    );
-  }
+  useEffect(() => {
+    avisosStore.definirPendentes(total);
+    if (!total) setAberto(false);
+  }, [total, setAberto]);
+  useEffect(() => () => avisosStore.definirPendentes(0), []);
+  useEffect(() => {
+    if (!aberto || recusando) return;
+    const fechar = (e: KeyboardEvent) => { if (e.key === 'Escape') setAberto(false); };
+    window.addEventListener('keydown', fechar);
+    return () => window.removeEventListener('keydown', fechar);
+  }, [aberto, recusando, setAberto]);
+  if (!total || !aberto) return null;
 
   return (
     <>
       <section
         aria-label="Avisos"
         aria-live="polite"
-        className="fixed inset-x-3 bottom-[96px] z-40 flex max-h-[70dvh] flex-col overflow-hidden rounded-18 border border-line bg-surface shadow-pop md:inset-x-auto md:right-5 md:bottom-5 md:w-[380px]"
+        className="fixed inset-x-2 top-14 z-40 flex max-h-[min(70dvh,calc(100dvh-160px))] flex-col overflow-hidden rounded-18 border border-line bg-surface shadow-pop md:inset-x-auto md:top-4 md:right-5 md:w-[380px]"
       >
-        <header className="flex items-center gap-2 bg-wine px-3.5 py-2.5 text-white">
-          <Icon name="sino" size={18} />
+        <header className="flex shrink-0 items-center gap-2 bg-wine px-3 py-2 text-white">
+
           <strong className="flex-1 text-15 font-semibold">
             {total} {total === 1 ? 'aviso' : 'avisos'}
           </strong>
-          <button type="button" onClick={alternarSom} aria-pressed={som} title={som ? 'Som ligado: tocar para silenciar' : 'Som desligado: tocar para ligar'} className="h-9 rounded-10 border-0 bg-white/15 px-2.5 text-13 font-semibold text-white hover:bg-white/25">
+          <button type="button" onClick={alternarSom} aria-pressed={som} title={som ? 'Som ligado: tocar para silenciar' : 'Som desligado: tocar para ligar'} className="h-11 rounded-10 border-0 bg-white/15 px-2.5 text-13 font-semibold text-white hover:bg-white/25">
             {som ? 'Som ligado' : 'Sem som'}
           </button>
-          <button type="button" onClick={() => setAberto(!aberto)} aria-expanded={aberto} aria-label={aberto ? 'Recolher avisos' : 'Abrir avisos'} className="flex size-9 items-center justify-center rounded-10 border-0 bg-white/15 text-white hover:bg-white/25">
-            <Icon name="chevronBaixo" size={18} className={cx('transition-transform', !aberto && 'rotate-180')} />
+          <button type="button" onClick={() => setAberto(false)} aria-label="Recolher avisos" className="flex size-11 items-center justify-center rounded-10 border-0 bg-white/15 text-white hover:bg-white/25">
+            <Icon name="fechar" size={18} />
           </button>
         </header>
         {aberto && (
@@ -242,7 +242,7 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
                   <span className="text-13 text-meta">{a.detalhe}</span>
                 </span>
                 <span className="flex flex-none flex-col gap-1.5">
-                  <Link to={a.para} onClick={() => a.fixo || setProntos((p) => p.filter((x) => x.id !== a.id))} className="text-14 font-semibold no-underline">
+                  <Link to={a.para} onClick={() => { setAberto(false); if (!a.fixo) setProntos(p => p.filter(x => x.id !== a.id)); }} className="text-14 font-semibold no-underline">
                     Abrir
                   </Link>
                   {a.fixo ? (
@@ -301,6 +301,9 @@ function Painel({ user, podeConfirmar, podeRecusar }: { user: StaffUser; podeCon
             ))}
           </ul>
         )}
+        <button type="button" onClick={historico} className="min-h-11 shrink-0 border-0 border-t border-line bg-surface text-14 font-semibold text-wine hover:bg-hover">
+          Histórico e outros avisos
+        </button>
       </section>
       {recusando && (
         <Recusar

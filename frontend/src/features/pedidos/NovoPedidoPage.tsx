@@ -1,11 +1,18 @@
+import { usePreferenciasDoAparelho } from '@/lib/aparelho';
+import { imprimirViaPedido } from './acoesDoPedido';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { Avatar, Button, ButtonLink, Card, Checkbox, Chips, ErrorState, Icon, Kbd, LoadingRows, useToast, Modal, MoneyField, SearchField, Segmented, TextField, SelectField } from '@/components/ui';
+import { Avatar, Button, ButtonLink, Card, Chips, ErrorState, Icon, Kbd, LoadingRows, useToast, Modal, MoneyField, SearchField, Segmented, TextField, SelectField } from '@/components/ui';
 import { useUser } from '@/app/session';
 import { tem } from '@/domain/user';
 import type { Customer } from '@/domain/clientes';
 import { Page } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
+import { useOrders } from '@/hooks/useOrders';
+import { useRascunho } from '@/hooks/useRascunho';
+import { AvisoRascunho } from './AvisoRascunho';
+import { useConexao } from '@/hooks/conexao';
+import { atalhos, registrarRodada } from './rodadas';
 import { services } from '@/services';
 import type { CatalogProduct, Catalogo } from '@/domain/catalogo';
 import type { Catalogo as CatalogoCompleto, ItemMontado } from '@/domain/produtos';
@@ -17,7 +24,8 @@ import type { ContextoNovoPedido } from '@/services/contracts/pedidos';
 import type { Order, OrderType } from '@/domain/pedidos';
 import { brl, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
-import { combina, lerBusca } from '@/lib/busca';
+import { PerguntaImpressao } from './PerguntaImpressao';
+import { chaveDeBusca, combina, lerBusca } from '@/lib/busca';
 import { enderecoDaFoto } from '@/lib/foto';
 import { JanelaEndereco, type EnderecoComNome } from '@/components/endereco/JanelaEndereco';
 import { avisoDaTaxa, lerEndereco, montarEndereco } from '@/domain/endereco';
@@ -51,15 +59,19 @@ function flagInfo(p: CatalogProduct) {
 
 /** Novo pedido (artboard tablet 768): produtos à esquerda, comanda à direita; empilha no celular. */
 export function NovoPedidoPage() {
+  const [params] = useSearchParams();
+  const user = useUser();
   const load = useCallback(() => Promise.all([services.catalogo.getCatalogo(), services.pedidos.contextoNovoPedido(), services.catalogo.completo()]), []);
   const res = useResource(load);
   if (res.status === 'loading') return <Page><Card className="esqueleto-atrasado p-5"><LoadingRows label="Carregando produtos" /></Card></Page>;
   if (res.status === 'error') return <Page><ErrorState title="Os produtos não carregaram" onRetry={res.reload} /></Page>;
   const [catalogo, contexto, completo] = res.data;
-  return <NovoPedido catalogo={catalogo} contexto={contexto} completo={completo} />;
+  return <NovoPedido key={user.id + ':' + params.toString()} catalogo={catalogo} contexto={contexto} completo={completo} />;
 }
 
 let seqMontado = 0;
+
+const historicos = new Map<string, ReturnType<typeof registrarRodada>>();
 
 function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; contexto: ContextoNovoPedido; completo: CatalogoCompleto }) {
   const { produtos, categorias } = catalogo;
@@ -144,7 +156,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const byId = (id: string) => produtos.find((p) => p.id === id);
   const linha = (c: CartLine) => (c.montado ? { nome: c.montado.nome, preco: c.montado.preco } : c.peso ? { nome: c.peso.nome, preco: c.peso.preco } : byId(c.id));
   const [pesando, setPesando] = useState<CatalogProduct | null>(null);
-  const [montando, setMontando] = useState<{ produtoId: string; tamanhoId: string } | null>(null);
+  const [montando, setMontando] = useState<{ produtoId: string; tamanhoId: string; quantidade: number } | null>(null);
   const navigate = useNavigate();
   const [params] = useSearchParams();
   // PED-002 (b): "/pedidos/novo?acrescentar=1052" usa a mesma tela para pôr itens num pedido já lançado.
@@ -153,7 +165,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const toast = useToast();
   // "Registrar consumo" em Funcionários abre "/pedidos/novo?consumo=<id>": balcão, já com o funcionário (C-Q14).
   const consumoPedido = params.get('consumo');
-  const [type, setType] = useState<OrderType>(acrescentarA ? (alvo?.tipo === 'delivery' ? 'delivery' : 'balcao') : consumoPedido ? 'balcao' : 'mesa');
+  const [type, setType] = useState<OrderType>(acrescentarA ? (alvo?.tipo === 'delivery' ? 'delivery' : 'balcao') : consumoPedido || params.get('balcao') === '1' ? 'balcao' : 'mesa');
   const [chamarPor, setChamarPor] = useState(services.auth.demo ? 'Rodrigo' : '');
   const querFuncionarios = podeDesconto && type === 'balcao' && !funcionarios;
   useEffect(() => {
@@ -172,14 +184,68 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
     );
   }, [querFuncionarios, consumoPedido]);
   const [mesa, setMesa] = useState(() => Number(params.get('mesa')) || 5);
+  const pedidos = useOrders();
+  const [trocarMesa, setTrocarMesa] = useState(false);
+  const [ordem, setOrdem] = useState<'recentes' | 'frequentes'>('recentes');
   // Abas pelas categorias reais (Pizza salgadas, Pizza doces, Bebidas...), na ordem do cardápio.
   const [cat, setCat] = useState('');
   const [q, setQ] = useState('');
-  const [cart, setCart] = useState<CartLine[]>(acrescentarA ? [] : INITIAL_CART);
+  const [cart, setCart] = useState<CartLine[]>(acrescentarA || params.has('mesa') || params.get('balcao') === '1' ? [] : INITIAL_CART);
   const [editing, setEditing] = useState('');
-  const [print, setPrint] = useState(true);
+  const [resultado, setResultado] = useState('');
   const [sent, setSent] = useState<Order | null>(null);
   const [sending, setSending] = useState(false);
+  const online = useConexao();
+  const destinoRascunho = acrescentarA ? 'pedido-' + acrescentarA : consumoPedido ? 'consumo-' + consumoPedido :
+    params.has('mesa') ? 'mesa-' + params.get('mesa') : params.get('balcao') === '1' ? 'balcao' : 'novo';
+  const rascunho = useRascunho(user.id + ':' + destinoRascunho, sent || !cart.length || cart === INITIAL_CART ? null : {
+    cart, type, mesa, chamarPor, consumoDe,
+    entrega: type === 'delivery' ? { cliente, novoEndereco, taxaTexto, motivoTaxa, formaPag, trocoPara, descontoModo, descontoTexto, descontoMotivo } : null,
+  });
+  const pendente = rascunho.anterior?.dados;
+  const [recuperando, setRecuperando] = useState(false);
+  const [erroRetomar, setErroRetomar] = useState('');
+  const retomar = async () => {
+    if (!pendente || recuperando) return;
+    setRecuperando(true);
+    try {
+      if (pendente.type === 'mesa' && !todasAsMesas.includes(pendente.mesa)) throw new Error('Esta mesa não está mais disponível.');
+      const linhas = await Promise.all(pendente.cart.map(async c => {
+        if (c.montado) {
+          const preco = await services.catalogo.preco(pendente.type === 'mesa' ? 'salao' : pendente.type, c.montado.item);
+          return { ...c, id: 'montado-' + ++seqMontado, montado: { ...c.montado, nome: preco.descricao, preco: preco.unitario / 100 } };
+        }
+        const p = byId(c.peso?.ref ?? c.id);
+        if (c.peso && p) return { ...c, id: 'peso-' + ++seqMontado, peso: { ...c.peso, preco: valorDoPeso(p.preco, c.peso.gramas) } };
+        return c;
+      }));
+      setType(pendente.type);
+      setMesa(pendente.mesa);
+      setChamarPor(pendente.chamarPor);
+      setConsumoDe(pendente.consumoDe);
+      const d = pendente.entrega;
+      if (d) {
+        setCliente(d.cliente);
+        setNovoEndereco(d.novoEndereco);
+        setTaxaTexto(d.taxaTexto);
+        setMotivoTaxa(d.motivoTaxa);
+        setFormaPag(d.formaPag);
+        setTrocoPara(d.trocoPara);
+        if (podeDesconto) {
+          setDescontoModo(d.descontoModo);
+          setDescontoTexto(d.descontoTexto);
+          setDescontoMotivo(d.descontoMotivo);
+        }
+        consultarRota(d.cliente.endereco, d.novoEndereco?.campos.cidade);
+      }
+      setCart(linhas);
+      rascunho.retomar();
+    } catch (e) {
+      setErroRetomar(e instanceof Error ? e.message : 'Não foi possível atualizar os preços. Tente novamente.');
+    } finally {
+      setRecuperando(false);
+    }
+  };
 
   const qtyOf = (id: string) => cart.find((x) => x.id === id)?.q ?? 0;
   const add = (id: string, n = 1) =>
@@ -191,8 +257,11 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
     [],
   );
   const catAtual = abas.some((c) => c.id === cat) ? cat : (abas[0]?.id ?? '');
-  // Busca pelo número, pelo nome ou pelo ingrediente; sem busca, a categoria escolhida.
-  const products = produtos.filter((p) => (termo.trim() ? combina(`${p.nome} ${p.desc ?? ''}`, termo) : catDe(p) === catAtual));
+  const busca = chaveDeBusca(termo);
+  const exato = (p: CatalogProduct) => chaveDeBusca(p.sabor ?? p.nome) === busca;
+  const products = busca
+    ? produtos.filter((p) => combina(p.nome, termo)).sort((a, b) => Number(exato(b)) - Number(exato(a)))
+    : produtos.filter((p) => catDe(p) === catAtual);
   // Uma linha por sabor: os tamanhos da mesma pizza ficam juntos, na ordem do cardápio.
   const sabores = products.reduce<Array<{ id: string; linhas: CatalogProduct[] }>>((lista, p) => {
     const id = p.produtoId ?? p.id.split('|')[0] ?? p.id;
@@ -207,13 +276,25 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   // Teclado: ↑ ↓ escolhem o produto da busca e Enter adiciona (-1: nenhum escolhido, Enter pega o primeiro).
   const [destaque, setDestaque] = useState(-1);
   const buscaRef = useRef<HTMLInputElement>(null);
-  const escolher = (p: CatalogProduct, n = 1) => {
+  const escolher = (p: CatalogProduct) => {
+    if (p.porPeso && qtd > 1) {
+      toast.show({ message: 'Cada pesagem é individual. Retire a quantidade da busca para pesar.' });
+      return;
+    }
+    if (!p.montar && qtyOf(p.id) + qtd > 99) {
+      toast.show({ message: 'O limite é de 99 unidades por item.' });
+      return;
+    }
+    if (qtd > 1) {
+      setQ('');
+      setDestaque(-1);
+    }
     // Pizza ("produto|tamanho") abre o Montar pizza; por peso abre a pesagem; o resto, inclusive a
     // marmita e a bebida com tamanho (CAT-001), entra direto.
     const [produtoId, tamanhoId] = p.id.split('|');
     if (p.porPeso) setPesando(p);
-    else if (produtoId && tamanhoId && p.montar) setMontando({ produtoId, tamanhoId });
-    else add(p.id, n);
+    else if (produtoId && tamanhoId && p.montar) setMontando({ produtoId, tamanhoId, quantidade: qtd });
+    else add(p.id, qtd);
   };
   const teclaNaBusca = (e: React.KeyboardEvent<HTMLInputElement>) => {
     const livres = products.filter((p) => !flagDe(p).off);
@@ -227,9 +308,11 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
       const p = (destaque >= 0 ? products[destaque] : undefined) ?? livres[0];
       if (!termo.trim() || !p || flagDe(p).off) return;
       e.preventDefault();
-      escolher(p, qtd);
-      setQ('');
-      setDestaque(-1);
+      escolher(p);
+      if (qtd === 1) {
+        setQ('');
+        setDestaque(-1);
+      }
     }
   };
   useEffect(() => {
@@ -244,6 +327,33 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const descontoFrete = type !== 'delivery' || descontoModo === 'nenhum' ? 0 : descontoModo === 'gratis' ? fee : Math.min(parseBRL(descontoTexto) ?? 0, fee);
   const count = cart.reduce((s, c) => s + c.q, 0);
   const empty = cart.length === 0;
+  const indisponivel = (c: CartLine) => {
+    if (c.montado) return false;
+    const p = byId(c.peso?.ref ?? c.id);
+    return !p || flagDe(p).off;
+  };
+  const impedido = !online || !!pendente || rascunho.incerto || cart.some(indisponivel);
+  const ultimo = type === 'mesa' && !acrescentarA
+    ? pedidos.filter(o => o.tipo === 'mesa' && o.mesa === mesa && o.stage !== 'cancelado' && o.stage !== 'recusado')
+      .sort((a, b) => b.id - a.id)[0]
+    : undefined;
+  const sugestoes = atalhos(historicos.get(user.id) ?? [], produtos.filter(p => !flagDe(p).off), ultimo);
+  const { modoPdv } = usePreferenciasDoAparelho();
+  const preparo = new Map(completo.categorias.flatMap((c) => c.produtos.map((p) => [p.id, p.vaiCozinha !== false] as const)));
+  const exigePreparo = (c: CartLine) => {
+    if (c.peso) return false;
+    const ids = c.montado?.item.sabores ?? [byId(c.id)?.produtoId ?? c.id.split('|')[0] ?? c.id];
+    return ids.some((id) => preparo.get(id) !== false);
+  };
+  const balcao = type === 'balcao' && !consumoDe && !acrescentarA && !empty;
+  const vaiParaFila = cart.some(exigePreparo);
+  const rapida = balcao && !vaiParaFila && !modoPdv;
+  const acaoPrincipal = rapida ? 'Receber agora' : balcao && !vaiParaFila ? 'Registrar pedido' : 'Enviar para preparo';
+  const resumoFluxo = balcao && (
+    <span role="status" className={cx('w-full rounded-10 px-3 py-2 text-13 font-semibold', vaiParaFila ? 'bg-warn-surface text-warn-ink' : 'bg-ok-bg text-ok-ink')}>
+      {vaiParaFila ? 'Vai para a fila de preparo' : modoPdv ? 'Sem preparo · Pagamento no caixa' : 'Venda rápida · Sem preparo'}
+    </span>
+  );
   const bloqueado = type === 'delivery' && !!achado?.bloqueio;
   const troco = formaPag === 'Dinheiro' ? (parseBRL(trocoPara) ?? null) : null;
   const combinado = formaPag ? `${formaPag} na entrega${troco ? `, troco para ${brl(troco).replace('R$', '').trim()}` : ''}` : '';
@@ -255,16 +365,19 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
       return { q: c.q, nome: p?.nome ?? c.id, preco: p?.preco ?? 0, obs: c.obs, ref: c.peso ? c.peso.ref : c.id, ...(c.montado && { item: c.montado.item }), ...(c.peso && { pesoGramas: c.peso.gramas }) };
     });
 
-  const send = async () => {
-    if (empty) return;
+  const send = async (receber = rapida) => {
+    if (empty || sending || sent || impedido || !navigator.onLine) return;
     if (acrescentarA) {
+      if (!rascunho.iniciar()) return;
       setErro('');
       setSending(true);
       try {
         await services.pedidos.acrescentar(acrescentarA, itensDoCarrinho());
+        rascunho.concluir();
         toast.show({ message: `${count} ${count === 1 ? 'item acrescentado' : 'itens acrescentados'} ao pedido #${acrescentarA}.` });
         navigate('/pedidos');
       } catch (e) {
+        rascunho.falhou(e);
         setErro(e instanceof Error ? e.message : 'Não foi possível acrescentar. Tente de novo.');
       } finally {
         setSending(false);
@@ -276,6 +389,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
     if (type === 'delivery' && formaPag === 'Dinheiro' && troco !== null && troco < subtotal + fee - descontoFrete) return setErro('O troco é para um valor menor que o total do pedido.');
     if (descontoFrete > 0 && !descontoMotivo.trim()) return setErro('Informe o motivo do desconto na entrega.');
     if (bloqueado && !liberacao.trim()) return setErro(user.profile === 'proprietario' ? 'Cliente bloqueado: informe o motivo para liberar este pedido.' : 'Cliente bloqueado: só um proprietário libera o pedido.');
+    if (!rascunho.iniciar()) return;
     setErro('');
     setSending(true);
     try {
@@ -286,12 +400,21 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         ...(type === 'balcao' && consumoDe && { consumoFuncionarioId: consumoDe }),
         cliente: type === 'delivery' ? { nome: cliente.nome.trim(), tel: cliente.tel.trim(), endereco: cliente.endereco.trim(), ...(novoEndereco && cliente.endereco === montarEndereco(novoEndereco.campos) && { cidade: novoEndereco.campos.cidade.trim() || undefined, rotulo: novoEndereco.rotulo }), taxa: fee, motivoTaxa: motivoTaxa.trim() || undefined, ...(descontoFrete > 0 && { descontoEntrega: { valor: descontoFrete, motivo: descontoMotivo.trim() } }) } : undefined,
         itens: itensDoCarrinho(),
-        imprimirComanda: print,
+        destinoComanda: 'nenhum',
         ...(type === 'delivery' && { pagamentoCombinado: combinado }),
         ...(bloqueado && liberacao.trim() && { liberarBloqueio: liberacao.trim() }),
       });
+      rascunho.concluir();
+      const simples = cart.filter(c => !c.montado && !c.peso && !c.obs).map(({ id, q }) => ({ id, q }));
+      historicos.set(user.id, registrarRodada(historicos.get(user.id) ?? [], order, simples));
+      if (receber && rapida && order.stage === 'pronto' && order.tipo === 'balcao') {
+        navigate(`/pedidos/${order.id}/pagamento`, { replace: true, state: { vendaRapida: order.id } });
+        return;
+      }
+      setResultado('');
       setSent(order);
     } catch (e) {
+      rascunho.falhou(e);
       setErro(e instanceof Error ? e.message : 'Não foi possível enviar. Tente de novo.');
     } finally {
       setSending(false);
@@ -303,7 +426,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   return (
     // No computador, formulário e produtos rolam juntos, separados da comanda.
     // No celular, uma barra fixa leva ao envio.
-    <div className={cx('flex min-w-0 flex-1 flex-col md:h-dvh md:min-h-0 md:max-h-dvh', !empty && 'max-md:pb-[76px]')}>
+    <div className={cx('flex min-w-0 flex-1 flex-col md:h-dvh md:min-h-0 md:max-h-dvh', !empty && (rapida ? 'max-md:pb-52' : 'max-md:pb-32'))}>
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-surface px-3 py-3 md:px-5">
         <div className="flex items-center gap-1.5">
           <Link to="/pedidos" aria-label="Voltar para pedidos" className="flex size-11 items-center justify-center rounded-12 text-ink hover:bg-hover hover:text-ink">
@@ -323,18 +446,31 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           ]}
         />}
       </header>
+      <AvisoRascunho
+        titulo={pendente && `${acrescentarA ? 'Pedido #' + acrescentarA : pendente.type === 'mesa' ? 'Mesa ' + pendente.mesa : pendente.type === 'balcao' ? 'Balcão' : 'Delivery'} · ${pendente.cart.reduce((s,c) => s + c.q, 0)} un.`}
+        pendente={rascunho.anterior?.pendente} ocupado={recuperando} erro={erroRetomar}
+        retomar={() => void retomar()} descartar={rascunho.descartar} incerto={rascunho.incerto}
+        conferir={() => { rascunho.conferir(); setErro(''); }} falha={rascunho.falha}
+      />
+      {!online && !empty && !rascunho.falha && !pendente && (
+        <span role="status" className="bg-warn-surface px-4 pb-2 text-13 text-warn-ink">Rascunho nesta aba. Envie quando a conexão voltar.</span>
+      )}
 
       <div className="flex min-w-0 flex-col md:min-h-0 md:flex-1 md:flex-row">
         <div className="@container min-w-0 md:min-h-0 md:flex-1 md:overflow-y-auto">
       {acrescentarA ? (
         <div className="flex min-h-[56px] items-center border-b border-line bg-surface px-4 py-3 text-14 text-body md:px-5">
-          {alvo ? `${alvo.onde}${alvo.cliente ? `, ${alvo.cliente}` : ''}. ` : ''}Os itens entram no mesmo pedido, pelo preço de agora; na cozinha, saem como acréscimo.
+          {alvo ? `${alvo.onde}${alvo.cliente ? `, ${alvo.cliente}` : ''}. ` : ''}Os itens entram no mesmo pedido, pelo preço de agora; os itens de preparo entram como acréscimo.
         </div>
       ) : (
       <div className="flex min-h-[72px] items-center border-b border-line bg-surface px-4 py-3 md:px-5">
         {type === 'mesa' && (
           <div className="flex w-full min-w-0 items-center gap-3">
-            <span className="flex-none text-14 font-semibold" id="mesa-label">
+            <button type="button" onClick={() => setTrocarMesa(true)} aria-label={`Escolher mesa, atual ${mesa}`}
+              className="flex h-11 shrink-0 items-center gap-1 rounded-12 border border-wine bg-wine-50 px-2 text-14 font-bold text-wine md:hidden">
+              Mesa {mesa} <Icon name="chevronBaixo" size={16} />
+            </button>
+            <span className="hidden flex-none text-14 font-semibold md:inline" id="mesa-label">
               Mesa
             </span>
             <div role="group" aria-labelledby="mesa-label" className="no-scrollbar flex gap-1.5 overflow-x-auto">
@@ -564,10 +700,11 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
 
 
         <section aria-label="Produtos" className="flex min-w-0 flex-1 flex-col gap-3 px-4 py-4 md:pr-4 md:pl-5">
+          <div className={cx("flex flex-col gap-3 max-md:sticky max-md:z-10 max-md:-my-2 max-md:bg-surface max-md:py-2", online ? 'max-md:top-14' : 'max-md:top-24')}>
           <SearchField
             ref={buscaRef}
             label="Buscar produto"
-            placeholder={temTeclado() ? 'Buscar produto: Enter adiciona, 3*coca adiciona 3' : 'Buscar produto'}
+            placeholder={temTeclado() ? 'Buscar produto: Enter adiciona, 10*cerveja adiciona 10' : 'Buscar produto ou 10*cerveja'}
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
@@ -576,6 +713,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
             onKeyDown={teclaNaBusca}
             wrapperClassName="border-[1.5px] border-field"
           />
+          {qtd > 1 && <span role="status" className="text-14 font-semibold text-body">Quantidade selecionada: {qtd} unidades</span>}
           {!termo.trim() && (
             // No celular as categorias ficam numa faixa só, que rola: trocar é um toque, sem abrir lista.
             <div role="group" aria-label="Categoria" className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
@@ -593,6 +731,34 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                   {c.label}
                 </button>
               ))}
+            </div>
+          )}
+          </div>
+          {!q && sugestoes.recentes.length > 0 && (
+            <div className="flex flex-col gap-1 md:hidden">
+              <div className="flex gap-3">
+                {(['recentes', 'frequentes'] as const).map(id => (
+                  <button key={id} type="button" aria-pressed={ordem === id} onClick={() => setOrdem(id)}
+                    className={cx('min-h-11 border-0 bg-transparent p-0 text-14', ordem === id ? 'font-bold text-wine' : 'text-support')}>
+                    {id === 'recentes' ? 'Recentes' : 'Mais pedidos aqui'}
+                  </button>
+                ))}
+              </div>
+              <div className="no-scrollbar flex gap-2 overflow-x-auto">
+                {sugestoes[ordem].slice(0, 8).map(id => {
+                  const p = byId(id);
+                  if (!p) return null;
+                  return <button key={id} type="button" onClick={() => escolher(p)}
+                    className="flex min-h-11 max-w-48 shrink-0 flex-col items-start justify-center rounded-12 border border-line bg-surface px-3 py-2 text-left text-13">
+                    <strong>{p.nome}</strong><span>{brl(p.preco)}</span>
+                  </button>;
+                })}
+              </div>
+              {empty && sugestoes.repetir.length > 0 && (
+                <Button className="mt-2" onClick={() => setCart(sugestoes.repetir.map(i => ({ ...i, obs: '' })))}>
+                  Repetir rodada da mesa {mesa}
+                </Button>
+              )}
             </div>
           )}
           {products.some((p) => p.flag === 'horario') && (
@@ -635,7 +801,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                       ))}
                     </span>
                     {base.desc && <span className="line-clamp-2 text-13 leading-snug text-meta md:line-clamp-1">{base.desc}</span>}
-                    {acabou.pode && !fora && (
+                    {acabou.pode && !fora && !base.variacaoId && (
                       <button
                         type="button"
                         aria-label={`${base.sabor ?? base.nome} acabou`}
@@ -652,8 +818,14 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                       const f = flagDe(p);
                       const qty = qtyOf(p.id);
                       return (
+                        <span key={p.id} className="flex flex-col">
+                        <div className="flex items-center gap-1">
+                        {qty > 0 && !p.montar && !p.porPeso && (
+                          <button type="button" aria-label={`Diminuir ${p.nome}`}
+                            className="size-11 rounded-12 border border-line bg-surface text-20 font-bold text-wine md:hidden"
+                            onClick={() => setCart(cs => cs.flatMap(c => c.id !== p.id ? [c] : c.q > 1 ? [{ ...c, q: c.q - 1 }] : []))}>−</button>
+                        )}
                         <button
-                          key={p.id}
                           type="button"
                           disabled={f.off}
                           aria-label={f.off ? `${p.nome}, ${f.tag}` : `Adicionar ${p.nome}`}
@@ -672,6 +844,11 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                             <span className="absolute -top-2 -right-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-wine px-1 text-12 font-bold text-white">{qty}</span>
                           )}
                         </button>
+                        </div>
+                        {acabou.pode && !f.off && p.variacaoId && (
+                          <button type="button" className="py-1 text-12 text-meta hover:text-bad-ink" aria-label={`${p.nome} acabou`} onClick={() => void acabou.marcar(p)}>Marcar acabou</button>
+                        )}
+                        </span>
                       );
                     })}
                   </span>
@@ -693,12 +870,19 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
             {empty && <p className="my-6 text-center text-14 text-meta">Toque nos produtos para adicionar.</p>}
             {cart.map((c) => {
               const p = linha(c);
-              if (!p) return null;
+              if (!p || indisponivel(c)) return (
+                <div key={c.id} className="flex items-center justify-between gap-2 py-2 text-bad-ink">
+                  <span>{c.q}x {p?.nome ?? 'Produto fora do catálogo'} · indisponível</span>
+                  <Button onClick={() => setCart(cs => cs.filter(x => x.id !== c.id))}>Remover</Button>
+                </div>
+              );
               const isEditing = editing === c.id;
               return (
                 <div key={c.id} className="flex flex-col gap-2 border-b border-line-3 py-3">
                   <div className="flex justify-between gap-2">
-                    <span className="font-semibold">{p.nome}</span>
+                    <span className="font-semibold">{p.nome}
+                      {balcao && exigePreparo(c) && <span className="block text-12 font-medium text-warn-ink">Requer preparo</span>}
+                    </span>
                     <span className="font-semibold whitespace-nowrap">{brl(p.preco * c.q)}</span>
                   </div>
                   {c.peso ? (
@@ -721,7 +905,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
                         <Icon name={c.q === 1 ? 'lixeira' : 'menos'} size={16} />
                       </button>
                       <span className="min-w-7 text-center font-bold">{c.q}</span>
-                      <button type="button" aria-label="Mais um" onClick={() => add(c.id)} className="flex h-10 w-11 items-center justify-center border-0 bg-transparent text-ink">
+                      <button type="button" aria-label="Mais um" disabled={c.q >= 99} onClick={() => add(c.id)} className="flex h-10 w-11 items-center justify-center border-0 bg-transparent text-ink">
                         <Icon name="novo" size={16} />
                       </button>
                     </span>
@@ -773,45 +957,59 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
               <span className="font-semibold">Total</span>
               <span className="font-display text-26 font-semibold">{brl(subtotal + fee - descontoFrete)}</span>
             </div>
-            {!acrescentarA && (
-              <Checkbox checked={print} onChange={setPrint} className="text-14">
-                Imprimir comanda na cozinha
-              </Checkbox>
-            )}
             {erro && (
               <span role="alert" className="text-13 font-medium text-bad-ink">
                 {erro}
               </span>
             )}
-            <Button variant="primary" size="lg" disabled={empty || (bloqueado && !liberacao.trim())} loading={sending} onClick={() => void send()}>
-              {acrescentarA ? 'Acrescentar ao pedido' : 'Enviar para preparo'}
+            {resumoFluxo}
+            <Button variant="primary" size="lg" disabled={impedido || empty || (bloqueado && !liberacao.trim())} loading={sending} onClick={() => void send()}>
+              {acrescentarA ? 'Acrescentar ao pedido' : acaoPrincipal}
               <Kbd className="ml-1">Ctrl+Enter</Kbd>
             </Button>
+            {rapida && <Button disabled={sending || impedido} onClick={() => void send(false)}>Receber depois</Button>}
           </div>
         </aside>
       </div>
 
       {/* Num portal: a animação de entrada da tela prenderia o "fixed" dentro dela. */}
       {!empty && createPortal(
-        <div className="fixed inset-x-0 bottom-[84px] z-20 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-2.5 md:hidden">
+        <div className="fixed inset-x-0 bottom-[calc(59px+max(22px,env(safe-area-inset-bottom)))] z-20 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-3 pt-2.5 pb-5 md:hidden">
           {erro && (
             <span role="alert" className="w-full text-13 font-medium text-bad-ink">
               {erro}
             </span>
           )}
-          <a href="#comanda" className="flex min-w-0 flex-1 flex-col text-ink no-underline">
-            <span className="text-13 text-meta">
-              {count} {count === 1 ? 'item' : 'itens'} · ver comanda
+          {resumoFluxo}
+          <a href="#comanda" aria-label={`${where}, ${count} ${count === 1 ? 'item' : 'itens'} · ver comanda, ${brl(subtotal + fee - descontoFrete)}`}
+            className="flex min-h-11 min-w-0 flex-1 flex-col justify-center text-ink no-underline">
+            <span className="text-12 text-meta">
+              {type === 'mesa' && !acrescentarA && <strong className="text-ink">Mesa {mesa} · </strong>}
+              {count} {count === 1 ? 'item' : 'itens'}
             </span>
-            <strong className="font-display text-20 font-semibold">{brl(subtotal + fee - descontoFrete)}</strong>
+            <strong className="flex items-center gap-1 font-display text-16 font-semibold">{brl(subtotal + fee - descontoFrete)} <Icon name="chevronBaixo" size={14} /></strong>
           </a>
-          <Button variant="primary" disabled={bloqueado && !liberacao.trim()} loading={sending} onClick={() => void send()}>
-            {acrescentarA ? 'Acrescentar' : 'Enviar para preparo'}
+          <Button variant="primary" disabled={impedido || (bloqueado && !liberacao.trim())} loading={sending} onClick={() => void send()}>
+            {!online ? 'Sem conexão' : acrescentarA ? 'Acrescentar' : acaoPrincipal}
           </Button>
+          {rapida && <Button className="w-full" disabled={sending || impedido} onClick={() => void send(false)}>Receber depois</Button>}
         </div>,
         document.body,
       )}
 
+      <Modal open={trocarMesa} onClose={() => setTrocarMesa(false)} title="Escolher mesa" width={420}>
+        <p className="mb-3 mt-0 text-14 text-support">As mesas em azul já têm comanda aberta.</p>
+        <div className="grid grid-cols-4 gap-2">
+          {todasAsMesas.map(n => (
+            <button key={n} type="button" aria-label={`Mesa ${n}${mesasOcupadas.includes(n) ? ', ocupada' : ''}`}
+              aria-pressed={mesa === n} onClick={() => { setMesa(n); setTrocarMesa(false); }}
+              className={cx('h-12 rounded-12 border font-semibold', mesa === n ? 'border-wine bg-wine text-white' :
+                mesasOcupadas.includes(n) ? 'border-info-ink bg-info-bg text-info-ink' : 'border-line bg-surface text-ink')}>
+              {n}
+            </button>
+          ))}
+        </div>
+      </Modal>
       {janela && (
         <JanelaEndereco
           titulo={janela.modo === 'editar' ? `Editar o endereço (${janela.rotulo})` : 'Endereço de entrega'}
@@ -875,7 +1073,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
         />
       )}
 
-      <Modal open={!!sent} onClose={() => setSent(null)} title={`Pedido #${sent?.id ?? ''} enviado para a cozinha`} width={420} variant="dialog" hideClose>
+      <Modal open={!!sent} onClose={() => navigate('/pedidos')} title={`Pedido #${sent?.id ?? ''} registrado`} width={420} variant="dialog" hideClose>
         <div className="flex flex-col items-center gap-3 text-center">
           <span aria-hidden className="flex size-14 items-center justify-center rounded-full bg-ok-bg text-ok-ink">
             <Icon name="ok" size={28} />
@@ -883,28 +1081,34 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           <p className="m-0 text-body">
             {sent?.onde}
             {sent?.tipo === 'balcao' ? `, ${sent.quem}` : sent?.tipo === 'delivery' ? `, ${sent.cliente}` : ''}, {brl(sent?.total ?? 0)}.{' '}
-            {print ? 'A comanda foi para a impressora da cozinha e o pedido entrou em Em preparo.' : 'O pedido entrou em Em preparo.'}
+            {sent?.stage === 'pronto' ? 'Pedido pronto.' : 'Pedido em preparo.'}
           </p>
-          <span className="text-12 text-meta">Impressão simulada: a cozinha ainda não tem impressora.</span>
-          <div className="mt-1.5 flex w-full gap-2.5">
-            <Button
-              className="h-12 flex-1"
-              onClick={() => {
-                setSent(null);
-                setCart([]);
-                setEditing('');
-                setFormaPag('');
-                setTrocoPara('');
-                // A janela devolve o foco a quem a abriu; no computador, o próximo pedido começa na busca.
-                if (temTeclado()) setTimeout(() => buscaRef.current?.focus());
-              }}
-            >
-              Outro pedido
-            </Button>
-            <Button variant="primary" className="h-12 flex-1" onClick={() => navigate('/pedidos')}>
-              Ver pedidos
-            </Button>
-          </div>
+          {sent && !resultado ? (
+            <PerguntaImpressao documento="a comanda" imprimir={() => imprimirViaPedido(sent)} finalizar={setResultado} />
+          ) : (
+            <>
+              <span className="text-14 text-body">{resultado}</span>
+              <div className="mt-1.5 flex w-full gap-2.5">
+                <Button
+                  className="h-12 flex-1"
+                  onClick={() => {
+                    setSent(null);
+                    setCart([]);
+                    setEditing('');
+                    setFormaPag('');
+                    setTrocoPara('');
+                    // A janela devolve o foco a quem a abriu; no computador, o próximo pedido começa na busca.
+                    if (temTeclado()) setTimeout(() => buscaRef.current?.focus());
+                  }}
+                >
+                  Outro pedido
+                </Button>
+                <Button variant="primary" className="h-12 flex-1" onClick={() => navigate('/pedidos')}>
+                  Ver pedidos
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       </Modal>
     </div>

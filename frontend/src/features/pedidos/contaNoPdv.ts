@@ -1,7 +1,7 @@
 import { useToast } from '@/components/ui';
 import type { Order } from '@/domain/pedidos';
 import { comandaHtml, cupomHtml } from '@/domain/impressao';
-import { escolherDestinoWindows, imprimirHtml } from '@/lib/imprimir';
+import { escolherDestinoWindows, imprimirComandaDoCartao, imprimirHtml } from '@/lib/imprimir';
 import { services } from '@/services';
 
 /**
@@ -18,9 +18,11 @@ export async function imprimirPreContaAqui(mesa: number): Promise<boolean> {
 }
 
 /** Balcão, retirada e o cupom do delivery despachado pelo PDV: o cupom do cliente, montado pelo servidor. */
-export async function imprimirContaAqui(numero: number): Promise<void> {
+export async function imprimirContaAqui(numero: number, peloCartao = false): Promise<void> {
   const conta = await services.contas.doPedido(numero);
-  await imprimirHtml(cupomHtml(await services.contas.cupom(conta.ref), `${window.location.origin}/cardapio`), `Conta ${conta.titulo}`);
+  const html = cupomHtml(await services.contas.cupom(conta.ref), `${window.location.origin}/cardapio`);
+  if (peloCartao) await imprimirComandaDoCartao(html, `Cupom não fiscal · ${conta.titulo}`);
+  else await imprimirHtml(html, `Conta ${conta.titulo}`);
 }
 
 /** A conta do pedido no PDV, com o aviso na tela: a pré-conta na mesa, o cupom nos outros. */

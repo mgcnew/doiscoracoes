@@ -8,7 +8,7 @@ import type { Catalogo, CategoriaAdm, DadosComplemento, DadosProduto, EstruturaC
 export interface ProdutosService {
   /** Catálogo com o preço de agora (canal salão, para a administração). */
   catalogo(): Promise<Catalogo>;
-  definirDisponivel(id: string, disponivel: boolean): Promise<void>;
+  definirDisponivel(id: string, disponivel: boolean, variacaoId?: string): Promise<void>;
   salvar(id: string, dados: DadosProduto, precos: PrecoDe[]): Promise<void>;
   /** Devolve o id, para a foto escolhida no cadastro subir logo depois. */
   criar(produto: NovoProduto): Promise<{ id: string }>;

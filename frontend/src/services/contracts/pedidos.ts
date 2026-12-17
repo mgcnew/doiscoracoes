@@ -27,7 +27,7 @@ export interface NewOrderInput {
   consumoFuncionarioId?: string;
   cliente?: { nome: string; tel: string; endereco: string; /** CLI-004: cidade do endereço em campos. */ cidade?: string; /** CLI-005: nome do endereço novo. */ rotulo?: string; taxa: number; motivoTaxa?: string; /** C-Q04: frete grátis ou desconto na taxa, com motivo (CLI-001: quem dá desconto). */ descontoEntrega?: { valor: number; motivo: string } };
   itens: Array<Required<Pick<OrderItem, 'q' | 'nome' | 'preco'>> & { obs?: string; ref?: string; item?: ItemMontado; pesoGramas?: number }>;
-  imprimirComanda: boolean;
+  destinoComanda?: 'caixa' | 'local' | 'nenhum';
   /** CLI-003: um proprietário libera só este pedido de cliente bloqueado, com o motivo. */
   liberarBloqueio?: string;
   /** Pedidos do cardápio digital e do QR da mesa (MES-001) entram aguardando confirmação. */

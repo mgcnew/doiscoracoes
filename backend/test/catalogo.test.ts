@@ -103,7 +103,7 @@ describe('preço de um item (seção 5.1)', () => {
     const r = await calcularItem(db, { canal: 'salao', sabores: [ids.calabresa, ids.mussarela], tamanhoId: ids.g, complementos: [ids.borda] }, noite);
     // Calabresa G 64,90 → 54,90; mussarela G 59,90. Vale a maior: 59,90 + borda 10,00.
     expect(r).toMatchObject({ precoProduto: 5990, complementos: 1000, unitario: 6990 });
-    expect(r.descricao).toBe('meio Calabresa e meio Mussarela, Grande + Catupiry');
+    expect(r.descricao).toBe('meio Calabresa e meio Mussarela, Grande + Borda de Catupiry');
   });
 
   it('item de preço único, sem tamanho', async () => {
@@ -385,3 +385,19 @@ describe('promoções: dias da semana, editar e manter (PRC-004)', () => {
   });
 });
 
+
+it('preserva o bloqueio por sabor ao atualizar preços e religar o produto', async () => {
+  const precos = ['Limão', 'Laranja'].map((sabor) => ({ sabor, tamanhoId: ids.g, centavos: 800 }));
+  const p = await criarProduto(db, dono, { categoriaId: ids.bebidas, nome: 'Dolly', tipo: 'tamanhos', precos });
+  const variacoes = db.selectFrom('variacao').select('id').where('produto_id', '=', p.id);
+  const limao = await variacoes.where('sabor', '=', 'Limão').executeTakeFirstOrThrow();
+  const laranja = await variacoes.where('sabor', '=', 'Laranja').executeTakeFirstOrThrow();
+  await definirDisponivel(db, dono, p.id, false, limao.id);
+  await definirPrecos(db, dono, p.id, precos);
+  await definirDisponivel(db, dono, p.id, false);
+  await definirDisponivel(db, dono, p.id, true);
+  const item = { canal: 'balcao' as const, sabores: [p.id], tamanhoId: ids.g };
+  await expect(calcularItem(db, item, noite)).rejects.toMatchObject({ code: 'sem_preco' });
+  await expect(calcularItem(db, { ...item, variacaoId: limao.id }, noite)).rejects.toMatchObject({ code: 'indisponivel' });
+  expect((await calcularItem(db, { ...item, variacaoId: laranja.id }, noite)).descricao).toContain('Laranja');
+});

@@ -4,6 +4,9 @@ import { Button, ErrorState, Icon, IconButton, Modal, SelectField, Stepper, Text
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { useOrders } from '@/hooks/useOrders';
+import { useConexao } from '@/hooks/conexao';
+import { useRascunho } from '@/hooks/useRascunho';
+import { AvisoRascunho } from '../pedidos/AvisoRascunho';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
 import { contaLinhas, type Mesa, type Order, type OrderItem } from '@/domain/pedidos';
@@ -139,8 +142,8 @@ function MapaMesas({ mesas }: { mesas: Mesa[] }) {
           const valor = estado === 'conta' ? (comServico ?? 0) : (total ?? 0);
           const tempo = estado === 'livre' ? null : tempoAberta(m.abertaEm, agora);
           return (
+            <div key={m.n} className="flex min-w-0 flex-col">
             <button
-              key={m.n}
               type="button"
               aria-label={`Mesa ${m.n}, ${estado === 'livre' ? 'livre' : estado === 'conta' ? 'pediu a conta, ' + brl(valor) : 'ocupada, ' + brl(valor)}${tempo ? `, aberta há ${tempo}` : ''}${prontos ? ', pronto para servir' : ''}${m.garcom ? ', chamou o garçom' : ''}`}
               onClick={() => {
@@ -175,6 +178,16 @@ function MapaMesas({ mesas }: { mesas: Mesa[] }) {
                 </span>
               )}
             </button>
+            {order && estado === 'ocupada' && tem(user, 'ped_criar') && (
+              <Link
+                to={`/pedidos/novo?mesa=${m.n}`}
+                aria-label={`Adicionar itens à mesa ${m.n}`}
+                className="mx-auto flex h-11 w-full max-w-24 items-center justify-center rounded-12 bg-wine-50 text-wine md:hidden"
+              >
+                <Icon name="novo" size={22} />
+              </Link>
+            )}
+            </div>
           );
         })}
       </div>
@@ -211,6 +224,12 @@ type Draft = OrderItem & { id: string };
 /** Pedido aberto de uma mesa: itens enviados, itens novos e "pediu a conta". */
 export function MesaPage() {
   const { n } = useParams();
+  const user = useUser();
+  return <ComandaDaMesa key={user.id + ':' + n} />;
+}
+
+function ComandaDaMesa() {
+  const { n } = useParams();
   const orders = useOrders();
   const toast = useToast();
   const loadCatalogo = useCallback(() => services.catalogo.getCatalogo(), []);
@@ -236,6 +255,16 @@ export function MesaPage() {
   const [levando, setLevando] = useState<{ pedido: number; itemId: string; nome: string; max: number } | null>(null);
   const [view, setView] = useState<'mesa' | 'add'>('mesa');
   const [extra, setExtra] = useState<Draft[]>([]);
+  const online = useConexao();
+  const [enviando, setEnviando] = useState(false);
+  const rascunho = useRascunho(user.id + ':extras-' + n, extra.length && order ? { pedido: order.id, extra } : null);
+  const anterior = rascunho.anterior?.dados;
+  const mesmaConta = anterior && (services.auth.demo ? order?.id === anterior.pedido : daComanda.some(p => p.id === anterior.pedido));
+  const produto = (e: Draft) => catalogo?.produtos.find(p => p.id === (e.ref ?? e.id));
+  const indisponivel = (e: Draft) => {
+    const p = produto(e);
+    return !p || p.flag === 'indisp' || acabou.acabou(p.id);
+  };
   const [cat, setCat] = useState<CatalogCat | null>(null);
   const [pesando, setPesando] = useState<CatalogProduct | null>(null);
 
@@ -256,12 +285,18 @@ export function MesaPage() {
     setExtra((x) => (x.some((e) => e.id === id) ? x.map((e) => (e.id === id ? { ...e, q: e.q + 1 } : e)) : [...x, { id, q: 1, nome, preco }]));
 
   const send = async () => {
+    if (!online || !navigator.onLine || enviando || !extra.length || extra.some(indisponivel) || !rascunho.iniciar()) return;
+    setEnviando(true);
     try {
       await services.pedidos.addItems(order.id, extra.map(({ id, q, nome, preco, ref, pesoGramas }) => ({ q, nome, preco, status: 'cozinha', ref: ref ?? id, ...(pesoGramas && { pesoGramas }) })));
+      rascunho.concluir();
       setExtra([]);
-      toast.show({ message: `Itens da mesa ${n} enviados. A comanda saiu na cozinha.` });
+      toast.show({ message: `Itens da mesa ${n} enviados.` });
     } catch (e) {
+      rascunho.falhou(e);
       toast.show({ message: e instanceof Error ? e.message : 'Não foi possível enviar. Tente de novo.' });
+    } finally {
+      setEnviando(false);
     }
   };
 
@@ -341,6 +376,22 @@ export function MesaPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col">
+      <AvisoRascunho
+        titulo={anterior && `Itens da mesa ${n} · pedido #${anterior.pedido}`}
+        bloqueado={!mesmaConta || !catalogo}
+        erro={anterior && !mesmaConta ? 'A comanda desta mesa mudou. Confira os pedidos antes de descartar.' : undefined}
+        pendente={rascunho.anterior?.pendente}
+        retomar={() => {
+          if (!anterior || !mesmaConta || !catalogo) return;
+          setExtra(anterior.extra.map(e => {
+            const p = produto(e);
+            if (!p) return e;
+            return { ...e, nome: e.pesoGramas ? e.nome : p.nome, preco: e.pesoGramas ? valorDoPeso(p.preco, e.pesoGramas) : p.preco };
+          }));
+          rascunho.retomar();
+        }}
+        descartar={rascunho.descartar} incerto={rascunho.incerto} conferir={rascunho.conferir} falha={rascunho.falha}
+      />
       <div className="flex items-center gap-1 px-2 py-2.5">
         <Link to="/mesas" aria-label="Voltar para mesas" className="flex size-11 items-center justify-center text-ink hover:text-ink">
           <Icon name="chevronEsquerda" size={22} />
@@ -392,7 +443,7 @@ export function MesaPage() {
                 <span className="font-semibold">
                   {e.q}x {e.nome}
                 </span>
-                <span className="text-13 font-semibold text-warn-ink">Ainda não enviado</span>
+                <span className="text-13 font-semibold text-warn-ink">{indisponivel(e) ? 'Indisponível · remova para continuar' : 'Ainda não enviado'}</span>
               </span>
               <strong className="font-semibold whitespace-nowrap">{brl((e.preco ?? 0) * e.q)}</strong>
               <IconButton icon="fechar" size={40} iconSize={16} className="rounded-10 text-body" label={`Remover ${e.nome}`} onClick={() => setExtra(extra.filter((_, j) => j !== i))} />
@@ -462,8 +513,8 @@ export function MesaPage() {
       </div>
       {nNew > 0 && (
         <div className="sticky bottom-[84px] border-t border-line bg-surface px-4 pt-3 pb-4 md:bottom-0 md:pb-6">
-          <button type="button" onClick={() => void send()} className="h-14 w-full rounded-14 border-0 bg-wine text-17 font-bold text-white">
-            Enviar {nNew} {nNew === 1 ? 'item' : 'itens'} para a cozinha
+          <button type="button" disabled={!online || enviando || rascunho.incerto || extra.some(indisponivel)} onClick={() => void send()} className="h-14 w-full rounded-14 border-0 bg-wine text-17 font-bold text-white disabled:opacity-60">
+            {!online ? 'Sem conexão' : enviando ? 'Enviando…' : `Enviar ${nNew} ${nNew === 1 ? 'item' : 'itens'} para a cozinha`}
           </button>
         </div>
       )}

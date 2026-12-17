@@ -1,3 +1,4 @@
+import { opcao, referencia } from '@/domain/produtos';
 import type { CardapioService } from '../contracts/cardapio';
 import type { Cardapio, ComplementoCardapio, ConquistasDoPedido, MenuProduct, PromocaoDoCardapio } from '@/domain/cardapio';
 import { nomeComNumero, type Catalogo } from '@/domain/produtos';
@@ -31,16 +32,17 @@ export function produtos(c: Catalogo): MenuProduct[] {
     for (const p of cat.produtos) {
       for (const v of p.variacoes) {
         lista.push({
-          id: v.tamanho ? `${p.id}|${v.tamanho.id}` : p.id,
+          id: referencia(p, v),
           cat: cat.id,
           // CAR-006: "19 · Calabresa" no cartão, no carrinho e na busca.
           nome: nomeComNumero(p),
-          ...(v.tamanho && { grupo: p.id, tamanho: v.tamanho.nome, tamanhoId: v.tamanho.id }),
-          ...(v.tamanho && p.tipo !== 'pizza' && { semMeioAMeio: true as const }),
+          ...(v.sabor && { sabor: v.sabor }),
+          ...(opcao(v) && { grupo: p.id, tamanho: opcao(v), tamanhoId: v.tamanho?.id }),
+          ...(opcao(v) && p.tipo !== 'pizza' && { semMeioAMeio: true as const }),
           desc: p.descricao ?? '',
           preco: v.preco / 100,
           ...(v.preco < v.base && { old: v.base / 100, tag: v.promocao?.nome ?? 'Promoção' }),
-          ...(!p.disponivel && { off: 'Indisponível agora' }),
+          ...((!p.disponivel || v.disponivel === false) && { off: 'Indisponível agora' }),
           // CAR-005: do outro turno, aparece no fim e sem pedir ("Só à noite, a partir das 18h").
           ...(p.foraDoTurno && { hour: p.foraDoTurno }),
           ...(p.foto && { foto: p.foto }),
@@ -57,9 +59,9 @@ export const complementos = (c: Catalogo): ComplementoCardapio[] =>
 
 /** Item do carrinho no formato do servidor: sabores, tamanho, bordas e adicionais, observação. */
 export function itemParaApi(i: { id: string; segundo?: string; complementos?: string[]; obs?: string; q: number }) {
-  const [produtoId, tamanhoId] = i.id.split('|');
+  const [produtoId, tamanhoId, variacaoId] = i.id.split('|');
   const segundo = i.segundo?.split('|')[0];
-  return { quantidade: i.q, sabores: segundo ? [produtoId, segundo] : [produtoId], tamanhoId: tamanhoId || null, complementos: i.complementos ?? [], observacao: i.obs?.trim() || null };
+  return { quantidade: i.q, sabores: segundo ? [produtoId, segundo] : [produtoId], tamanhoId: tamanhoId || null, ...(variacaoId && { variacaoId }), complementos: i.complementos ?? [], observacao: i.obs?.trim() || null };
 }
 
 /** C-Q16.1: "25/12, Natal: fechado". */

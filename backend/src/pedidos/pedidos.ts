@@ -32,7 +32,7 @@ const descontoSchema = z
 const itemSchema = z.object({
   quantidade: z.number().int().min(1).max(99),
   sabores: z.array(z.uuid()).min(1).max(2),
-  tamanhoId: z.uuid().nullish(),
+  variacaoId: z.uuid().optional(), tamanhoId: z.uuid().nullish(),
   complementos: z.array(z.uuid()).max(10).default([]),
   observacao: opcional,
   desconto: descontoSchema.nullish(),
@@ -42,6 +42,7 @@ const itemSchema = z.object({
 
 export const novoPedidoSchema = z
   .object({
+    destinoComanda: z.enum(['caixa', 'local', 'nenhum']).optional(),
     canal: z.enum(CANAIS),
     mesa: z.number().int().positive().nullish(),
     clienteNome: opcional,
@@ -390,7 +391,15 @@ export async function criarPedido(db: Db, ator: Ator, entrada: NovoPedido, insta
         await trx.insertInto('pedido_evento').values({ pedido_id: id, autor_id: ator.id, evento: `Desconto na entrega: ${d.descontoEntrega.motivo}` }).execute();
       }
     }
-    await registrarComanda(trx, id, 'novo', {}, instante);
+    // Novo pedido imprime a via completa, mesmo quando só há bebidas. Clientes antigos
+    // e lançamentos de outros fluxos continuam com a regra de preparo.
+    if (d.destinoComanda === 'caixa') {
+      await registrarComanda(trx, id, 'novo', {
+        itens: itens.map(({ quantidade, descricao, observacao }) => ({ quantidade, descricao, observacao: observacao ?? null })),
+      }, instante);
+    } else if (!d.destinoComanda) {
+      await registrarComanda(trx, id, 'novo', {}, instante);
+    }
     await sincronizarPedido(trx, id, ator.id);
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'pedido.criar', entidade: 'pedido', entidade_id: id, depois: { numero, ...d } });
     return id;
@@ -670,6 +679,13 @@ export async function cancelarPedido(db: Db, ator: Ator, pedidoId: string, motiv
   return buscarPedido(db, pedidoId);
 }
 
+/** A mesma regra do lançamento, considerando apenas as quantidades que continuam no pedido. */
+export async function balcaoSemPreparo(trx: Kysely<Database>, pedidoId: string) {
+  const itens = await trx.selectFrom('pedido_item').select(['peso_gramas', 'vai_cozinha'])
+    .where('pedido_id', '=', pedidoId).whereRef('quantidade', '>', 'quantidade_cancelada').execute();
+  return itens.length > 0 && itens.every((i) => i.peso_gramas || !i.vai_cozinha);
+}
+
 /**
  * FIN-037: acrescentar itens a um pedido de balcão, retirada ou delivery, em qualquer etapa,
  * sem avaliação prévia. Depois de pronto ou despachado, a mudança fica destacada (FIN-038).
@@ -686,8 +702,11 @@ export async function acrescentarItens(db: Db, ator: Ator, pedidoId: string, ite
   await db.transaction().execute(async (trx) => {
     const p = await travarPedido(trx, pedidoId);
     if (!ABERTAS.includes(p.etapa) || p.etapa === 'concluido') throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} já está encerrado`, 409);
+    const voltaAoPreparo = p.canal === 'balcao' && p.etapa === 'pronto' &&
+      linhas.some((l) => !l.peso_gramas && l.vai_cozinha !== false) && await balcaoSemPreparo(trx, pedidoId);
     const { max } = await trx.selectFrom('pedido_item').select((eb) => eb.fn.max('ordem').as('max')).where('pedido_id', '=', pedidoId).executeTakeFirstOrThrow();
     await trx.insertInto('pedido_item').values(linhas.map((l, i) => ({ ...l, ordem: Number(max ?? -1) + 1 + i, pedido_id: pedidoId }))).execute();
+    if (voltaAoPreparo) await mudarEtapaEm(trx, ator, pedidoId, 'preparo', {}, instante);
     const destacar = p.etapa === 'pronto' || p.etapa === 'entrega';
     if (destacar) await trx.updateTable('pedido').set({ alterado_em: instante }).where('id', '=', pedidoId).execute();
     const resumo = linhas.map((l) => `${l.quantidade}x ${l.descricao}`).join(', ');
@@ -948,7 +967,7 @@ export async function alterarObservacao(db: Db, ator: Ator, pedidoId: string, it
 export async function calcularLinhas(db: Db, ator: Ator | null, canal: Canal, itens: z.output<typeof novoPedidoSchema>['itens'], instante: Date) {
   const linhas: Array<Omit<Insertable<PedidoItemTable>, 'pedido_id' | 'ordem'>> = [];
   for (const i of itens) {
-    const c = await calcularItem(db, { canal, sabores: i.sabores, tamanhoId: i.tamanhoId, complementos: i.complementos }, instante);
+    const c = await calcularItem(db, { canal, sabores: i.sabores, tamanhoId: i.tamanhoId, variacaoId: i.variacaoId, complementos: i.complementos }, instante);
     // Comida por peso (decisões de 04/12/2026): peso digitado × preço do quilo, ao centavo mais próximo; um prato por linha.
     if (c.porPeso && !i.pesoGramas) throw new ErroDeRegra('peso_obrigatorio', `${c.descricao}: informe o peso`);
     if (!c.porPeso && i.pesoGramas) throw new ErroDeRegra('peso_invalido', `${c.descricao} não é vendido por peso`);

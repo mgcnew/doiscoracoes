@@ -7,7 +7,7 @@ import type { Canal, Database, DestinoPagamento, EtapaPedido, MeioPagamento } fr
 import { ErroDeRegra, existe, naoEncontrado, semPermissao } from '../erros.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
 import { saldoDeFiado } from '../clientes/clientes.ts';
-import { buscarPedido, parametro, type PedidoDetalhe } from '../pedidos/pedidos.ts';
+import { balcaoSemPreparo, buscarPedido, mudarEtapaEm, parametro, type PedidoDetalhe } from '../pedidos/pedidos.ts';
 import { alocarProporcional, COM_SALDO, somar, taxaDeServico, valorDoDesconto, zerados, type ComponenteComSaldo, type Componentes } from './alocacao.ts';
 
 const texto = z.string().trim().min(1);
@@ -294,6 +294,7 @@ const centavos = z.number().int().min(0);
 
 export const pagamentoSchema = z
   .object({
+    vendaRapida: z.boolean().optional(),
     /** FIN-051: gerada no aparelho, uma por tentativa de pagamento. */
     chave: z.string().trim().min(8).max(100),
     meio: z.enum(MEIOS),
@@ -449,6 +450,11 @@ export async function receberPagamento(db: Db, ator: Ator, ref: RefConta, entrad
       entidade_id: id,
       depois: { conta: ref, meio: d.meio, destino, valor, componentes: { ...partes, gorjeta: d.gorjeta }, troco, ocorridoEm: ocorrido, lancadoDepois: !!d.ocorridoEm },
     });
+    // Sob a trava da conta, o último pagamento e a retirada são confirmados juntos.
+    if (d.vendaRapida && ref.tipo === 'pedido' && conta.canal === 'balcao' && conta.pedidos[0]?.etapa === 'pronto'
+      && d.valor === conta.falta && conta.aDevolver === 0 && pode(ator, 'ped_criar') && await balcaoSemPreparo(trx, ref.id)) {
+      await mudarEtapaEm(trx, ator, ref.id, 'concluido', {}, instante);
+    }
   });
   avisarPedidos();
   return buscarConta(db, ref);

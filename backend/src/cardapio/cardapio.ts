@@ -98,7 +98,7 @@ export async function cardapioPublico(db: Kysely<Database>, canal: 'retirada' | 
     .map((c) => ({
       ...c,
       produtos: c.produtos
-        .filter((p) => p.tipo !== 'peso')
+        .filter((p) => p.tipo !== 'peso' && !p.foraDoDia)
         .map((p) => ({
           ...(semSaldo.has(p.id) ? { ...p, disponivel: false } : p),
           ...(foraDoTurno(p.turnos) && { foraDoTurno: quando(p.turnos[0] ?? '') }),
@@ -160,7 +160,7 @@ export const pedidoPublicoSchema = z
     /** D-13: o cliente aceitou receber avisos deste pedido pelo WhatsApp. */
     whatsapp: z.boolean().default(false),
     itens: z
-      .array(z.object({ quantidade: z.number().int().min(1).max(20), sabores: z.array(z.uuid()).min(1).max(2), tamanhoId: z.uuid().nullish(), complementos: z.array(z.uuid()).max(10).default([]), observacao: z.string().trim().max(200).nullish() }))
+      .array(z.object({ quantidade: z.number().int().min(1).max(20), sabores: z.array(z.uuid()).min(1).max(2), variacaoId: z.uuid().optional(), tamanhoId: z.uuid().nullish(), complementos: z.array(z.uuid()).max(10).default([]), observacao: z.string().trim().max(200).nullish() }))
       .min(1)
       .max(30),
   })

@@ -83,7 +83,7 @@ describe('criar pedido', () => {
     await criarPromocao(db, dono, { nome: 'Calabresa 49,90', tipo: 'preco_fixo', valor: 4990, inicio: '2026-11-01', canais: ['salao'], alvos: [{ produtoId: c.calabresa }] });
     const p = await criarPedido(db, camila, { canal: 'salao', mesa: 7, itens: [{ quantidade: 2, sabores: [c.calabresa, c.mussarela], tamanhoId: c.g, complementos: [c.borda] }] }, noite);
     // Calabresa 49,90 (promoção) e mussarela 59,90 → 59,90 + borda 10,00 = 69,90 × 2.
-    expect(p.itens[0]).toMatchObject({ unitario: 6990, total: 13980, descricao: 'meio Calabresa e meio Mussarela, Grande + Catupiry' });
+    expect(p.itens[0]).toMatchObject({ unitario: 6990, total: 13980, descricao: 'meio Calabresa e meio Mussarela, Grande + Borda de Catupiry' });
   });
 
   it('desconto manual: precisa de permissão e motivo, e vem depois da promoção (PRC-001)', async () => {

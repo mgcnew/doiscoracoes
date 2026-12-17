@@ -51,7 +51,7 @@ export const mockMesaQr: MesaQrService = {
     const mesa = mesaDo(codigo);
     let numero = enviados.get(p.chave);
     if (!numero) {
-      const o = await mockPedidos.create({ tipo: 'mesa', mesa, origem: 'mesa', imprimirComanda: false, itens: p.itens.map((i) => ({ q: i.q, nome: i.nome, preco: i.preco, ...((i.obs?.trim() || p.observacao) && { obs: [i.obs?.trim(), p.observacao].filter(Boolean).join('; ') }) })) });
+      const o = await mockPedidos.create({ tipo: 'mesa', mesa, origem: 'mesa', itens: p.itens.map((i) => ({ q: i.q, nome: i.nome, preco: i.preco, ...((i.obs?.trim() || p.observacao) && { obs: [i.obs?.trim(), p.observacao].filter(Boolean).join('; ') }) })) });
       numero = o.id;
       enviados.set(p.chave, numero);
     }

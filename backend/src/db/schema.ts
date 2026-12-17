@@ -94,6 +94,7 @@ export interface ProdutoTable {
   estoque_item_id: ColumnType<string | null, string | null | undefined, string | null>;
   estoque_quantidade_mil: Generated<number>;
   turnos: ColumnType<TurnoVenda[], TurnoVenda[] | undefined, TurnoVenda[]>;
+  dias_venda: ColumnType<number[], number[] | undefined, number[]>;
   /** FOT-001: nome do arquivo da foto, na pasta de fotos. */
   foto: ColumnType<string | null, string | null | undefined, string | null>;
   /** PED-005: aparece na tela da cozinha e na comanda; desligado nas bebidas. */
@@ -107,6 +108,8 @@ export interface ProdutoTable {
 }
 
 export interface VariacaoTable {
+  sabor: Generated<string>;
+  disponivel: Generated<boolean>;
   id: Generated<string>;
   produto_id: string;
   tamanho_id: string | null;

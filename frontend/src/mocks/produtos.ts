@@ -35,6 +35,7 @@ const item = (id: string, nome: string, descricao: string, centavos: number, tur
   nome,
   descricao,
   tipo: 'item',
+  vaiCozinha: !['coca', 'guarana', 'cerveja', 'suco'].includes(id),
   disponivel: true,
   controlaEstoque,
   turnos,

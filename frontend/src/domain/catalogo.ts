@@ -1,3 +1,4 @@
+import { opcao, referencia } from '@/domain/produtos';
 /** Catálogo usado no pedido do salão e do balcão (Novo pedido, Mesas). */
 import type { Catalogo as CatalogoCompleto } from './produtos';
 
@@ -25,6 +26,7 @@ export interface CatalogProduct {
   /** Nome do sabor como no cardápio ("19 · Calabresa"), sem o tamanho. */
   sabor?: string;
   tamanho?: string;
+  variacaoId?: string;
   /** Pizza: abre o Montar pizza (meio a meio, borda). Marmita e bebida com tamanho entram direto (CAT-001). */
   montar?: boolean;
 }
@@ -42,23 +44,24 @@ export function catalogoPlano(c: CatalogoCompleto, turnoAgora: 'almoco' | 'noite
   const produtos: CatalogProduct[] = [];
   for (const cat of c.categorias) {
     for (const p of cat.produtos) {
+      if (p.foraDoDia) continue;
       for (const v of p.variacoes) {
         const pizza = p.tipo === 'pizza' && !!v.tamanho;
         const grupo: CatalogCat = pizza ? (/m[eé]dia/i.test(v.tamanho?.nome ?? '') ? 'M' : 'G') : /bebida/i.test(cat.nome) && p.tipo !== 'peso' ? 'B' : 'R';
         produtos.push({
-          id: v.tamanho ? `${p.id}|${v.tamanho.id}` : p.id,
+          id: referencia(p, v),
           cat: grupo,
-          nome: pizza ? `Pizza ${v.tamanho?.nome === 'Média' ? 'M' : v.tamanho?.nome === 'Grande' ? 'G' : v.tamanho?.nome} ${p.nome.toLowerCase()}` : v.tamanho ? `${p.nome}, ${v.tamanho.nome}` : p.nome,
+          nome: pizza ? `Pizza ${v.tamanho?.nome === 'Média' ? 'M' : v.tamanho?.nome === 'Grande' ? 'G' : v.tamanho?.nome} ${p.nome.toLowerCase()}` : [p.nome, opcao(v)].filter(Boolean).join(', '),
           ...(pizza && { montar: true }),
           ...(p.descricao && { desc: p.descricao }),
           produtoId: p.id,
           categoriaId: cat.id,
           categoriaNome: cat.nome,
           sabor: p.nome,
-          ...(v.tamanho && { tamanho: v.tamanho.nome }),
+          ...(opcao(v) && { tamanho: opcao(v), variacaoId: v.id }),
           preco: v.preco / 100,
           // Fora do turno do produto: marcado, mas a equipe vende (decisão de 03/12/2026).
-          flag: !p.disponivel ? 'indisp' : turnoAgora && !p.turnos.includes(turnoAgora) ? 'horario' : '',
+          flag: !p.disponivel || v.disponivel === false ? 'indisp' : turnoAgora && !p.turnos.includes(turnoAgora) ? 'horario' : '',
           ...(p.turnos.length === 1 && { soNo: p.turnos[0] }),
           ...(p.tipo === 'peso' && { porPeso: true }),
           ...(p.foto && { foto: p.foto }),
