@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIGURACOES } from '@/mocks/configuracoes';
-import { alterada, converter, numero, podeAlterar, rascunhoDe, secaoPorId } from './configuracoes';
+import { alterada, converter, numero, podeAlterar, quilometros, rascunhoDe, secaoPorId } from './configuracoes';
 
 describe('quem altera cada seção (D-06, CFG-001)', () => {
   const dono = { proprietario: true, diaADia: false };
@@ -33,6 +33,19 @@ describe('rascunho das configurações', () => {
     r.entrega.base = '9,00';
     expect(alterada('entrega', r, CONFIGURACOES)).toBe(true);
     expect(alterada('caixa', r, CONFIGURACOES)).toBe(false);
+  });
+
+  it('aceita km fracionado com vírgula ou ponto', () => {
+    expect(quilometros('1,5')).toBe(1.5);
+    expect(quilometros(' 6.5 ')).toBe(6.5);
+    expect(quilometros('2,125')).toBe(2.125);
+    expect(quilometros('2,1234')).toBeNull();
+    expect(quilometros('-1')).toBeNull();
+    expect(quilometros('abc')).toBeNull();
+    const r = rascunhoDe(CONFIGURACOES);
+    r.entrega.kmBase = '1,5';
+    r.entrega.maxKm = '6.5';
+    expect(converter('entrega', r)).toMatchObject({ ok: true, valor: { kmBase: 1.5, maxKm: 6.5 } });
   });
 
   it('confere antes de salvar e explica o erro', () => {

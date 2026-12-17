@@ -178,6 +178,12 @@ export function numero(t: string): number | null {
   return Number.isFinite(v) ? v : null;
 }
 
+/** Distâncias em km com precisão de metros. Ponto e vírgula são separadores decimais. */
+export function quilometros(texto: string): number | null {
+  const valor = texto.trim().replace(',', '.');
+  return /^(?:\d+|\d*\.\d{1,3})$/.test(valor) && Number.isFinite(Number(valor)) ? Number(valor) : null;
+}
+
 type Convertida = {
   [K in SecaoEditavel]: K extends 'entrega' ? Configuracoes['entrega'] : K extends 'servico' ? Configuracoes['servico'] : K extends 'salao' ? Configuracoes['salao'] : K extends 'caixa' ? Configuracoes['caixa'] : K extends 'estoque' ? Configuracoes['estoque'] : Rascunho[K];
 };
@@ -205,7 +211,7 @@ export function converter<S extends SecaoEditavel>(s: S, r: Rascunho): { ok: tru
     }
     case 'entrega': {
       const e = r.entrega;
-      const [base, kmBase, porKm, maxKm] = [numero(e.base), numero(e.kmBase), numero(e.porKm), numero(e.maxKm)];
+      const [base, kmBase, porKm, maxKm] = [numero(e.base), quilometros(e.kmBase), numero(e.porKm), quilometros(e.maxKm)];
       if (base === null || porKm === null || base < 0 || porKm < 0) return erro('Use valores em reais, como 8,00.');
       if (kmBase === null || maxKm === null || kmBase < 0 || maxKm <= 0) return erro('Use distâncias em km, como 3 ou 2,5.');
       if (maxKm < kmBase) return erro('A distância máxima precisa ser maior que a da taxa base.');
