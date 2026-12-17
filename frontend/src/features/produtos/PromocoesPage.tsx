@@ -1,11 +1,11 @@
 import { useCallback, useState } from 'react';
-import { Button, Card, Checkbox, DateField, EscolherFoto, ErrorState, Icon, LoadingRows, Modal, MoneyField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
+import { Button, Card, Checkbox, DateField, EscolherFoto, ErrorState, Icon, IconButton, LoadingRows, Modal, MoneyField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
 import { enderecoDaFoto } from '@/lib/foto';
 import { Logo } from '@/components/layout/Logo';
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import { CANAIS, DIAS_SEMANA, dataCurta, dataISO, diasDaSemana, nomeDaVariacao, vigencia, type Canal, type Catalogo, type Promocao, type SituacaoPromocao } from '@/domain/produtos';
+import { CANAIS, DIAS_SEMANA, dataCurta, dataISO, diasDaSemana, nomeDaVariacao, opcao, vigencia, type Canal, type Catalogo, type Produto, type Promocao, type SituacaoPromocao } from '@/domain/produtos';
 import { brlCentavos, parseBRL } from '@/lib/format';
 import { isValidDate } from '@/lib/date';
 import { cx } from '@/lib/cx';
@@ -78,14 +78,11 @@ function Promocoes({ inicial, catalogo, abrir, onAbrir }: { inicial: Promocao[];
     }
   };
 
-  const alvoDe = (p: Promocao) =>
-    p.alvos
-      .map((a) => {
-        const prod = catalogo.categorias.flatMap((c) => c.produtos).find((x) => x.id === a.produtoId);
-        const v = prod?.variacoes.find((x) => x.id === a.variacaoId);
-        return prod ? (v ? nomeDaVariacao(prod, v) : prod.nome) : 'Produto removido';
-      })
-      .join(', ');
+  const alvoDe = (p: Promocao) => {
+    const nomes = p.alvos.map((a) => nomeDoAlvo(catalogo, a));
+    // Muitos produtos: os três primeiros e quantos mais, para a linha não virar um parágrafo.
+    return nomes.length > 3 ? `${nomes.slice(0, 3).join('; ')} e mais ${nomes.length - 3}` : nomes.join('; ');
+  };
 
   // Ativas e agendadas primeiro: são as que mexem no preço de hoje e dos próximos dias.
   const ORDEM: Record<SituacaoPromocao, number> = { ativa: 0, agendada: 1, pausada: 2, rascunho: 3, encerrada: 4 };
@@ -205,17 +202,53 @@ function Promocoes({ inicial, catalogo, abrir, onAbrir }: { inicial: Promocao[];
   );
 }
 
+type Alvo = Promocao['alvos'][number];
+const chaveDoAlvo = (a: Alvo) => `${a.produtoId}|${a.variacaoId ?? ''}`;
+const produtosDo = (catalogo: Catalogo) => catalogo.categorias.flatMap((c) => c.produtos);
+
+/** Nome do alvo na tela: "Calabresa, Grande", ou "Calabresa, todos os tamanhos" quando vale para o produto inteiro. */
+function nomeDoAlvo(catalogo: Catalogo, a: Alvo): string {
+  const prod = produtosDo(catalogo).find((x) => x.id === a.produtoId);
+  if (!prod) return 'Produto removido';
+  const v = prod.variacoes.find((x) => x.id === a.variacaoId);
+  if (v) return nomeDaVariacao(prod, v);
+  return prod.variacoes.length > 1 ? `${prod.nome}, todos os tamanhos` : prod.nome;
+}
+
+/** As variações que o alvo cobre (o produto inteiro cobre todas), com o preço normal de cada uma. */
+function variacoesDoAlvo(catalogo: Catalogo, a: Alvo): Array<{ id: string; nome: string; base: number }> {
+  const prod = produtosDo(catalogo).find((x) => x.id === a.produtoId);
+  if (!prod) return [];
+  const doAlvo = a.variacaoId === null ? prod.variacoes : prod.variacoes.filter((v) => v.id === a.variacaoId);
+  return doAlvo.map((v) => ({ id: v.id, nome: opcao(v) || prod.nome, base: v.base }));
+}
+
+/** Opções do campo de adicionar: cada tamanho e, no produto com mais de um, "todos os tamanhos". Tira o que já está na lista. */
+function opcoesParaAdicionar(catalogo: Catalogo, escolhidos: Alvo[]) {
+  const tem = new Set(escolhidos.map(chaveDoAlvo));
+  const inteiro = new Set(escolhidos.filter((a) => a.variacaoId === null).map((a) => a.produtoId));
+  return produtosDo(catalogo).flatMap((p: Produto) => {
+    if (inteiro.has(p.id)) return [];
+    const todos = p.variacoes.length > 1 ? [{ value: `${p.id}|`, label: `${p.nome}, todos os tamanhos` }] : [];
+    const cada = p.variacoes.map((v) => ({ value: `${p.id}|${v.id}`, label: nomeDaVariacao(p, v) }));
+    return [...todos, ...cada].filter((o) => !tem.has(o.value));
+  });
+}
+
 /** Criar, editar ou duplicar. Editar muda na hora, só para o que for lançado depois (PRC-004). */
 function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; catalogo: Catalogo; onClose: () => void; onSalva: (mensagem: string) => Promise<void> }) {
   const de = abrir.modo === 'nova' ? null : abrir.promo;
   const editando = abrir.modo === 'editar' ? abrir.promo : null;
-  const opcoes = catalogo.categorias.flatMap((c) => c.produtos.flatMap((p) => p.variacoes.map((v) => ({ value: `${p.id}|${v.id}`, label: nomeDaVariacao(p, v), base: v.base }))));
-  // Promoção antiga de produto inteiro (sem tamanho) ou de vários: o formulário escolhe um só; o primeiro tamanho serve de referência.
-  const primeiro = de?.alvos[0];
-  const alvoInicial = primeiro ? (opcoes.find((o) => o.value === `${primeiro.produtoId}|${primeiro.variacaoId}`) ?? opcoes.find((o) => o.value.startsWith(`${primeiro.produtoId}|`))) : undefined;
-  const [alvo, setAlvo] = useState(alvoInicial?.value ?? opcoes[0]?.value ?? '');
-  const manterAlvos = de !== null && (de.alvos.length > 1 || de.alvos.some((a) => a.variacaoId === null));
-  const [alvoMudou, setAlvoMudou] = useState(false);
+  // Um ou mais produtos (ou tamanhos): cada um fica mais barato sozinho, com o mesmo desconto (PRC-002).
+  const [alvos, setAlvos] = useState<Alvo[]>(de?.alvos ?? []);
+  const paraAdicionar = opcoesParaAdicionar(catalogo, alvos);
+  const adicionar = (valor: string) => {
+    const [produtoId = '', variacao = ''] = valor.split('|');
+    if (!produtoId) return;
+    const novo: Alvo = { produtoId, variacaoId: variacao || null };
+    // O produto inteiro cobre os tamanhos dele que já estavam na lista.
+    setAlvos((atuais) => [...(novo.variacaoId === null ? atuais.filter((a) => a.produtoId !== produtoId) : atuais), novo]);
+  };
   const [titulo, setTitulo] = useState(de ? (abrir.modo === 'duplicar' ? `${de.nome} (cópia)` : de.nome) : '');
   const [tipo, setTipo] = useState<'preco_fixo' | 'percentual' | 'divulgacao'>(de?.tipo ?? 'preco_fixo');
   const divulgacao = tipo === 'divulgacao';
@@ -237,25 +270,30 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const escolhido = opcoes.find((o) => o.value === alvo);
-  const base = escolhido?.base ?? 0;
+  const cobertos = alvos.flatMap((a) => variacoesDoAlvo(catalogo, a));
+  const base = cobertos[0]?.base ?? 0;
   const numero = tipo === 'preco_fixo' ? parseBRL(valor) : Number(valor.replace(',', '.'));
-  const precoPromo = !numero || numero <= 0 ? null : tipo === 'preco_fixo' ? Math.round(numero * 100) : Math.max(0, base - Math.round((base * numero) / 100));
+  const valido = !!numero && numero > 0;
+  // Mesma conta do backend: o preço fixo nunca sobe o preço de quem já custa menos.
+  const precoDe = (b: number) => (!valido ? null : tipo === 'preco_fixo' ? Math.min(b, Math.round((numero ?? 0) * 100)) : Math.max(0, b - Math.round((b * (numero ?? 0)) / 100)));
+  const precoPromo = precoDe(base);
+  const primeiroNome = alvos[0] ? nomeDoAlvo(catalogo, alvos[0]) : null;
   const porDias = quando === 'dias';
   const futura = !porDias && isValidDate(inicio) && dataISO(inicio) > dataISO(hojeBR());
   const continuaRascunho = editando?.estado === 'rascunho';
 
   const save = async (estado: 'ativa' | 'rascunho') => {
     const hora = /^\d{2}:\d{2}$/;
-    if (!escolhido && !divulgacao) return setError('Escolha o produto.');
+    if (alvos.length === 0 && !divulgacao) return setError('Escolha pelo menos um produto.');
     if (!titulo.trim()) return setError('Escreva o texto do destaque.');
     if (!divulgacao) {
-      if (precoPromo === null) return setError(tipo === 'preco_fixo' ? 'Informe o preço da promoção.' : 'Informe o percentual de desconto.');
+      if (!valido) return setError(tipo === 'preco_fixo' ? 'Informe o preço da promoção.' : 'Informe o percentual de desconto.');
       if (tipo === 'percentual' && (numero ?? 0) > 100) return setError('O desconto vai até 100%.');
-      if (precoPromo >= base) return setError('O preço da promoção precisa ser menor que o preço normal.');
+      if (!cobertos.some((c) => (precoDe(c.base) ?? c.base) < c.base))
+        return setError(alvos.length > 1 ? 'O preço da promoção precisa ser menor que o preço normal de pelo menos um produto.' : 'O preço da promoção precisa ser menor que o preço normal.');
     }
     if ((linkTipo === 'produto' || linkTipo === 'categoria') && !linkId) return setError(linkTipo === 'produto' ? 'Escolha o produto para onde o toque leva.' : 'Escolha a categoria para onde o toque leva.');
-    if (divulgacao && linkTipo === 'padrao' && !escolhido) return setError('Escolha um produto ou para onde o toque leva.');
+    if (divulgacao && linkTipo === 'padrao' && alvos.length === 0) return setError('Escolha um produto ou para onde o toque leva.');
     if (porDias && dias.length === 0) return setError('Escolha pelo menos um dia da semana.');
     if (!porDias && !isValidDate(inicio)) return setError('Data de início no formato dd/mm/aaaa.');
     if (!porDias && fim && !isValidDate(fim)) return setError('Data final no formato dd/mm/aaaa, ou deixe em branco.');
@@ -264,13 +302,12 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
     if (canais.length === 0) return setError('Escolha pelo menos um canal.');
     setError('');
     setBusy(true);
-    const [produtoId = '', variacaoId = ''] = alvo.split('|');
     // Por dias: vale desde hoje (ou desde quando já valia), sem data final.
     const inicioDias = editando && editando.diasSemana.length > 0 && editando.inicio <= dataISO(hojeBR()) ? editando.inicio : dataISO(hojeBR());
     const dados = {
       nome: titulo.trim(),
       tipo,
-      valor: divulgacao ? 0 : tipo === 'preco_fixo' ? (precoPromo ?? 0) : Math.round((numero ?? 0) * 100),
+      valor: divulgacao ? 0 : Math.round((numero ?? 0) * 100),
       inicio: porDias ? inicioDias : dataISO(inicio),
       fim: porDias || !fim ? null : dataISO(fim),
       diasSemana: porDias ? [...dias].sort((a, b) => a - b) : [],
@@ -278,7 +315,7 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
       horaFim: horaFim || null,
       canais,
       estado,
-      alvos: !escolhido ? [] : manterAlvos && !alvoMudou && de ? de.alvos : [{ produtoId, variacaoId }],
+      alvos,
       link: linkTipo === 'padrao' ? null : { tipo: linkTipo, id: linkTipo === 'nenhum' ? null : linkId },
     };
     try {
@@ -341,16 +378,53 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
       <div className="flex flex-wrap gap-6">
       <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-3.5">
         <TextField label="Texto do destaque" value={titulo} placeholder="Ex.: Marguerita média por R$ 44,90" onChange={(e) => setTitulo(e.target.value)} />
-        <SelectField
-          label="Produto"
-          value={alvo}
-          onChange={(e) => {
-            setAlvo(e.target.value);
-            setAlvoMudou(true);
-          }}
-          options={divulgacao ? [{ value: '', label: 'Nenhum produto', base: 0 }, ...opcoes] : opcoes}
-          hint={divulgacao ? 'Opcional na divulgação: é para onde o toque leva, se você não escolher outro lugar abaixo.' : manterAlvos && !alvoMudou ? 'Esta promoção vale para mais de um tamanho ou produto. Escolher aqui deixa só este.' : undefined}
-        />
+        <div className="flex flex-col gap-1.5">
+          {alvos.length > 0 && (
+            <>
+              <span className="text-14 font-semibold">{alvos.length === 1 ? 'Produto' : `Produtos (${alvos.length})`}</span>
+              <ul aria-label="Produtos da promoção" className="m-0 flex list-none flex-col rounded-12 border border-line p-0">
+                {alvos.map((a) => {
+                  const nome = nomeDoAlvo(catalogo, a);
+                  const vars = variacoesDoAlvo(catalogo, a);
+                  return (
+                    <li key={chaveDoAlvo(a)} className="flex items-center gap-3 border-b border-line-3 py-2 pr-2 pl-3 last:border-b-0">
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <strong className="truncate text-14 font-semibold text-ink">{nome}</strong>
+                        {!divulgacao &&
+                          vars.map((v) => {
+                            const novo = precoDe(v.base);
+                            const muda = novo !== null && novo < v.base;
+                            return (
+                              <span key={v.id} className="text-13 text-meta tabular-nums">
+                                {vars.length > 1 && `${v.nome}: `}
+                                {brlCentavos(v.base)}
+                                {novo !== null && (muda ? <strong className="text-ink"> → {brlCentavos(novo)}</strong> : ' · sem desconto, já custa menos')}
+                              </span>
+                            );
+                          })}
+                      </span>
+                      <IconButton icon="fechar" size={36} iconSize={16} label={`Tirar ${nome}`} onClick={() => setAlvos(alvos.filter((x) => chaveDoAlvo(x) !== chaveDoAlvo(a)))} />
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+          <SelectField
+            label={alvos.length === 0 ? 'Produto' : 'Adicionar outro produto'}
+            value=""
+            placeholder={alvos.length === 0 ? 'Escolha o produto' : 'Escolha para adicionar'}
+            onChange={(e) => adicionar(e.target.value)}
+            options={paraAdicionar}
+            hint={
+              alvos.length === 0
+                ? divulgacao
+                  ? 'Opcional na divulgação: é para onde o toque leva, se você não escolher outro lugar abaixo.'
+                  : 'Pode escolher mais de um: cada produto fica com o mesmo desconto.'
+                : undefined
+            }
+          />
+        </div>
         <div className="flex flex-col gap-1.5">
           <span className="text-14 font-semibold">Tipo</span>
           <Segmented<'preco_fixo' | 'percentual' | 'divulgacao'>
@@ -369,7 +443,14 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
           {divulgacao && <span className="text-13 text-support">Não muda preço nenhum: só aparece no carrossel do cardápio, nos dias e horários escolhidos (ex.: quarta da feijoada).</span>}
         </div>
         <div className={cx('grid grid-cols-2 gap-2.5', divulgacao && 'hidden')}>
-          <MoneyField label="Preço normal" value={brlCentavos(base).replace('R$', '').trim()} disabled readOnly className="text-meta" />
+          {cobertos.length > 1 ? (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-14 font-semibold">Preço normal</span>
+              <span className="flex h-11 items-center text-14 text-meta">Em cada produto, acima</span>
+            </div>
+          ) : (
+            <MoneyField label="Preço normal" value={brlCentavos(base).replace('R$', '').trim()} disabled readOnly className="text-meta" />
+          )}
           {tipo === 'preco_fixo' ? (
             <MoneyField label="Preço na promoção" value={valor} onChange={(e) => setValor(e.target.value)} />
           ) : (
@@ -414,7 +495,7 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
               setLinkId('');
             }}
             options={[
-              { value: 'padrao', label: 'O produto da promoção' },
+              { value: 'padrao', label: alvos.length > 1 ? 'O primeiro produto da promoção' : 'O produto da promoção' },
               { value: 'produto', label: 'Outro produto' },
               { value: 'categoria', label: 'Uma categoria' },
               { value: 'nenhum', label: 'Nada, só o aviso' },
@@ -507,14 +588,15 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
           <div className="flex flex-col gap-[3px] rounded-14 bg-wine p-3 text-white">
             <span className="text-11 font-semibold text-gold-light">{porDias ? (dias.length > 0 ? diasDaSemana(dias) : 'Promoção') : isValidDate(inicio) ? `A partir de ${dataCurta(dataISO(inicio))}` : 'Promoção'}</span>
             <strong className="font-display text-16 leading-[1.2] font-semibold">{titulo || 'Texto do destaque'}</strong>
-            {!divulgacao && <span className="text-11 text-[#F3D9DB]">Antes {brlCentavos(base)}</span>}
+            {!divulgacao && cobertos.length <= 1 && <span className="text-11 text-[#F3D9DB]">Antes {brlCentavos(base)}</span>}
           </div>
           )}
           {!divulgacao && (
           <div className="flex items-center gap-2 border-b border-line-2 py-2">
             <span className="size-10 flex-none rounded-10 bg-gold-50" />
             <span className="flex flex-1 flex-col text-12">
-              <strong className="font-semibold">{escolhido?.label ?? 'Produto'}</strong>
+              <strong className="font-semibold">{primeiroNome ?? 'Produto'}</strong>
+              {alvos.length > 1 && <span className="text-meta">e mais {alvos.length - 1}</span>}
               <span>
                 <strong>{brlCentavos(precoPromo ?? base)}</strong> <span className="text-meta line-through">{brlCentavos(base)}</span>
               </span>

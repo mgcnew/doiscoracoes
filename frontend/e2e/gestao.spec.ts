@@ -157,6 +157,30 @@ test.describe('gestão', () => {
     await expect(campanhas.filter({ hasText: 'Marguerita média por R$ 44,90' })).toContainText('Rascunho');
   });
 
+  test('promoções: o mesmo desconto em mais de um produto', async ({ page }) => {
+    await entrarComo(page, 'valdeci', '/promocoes');
+    await page.getByRole('button', { name: 'Nova promoção' }).click();
+    const form = page.getByRole('dialog');
+    await form.getByLabel('Texto do destaque').fill('Pizzas grandes com 10%');
+    await form.getByRole('button', { name: 'Desconto em %' }).click();
+    await escolher(page, form.getByLabel('Produto', { exact: true }), /Marguerita.*Grande/);
+    await escolher(page, form.getByLabel('Adicionar outro produto'), /Calabresa.*todos os tamanhos/);
+    const lista = form.getByRole('list', { name: 'Produtos da promoção' }).getByRole('listitem');
+    await expect(lista).toHaveCount(2);
+    await form.getByLabel('Desconto (%)').fill('10');
+    await expect(lista.filter({ hasText: 'Calabresa' })).toContainText('→');
+    // Tirar um e pôr de volta: a lista acompanha.
+    await form.getByRole('button', { name: /Tirar Calabresa/ }).click();
+    await expect(lista).toHaveCount(1);
+    await escolher(page, form.getByLabel('Adicionar outro produto'), /Calabresa.*todos os tamanhos/);
+    await form.getByRole('button', { name: 'Ativar promoção' }).click();
+    const linha = page.getByRole('region', { name: 'Campanhas' }).getByRole('listitem').filter({ hasText: 'Pizzas grandes com 10%' });
+    await expect(linha).toContainText('Marguerita');
+    await expect(linha).toContainText('Calabresa, todos os tamanhos');
+    await linha.getByRole('button', { name: 'Editar' }).click();
+    await expect(page.getByRole('dialog').getByRole('list', { name: 'Produtos da promoção' }).getByRole('listitem')).toHaveCount(2);
+  });
+
   test('promoções: só divulgação com link para uma categoria (PRM-001)', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/promocoes');
     await page.getByRole('button', { name: 'Nova promoção' }).click();
@@ -164,7 +188,6 @@ test.describe('gestão', () => {
     await form.getByLabel('Texto do destaque').fill('Quarta da feijoada');
     await form.getByRole('button', { name: 'Só divulgação' }).click();
     await expect(form.getByLabel('Preço na promoção')).toBeHidden();
-    await escolher(page, form.getByLabel('Produto', { exact: true }), 'Nenhum produto');
     await form.getByRole('button', { name: 'Dias da semana' }).click();
     await form.getByRole('button', { name: 'Qua', exact: true }).click();
     await escolher(page, form.getByLabel('Ao tocar no cardápio, levar para'), 'Uma categoria');
