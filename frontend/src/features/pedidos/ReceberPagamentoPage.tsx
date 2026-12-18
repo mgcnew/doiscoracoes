@@ -75,7 +75,8 @@ export function ReceberPagamentoPage() {
   const [givenText, setGivenText] = useState<string | null>(null);
   const [depois, setDepois] = useState(false);
   const [horaReal, setHoraReal] = useState('');
-  const [parts, setParts] = useState(0);
+  // Os atalhos usam números. O campo personalizado mantém o texto enquanto se digita.
+  const [divisao, setDivisao] = useState<number | string>(0);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
   const [semelhante, setSemelhante] = useState<NovoPagamento | null>(null);
@@ -117,7 +118,19 @@ export function ReceberPagamentoPage() {
 
   const destinos = DESTINOS[method].filter((d) => d !== 'entregador' || conta.entregador);
   const dest = destinos.includes(destino) ? destino : (destinos[0] ?? 'maquininha');
-  const val = valText !== null ? centavos(valText) : conta.falta;
+  const personalizado = typeof divisao === 'string';
+  const parts = personalizado ? (/^\d+$/.test(divisao) ? Number(divisao) : 0) : divisao;
+  const erroDivisao = divisao === 0 ? null
+    : !Number.isSafeInteger(parts) || parts < 2 ? 'Informe pelo menos 2 pessoas.'
+    : parts > conta.falta ? 'Cada pessoa precisa pagar pelo menos R$ 0,01.' : null;
+  const parcela = erroDivisao ? 0 : parts ? parteIgual(conta.falta, parts) : conta.falta;
+  const resto = parts && !erroDivisao ? conta.falta % parts : 0;
+  const val = valText !== null ? centavos(valText) : parcela;
+  const dividir = (opcao: number | string) => {
+    setDivisao(opcao);
+    setValText(null);
+    setGivenText(null);
+  };
   const gorjeta = centavos(gorjetaText);
   const cobrado = val + gorjeta;
   const dinheiroNoCaixa = method === 'dinheiro' && dest === 'caixa';
@@ -126,6 +139,7 @@ export function ReceberPagamentoPage() {
   const ocorridoEm = depois ? horarioDeHoje(horaReal) : null;
   const motivoBloqueio =
     conta.fechada ? 'Conta fechada'
+    : erroDivisao ? 'Confira a quantidade de pessoas'
     : cobrado <= 0 ? 'Informe o valor'
     : val > conta.falta ? 'Valor maior que o que falta'
     : dinheiroNoCaixa && given < cobrado ? 'Entregue menor que o valor'
@@ -139,7 +153,7 @@ export function ReceberPagamentoPage() {
     setGivenText(null);
     setDepois(false);
     setHoraReal('');
-    setParts(0);
+    setDivisao(0);
   };
 
   const enviar = async (p: NovoPagamento) => {
@@ -150,9 +164,13 @@ export function ReceberPagamentoPage() {
       if (vendaRapida && c.retirado) setOferecerCupom(true);
       chave.current = novaChave();
       limparForm();
+      // Após a confirmação, prepara somente a próxima parte, sem cobrar automaticamente.
+      if (parts > 2 && p.valor === parcela && c.falta === conta.falta - parcela) {
+        setDivisao(parts > 5 ? String(parts - 1) : parts - 1);
+      }
       setErro('');
       setSemelhante(null);
-      toast.show({ message: `${PAY_LABEL[p.meio]} ${brlCentavos(p.valor + p.gorjeta)} registrado${p.meio === 'dinheiro' && dest === 'caixa' ? ', entrou no caixa' : ''}` });
+      if (c.falta > 0 || c.aDevolver > 0 || !c.totalPago) toast.show({ message: `${PAY_LABEL[p.meio]} ${brlCentavos(p.valor + p.gorjeta)} registrado${p.meio === 'dinheiro' && dest === 'caixa' ? ', entrou no caixa' : ''}` });
     } catch (e) {
       if ((e as { codigo?: string }).codigo === 'pagamento_semelhante') setSemelhante(p);
       else setErro(mensagem(e, 'Não foi possível registrar o pagamento.'));
@@ -179,6 +197,7 @@ export function ReceberPagamentoPage() {
   const acao = async (f: () => Promise<Conta>, ok: string, padrao: string) => {
     try {
       setConta(await f());
+      if (divisao !== 0) dividir(0);
       toast.show({ message: ok });
       return true;
     } catch (e) {
@@ -193,20 +212,30 @@ export function ReceberPagamentoPage() {
   const ehMesa = conta.ref.tipo === 'comanda';
   // PRC-005: o desconto manual é dado aqui, na conta toda.
   const podeDesconto = tem(user, 'ped_desc');
+  const pedido = !ehMesa ? services.pedidos.snapshot().find(o => o.id === numero) : undefined;
+  const quantidade = conta.itens.reduce((n, l) => n + l.quantidade, 0);
   const quitada = conta.falta === 0 && conta.aDevolver === 0 && conta.totalPago > 0;
 
+  const saldoPendente = conta.aDevolver > 0 || pendentes.length > 0;
+  const confirmado = quitada && !saldoPendente;
   return (
-    <Page className="xl:px-9">
-      <header className="flex flex-col gap-1">
-        <Link to={ehMesa ? '/mesas' : '/pedidos'} className="tap text-14 font-semibold no-underline">
-          {ehMesa ? 'Mesas' : 'Pedidos'}
+    <Page className="flex-1 gap-3! px-3! py-3! md:gap-4! md:px-5! md:py-5! xl:px-7! [@media(min-width:1024px)_and_(max-height:800px)]:py-2! [@media(min-width:1024px)_and_(max-height:800px)]:gap-2!">
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Link to={ehMesa ? '/mesas' : '/pedidos'} className="inline-flex min-h-11 items-center gap-1 rounded-12 border border-line bg-surface px-3 text-14 font-semibold text-wine no-underline hover:bg-hover">
+          <Icon name="chevronEsquerda" size={18} /> {ehMesa ? 'Mesas' : 'Pedidos'}
         </Link>
-        <h1 className="m-0 font-display text-24 font-semibold md:text-30">Receber pagamento, {conta.titulo}</h1>
-        {vendaRapida && conta.prontoParaRetirar && <span className="text-14 text-support">Venda rápida · Ao quitar, o pedido será concluído. Se sair antes, ele ficará em Pronto.</span>}
+        <h1 className="m-0 flex flex-1 flex-wrap items-baseline gap-x-3 font-display text-20 font-bold md:text-26">
+          {conta.titulo}
+          <span className="hidden font-sans text-15 font-medium text-support sm:inline">{conta.fechada ? 'Conta fechada' : quitada ? 'Pagamento recebido' : 'Receber pagamento'}</span>
+        </h1>
+        <span className="hidden items-center gap-2 text-14 text-body md:flex">
+          <Icon name="caixa" size={20} /> Caixa · {user.name}
+        </span>
+        {vendaRapida && !quitada && conta.prontoParaRetirar && <span className="w-full text-14 text-support">Venda rápida · Ao quitar, o pedido será concluído. Se sair antes, ele ficará em Pronto.</span>}
       </header>
 
       {conta.fechada ? (
-        <Card radius={18} className="flex max-w-[620px] flex-col gap-3 p-7">
+        <Card radius={18} className="mx-auto my-auto flex w-full max-w-[680px] flex-col items-center gap-5 p-6 text-center md:p-12">
           <span aria-hidden className="flex size-[52px] items-center justify-center rounded-full bg-ok-bg text-ok-ink">
             <Icon name="ok" size={26} />
           </span>
@@ -214,7 +243,7 @@ export function ReceberPagamentoPage() {
           <p className="m-0 text-body">
             {resumo.map((p) => `${PAY_LABEL[p.meio]} ${brlCentavos(p.valor)}`).join(', ')}. {destinoResumo(resumo)} A {conta.titulo.toLowerCase()} está livre.
           </p>
-          <div className="flex flex-wrap gap-2.5">
+          <div className="grid w-full gap-2.5 sm:grid-cols-2">
             <Button className="h-12 px-[18px]" icon="imprimir" onClick={() => void imprimirCupom(conta)}>
               Imprimir cupom
             </Button>
@@ -224,20 +253,35 @@ export function ReceberPagamentoPage() {
           </div>
         </Card>
       ) : (
-        <div className="flex flex-wrap items-start gap-5">
-          <Card as="section" radius={18} aria-labelledby="ct-t" className="flex flex-[1_1_340px] flex-col gap-2.5 p-5 md:max-w-[420px]">
-            <div className="flex items-baseline justify-between">
-              <h2 id="ct-t" className="m-0 text-16 font-semibold">
-                {ehMesa ? `Conta da ${conta.titulo.toLowerCase()}` : `Conta do pedido #${conta.pedidos[0]}`}
-              </h2>
-              {ehMesa && <span className="text-13 text-meta">{conta.pedidos.map((n) => `#${n}`).join(', ')}</span>}
+        <div className={cx('grid min-w-0 gap-3 tabular-nums md:flex-1 md:gap-4',
+          confirmado ? 'md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(320px,2fr)_minmax(0,3fr)]')}>
+
+          <Card as="section" radius={18} aria-labelledby="ct-t" className="flex flex-col gap-3 p-4 md:p-5 xl:p-6 [@media(max-height:800px)]:gap-2 [@media(max-height:800px)]:px-4! [@media(max-height:800px)]:py-3!">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="ct-t" className="m-0 text-18 font-bold">Resumo da conta</h2>
+              <span className="rounded-full bg-chip px-3 py-1 text-13 font-semibold text-body">
+                {quantidade} {quantidade === 1 ? 'item' : 'itens'}
+              </span>
             </div>
+            {pedido && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-14">
+                <span className="rounded-9 bg-wine-50 px-2.5 py-1 font-semibold text-wine">{pedido.onde}</span>
+                <span className="min-w-0 flex-1 truncate font-semibold">{pedido.cliente || pedido.quem}</span>
+                <span className="text-support">{pedido.hora}</span>
+              </div>
+            )}
+            {ehMesa && <span className="text-13 text-meta">{conta.pedidos.map(n => '#' + n).join(', ')}</span>}
+            <div className="flex justify-between rounded-9 bg-bg px-3 py-2 text-13 font-semibold text-support">
+              <span>Descrição</span><span>Valor</span>
+            </div>
+            <div className="lg:max-h-[36dvh] lg:overflow-y-auto" role="list" aria-label="Itens da conta">
             {conta.itens.map((l, i) => (
-              <div key={i} className="flex justify-between gap-2 border-t border-line-3 py-1.5 text-14">
+              <div role="listitem" key={i} className="flex justify-between gap-3 border-b border-line-3 px-2 py-3 text-15 [overflow-wrap:anywhere]">
                 <span>{l.quantidade > 1 ? `${l.quantidade}x ${l.descricao}` : l.descricao}</span>
-                <span className="whitespace-nowrap">{brlCentavos(l.total)}</span>
+                <span className="shrink-0 font-semibold whitespace-nowrap">{brlCentavos(l.total)}</span>
               </div>
             ))}
+            </div>
             {conta.desconto ? (
               <div className="flex items-center justify-between gap-2 border-t border-line-3 py-1.5 text-14">
                 <span className="flex flex-col">
@@ -256,7 +300,7 @@ export function ReceberPagamentoPage() {
               </div>
             ) : (
               podeDesconto &&
-              !conta.fechada &&
+              !quitada && !conta.fechada &&
               conta.produtosBrutos > 0 && (
                 <button type="button" className="tap self-start border-0 bg-transparent py-1 text-13 font-semibold text-wine" onClick={() => setDescontando(true)}>
                   Dar desconto na conta
@@ -285,54 +329,118 @@ export function ReceberPagamentoPage() {
               </div>
             )}
             {conta.devido.gorjeta > 0 && <Linha rotulo="Gorjeta" valor={conta.devido.gorjeta} />}
-            <div className="flex items-baseline justify-between border-t border-line-2 pt-2.5">
+            <div className="mt-auto flex items-baseline justify-between gap-2 border-t border-dashed border-line pt-4">
               <strong className="font-semibold">Total</strong>
               <strong className="font-display text-30 font-semibold">{brlCentavos(conta.total)}</strong>
             </div>
-            <div className="flex flex-col gap-1.5 rounded-12 bg-bg p-3">
+            {quitada && !conta.desconto && podeDesconto && conta.produtosBrutos > 0 && (
+              <details className="text-14 text-support">
+                <summary className="cursor-pointer py-2">Ajustar conta</summary>
+                <button type="button" className="tap border-0 bg-transparent p-0 font-semibold text-wine" onClick={() => setDescontando(true)}>Dar desconto na conta</button>
+              </details>
+            )}
+            {conta.falta > 0 && <div className="flex flex-col gap-2 rounded-12 bg-bg p-3">
               <span className="text-14 font-semibold" id="split-l">
                 Dividir o que falta em partes iguais
               </span>
-              <div role="group" aria-labelledby="split-l" className="flex gap-1.5">
+              <div role="group" aria-labelledby="split-l" className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
                 {[0, 2, 3, 4].map((n) => (
                   <button
                     key={n}
                     type="button"
-                    aria-pressed={n === parts}
-                    onClick={() => {
-                      setParts(n);
-                      setValText(n ? reais(parteIgual(conta.falta, n)) : null);
-                    }}
+                    aria-pressed={n === divisao}
+                    onClick={() => dividir(n)}
                     className={cx(
                       'h-10 flex-1 rounded-10 bg-surface text-14',
-                      n === parts ? 'border-2 border-wine font-bold text-wine' : 'border border-line font-medium text-ink',
+                      n === divisao ? 'border-2 border-wine font-bold text-wine' : 'border border-line font-medium text-ink',
                     )}
                   >
                     {n ? `${n} pessoas` : 'Não'}
                   </button>
                 ))}
+                <button type="button" aria-pressed={personalizado} onClick={() => dividir('')}
+                  className={cx('col-span-full min-h-11 rounded-10 bg-surface text-14',
+                    personalizado ? 'border-2 border-wine font-bold text-wine' : 'border border-line font-medium text-ink')}>
+                  Personalizado
+                </button>
               </div>
-              {parts > 0 && (
-                <span className="text-14 text-body">
-                  {parts} partes de {brlCentavos(parteIgual(conta.falta, parts))}. A última pessoa paga o que sobrar.
+              {personalizado && (
+                <TextField label="Quantidade de pessoas" autoFocus inputMode="numeric" placeholder="Ex. 6"
+                  value={divisao} onChange={e => dividir(e.target.value)}
+                  error={divisao && erroDivisao ? erroDivisao : undefined} />
+              )}
+              {parts > 0 && !erroDivisao && (
+                <span aria-live="polite" className="text-14 text-body">
+                  {parts - resto} × {brlCentavos(parcela)}{resto > 0 && ` + ${resto} × ${brlCentavos(parcela + 1)}`}
                 </span>
               )}
-            </div>
+            </div>}
+            {vivos.length > 0 && (
+              <div className="flex flex-col border-t border-line-2 pt-3">
+                <span className="pb-3 text-16 font-semibold text-ink">Pagamentos registrados</span>
+                {vivos.map((p) => (
+                  <div key={p.id} className={cx('flex flex-wrap items-center gap-2.5 rounded-12 bg-bg p-3 mb-1.5', p.revertido && 'text-support')}>
+                    <span className="flex min-w-28 flex-1 flex-col">
+                      <span className={cx('font-semibold', p.revertido && 'line-through')}>
+                        {PAY_LABEL[p.meio]} · {DESTINO_LABEL[p.destino].toLowerCase()}
+                      </span>
+                      <span className="text-13 text-support">
+                        {p.hora}, {p.autor}
+                        {p.lancadoDepois ? ', lançado depois' : ''}
+                        {p.componentes.gorjeta > 0 ? `, gorjeta ${brlCentavos(p.componentes.gorjeta)}` : ''}
+                        {p.troco > 0 ? `, troco ${brlCentavos(p.troco)}` : ''}
+                        {p.revertido ? ', desfeito' : ''}
+                      </span>
+                    </span>
+                    <strong className={cx('font-bold', p.revertido && 'line-through')}>{brlCentavos(p.valor)}</strong>
+                    {!p.revertido && (
+                      <Button size="sm" variant="ghost" onClick={() => setDesfazer(p)} aria-label={`Desfazer ${PAY_LABEL[p.meio]} ${brlCentavos(p.valor)}`}>
+                        Desfazer
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
           </Card>
 
-          <Card as="section" radius={18} aria-labelledby="pg-t" className="flex min-w-0 flex-[2_1_480px] flex-col gap-4 p-[22px]">
-            <div className="flex flex-wrap items-baseline justify-between gap-2.5">
-              <h2 id="pg-t" className="m-0 text-16 font-semibold">
-                Forma de pagamento
-              </h2>
-              <span className={cx('rounded-full px-3 py-1 text-15 font-bold', conta.falta > 0 ? 'bg-warn-bg text-warn-ink' : 'bg-ok-bg text-ok-ink')}>
-                {conta.falta > 0 ? `Falta receber ${brlCentavos(conta.falta)}` : 'Conta quitada'}
-              </span>
-            </div>
+          <Card as="section" radius={18} aria-labelledby="pg-t" className={cx('flex min-w-0 flex-col gap-4 p-4 md:p-5 xl:p-6 [@media(max-height:800px)]:gap-2.5 [@media(max-height:800px)]:px-4! [@media(max-height:800px)]:py-3!',
+            confirmado && 'order-first md:order-none border-ok-ink/15! bg-linear-to-b from-ok-bg to-surface to-95%')}>
+            {confirmado ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-2 py-1 text-center md:gap-4 md:py-8" role="status">
+                <span className="flex size-14 items-center justify-center rounded-full bg-ok-ink text-white shadow-sm md:size-16">
+                  <Icon name="ok" size={32} />
+                </span>
+                <h2 id="pg-t" className="m-0 font-display text-20 font-semibold text-ok-ink md:text-24">Conta quitada</h2>
+                <strong className="font-display text-[clamp(2rem,4vw,4rem)] leading-tight tracking-tight text-ink">{brlCentavos(conta.totalPago)}</strong>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {resumo.map(p => (
+                    <span key={p.id} className="inline-flex items-center gap-2 rounded-full border border-ok-ink/15 bg-surface px-3 py-1.5 text-14 font-semibold text-ok-ink">
+                      <Icon name={METHODS.find(m => m.value === p.meio)?.icon ?? 'cartao'} size={18} />
+                      {PAY_LABEL[p.meio]}{resumo.length > 1 && ' · ' + brlCentavos(p.valor)}
+                    </span>
+                  ))}
+                </div>
+                <p className="m-0 max-w-sm text-15 leading-relaxed text-body">
+                  {resumo.length === 1 && resumo[0]?.meio === 'pix' && resumo[0].destino === 'conta'
+                    ? 'Pix recebido na conta da casa. Sem movimentação na gaveta.'
+                    : destinoResumo(resumo)}
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-14 bg-ink px-4 py-3 text-white">
+                <h2 id="pg-t" className="m-0 text-16 font-semibold">{conta.falta > 0 ? 'Forma de pagamento' : 'Conferir pagamento'}</h2>
+                <span className="flex flex-col text-right text-14 font-medium">
+                  {conta.falta > 0 ? 'Falta receber ' : saldoPendente ? 'A devolver ' : 'Saldo '}
+                  <strong className="font-display text-26 leading-tight md:text-30">{brlCentavos(conta.falta || conta.aDevolver || pendentes.reduce((s, d) => s + d.valor, 0))}</strong>
+                </span>
+              </div>
+            )}
 
             {conta.falta > 0 && (
               <>
-                <div className="[&_[role=radiogroup]]:grid-cols-[repeat(auto-fit,minmax(min(120px,100%),1fr))]">
+                <div className="[&_[role=radiogroup]]:grid-cols-3! min-[620px]:[&_[role=radiogroup]]:grid-cols-5! [&_[role=radio]]:min-w-0 [&_[role=radio]]:text-13 [&_[role=radio]]:[overflow-wrap:anywhere]">
                   <PayPicker label="Forma de pagamento" options={METHODS} value={method} onChange={setMethod} height={72} />
                 </div>
                 {method === 'vale' && bandeiras.length > 0 && (
@@ -347,15 +455,32 @@ export function ReceberPagamentoPage() {
                     <Segmented label="Onde ficou o dinheiro" value={dest} onChange={setDestino} options={destinos.map((d) => ({ value: d, label: DESTINO_LABEL[d] }))} />
                   </div>
                 )}
-                <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))' }}>
-                  <MoneyField label="Valor nesta forma" size="lg" value={valText ?? reais(conta.falta)} onChange={(e) => setValText(e.target.value)} />
+                <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 [&>*]:min-w-0 max-sm:[&_input]:text-18! max-sm:[&>div>span]:px-2!">
+                  <MoneyField label="Valor nesta forma" size="lg" value={valText ?? (erroDivisao ? '' : reais(parcela))} onChange={(e) => { setDivisao(0); setValText(e.target.value); }} />
                   <MoneyField label="Gorjeta (opcional)" size="lg" value={gorjetaText} placeholder="0,00" onChange={(e) => setGorjetaText(e.target.value)} />
                   {dinheiroNoCaixa && <MoneyField label="Cliente entregou" size="lg" value={givenText ?? reais(cobrado)} onChange={(e) => setGivenText(e.target.value)} />}
+                  {dinheiroNoCaixa && (
+                    <div aria-live="polite" aria-atomic="true" className="flex flex-col gap-1.5">
+                      <span className="text-14 font-semibold">Troco a devolver</span>
+                      <span className={cx('flex min-h-14 items-center rounded-12 px-3 font-display text-18 font-bold sm:text-24',
+                        change > 0 ? 'bg-info-bg text-info-ink' : 'bg-bg text-support')}>
+                        {brlCentavos(change)}
+                      </span>
+                    </div>
+                  )}
                 </div>
-                {change > 0 && (
-                  <div className="flex items-center justify-between rounded-14 bg-info-bg px-4 py-3.5 text-info-ink">
-                    <strong className="font-semibold">Troco a devolver</strong>
-                    <strong className="font-display text-26 font-semibold">{brlCentavos(change)}</strong>
+                {dinheiroNoCaixa && cobrado > 0 && (
+                  <div role="group" aria-label="Preencher valor entregue" className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => setGivenText(null)} aria-pressed={given === cobrado}
+                      className="min-h-11 rounded-10 border border-line bg-surface px-3 text-14 font-semibold aria-pressed:border-wine aria-pressed:bg-wine-50 aria-pressed:text-wine">
+                      Valor exato
+                    </button>
+                    {[500, 1000, 2000, 5000, 10000, 20000].filter(n => n > cobrado).slice(0, 4).map(n => (
+                      <button key={n} type="button" onClick={() => setGivenText(reais(n))} aria-pressed={given === n}
+                        className="min-h-11 rounded-10 border border-line bg-surface px-3 text-14 font-semibold hover:bg-hover aria-pressed:border-wine aria-pressed:bg-wine-50 aria-pressed:text-wine">
+                        R$ {n / 100}
+                      </button>
+                    ))}
                   </div>
                 )}
                 {dest === 'entregador' && (
@@ -381,42 +506,14 @@ export function ReceberPagamentoPage() {
                   disabled={!!motivoBloqueio || enviando}
                   onClick={register}
                   className={cx(
-                    'h-[52px] rounded-14 text-16 font-semibold',
-                    motivoBloqueio || enviando ? 'border-0 bg-[#EDE8E5] text-icon' : 'border-[1.5px] border-wine bg-surface text-wine hover:bg-wine-50',
+                    'mt-auto min-h-14 rounded-14 px-2 text-16 font-semibold',
+                    motivoBloqueio || enviando ? 'border-0 bg-[#EDE8E5] text-icon' : 'border-0 bg-wine text-white hover:brightness-95',
                   )}
                 >
                   {motivoBloqueio ?? `Registrar ${brlCentavos(cobrado)} em ${PAY_LABEL[method].toLowerCase()}`}
                   {!motivoBloqueio && <Kbd className="ml-2">Ctrl+Enter</Kbd>}
                 </button>
               </>
-            )}
-
-            {vivos.length > 0 && (
-              <div className="flex flex-col border-t border-line-2 pt-1.5">
-                <span className="py-1.5 text-13 font-semibold text-meta">Pagamentos registrados</span>
-                {vivos.map((p) => (
-                  <div key={p.id} className={cx('flex items-center gap-2.5 border-t border-line-3 py-2', p.revertido && 'text-support')}>
-                    <span className="flex flex-1 flex-col">
-                      <span className={cx('font-semibold', p.revertido && 'line-through')}>
-                        {PAY_LABEL[p.meio]} · {DESTINO_LABEL[p.destino].toLowerCase()}
-                      </span>
-                      <span className="text-13 text-support">
-                        {p.hora}, {p.autor}
-                        {p.lancadoDepois ? ', lançado depois' : ''}
-                        {p.componentes.gorjeta > 0 ? `, gorjeta ${brlCentavos(p.componentes.gorjeta)}` : ''}
-                        {p.troco > 0 ? `, troco ${brlCentavos(p.troco)}` : ''}
-                        {p.revertido ? ', desfeito' : ''}
-                      </span>
-                    </span>
-                    <strong className={cx('font-bold', p.revertido && 'line-through')}>{brlCentavos(p.valor)}</strong>
-                    {!p.revertido && (
-                      <Button size="sm" variant="ghost" onClick={() => setDesfazer(p)} aria-label={`Desfazer ${PAY_LABEL[p.meio]} ${brlCentavos(p.valor)}`}>
-                        Desfazer
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </div>
             )}
 
             {(conta.aDevolver > 0 || conta.devolucoes.length > 0) && (
@@ -460,9 +557,9 @@ export function ReceberPagamentoPage() {
                 {conta.naCozinha && quitada ? 'Ainda há pedido na cozinha' : `Fechar a conta da ${conta.titulo.toLowerCase()}`}
               </Button>
             ) : quitada ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-14 bg-ok-bg px-4 py-3 text-ok-ink">
-                <strong className="font-semibold">{vendaRapida && conta.retirado ? 'Venda concluída.' : 'Pedido pago.'} {destinoResumo(resumo)}</strong>
-                <span className="flex gap-2">
+              <div className="mt-auto flex flex-col gap-3">
+                {vendaRapida && conta.retirado && <strong className="text-center font-semibold text-ok-ink">Venda concluída.</strong>}
+                <div className="grid gap-2.5 min-[1150px]:grid-cols-2 [&>*]:min-h-14 [&>*]:justify-center [&>*]:text-16">
                   <Button className="h-11 px-4" icon="imprimir" onClick={() => void imprimirCupom(conta)}>
                     Imprimir cupom
                   </Button>
@@ -487,7 +584,7 @@ export function ReceberPagamentoPage() {
                       Voltar aos pedidos
                     </Link>
                   )}
-                </span>
+                </div>
               </div>
             ) : null}
           </Card>
