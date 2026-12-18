@@ -89,7 +89,7 @@ export const mockProdutos: ProdutosService = {
       variacoes: precos.map((x) => {
         const v = p.variacoes.find((y) => (y.tamanho?.id ?? null) === x.tamanhoId && (y.sabor ?? "") === (x.sabor ?? ""));
         const tamanho = catalogo.tamanhos.find((t) => t.id === x.tamanhoId) ?? null;
-        return { sabor: x.sabor, disponivel: v?.disponivel, id: v?.id ?? `${id}-${x.tamanhoId ?? 'u'}-${x.sabor ?? ''}`, tamanho, base: x.centavos, preco: x.centavos, promocao: null };
+        return { canaisVenda: x.canaisVenda ?? v?.canaisVenda, sabor: x.sabor, disponivel: v?.disponivel, id: v?.id ?? `${id}-${x.tamanhoId ?? 'u'}-${x.sabor ?? ''}`, tamanho, base: x.centavos, preco: x.centavos, promocao: null };
       }),
     }));
   },
@@ -107,6 +107,7 @@ export const mockProdutos: ProdutosService = {
       diasVenda: n.diasVenda,
       variacoes: n.precos.map((x) => ({
         id: `${id}-${x.tamanhoId ?? 'u'}-${x.sabor ?? ''}`,
+        canaisVenda: x.canaisVenda,
         sabor: x.sabor,
         tamanho: catalogo.tamanhos.find((t) => t.id === x.tamanhoId) ?? null,
         base: x.centavos,

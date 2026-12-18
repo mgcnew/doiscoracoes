@@ -109,6 +109,7 @@ export interface ProdutoTable {
 }
 
 export interface VariacaoTable {
+  canais_venda: Generated<(Canal | 'cardapio')[]>;
   sabor: Generated<string>;
   disponivel: Generated<boolean>;
   id: Generated<string>;

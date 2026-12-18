@@ -68,7 +68,7 @@ export interface ProdutoCatalogo {
   foraDoDia: boolean;
   /** FOT-001: endereço da foto na API, ou null. */
   foto: string | null;
-  variacoes: Array<{ id: string; sabor: string; disponivel: boolean; tamanho: { id: string; nome: string; fatias: number | null } | null } & PrecoEfetivo>;
+  variacoes: Array<{ canaisVenda: (Canal | 'cardapio')[]; id: string; sabor: string; disponivel: boolean; tamanho: { id: string; nome: string; fatias: number | null } | null } & PrecoEfetivo>;
 }
 
 export interface ComplementoCatalogo {
@@ -137,6 +137,7 @@ export async function montarCatalogo(db: Kysely<Database>, ctx: Contexto): Promi
             .sort((a, b) => (ordemTamanho.get(a.tamanho_id ?? '') ?? 0) - (ordemTamanho.get(b.tamanho_id ?? '') ?? 0))
             .map((v) => ({
               id: v.id,
+              canaisVenda: v.canais_venda,
               sabor: v.sabor,
               disponivel: v.disponivel,
               tamanho: v.tamanho_id ? (tamanhoDe.get(v.tamanho_id) ?? null) : null,
@@ -180,7 +181,7 @@ export interface ItemCalculado extends PrecoItem {
  * Valida e calcula um item como ele entraria no pedido. Produto indisponível não entra
  * em canal nenhum (C-Q11: a venda interna não reativa produto indisponível).
  */
-export async function calcularItem(db: Kysely<Database>, entrada: ItemPedido, instante = new Date()): Promise<ItemCalculado> {
+export async function calcularItem(db: Kysely<Database>, entrada: ItemPedido, instante = new Date(), cliente = false): Promise<ItemCalculado> {
   const item = itemSchema.parse(entrada);
   const ctx = { canal: item.canal, instante };
   const tamanhoId = item.tamanhoId ?? null;
@@ -210,6 +211,8 @@ export async function calcularItem(db: Kysely<Database>, entrada: ItemPedido, in
     .execute();
   const lista = sabores.map((s) => {
     const v = variacoes.find((x) => x.produto_id === s.id && (item.variacaoId ? x.id === item.variacaoId : !x.sabor));
+    if (v && !v.canais_venda.includes(cliente && item.canal !== 'salao' ? 'cardapio' : item.canal))
+      throw new ErroDeRegra('canal_indisponivel', `${s.nome} não está disponível nesta modalidade de pedido.`, 409);
     if (v && !v.disponivel) throw new ErroDeRegra('indisponivel', [s.nome, v.sabor, 'indisponível'].filter(Boolean).join(' '));
     if (!v) throw new ErroDeRegra('sem_preco', `${s.nome} não tem preço neste tamanho`);
     return { produtoId: s.id, variacaoId: v.id, base: v.preco_centavos };
@@ -292,7 +295,8 @@ const precosComplementoSchema = z
   .min(1)
   .refine((ps) => new Set(ps.map((p) => p.tamanhoId)).size === ps.length, 'Um preço por tamanho');
 
-const precosSchema = z.array(z.object({ tamanhoId: id.nullable(), centavos, sabor: z.string().trim().max(60).default('') })).min(1)
+const canaisVenda = z.array(z.enum([...CANAIS, 'cardapio'])).min(1).max(5).refine(v => new Set(v).size === v.length);
+const precosSchema = z.array(z.object({ canaisVenda: canaisVenda.optional(), tamanhoId: id.nullable(), centavos, sabor: z.string().trim().max(60).default('') })).min(1)
   .refine((ps) => new Set(ps.map((p) => [p.tamanhoId, p.sabor.toLowerCase()].join('|'))).size === ps.length, 'Um preço por tamanho e sabor');
 
 const diasVendaSchema = z.array(z.number().int().min(0).max(6)).min(1).max(7)
@@ -390,7 +394,7 @@ export async function criarProduto(db: Db, ator: Ator, entrada: z.input<typeof p
       .executeTakeFirstOrThrow();
     await trx
       .insertInto('variacao')
-      .values(precos.map((x) => ({ produto_id: p.id, sabor: x.sabor, tamanho_id: x.tamanhoId, preco_centavos: x.centavos })))
+      .values(precos.map((x) => ({ produto_id: p.id, canais_venda: x.canaisVenda, sabor: x.sabor, tamanho_id: x.tamanhoId, preco_centavos: x.centavos })))
       .execute();
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'produto.criar', entidade: 'produto', entidade_id: p.id, depois: { ...d, categoriaId, precos } });
     return p;
@@ -486,9 +490,9 @@ async function gravarPrecos(trx: Kysely<Database>, ator: Ator, produtoId: string
   for (const x of precos) {
     const existente = antes.find((v) => v.tamanho_id === x.tamanhoId && v.sabor.toLowerCase() === x.sabor.toLowerCase());
     if (existente) {
-      await trx.updateTable('variacao').set({ sabor: x.sabor, preco_centavos: x.centavos, ativo: true }).where('id', '=', existente.id).execute();
+      await trx.updateTable('variacao').set({ canais_venda: x.canaisVenda, sabor: x.sabor, preco_centavos: x.centavos, ativo: true }).where('id', '=', existente.id).execute();
     } else {
-      await trx.insertInto('variacao').values({ produto_id: produtoId, sabor: x.sabor, tamanho_id: x.tamanhoId, preco_centavos: x.centavos }).execute();
+      await trx.insertInto('variacao').values({ produto_id: produtoId, canais_venda: x.canaisVenda, sabor: x.sabor, tamanho_id: x.tamanhoId, preco_centavos: x.centavos }).execute();
     }
   }
   const saem = antes.filter((v) => !precos.some((x) => x.tamanhoId === v.tamanho_id && v.sabor.toLowerCase() === x.sabor.toLowerCase())).map((v) => v.id);

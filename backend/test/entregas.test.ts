@@ -3,6 +3,7 @@ import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/ace
 import type { Ator } from '../src/acesso/permissoes.ts';
 import { abrirCaixa, situacaoDoCaixa } from '../src/caixa/caixa.ts';
 import { criarCategoria, criarProduto } from '../src/catalogo/catalogo.ts';
+import { entregadoresParaDespacho } from '../src/routes/pedidos.ts';
 import { createDb } from '../src/db/index.ts';
 import {
   ajustarRemuneracao,
@@ -67,8 +68,12 @@ async function naRua(com: Ator, opcoes: { taxa?: number; descontoEntrega?: { val
 describe('pendência do entregador (FIN-053, FIN-054)', () => {
   it('quem atende conclui pelo quadro de pedidos: o dinheiro fica como pendência do entregador da entrega, não de quem clicou', async () => {
     const p = await naRua(marcos);
+    const disponiveis = (await entregadoresParaDespacho(db)).entregadores;
+    expect(disponiveis.find(e => e.id === marcos.id)).toMatchObject({ naRua: 1, saidas: 1 });
+    expect(disponiveis.find(e => e.id === diego.id)).toMatchObject({ naRua: 0, saidas: 0 });
     const entregue = await concluirEntrega(db, camila, p.id, { pagamento: { chave: chave(), meio: 'dinheiro' } });
     expect(entregue).toMatchObject({ etapa: 'concluido', pago: 4700 });
+    expect((await entregadoresParaDespacho(db)).entregadores.find(e => e.id === marcos.id)).toMatchObject({ naRua: 0, saidas: 1 });
     const { entregadores } = await situacaoDasEntregas(db, dono);
     expect(entregadores.find((e) => e.id === marcos.id)).toMatchObject({ pendenteTotal: 4700 });
   });

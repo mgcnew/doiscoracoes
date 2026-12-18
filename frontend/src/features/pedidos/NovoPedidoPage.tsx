@@ -1,6 +1,6 @@
 import { usePreferenciasDoAparelho } from '@/lib/aparelho';
 import { imprimirViaPedido } from './acoesDoPedido';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Avatar, Button, ButtonLink, Card, Chips, ErrorState, Icon, Kbd, LoadingRows, useToast, Modal, MoneyField, SearchField, Segmented, TextField, SelectField } from '@/components/ui';
 import { useUser } from '@/app/session';
@@ -74,7 +74,7 @@ let seqMontado = 0;
 const historicos = new Map<string, ReturnType<typeof registrarRodada>>();
 
 function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; contexto: ContextoNovoPedido; completo: CatalogoCompleto }) {
-  const { produtos, categorias } = catalogo;
+  const { categorias } = catalogo;
   const { mesas: todasAsMesas, mesasOcupadas, clienteDelivery } = contexto;
   const user = useUser();
   // CLI-001: o telefone acha o cliente e os endereços salvos; telefone novo vira cadastro ao enviar.
@@ -153,7 +153,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
     else if (!c?.enderecos?.some((e) => e.endereco === cliente.endereco)) setCliente((x) => ({ ...x, endereco: '' }));
   };
   const [erro, setErro] = useState('');
-  const byId = (id: string) => produtos.find((p) => p.id === id);
+  const byId = (id: string) => catalogo.produtos.find((p) => p.id === id);
   const linha = (c: CartLine) => (c.montado ? { nome: c.montado.nome, preco: c.montado.preco } : c.peso ? { nome: c.peso.nome, preco: c.peso.preco } : byId(c.id));
   const [pesando, setPesando] = useState<CatalogProduct | null>(null);
   const [montando, setMontando] = useState<{ produtoId: string; tamanhoId: string; quantidade: number } | null>(null);
@@ -166,6 +166,8 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   // "Registrar consumo" em Funcionários abre "/pedidos/novo?consumo=<id>": balcão, já com o funcionário (C-Q14).
   const consumoPedido = params.get('consumo');
   const [type, setType] = useState<OrderType>(acrescentarA ? (alvo?.tipo === 'delivery' ? 'delivery' : 'balcao') : consumoPedido || params.get('balcao') === '1' ? 'balcao' : 'mesa');
+  const canalVenda = alvo?.canal ?? (type === 'mesa' ? 'salao' : type);
+  const produtos = useMemo(() => catalogo.produtos.filter(p => !p.canaisVenda || p.canaisVenda.includes(canalVenda)), [catalogo, canalVenda]);
   const [chamarPor, setChamarPor] = useState(services.auth.demo ? 'Rodrigo' : '');
   const querFuncionarios = podeDesconto && type === 'balcao' && !funcionarios;
   useEffect(() => {
@@ -328,9 +330,12 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
   const count = cart.reduce((s, c) => s + c.q, 0);
   const empty = cart.length === 0;
   const indisponivel = (c: CartLine) => {
-    if (c.montado) return false;
+    if (c.montado) {
+      const item = c.montado.item;
+      return item.sabores.some(id => !produtos.some(p => p.produtoId === id && p.id.split('|')[1] === item.tamanhoId));
+    }
     const p = byId(c.peso?.ref ?? c.id);
-    return !p || flagDe(p).off;
+    return !p || !produtos.includes(p) || flagDe(p).off;
   };
   const impedido = !online || !!pendente || rascunho.incerto || cart.some(indisponivel);
   const ultimo = type === 'mesa' && !acrescentarA
@@ -1063,7 +1068,7 @@ function NovoPedido({ catalogo, contexto, completo }: { catalogo: Catalogo; cont
           // Um painel novo para cada pizza tocada: o estado começa do sabor e tamanho escolhidos.
           key={`${montando.produtoId}|${montando.tamanhoId}`}
           catalogo={completo}
-          canal={type === 'mesa' ? 'salao' : type}
+          canal={canalVenda}
           inicial={montando}
           onClose={() => setMontando(null)}
           onPronto={(i) => {

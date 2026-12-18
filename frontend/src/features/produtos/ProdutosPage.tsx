@@ -7,7 +7,7 @@ import { Button, ButtonLink, Card, ErrorState, EscolherFoto, dicaDaFoto, FiltroR
 import { Page, PageHeader } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { services } from '@/services';
-import { DIAS_SEMANA, diasDaSemana, ehCategoriaDePizza, nomeComNumero, porTamanho, TURNO_LABEL, type Catalogo, type PrecoDe, type Produto, type TipoProduto, type Turno } from '@/domain/produtos';
+import { type CanalVenda, DIAS_SEMANA, diasDaSemana, ehCategoriaDePizza, nomeComNumero, porTamanho, TURNO_LABEL, type Catalogo, type PrecoDe, type Produto, type TipoProduto, type Turno } from '@/domain/produtos';
 import { brlCentavos, brlInput, parseBRL } from '@/lib/format';
 import { cx } from '@/lib/cx';
 import { combina } from '@/lib/busca';
@@ -443,6 +443,12 @@ function Produtos({ inicial, onComplementos, onTamanhos }: { inicial: Catalogo; 
 }
 
 /** Editar um produto, ou cadastrar um novo quando não recebe `produto`. */
+const LOCAIS: Record<CanalVenda, string> = {
+  salao: 'Salão e QR da mesa', balcao: 'Balcão', retirada: 'Retirada pela equipe',
+  delivery: 'Delivery pela equipe', cardapio: 'Cardápio do cliente',
+};
+const TODOS_LOCAIS = Object.keys(LOCAIS) as CanalVenda[];
+
 function EditPanel({
   catalogo,
   produto,
@@ -498,6 +504,8 @@ function EditPanel({
     Object.fromEntries(catalogo.tamanhos.map((t) => [t.id, novo ? !nomeInicial : !produto.variacoes.some((v) => v.tamanho) ? true : produto.variacoes.some((v) => v.tamanho?.id === t.id)])),
   );
   const [turnos, setTurnos] = useState<Turno[]>(produto?.turnos ?? ['almoco', 'noite']);
+  const [locais, setLocais] = useState<Record<string, CanalVenda[]>>(() =>
+    Object.fromEntries((produto?.variacoes ?? []).map(v => [v.tamanho?.id ?? '', v.canaisVenda ?? TODOS_LOCAIS])));
   const [diasVenda, setDiasVenda] = useState(produto?.diasVenda ?? TODOS_DIAS);
   const [estoque, setEstoque] = useState(produto?.controlaEstoque ?? false);
   // PED-005: produto novo vai para a cozinha, menos as bebidas; o interruptor muda.
@@ -512,7 +520,7 @@ function EditPanel({
   const [busy, setBusy] = useState(false);
 
   const [sabores, setSabores] = useState(() => (produto?.variacoes ?? []).filter((v) => v.sabor).map((v) => ({
-    sabor: v.sabor ?? '', tamanho: v.tamanho?.id ?? '', preco: brlInput(v.base / 100),
+    canais: v.canaisVenda ?? TODOS_LOCAIS, sabor: v.sabor ?? '', tamanho: v.tamanho?.id ?? '', preco: brlInput(v.base / 100),
   })));
   const suporteSabor = catalogo.categorias.some((c) => c.produtos.some((p) => p.variacoes.some((v) => v.disponivel !== undefined)));
   const permiteSabor = suporteSabor && (!marcaESabor(nome) || !!sabores.length) && !nomeInicial && (tipo === 'item' || tipo === 'tamanhos');
@@ -523,6 +531,14 @@ function EditPanel({
   const bordas = opcoes.filter((c) => c.tipo === 'borda').map((c) => c.nome);
   const adicionais = opcoes.filter((c) => c.tipo === 'adicional').map((c) => c.nome);
 
+  const opcoesVenda = comSabores ? sabores.map((s, i) => ({
+    nome: [s.sabor || 'Sabor ' + (i + 1), tamanhosDaCategoria.find(t => t.id === s.tamanho)?.nome].filter(Boolean).join(' · '),
+    canais: s.canais, mudar: (canais: CanalVenda[]) => setSabores(atuais => atuais.map((x, j) => i === j ? { ...x, canais } : x)),
+  })) : campos.filter(c => modo !== 'tamanhos' || vende[c.key]).map(c => ({
+    nome: tamanhosDaCategoria.find(t => t.id === c.key)?.nome ?? 'Produto',
+    canais: locais[c.key] ?? TODOS_LOCAIS,
+    mudar: (canais: CanalVenda[]) => setLocais(atuais => ({ ...atuais, [c.key]: canais })),
+  }));
   const save = async () => {
     if (nomeInicial && categoriaDe(categoriaId)?.produtos.some((p) => p.nome.trim().toLowerCase() === nome.trim().toLowerCase())) return setError('Esse sabor já está cadastrado. Edite o cadastro existente.');
     if (!nome.trim()) return setError('O produto precisa de um nome.');
@@ -536,7 +552,7 @@ function EditPanel({
         if (tipo === 'tamanhos' && !tamanhosDaCategoria.some((t) => t.id === tamanhoId)) return setError('Escolha um tamanho para ' + sabor + '.');
         if (!valor || valor <= 0) return setError('Informe o preço de ' + sabor + '.');
         if (lista.some((x) => x.sabor?.toLowerCase() === sabor.toLowerCase() && x.tamanhoId === tamanhoId)) return setError('Esta combinação de sabor e tamanho já existe.');
-        lista.push({ sabor, tamanhoId, centavos: Math.round(valor * 100) });
+        lista.push({ canaisVenda: linha.canais, sabor, tamanhoId, centavos: Math.round(valor * 100) });
       }
     } else for (const c of campos) {
       if (modo === 'tamanhos' && !vende[c.key]) continue;
@@ -547,8 +563,9 @@ function EditPanel({
       }
       const v = parseBRL(texto);
       if (v === null || v <= 0) return setError(`${c.label}: informe um valor válido.`);
-      lista.push({ tamanhoId: c.key || null, centavos: Math.round(v * 100) });
+      lista.push({ canaisVenda: locais[c.key] ?? TODOS_LOCAIS, tamanhoId: c.key || null, centavos: Math.round(v * 100) });
     }
+    if (lista.some(x => !x.canaisVenda?.length)) return setError('Escolha onde vender cada variação.');
     if (lista.length === 0) return setError(modo === 'tamanhos' ? (tamanhosDaCategoria.length ? 'Ligue pelo menos um tamanho e informe o preço.' : 'Escolha os tamanhos desta categoria em Categorias e tamanhos.') : 'Informe o preço.');
     if (turnos.length === 0) return setError('Escolha pelo menos um horário de venda.');
     if (!diasVenda.length) return setError('Escolha pelo menos um dia de venda.');
@@ -714,12 +731,12 @@ function EditPanel({
             if (!sabores.length && tipo === 'tamanhos') {
               const existentes = tamanhosDaCategoria.filter((t) => vende[t.id] && precos[t.id]);
               if (existentes.length) {
-                setSabores(existentes.map((t) => ({ sabor: '', tamanho: t.id, preco: precos[t.id] ?? '' })));
+                setSabores(existentes.map((t) => ({ canais: locais[t.id] ?? TODOS_LOCAIS, sabor: '', tamanho: t.id, preco: precos[t.id] ?? '' })));
                 return;
               }
             }
             const tamanho = tipo === 'tamanhos' ? tamanhosDaCategoria[0]?.id ?? '' : '';
-            setSabores([...sabores, { sabor: '', tamanho, preco: precos[tamanho] ?? '' }]);
+            setSabores([...sabores, { canais: TODOS_LOCAIS, sabor: '', tamanho, preco: precos[tamanho] ?? '' }]);
           }}>+ Adicionar sabor</button>
           {comSabores && tipo === 'tamanhos' && !tamanhosDaCategoria.length && <button type="button" onClick={onTamanhos}>Escolher em Categorias e tamanhos</button>}
           {comSabores && tipo === 'tamanhos' && <span className="text-13 text-meta">Adicione uma linha para cada combinação de sabor e tamanho.</span>}
@@ -788,6 +805,28 @@ function EditPanel({
         </div>
         <span className="text-13 text-support">Fora do turno, a equipe ainda pode vender com aviso.</span>
       </div>
+      <details className="rounded-12 border border-line p-3">
+        <summary className="cursor-pointer text-14 font-semibold">Onde vender · {opcoesVenda.every(o => o.canais.length === TODOS_LOCAIS.length) ? 'Todos os canais' : 'Canais selecionados'}</summary>
+        <p className="text-13 text-support">O cardápio do cliente inclui entrega e retirada online. O salão inclui pedidos do garçom e pelo QR da mesa.</p>
+        {opcoesVenda.map((o, i) => (
+          <fieldset key={i} className="m-0 mb-2 min-w-0 rounded-12 border border-line p-3">
+            <legend className="px-1 text-14 font-semibold">{o.nome}</legend>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="min-h-11 text-14 font-semibold text-wine" onClick={() => o.mudar(TODOS_LOCAIS)}>Todos</button>
+              <button type="button" className="min-h-11 text-14 font-semibold text-wine" onClick={() => o.mudar(['salao'])}>Só salão</button>
+              {opcoesVenda.length > 1 && <button type="button" className="min-h-11 text-14 font-semibold text-wine" onClick={() => opcoesVenda.forEach(x => x.mudar(o.canais))}>Aplicar a todas</button>}
+            </div>
+            <div className="grid gap-x-2 sm:grid-cols-2">
+              {TODOS_LOCAIS.map(c => <label key={c} className="flex min-h-11 items-center gap-2 text-14">
+                <input type="checkbox" className="size-5 accent-wine" checked={o.canais.includes(c)}
+                  onChange={e => o.mudar(e.target.checked ? [...o.canais, c] : o.canais.filter(x => x !== c))} />
+                {LOCAIS[c]}
+              </label>)}
+            </div>
+            {!o.canais.length && <span className="text-14 text-bad">Escolha ao menos um canal.</span>}
+          </fieldset>
+        ))}
+      </details>
       <div role="group" aria-label="Dias de venda" className="flex flex-col gap-2">
         <span className="text-14 font-semibold">Dias de venda</span>
         <div className="flex flex-wrap gap-1.5">

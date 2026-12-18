@@ -129,7 +129,7 @@ export interface NextStep {
  * Ação do cartão no quadro: qual é a próxima etapa do pedido. No PDV da loja (INT-005 c), o que
  * envolve dinheiro fica com o caixa: balcão e retirada imprimem a conta, e o "Entregue" não aparece.
  */
-export function nextStep(o: Order, entregadorPadrao = 'Diego', pdv = false): NextStep | null {
+export function nextStep(o: Order, entregadorPadrao?: string, pdv = false): NextStep | null {
   const n = '#' + o.id;
   switch (o.stage) {
     case 'aguardando':
@@ -138,6 +138,10 @@ export function nextStep(o: Order, entregadorPadrao = 'Diego', pdv = false): Nex
       return { label: 'Marcar como pronto', dica: 'A cozinha terminou: o pedido passa para Pronto', variante: 'success', patch: { stage: 'pronto', tempo: 'pronto agora' }, message: `Pedido ${n} marcado como pronto.` };
     case 'pronto':
       if (o.tipo === 'delivery') {
+        if (!entregadorPadrao) return {
+          label: 'Escolher entregador', dica: 'Veja quem está na rua e escolha quem leva este pedido',
+          variante: 'dark', patch: { stage: 'entrega' }, message: '',
+        };
         const nome = o.quem.split(',')[0] ?? o.quem;
         return {
           label: `Enviar com ${entregadorPadrao}`,

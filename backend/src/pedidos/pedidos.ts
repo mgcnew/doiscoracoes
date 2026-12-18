@@ -839,6 +839,14 @@ export async function trocarCanal(db: Db, ator: Ator, pedidoId: string, entrada:
     const p = await travarPedido(trx, pedidoId);
     if (p.etapa === 'entrega') throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} está na rua: marque antes que voltou sem entregar`, 409);
     if (!['aguardando', 'preparo', 'pronto'].includes(p.etapa)) throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} já está encerrado`, 409);
+    const itens = await trx.selectFrom('pedido_item').select('variacoes').where('pedido_id', '=', pedidoId)
+      .whereRef('quantidade', '>', 'quantidade_cancelada').execute();
+    const ids = itens.flatMap(i => i.variacoes);
+    if (ids.length) {
+      const opcoes = await trx.selectFrom('variacao').select('canais_venda').where('id', 'in', ids).execute();
+      if (opcoes.some(v => !v.canais_venda.includes(d.canal)))
+        throw new ErroDeRegra('canal_indisponivel', 'Há itens que não podem ser vendidos na nova modalidade.', 409);
+    }
     const nome = d.clienteNome ?? p.cliente_nome;
     const telefone = d.clienteTelefone ?? p.cliente_telefone;
     const clienteId = nova ? await clienteDoDelivery(trx, ator, telefone, nome, d.endereco) : p.cliente_id;
@@ -962,7 +970,7 @@ export async function alterarObservacao(db: Db, ator: Ator, pedidoId: string, it
 export async function calcularLinhas(db: Db, ator: Ator | null, canal: Canal, itens: z.output<typeof novoPedidoSchema>['itens'], instante: Date) {
   const linhas: Array<Omit<Insertable<PedidoItemTable>, 'pedido_id' | 'ordem'>> = [];
   for (const i of itens) {
-    const c = await calcularItem(db, { canal, sabores: i.sabores, tamanhoId: i.tamanhoId, variacaoId: i.variacaoId, complementos: i.complementos }, instante);
+    const c = await calcularItem(db, { canal, sabores: i.sabores, tamanhoId: i.tamanhoId, variacaoId: i.variacaoId, complementos: i.complementos }, instante, ator === null);
     // Comida por peso (decisões de 04/12/2026): peso digitado × preço do quilo, ao centavo mais próximo; um prato por linha.
     if (c.porPeso && !i.pesoGramas) throw new ErroDeRegra('peso_obrigatorio', `${c.descricao}: informe o peso`);
     if (!c.porPeso && i.pesoGramas) throw new ErroDeRegra('peso_invalido', `${c.descricao} não é vendido por peso`);

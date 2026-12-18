@@ -79,4 +79,4 @@ export const ANTERIORES: Record<string, Periodo[]> = {
 };
 
 /** Para a lista de entregadores do Quadro. */
-export const RIDERS = ENTREGADORES.filter((e) => e.id !== 'sergio').map((e) => ({ id: e.id, nome: e.nome }));
+export const RIDERS = ENTREGADORES;

@@ -99,6 +99,8 @@ export async function cardapioPublico(db: Kysely<Database>, canal: 'retirada' | 
       ...c,
       produtos: c.produtos
         .filter((p) => p.tipo !== 'peso' && !p.foraDoDia)
+        .map(p => ({ ...p, variacoes: p.variacoes.filter(v => v.canaisVenda.includes(canal === 'salao' ? 'salao' : 'cardapio')) }))
+        .filter(p => p.variacoes.length > 0)
         .map((p) => ({
           ...(semSaldo.has(p.id) ? { ...p, disponivel: false } : p),
           ...(foraDoTurno(p.turnos) && { foraDoTurno: quando(p.turnos[0] ?? '') }),
@@ -110,8 +112,13 @@ export async function cardapioPublico(db: Kysely<Database>, canal: 'retirada' | 
   const temAgora = (c: (typeof categorias)[number]) => c.produtos.some((p) => !foraDoTurno(p.turnos));
   const catalogo = { ...base, categorias: [...categorias.filter(temAgora), ...categorias.filter((c) => !temAgora(c))] };
   // PRM-001: promoções que valem agora no canal, para o carrossel (com ou sem desconto).
+  const visiveis = new Map(categorias.flatMap(c => c.produtos.map(p => [p.id, p.variacoes] as const)));
   const promocoes = (await carregarPromocoes(db))
     .filter((p) => promocaoValeAgora(p, { canal, instante }))
+    .map(p => ({ ...p, semAlvos: !p.alvos.length, alvos: p.alvos.filter(a =>
+      visiveis.get(a.produtoId)?.some(v => !a.variacaoId || v.id === a.variacaoId)) }))
+    .filter(p => (p.semAlvos || p.alvos.length > 0)
+      && (p.link?.tipo !== 'produto' || visiveis.has(p.link.id ?? '')))
     .map((p) => ({
       id: p.id,
       nome: p.nome,

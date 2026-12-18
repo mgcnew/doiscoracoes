@@ -49,7 +49,7 @@ export function MontarItem({
   const [preco, setPreco] = useState<{ unitario: number; descricao: string } | null>(null);
   const [erro, setErro] = useState('');
 
-  const temTamanho = (p: Produto, t: string) => !p.foraDoDia && p.disponivel && p.variacoes.some((v) => v.disponivel !== false && v.tamanho?.id === t);
+  const temTamanho = (p: Produto, t: string) => !p.foraDoDia && p.disponivel && p.variacoes.some((v) => v.disponivel !== false && (!v.canaisVenda || v.canaisVenda.includes(canal)) && v.tamanho?.id === t);
   const opcoesSabor = pizzas.filter((p) => temTamanho(p, tamanhoId));
   const saborDe = (t: string) => opcoesSabor.find((p) => chaveDeBusca(p.nome) === chaveDeBusca(t))?.id ?? '';
   const categoria = pizzas.find((p) => p.id === sabor1)?.categoriaId;

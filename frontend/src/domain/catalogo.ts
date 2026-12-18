@@ -6,6 +6,7 @@ export type CatalogFlag = '' | 'indisp' | 'horario' | 'baixo';
 export type CatalogCat = 'G' | 'M' | 'B' | 'R';
 
 export interface CatalogProduct {
+  canaisVenda?: import('./produtos').CanalVenda[];
   id: string;
   cat: CatalogCat;
   nome: string;
@@ -49,6 +50,7 @@ export function catalogoPlano(c: CatalogoCompleto, turnoAgora: 'almoco' | 'noite
         const pizza = p.tipo === 'pizza' && !!v.tamanho;
         const grupo: CatalogCat = pizza ? (/m[eé]dia/i.test(v.tamanho?.nome ?? '') ? 'M' : 'G') : /bebida/i.test(cat.nome) && p.tipo !== 'peso' ? 'B' : 'R';
         produtos.push({
+          canaisVenda: v.canaisVenda,
           id: referencia(p, v),
           cat: grupo,
           nome: pizza ? `Pizza ${v.tamanho?.nome === 'Média' ? 'M' : v.tamanho?.nome === 'Grande' ? 'G' : v.tamanho?.nome} ${p.nome.toLowerCase()}` : [p.nome, opcao(v)].filter(Boolean).join(', '),

@@ -3,20 +3,21 @@ import { test, expect, entrarComo, escolher, opcoesDe } from './fixtures';
 test.describe('gestão', () => {
   test('produtos: dias de venda combinam quarta e sábado com o almoço', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/produtos');
-    await page.getByRole('tab', { name: /Refeições/ }).click();
-    const editar = page.getByRole('button', { name: 'Editar Prato do dia' }).filter({ visible: true }).first();
+    await page.getByRole('searchbox', { name: 'Buscar produto' }).fill('Prato do dia');
+    const editar = page.getByRole('button', { name: /^(Editar )?Prato do dia/ }).first();
+    const linha = page.getByRole('row', { name: /Prato do dia/ }).or(page.getByRole('listitem').filter({ hasText: 'Prato do dia' }));
     await editar.click();
     const modal = page.getByRole('dialog');
     const dias = modal.getByRole('group', { name: 'Dias de venda' });
     await expect(dias.getByRole('button', { name: 'Todos os dias' })).toHaveAttribute('aria-pressed', 'true');
     for (const name of ['Quarta', 'Sábado']) await dias.getByRole('button', { name }).click();
     await modal.getByRole('button', { name: 'Salvar alterações' }).click();
-    await expect(page.getByRole('row', { name: /Prato do dia/ })).toContainText('Só almoço · Quarta e sábado');
+    await expect(linha).toContainText('Só almoço · Quarta e sábado');
     await editar.click();
     await expect(dias.getByRole('button', { pressed: true })).toHaveCount(2);
     await dias.getByRole('button', { name: 'Todos os dias' }).click();
     await modal.getByRole('button', { name: 'Salvar alterações' }).click();
-    await expect(page.getByRole('row', { name: /Prato do dia/ })).not.toContainText('Quarta e sábado');
+    await expect(linha).not.toContainText('Quarta e sábado');
   });
   test('produtos: Fanta reúne os sabores, edita apenas Uva e prepara o cadastro de Guaraná', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/produtos');
@@ -163,7 +164,20 @@ test.describe('gestão', () => {
     const form = page.getByRole('dialog');
     await form.getByLabel('Texto do destaque').fill('Pizzas grandes com 10%');
     await form.getByRole('button', { name: 'Desconto em %' }).click();
-    await escolher(page, form.getByLabel('Produto', { exact: true }), /Marguerita.*Grande/);
+    await form.getByLabel('Produto', { exact: true }).fill('margue');
+    await expect(page.getByRole('option', { name: /Calabresa/ })).toHaveCount(0);
+    await page.getByRole('option', { name: /Marguerita.*Grande/ }).click();
+    for (const nome of ['Das (opcional)', 'Até']) {
+      const campo = form.getByLabel(nome, { exact: true });
+      await expect(campo).toHaveAttribute('type', 'time');
+      await campo.evaluate((input: HTMLInputElement) => {
+        input.showPicker = () => { input.dataset.abriu = 'sim'; };
+      });
+      await campo.click();
+      await expect(campo).toHaveAttribute('data-abriu', 'sim');
+    }
+    await form.getByLabel('Das (opcional)').fill('11:30');
+    await form.getByLabel('Até', { exact: true }).fill('14:15');
     await escolher(page, form.getByLabel('Adicionar outro produto'), /Calabresa.*todos os tamanhos/);
     const lista = form.getByRole('list', { name: 'Produtos da promoção' }).getByRole('listitem');
     await expect(lista).toHaveCount(2);
@@ -179,6 +193,8 @@ test.describe('gestão', () => {
     await expect(linha).toContainText('Calabresa, todos os tamanhos');
     await linha.getByRole('button', { name: 'Editar' }).click();
     await expect(page.getByRole('dialog').getByRole('list', { name: 'Produtos da promoção' }).getByRole('listitem')).toHaveCount(2);
+    await expect(form.getByLabel('Das (opcional)')).toHaveValue('11:30');
+    await expect(form.getByLabel('Até', { exact: true })).toHaveValue('14:15');
   });
 
   test('promoções: só divulgação com link para uma categoria (PRM-001)', async ({ page }) => {

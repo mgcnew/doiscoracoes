@@ -233,7 +233,8 @@ function ComandaDaMesa() {
   const orders = useOrders();
   const toast = useToast();
   const loadCatalogo = useCallback(() => services.catalogo.getCatalogo(), []);
-  const catalogo = useResource(loadCatalogo).data;
+  const bruto = useResource(loadCatalogo).data;
+  const catalogo = bruto && { ...bruto, produtos: bruto.produtos.filter(p => !p.canaisVenda || p.canaisVenda.includes('salao')) };
   // As mesas do salão vêm das Configurações (não são sempre 12).
   const loadMesas = useCallback(() => services.pedidos.mesas(), []);
   const mapa = useResource(loadMesas);

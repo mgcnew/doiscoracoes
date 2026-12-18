@@ -10,7 +10,8 @@ describe('etapas do pedido', () => {
     expect(nextStep({ ...base, stage: 'preparo' })?.patch.stage).toBe('pronto');
     const s = nextStep({ ...base, stage: 'pronto' });
     expect(s?.patch.stage).toBe('entrega');
-    expect(s?.patch.quem).toBe('Luciana, com Diego');
+    expect(s?.label).toBe('Escolher entregador');
+    expect(s?.patch.entregador).toBeUndefined();
   });
   it('mesa e balcão concluem ao ficar prontos', () => {
     expect(nextStep({ ...base, tipo: 'mesa', stage: 'pronto' })?.label).toBe('Servido na mesa');

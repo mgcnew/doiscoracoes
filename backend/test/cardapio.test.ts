@@ -80,6 +80,24 @@ const pedido = (extra: Partial<Parameters<typeof criarPedidoDoCardapio>[1]> = {}
   ...extra,
 });
 
+it('só salão inclui o QR e bloqueia balcão, retirada e delivery, inclusive chamadas diretas', async () => {
+  const itens = [{ sabores: [coca], quantidade: 1 }];
+  await alterarProduto(db, dono, coca, { precos: [{ tamanhoId: null, centavos: 1400, canaisVenda: ['salao'] }] });
+  const visivel = async (canal: 'salao' | 'retirada' | 'delivery') =>
+    (await cardapioPublico(db, canal, quartaNoite)).catalogo.categorias.some(c => c.produtos.some(p => p.id === coca));
+  expect(await visivel('salao')).toBe(true);
+  expect(await visivel('delivery')).toBe(false);
+  expect(await visivel('retirada')).toBe(false);
+  const erro = { code: 'canal_indisponivel' };
+  await expect(criarPedidoDoCardapio(db, pedido({ itens }), quartaNoite)).rejects.toMatchObject(erro);
+  await expect(criarPedido(db, camila, { canal: 'balcao', itens }, quartaNoite)).rejects.toMatchObject(erro);
+  await expect(criarPedido(db, camila, { canal: 'salao', mesa: 7, itens }, quartaNoite)).resolves.toMatchObject({ total: 1400 });
+  await alterarProduto(db, dono, coca, { precos: [{ tamanhoId: null, centavos: 1400, canaisVenda: ['cardapio'] }] });
+  expect(await visivel('delivery')).toBe(true);
+  expect(await visivel('salao')).toBe(false);
+  await expect(criarPedido(db, camila, { canal: 'balcao', itens }, quartaNoite)).rejects.toMatchObject(erro);
+});
+
 it('feijoada de quarta e sábado fica bloqueada para todos os canais nos outros dias', async () => {
   const categoriaId = (await criarCategoria(db, dono, { nome: 'Refeições' })).id;
   const { id } = await criarProduto(db, dono, {

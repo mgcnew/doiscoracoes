@@ -1,4 +1,7 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useId, useRef, useState, type MouseEvent } from 'react';
+import { FieldShell } from '@/components/ui/Field';
+import { Flutuante } from '@/components/ui/Flutuante';
+import { combina } from '@/lib/busca';
 import { Button, Card, Checkbox, DateField, EscolherFoto, ErrorState, Icon, IconButton, LoadingRows, Modal, MoneyField, Segmented, SelectField, Switch, TextField, useToast } from '@/components/ui';
 import { enderecoDaFoto } from '@/lib/foto';
 import { Logo } from '@/components/layout/Logo';
@@ -9,6 +12,76 @@ import { CANAIS, DIAS_SEMANA, dataCurta, dataISO, diasDaSemana, nomeDaVariacao, 
 import { brlCentavos, parseBRL } from '@/lib/format';
 import { isValidDate } from '@/lib/date';
 import { cx } from '@/lib/cx';
+
+function abrirRelogio(e: MouseEvent<HTMLInputElement>) {
+  try {
+    e.currentTarget.showPicker?.();
+  } catch {
+    // Alguns navegadores permitem abrir somente pelo ícone nativo.
+    e.currentTarget.focus();
+  }
+}
+
+function BuscaProduto({ label, value, options, onEscolher, hint }: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  onEscolher: (id: string) => void;
+  hint?: string;
+}) {
+  const id = useId();
+  const lista = id + '-lista';
+  const campo = useRef<HTMLInputElement>(null);
+  const [texto, setTexto] = useState<string | null>(null);
+  const [ativo, setAtivo] = useState(0);
+  const resultados = texto ? options.filter(o => combina(o.label, texto)) : options;
+  const abrir = () => { setTexto(''); setAtivo(0); };
+  const fechar = () => setTexto(null);
+  const escolher = (valor: string) => {
+    onEscolher(valor);
+    fechar();
+    campo.current?.blur();
+  };
+  return (
+    <FieldShell label={label} htmlFor={id} hint={hint}>
+      <input ref={campo} id={id} role="combobox" autoComplete="off" aria-autocomplete="list"
+        aria-expanded={texto !== null} aria-controls={lista}
+        aria-activedescendant={texto !== null && resultados[ativo] ? lista + ativo : undefined}
+        className="h-12 w-full rounded-12 border-[1.5px] border-field bg-surface px-3 text-16 text-ink outline-none focus:border-ink"
+        placeholder="Digite o nome do produto"
+        value={texto ?? options.find(o => o.value === value)?.label ?? ''}
+        onFocus={abrir} onClick={() => { if (texto === null) abrir(); }}
+        onChange={e => { setTexto(e.target.value); setAtivo(0); }}
+        onKeyDown={e => {
+          if (e.key === 'Tab') return fechar();
+          if (texto === null || !['ArrowDown', 'ArrowUp', 'Escape', 'Enter'].includes(e.key)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.key === 'Escape') return fechar();
+          if (e.key === 'Enter') {
+            if (resultados[ativo]) escolher(resultados[ativo].value);
+            return;
+          }
+          const i = Math.max(0, Math.min(resultados.length - 1, ativo + (e.key === 'ArrowDown' ? 1 : -1)));
+          setAtivo(i);
+          document.getElementById(lista + i)?.scrollIntoView({ block: 'nearest' });
+        }}
+      />
+      <Flutuante ancora={campo} aberto={texto !== null} onFechar={fechar}>
+        <ul id={lista} role="listbox" aria-label={label} className="m-0 max-h-[min(320px,40dvh)] list-none overflow-y-auto overscroll-contain p-1.5">
+          {!resultados.length && <li className="p-3 text-meta">Nenhum produto encontrado.</li>}
+          {resultados.map((o, i) => (
+            <li key={o.value} role="option" id={lista + i} aria-selected={value === o.value}
+              onMouseDown={e => e.preventDefault()} onClick={() => escolher(o.value)}
+              className={cx('cursor-pointer rounded-9 p-3 text-15 hover:bg-hover', ativo === i && 'bg-hover')}>
+              {o.label}
+            </li>
+          ))}
+        </ul>
+      </Flutuante>
+    </FieldShell>
+  );
+}
 
 const PILL: Record<SituacaoPromocao, { label: string; cls: string }> = {
   ativa: { label: 'Ativa', cls: 'bg-ok-bg text-ok-ink' },
@@ -410,11 +483,10 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
               </ul>
             </>
           )}
-          <SelectField
+          <BuscaProduto
             label={alvos.length === 0 ? 'Produto' : 'Adicionar outro produto'}
             value=""
-            placeholder={alvos.length === 0 ? 'Escolha o produto' : 'Escolha para adicionar'}
-            onChange={(e) => adicionar(e.target.value)}
+            onEscolher={adicionar}
             options={paraAdicionar}
             hint={
               alvos.length === 0
@@ -501,7 +573,7 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
               { value: 'nenhum', label: 'Nada, só o aviso' },
             ]}
           />
-          {linkTipo === 'produto' && <SelectField label="Produto" value={linkId} onChange={(e) => setLinkId(e.target.value)} options={[{ value: '', label: 'Escolha' }, ...produtosDoLink]} />}
+          {linkTipo === 'produto' && <BuscaProduto label="Produto" value={linkId} onEscolher={setLinkId} options={[{ value: '', label: 'Escolha' }, ...produtosDoLink]} />}
           {linkTipo === 'categoria' && (
             <SelectField label="Categoria" value={linkId} onChange={(e) => setLinkId(e.target.value)} options={[{ value: '', label: 'Escolha' }, ...catalogo.categorias.map((c) => ({ value: c.id, label: c.nome }))]} />
           )}
@@ -558,8 +630,8 @@ function PromocaoForm({ abrir, catalogo, onClose, onSalva }: { abrir: Abrir; cat
               />
             </>
           )}
-          <TextField label={<>Das <span className="font-normal text-meta">(opcional)</span></>} value={horaInicio} placeholder="18:00" onChange={(e) => setHoraInicio(e.target.value)} inputMode="numeric" />
-          <TextField label="Até" value={horaFim} placeholder="23:30" onChange={(e) => setHoraFim(e.target.value)} inputMode="numeric" />
+          <TextField label="Das (opcional)" type="time" value={horaInicio} onClick={abrirRelogio} onChange={(e) => setHoraInicio(e.target.value)} />
+          <TextField label="Até" type="time" value={horaFim} onClick={abrirRelogio} onChange={(e) => setHoraFim(e.target.value)} />
         </div>
         <div role="group" aria-label="Canais" className="flex flex-col gap-1">
           <span className="text-14 font-semibold">Vale em</span>

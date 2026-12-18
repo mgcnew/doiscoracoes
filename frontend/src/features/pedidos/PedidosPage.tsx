@@ -95,7 +95,7 @@ function PedidosPageConteudo() {
   const alterarDe = (o: Order) => (podeAlterar && o.tipo !== 'mesa' ? () => setAlterandoId(o.id) : undefined);
   // ENT-003: quem cria e edita pedidos registra a volta e a troca de entregador (na demonstração, sem servidor, também).
   const voltouDe = (o: Order) => (podeAlterar ? () => setVoltando(o) : undefined);
-  const trocarDe = (o: Order) => (podeAlterar ? () => setTrocando(o) : undefined);
+  const trocarDe = (o: Order) => (podeAlterar ? () => { listaEntregadores.reload(); setTrocando(o); } : undefined);
 
   const [viaDespacho, setViaDespacho] = useState(true);
   const [despachando, setDespachando] = useState<Order | null>(null);
@@ -137,12 +137,13 @@ function PedidosPageConteudo() {
   const [trocando, setTrocando] = useState<Order | null>(null);
   const [novaTaxa, setNovaTaxa] = useState(0);
   const loadEntregadores = useCallback(() => services.pedidos.entregadores(), []);
-  const entregadores = useResource(loadEntregadores).data ?? [];
+  const listaEntregadores = useResource(loadEntregadores);
+  const entregadores = [...(listaEntregadores.data ?? [])].sort((a,b) => a.naRua - b.naRua || a.saidas - b.saidas);
   const falhou = (e: unknown) => toast.show({ message: e instanceof Error ? e.message : 'Não foi possível concluir. Tente de novo.' });
 
   const advance = async (o: Order) => {
-    // C-07: com a API, quem despacha escolhe o entregador (no protótipo vai sempre com o padrão).
-    if (!services.auth.demo && o.tipo === 'delivery' && o.stage === 'pronto') {
+    if (o.tipo === 'delivery' && o.stage === 'pronto') {
+      listaEntregadores.reload();
       setNovaTaxa(0);
       setViaDespacho(true);
       return setDespachando(o);
@@ -166,7 +167,8 @@ function PedidosPageConteudo() {
     setDespachando(null);
     try {
       const taxa = o.saiuAntes ? novaTaxa : 0;
-      await services.pedidos.update(o.id, { stage: 'entrega', entregadorId: entregador.id, entregador: entregador.nome }, { novaTaxa: taxa, cupomAqui: modoPdv || !viaDespacho });
+      const dados = nextStep(o, entregador.nome)?.patch;
+      await services.pedidos.update(o.id, { ...dados, stage: 'entrega', entregadorId: entregador.id, entregador: entregador.nome }, { novaTaxa: taxa, cupomAqui: modoPdv || !viaDespacho });
       if (modoPdv && viaDespacho) void cupomDoDespacho(o);
       // Com nova taxa cobrada, voltar atrás não tira a taxa: corrige-se pelo "Voltou sem entregar".
       toast.show({ message: `Pedido #${o.id} saiu para entrega com ${entregador.nome}${taxa ? `, com nova taxa de ${brlCentavos(taxa)}` : ''}.`, ...(!taxa && { undo: () => void services.pedidos.update(o.id, { stage: 'pronto' }).catch(falhou) }) });
@@ -447,17 +449,22 @@ function PedidosPageConteudo() {
       {alterando && <AlterarPedido key={alterando.id} order={alterando} podeCancelar={tem(user, 'ped_cancel')} onClose={() => setAlterandoId(null)} />}
 
       <Modal open={!!despachando} onClose={() => setDespachando(null)} title={`Quem leva o pedido #${despachando?.id ?? ''}?`} width={420} variant="dialog">
-        {entregadores.length === 0 ? (
-          <p className="m-0 text-15 text-body">Nenhum entregador ativo. Cadastre em Usuários e permissões, com o perfil Entregador.</p>
+        {listaEntregadores.status === 'loading' ? <p>Consultando entregadores…</p> : listaEntregadores.status === 'error' ?
+          <Button onClick={listaEntregadores.reload}>Tentar carregar entregadores novamente</Button> : entregadores.length === 0 ? (
+          <p className="m-0 text-15 text-body">Nenhum entregador disponível neste turno. Confira os horários em Usuários e permissões.</p>
         ) : (
           <div className="flex flex-col gap-2">
             {despachando?.saiuAntes && <CobrarNovaTaxa key={despachando.id} sugestao={despachando.taxaCalculada ?? 0} onChange={setNovaTaxa} />}
             <Checkbox checked={viaDespacho} onChange={setViaDespacho}>Imprimir cupom não fiscal ao despachar</Checkbox>
             <span className="mb-2 text-13 text-support">{viaDespacho ? 'Desmarque se já imprimiu a via do cliente.' : 'O pedido sairá sem outra via do cupom.'}</span>
-            {entregadores.map((e) => (
-              <Button key={e.id} className="h-14 justify-start gap-3" onClick={() => despachando && void despachar(despachando, e)}>
+            {entregadores.map((e, i) => (
+              <Button key={e.id} className="min-h-16 justify-start gap-3" onClick={() => despachando && void despachar(despachando, e)}>
                 <Avatar initials={iniciaisDe(e.nome)} tone="neutral" foto={e.foto} size={36} />
-                {e.nome}
+                <span className="min-w-0 flex-1 text-left">
+                  <span className="block truncate">{e.nome}</span>
+                  <span className="block text-13 font-normal">{e.naRua} na rua · {e.saidas} no turno</span>
+                </span>
+                {i === 0 && entregadores.length > 1 && <span className="text-13">Sugerido</span>}
               </Button>
             ))}
           </div>

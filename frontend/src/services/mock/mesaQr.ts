@@ -1,6 +1,6 @@
 import type { MesaQrService } from '../contracts/mesaQr';
 import type { AvisosDasMesas, ChamadosDaMesa } from '@/domain/mesaQr';
-import { mockCardapio } from './cardapio';
+import { menuDemo } from './cardapio';
 import { mockPedidos } from './pedidos';
 
 /** SIMULADO: na memória da aba. O QR da demonstração abre /mesa/demo-mesa-7, por exemplo. */
@@ -27,7 +27,7 @@ function acompanhamento(numero: number) {
 export const mockMesaQr: MesaQrService = {
   async abrir(codigo) {
     const mesa = mesaDo(codigo);
-    const c = await mockCardapio.getCardapio();
+    const c = await menuDemo('salao');
     const pedidos = daMesa(mesa);
     const linhas = (aguardando: boolean) =>
       pedidos.filter((o) => (o.stage === 'aguardando') === aguardando).flatMap((o) => o.itens.map((i) => ({ descricao: i.nome, quantidade: i.q, total: (i.preco ?? 0) * i.q })));

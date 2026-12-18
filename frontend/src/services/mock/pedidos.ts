@@ -27,13 +27,17 @@ export const mockPedidos: PedidosService = {
   snapshot: () => store.get(),
   subscribe: (l) => store.subscribe(l),
   async update(id, patch) {
-    patchOrder(id, (o) => ({ ...o, ...patch }));
+    patchOrder(id, (o) => {
+      if (patch.stage === 'pronto' && o.stage === 'entrega')
+        return { ...o, ...patch, entregador: undefined, entregadorId: undefined, quem: o.quem.split(', com ')[0] ?? o.quem };
+      return { ...o, ...patch };
+    });
   },
   async voltou(id, d) {
-    patchOrder(id, (o) => ({ ...o, stage: 'pronto', tempo: 'voltou agora', entregador: undefined, saiuAntes: true, quem: o.quem.split(',')[0] ?? o.quem, timeline: [...o.timeline, { hora: '20h40', evento: `Voltou da rua sem entregar: ${d.motivo}` }] }));
+    patchOrder(id, (o) => ({ ...o, stage: 'pronto', tempo: 'voltou agora', entregador: undefined, entregadorId: undefined, saiuAntes: true, quem: o.quem.split(',')[0] ?? o.quem, timeline: [...o.timeline, { hora: '20h40', evento: `Voltou da rua sem entregar: ${d.motivo}` }] }));
   },
   async trocarEntregador(id, d) {
-    patchOrder(id, (o) => ({ ...o, entregadorId: d.entregadorId, timeline: [...o.timeline, { hora: '20h40', evento: `Entrega passou para outro entregador: ${d.motivo}` }] }));
+    patchOrder(id, (o) => ({ ...o, entregadorId: d.entregadorId, entregador: RIDERS.find(r => r.id === d.entregadorId)?.nome, timeline: [...o.timeline, { hora: '20h40', evento: `Entrega passou para outro entregador: ${d.motivo}` }] }));
   },
   async refuse(id, motivo) {
     patchOrder(id, (o) => ({ ...o, stage: 'recusado', timeline: [...o.timeline, { hora: '20h40', evento: `Recusado: ${motivo.toLowerCase()}` }] }));
@@ -178,7 +182,11 @@ export const mockPedidos: PedidosService = {
     store.set((list) => list.map((o) => (o.mesa === de ? { ...o, mesa: para, onde: `Mesa ${para}` } : o)));
   },
   async entregadores() {
-    return RIDERS.map((r) => ({ id: r.id, nome: r.nome }));
+    return RIDERS.map(r => {
+      const pedidos = store.get().filter(o => (o.entregadorId ? o.entregadorId === r.id : o.entregador === r.nome) && ['entrega','concluido'].includes(o.stage));
+      return { id: r.id, nome: r.nome, naRua: pedidos.filter(o => o.stage === 'entrega').length,
+        saidas: (r.periodo?.quantidadeEntregas ?? 0) + pedidos.length };
+    });
   },
   async funcionariosParaConsumo() {
     return [

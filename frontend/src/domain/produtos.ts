@@ -27,7 +27,9 @@ export interface Tamanho {
   fatias: number | null;
 }
 
+export type CanalVenda = Canal | 'cardapio';
 export interface Variacao {
+  canaisVenda?: CanalVenda[];
   sabor?: string;
   disponivel?: boolean;
   id: string;
@@ -127,6 +129,7 @@ export function comDesconto(unitario: number, d: ItemMontado['desconto']): numbe
 }
 
 export interface PrecoDe {
+  canaisVenda?: CanalVenda[];
   sabor?: string;
   /** Nulo no item de preço único. */
   tamanhoId: string | null;

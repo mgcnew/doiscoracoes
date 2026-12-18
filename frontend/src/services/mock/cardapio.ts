@@ -16,17 +16,25 @@ function situacaoDe(r: { numero: number; total: number; modo: 'delivery' | 'reti
 }
 
 /** Demonstração: a Luciana é sempre reconhecida e o pedido entra no quadro simulado. */
-export const mockCardapio: CardapioService = {
-  async getCardapio() {
+export async function menuDemo(canal: 'salao' | 'cardapio'): Promise<import('@/domain/cardapio').Cardapio> {
     // A foto posta no cadastro da demonstração aparece no cardápio (o id da pizza leva o tamanho depois do "|").
     const catalogo = await mockProdutos.catalogo();
-    const fora = new Set(catalogo.categorias.flatMap(c => c.produtos.filter(p => p.foraDoDia).map(p => p.id)));
-    const produtos = MENU.filter(p => !fora.has(p.id.split('|')[0] ?? p.id)).map((p) => {
+    const cadastrados = catalogo.categorias.flatMap(c => c.produtos);
+    const produtos = MENU.filter(p => {
+      const [id, tamanho] = p.id.split('|');
+      const produto = cadastrados.find(x => x.id === id || x.nome === p.nome);
+      const t = tamanho === 'broto' ? 'm' : tamanho === 'tradicional' ? 'g' : tamanho;
+      const v = produto?.variacoes.find(x => x.tamanho?.id === t);
+      return !produto?.foraDoDia && (!v?.canaisVenda || v.canaisVenda.includes(canal));
+    }).map((p) => {
       const foto = fotosDemo.get(p.id.split('|')[0] ?? p.id);
       return foto ? { ...p, foto } : p;
     });
     return { produtos, categorias: MENU_CATS, cliente: MENU_CLIENTE, telefoneRestaurante: RESTAURANTE_TEL, aberto: true, ateHora: '23:30', taxaEntrega: null, complementos: MENU_COMPLEMENTOS, maisPedidos: ['calabresa', 'portuguesa', 'b1', 'mussarela', 'frango'], promocoes: MENU_PROMOCOES };
-  },
+}
+
+export const mockCardapio: CardapioService = {
+  getCardapio: () => menuDemo('cardapio'),
   async enviarPedido(p) {
     const ja = enviados.get(p.chave);
     if (ja) return situacaoDe(ja);

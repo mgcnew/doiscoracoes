@@ -1,3 +1,6 @@
+import { sql } from 'kysely';
+import { horaLocal } from '../catalogo/preco.ts';
+import { inicioDoDia } from '../relatorios/vendas.ts';
 import { disponiveisParaEntrega } from '../acesso/escala.ts';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
@@ -124,10 +127,7 @@ export function rotasPedidos(app: FastifyInstance, db: Db): void {
     });
   });
 
-  // Para escolher quem leva o delivery (C-07): só nome, das pessoas ativas com perfil de entregador.
-  app.get('/entregadores', auth, async () => ({
-    entregadores: (await disponiveisParaEntrega(db)).map((e) => ({ ...e, foto: urlDaFoto(e.foto) })),
-  }));
+  app.get('/entregadores', auth, async () => entregadoresParaDespacho(db));
 
   // C-Q14: para quem lança consumo de funcionário, só os nomes de quem trabalha (sem os proprietários e sem quem lança).
   app.get('/consumo/funcionarios', auth, async (request) => {
@@ -137,4 +137,25 @@ export function rotasPedidos(app: FastifyInstance, db: Db): void {
       funcionarios: await db.selectFrom('pessoa').select(['id', 'nome']).where('ativo', '=', true).where('perfil', '!=', 'proprietario').where('id', '!=', a.id).orderBy('nome').execute(),
     };
   });
+}
+
+export async function entregadoresParaDespacho(db: Db) {
+  const agora = new Date();
+  const turno = await db.selectFrom('turno_caixa').select('aberto_em').where('fechado_em', 'is', null)
+    .orderBy('aberto_em', 'desc').executeTakeFirst();
+  // A auditoria preserva cada saída, mesmo quando o pedido volta e sai outra vez.
+  const [ativos, rua, saidas] = await Promise.all([
+    disponiveisParaEntrega(db, agora),
+    db.selectFrom('pedido').select('entregador_id').where('etapa', '=', 'entrega').execute(),
+    db.selectFrom('auditoria').select(sql<string>`depois->>'entregador'`.as('id'))
+      .where('ocorrido_em', '>=', turno?.aberto_em ?? inicioDoDia(horaLocal(agora).data))
+      .where(eb => eb.or([
+        eb.and([eb('acao', '=', 'pedido.etapa'), sql<boolean>`depois->>'etapa' = 'entrega'`]),
+        eb('acao', '=', 'entrega.trocar_entregador'),
+      ])).execute(),
+  ]);
+  return { entregadores: ativos.map(e => ({
+    ...e, foto: urlDaFoto(e.foto), naRua: rua.filter(p => p.entregador_id === e.id).length,
+    saidas: saidas.filter(p => p.id === e.id).length,
+  })) };
 }
