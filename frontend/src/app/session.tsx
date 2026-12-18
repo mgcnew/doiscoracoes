@@ -45,11 +45,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!restored || !user) return;
     const onVisible = () => {
       if (document.visibilityState !== 'visible' || !navigator.onLine) return;
-      void services.auth.restoreSession().then(setUser);
+      void services.auth.restoreSession(user).then(novo => {
+        setUser(atual => atual === user ? novo : atual);
+      });
     };
+    const timer = user.escalaAtiva ? window.setInterval(onVisible, 30000) : undefined;
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', onVisible);
     return () => {
+      window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('online', onVisible);
     };

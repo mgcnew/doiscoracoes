@@ -12,6 +12,8 @@ import {
   iniciaisDe,
   normalizar,
   permissoesIniciais,
+  type Escala,
+  type FuncaoTurno,
   type PermissaoId,
   type PessoaEquipe,
   type TelaInicial,
@@ -96,7 +98,7 @@ function Equipe({ inicial }: { inicial: PessoaEquipe[] }) {
               <Avatar initials={iniciaisDe(u.nome)} tone={u.acessoTotal ? 'wine' : 'neutral'} size={36} />
               <span className="flex flex-1 flex-col">
                 <span className="text-14 font-semibold">{u.nome}</span>
-                <span className="text-13 text-meta">{u.ativo ? u.cargo : 'Acesso desativado'}</span>
+                <span className="text-13 text-meta">{u.ativo ? u.escala ? 'Atendimento e entrega por turno' : u.cargo : 'Acesso desativado'}</span>
               </span>
               {u.acessoTotal && <span className="rounded-full bg-wine-50 px-2 py-0.5 text-12 font-bold whitespace-nowrap text-wine">Acesso total</span>}
             </button>
@@ -105,7 +107,7 @@ function Equipe({ inicial }: { inicial: PessoaEquipe[] }) {
         {sel && (
           <Editor
             // Recomeça o rascunho ao trocar de pessoa ou depois de salvar.
-            key={`${sel.id}:${sel.perfil}:${sel.permissoes.join()}:${sel.cargo}:${sel.telaInicial}:${sel.ativo}`}
+            key={`${sel.id}:${sel.perfil}:${sel.permissoes.join()}:${sel.cargo}:${sel.telaInicial}:${sel.ativo}:${sel.escala?.almoco}:${sel.escala?.noite}`}
             pessoa={sel}
             onSalvo={atualizar}
             onAcao={(tipo) => setAcao({ tipo, pessoa: sel })}
@@ -168,26 +170,31 @@ function Editor({
   const toast = useToast();
   const [perfil, setPerfil] = useState<ProfileId>(pessoa.perfil);
   const [cargo, setCargo] = useState(pessoa.cargo);
+  const [escala, setEscala] = useState<Escala | null>(pessoa.escala ?? null);
   const [tela, setTela] = useState<TelaInicial>(pessoa.telaInicial ?? 'mesas');
   const [perms, setPerms] = useState<PermissaoId[]>(pessoa.permissoes);
   const [busy, setBusy] = useState(false);
 
   const acessoTotal = perfil === 'proprietario';
-  const mudouCampos = Number(perfil !== pessoa.perfil) + Number(cargo.trim() !== pessoa.cargo) + Number(perfil === 'atendente' && tela !== (pessoa.telaInicial ?? 'mesas'));
+  const mudouCampos = Number(escala?.almoco !== pessoa.escala?.almoco || escala?.noite !== pessoa.escala?.noite) + Number(perfil !== pessoa.perfil) + Number(cargo.trim() !== pessoa.cargo) + Number(perfil === 'atendente' && tela !== (pessoa.telaInicial ?? 'mesas'));
   const changed = mudouCampos + (acessoTotal ? 0 : alteracoes(perms, pessoa.permissoes));
 
   const trocarPerfil = (p: ProfileId) => {
+    setEscala(null);
     setPerfil(p);
     // Igual ao backend: trocar o perfil recomeça pelo padrão do novo perfil.
     setPerms(p === pessoa.perfil ? pessoa.permissoes : permissoesIniciais(p));
   };
 
   const salvar = async () => {
+    if (escala && !Object.values(escala).includes('ambos') && !(Object.values(escala).includes('atendente') && Object.values(escala).includes('entregador')))
+      return toast.show({ message: 'Escolha pelo menos um turno para cada função.' });
     if (!cargo.trim()) return toast.show({ message: 'Informe o cargo que aparece na tela.' });
     setBusy(true);
     try {
       const salvo = await services.equipe.alterar(pessoa.id, {
         cargo: cargo.trim(),
+        escala,
         perfil,
         ...(perfil === 'atendente' && { telaInicial: tela }),
         ...(!acessoTotal && { permissoes: perms }),
@@ -213,6 +220,37 @@ function Editor({
         <SelectField label="Perfil de acesso" value={perfil} onChange={(e) => trocarPerfil(e.target.value as ProfileId)} options={PERFIS_EQUIPE} />
         <TextField label="Cargo que aparece na tela" value={cargo} onChange={(e) => setCargo(e.target.value)} />
       </div>
+      {(perfil === 'atendente' || perfil === 'entregador') && (
+        <fieldset className="m-0 grid min-w-0 gap-3 rounded-12 border border-line p-4">
+          <label className="flex items-center gap-3 font-semibold">
+            <input type="checkbox" className="size-5 accent-wine" checked={!!escala} onChange={e => {
+              if (e.target.checked) {
+                if (perfil === 'entregador') {
+                  trocarPerfil('atendente');
+                  if (perms.includes('acesso_externo')) setPerms(normalizar('atendente', [...permissoesIniciais('atendente'), 'acesso_externo']));
+                }
+                setEscala({ almoco: 'atendente', noite: 'entregador' });
+              } else trocarPerfil(pessoa.perfil === 'entregador' ? 'entregador' : 'atendente');
+            }} />
+            Atendimento e entrega por turno
+          </label>
+          {escala && <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(['almoco','noite'] as const).map(t => (
+                <SelectField key={t} label={t === 'almoco' ? 'Almoço' : 'Noite'} value={escala[t]}
+                  onChange={e => setEscala({ ...escala, [t]: e.target.value as FuncaoTurno })}
+                  options={[
+                    { value: 'atendente', label: 'Garçom / atendente' },
+                    { value: 'entregador', label: 'Entregador' },
+                    { value: 'ambos', label: 'As duas funções' },
+                    { value: 'folga', label: 'Sem acesso' },
+                  ]} />
+              ))}
+            </div>
+            <p className="m-0 text-14 text-meta">Usa os horários do restaurante: cada função vale de 1 hora antes do turno até 2 horas depois que ele termina. Fora disso, o acesso fica bloqueado. As permissões abaixo valem no atendimento. Para usar o sistema na rua, confira o acesso externo.</p>
+          </>}
+        </fieldset>
+      )}
       {perfil === 'atendente' && (
         <div className="flex flex-col gap-1.5">
           <span className="text-14 font-semibold">Tela inicial</span>

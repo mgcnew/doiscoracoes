@@ -51,6 +51,7 @@ export const mockEquipe: EquipeService = {
     const trocouPerfil = perfil !== antes.perfil;
     return trocar({
       ...antes,
+      escala: m.escala === undefined ? antes.escala : m.escala,
       cargo: m.cargo ?? antes.cargo,
       perfil,
       acessoTotal: perfil === 'proprietario',

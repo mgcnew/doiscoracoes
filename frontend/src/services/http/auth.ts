@@ -13,6 +13,8 @@ interface PessoaApi {
   apelido: string | null;
   cargo: string;
   perfil: ProfileId;
+  escala?: unknown;
+  entregaSimultanea?: boolean;
   telaInicial?: 'mesas' | 'pedidos' | null;
   /** Só vem depois de entrar. */
   permissoes?: PermissaoId[];
@@ -41,6 +43,7 @@ export function toStaffUser(p: PessoaApi): StaffUser {
     name: nome,
     roleLabel: p.cargo,
     profile: p.perfil,
+    ...(p.escala && typeof p.escala === 'object' ? { escalaAtiva: true, entregaSimultanea: !!p.entregaSimultanea } : {}),
     avatar: TOM[p.perfil],
     homeLabel: tela.label,
     homePath: tela.path,
@@ -89,7 +92,7 @@ export const httpAuth: AuthService = {
       return { ok: false, reason: 'indisponivel', message: semConexao(e) };
     }
   },
-  async restoreSession() {
+  async restoreSession(atual) {
     if (!tokenStore.get()) return null;
     try {
       const r = await api<{ pessoa: PessoaApi; trocaPinObrigatoria: boolean }>('GET', '/acesso/eu');
@@ -99,7 +102,8 @@ export const httpAuth: AuthService = {
         return null;
       }
       return toStaffUser(r.pessoa);
-    } catch {
+    } catch (e) {
+      if (atual && (!(e instanceof ApiError) || e.status === 0 || e.status >= 500)) return atual;
       tokenStore.set(null);
       return null;
     }

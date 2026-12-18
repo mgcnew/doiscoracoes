@@ -109,7 +109,8 @@ export function AppShell() {
         .map((it) => (it.id === "pedidos" && !services.auth.demo ? { ...it, badge: esperando ? String(esperando) : undefined } : it)),
     }))
     .filter((g) => g.items.length > 0);
-  const tabs = BOTTOM_TABS[user.profile].filter((t) => {
+  const tabs = BOTTOM_TABS[user.profile].map(t => user.entregaSimultanea && t.path === "/produtos"
+    ? { ...t, label: "Entregas", icon: "entregas" as const, path: "/entregador" } : t).filter((t) => {
     if (t.path === "/pedidos/novo" && !tem(user, "ped_criar")) return false;
     const mod = t.path === "/mesas" ? "pedidos" : moduloDoCaminho(t.path);
     return (!mod || podeVer(user, mod)) && noAparelho(t.path);

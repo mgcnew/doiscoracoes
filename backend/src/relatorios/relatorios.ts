@@ -423,7 +423,7 @@ export async function relatorioEntregadores(db: Kysely<Database>, ator: Ator, en
   const { de, ate } = periodoSchema.parse(entrada);
   const inicio = inicioDoDia(de);
   const fim = inicioDoDia(somarDias(ate, 1));
-  const pessoas = await db.selectFrom('pessoa').select(['id', 'nome']).where('perfil', '=', 'entregador').orderBy('nome').execute();
+  const pessoas = await db.selectFrom('pessoa').select(['id', 'nome']).where(eb => eb.or([eb('perfil', '=', 'entregador'), eb('escala', 'is not', null)])).orderBy('nome').execute();
   const [entregas, ajustes, pagos, pend] = await Promise.all([
     db
       .selectFrom('pedido')

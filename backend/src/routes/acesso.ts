@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
-import { buscarPessoa, carregarAtor } from '../acesso/pessoas.ts';
+import { pessoaNaSessao, carregarAtor } from '../acesso/pessoas.ts';
 import { pode } from '../acesso/permissoes.ts';
 import { definirExigencia, foraDaRede, foraDoRestaurante, registrarAparelho, revogarAparelho, situacaoDaRede } from '../acesso/rede.ts';
 import { autorizarModoPdv, entrar, pessoaPeloNome, pessoasParaEntrar, sair, trocarPin, type ParametrosAcesso } from '../acesso/sessao.ts';
@@ -33,7 +33,7 @@ export function rotasAcesso(app: FastifyInstance, db: Db, params: ParametrosAces
 
   app.get('/acesso/eu', comPinProvisorio, async (request) => {
     const sessao = sessaoDe(request);
-    return { pessoa: await buscarPessoa(db, sessao.ator.id), trocaPinObrigatoria: sessao.trocaPinObrigatoria };
+    return { pessoa: await pessoaNaSessao(db, sessao.ator.id), trocaPinObrigatoria: sessao.trocaPinObrigatoria };
   });
 
   app.post('/acesso/sair', comPinProvisorio, async (request, reply) => {

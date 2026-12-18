@@ -23,7 +23,7 @@ export interface AuthService {
   /** Troca o PIN da pessoa que acabou de entrar. */
   changePin(current: string, next: string): Promise<ChangePinResult>;
   /** Pessoa da sessão em andamento neste aparelho, se houver. */
-  restoreSession(): Promise<StaffUser | null>;
+  restoreSession(atual?: StaffUser): Promise<StaffUser | null>;
   startSession(user: StaffUser): Promise<void>;
   endSession(): Promise<void>;
   /**

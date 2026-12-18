@@ -1,3 +1,4 @@
+import { disponiveisParaEntrega } from '../acesso/escala.ts';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '../db/index.ts';
@@ -125,7 +126,7 @@ export function rotasPedidos(app: FastifyInstance, db: Db): void {
 
   // Para escolher quem leva o delivery (C-07): só nome, das pessoas ativas com perfil de entregador.
   app.get('/entregadores', auth, async () => ({
-    entregadores: (await db.selectFrom('pessoa').select(['id', 'nome', 'apelido', 'foto']).where('perfil', '=', 'entregador').where('ativo', '=', true).orderBy('nome').execute()).map((e) => ({ ...e, foto: urlDaFoto(e.foto) })),
+    entregadores: (await disponiveisParaEntrega(db)).map((e) => ({ ...e, foto: urlDaFoto(e.foto) })),
   }));
 
   // C-Q14: para quem lança consumo de funcionário, só os nomes de quem trabalha (sem os proprietários e sem quem lança).

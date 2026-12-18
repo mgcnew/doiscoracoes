@@ -1,6 +1,7 @@
 import type { Kysely } from 'kysely';
 import webpush from 'web-push';
 import { z } from 'zod';
+import { ErroDeRegra } from '../erros.ts';
 import { carregarAtor } from '../acesso/pessoas.ts';
 import { pode, temAcessoTotal, type Ator } from '../acesso/permissoes.ts';
 import type { Db } from '../db/index.ts';
@@ -89,7 +90,15 @@ async function inscritos(db: Kysely<Database>): Promise<Pessoa[]> {
     .where('pessoa.acesso', '=', true)
     .distinct()
     .execute();
-  return Promise.all(ids.map(async (p) => ({ ...(await carregarAtor(db, p.id)), telaInicial: p.tela_inicial })));
+  const ativos = await Promise.all(ids.map(async p => {
+    try {
+      return { ...(await carregarAtor(db, p.id)), telaInicial: p.tela_inicial };
+    } catch (e) {
+      if (e instanceof ErroDeRegra && e.code === 'fora_da_escala') return null;
+      throw e;
+    }
+  }));
+  return ativos.filter(p => p !== null);
 }
 
 /** Garçom de salão: atendente com as Mesas como tela inicial (a padrão do atendente). */

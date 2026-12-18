@@ -24,7 +24,11 @@ export type PermissaoId =
 
 export type TelaInicial = 'mesas' | 'pedidos';
 
+export type FuncaoTurno = 'atendente' | 'entregador' | 'ambos' | 'folga';
+export type Escala = Record<'almoco' | 'noite', FuncaoTurno>;
+
 export interface PessoaEquipe {
+  escala?: Escala | null;
   id: string;
   nome: string;
   apelido: string | null;
@@ -48,6 +52,7 @@ export interface NovaPessoaEquipe {
 }
 
 export interface AlteracaoPessoaEquipe {
+  escala?: Escala | null;
   cargo?: string;
   perfil?: ProfileId;
   telaInicial?: TelaInicial | null;

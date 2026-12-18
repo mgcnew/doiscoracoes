@@ -1,3 +1,4 @@
+import { escalaSchema, validarEscala, turnosVigentes, acessoNaEscala, type Escala } from './escala.ts';
 import { z } from 'zod';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { registrarAuditoria } from '../auditoria.ts';
@@ -22,6 +23,8 @@ import {
 
 /** Pessoa como a API devolve: dados do cadastro e permissões efetivas. */
 export interface PessoaComPermissoes {
+  escala?: Escala | null;
+  entregaSimultanea?: boolean;
   id: string;
   nome: string;
   apelido: string | null;
@@ -70,6 +73,7 @@ export const alteracaoPessoaSchema = z
     apelido: opcional,
     cargo: texto,
     perfil: z.enum(PERFIS),
+    escala: escalaSchema.nullable(),
     telaInicial: z.enum(TELAS_INICIAIS).nullable(),
     celular: opcional,
     permissoes: z.array(z.enum(PERMISSOES)),
@@ -78,11 +82,20 @@ export const alteracaoPessoaSchema = z
 export type AlteracaoPessoa = z.input<typeof alteracaoPessoaSchema>;
 
 /** Carrega quem está agindo. Pessoa inativa não age. */
-export async function carregarAtor(db: Kysely<Database>, id: string): Promise<Ator> {
-  const pessoa = await db.selectFrom('pessoa').select(['id', 'perfil', 'ativo']).where('id', '=', id).executeTakeFirst();
+export async function carregarAtor(db: Kysely<Database>, id: string, agora = new Date()): Promise<Ator> {
+  const pessoa = await db.selectFrom('pessoa').select(['id', 'perfil', 'ativo', 'escala']).where('id', '=', id).executeTakeFirst();
   if (!pessoa || !pessoa.ativo) throw semPermissao('Acesso desativado');
   const perms = await db.selectFrom('pessoa_permissao').select('permissao').where('pessoa_id', '=', id).execute();
-  return { id: pessoa.id, perfil: pessoa.perfil, permissoes: new Set(perms.map((p) => p.permissao)) };
+  const efetivo = acessoNaEscala(pessoa, perms.map(p => p.permissao), pessoa.escala ? await turnosVigentes(db, agora) : []);
+  return { id, ...efetivo, permissoes: new Set(efetivo.permissoes) };
+}
+
+export async function pessoaNaSessao(db: Kysely<Database>, id: string, agora = new Date()): Promise<PessoaComPermissoes> {
+  const p = await buscarPessoa(db, id);
+  if (!p.escala) return p;
+  const efetivo = acessoNaEscala({perfil: p.perfil, escala: p.escala}, p.permissoes, await turnosVigentes(db, agora));
+  return { ...p, ...efetivo, telaInicial: efetivo.perfil === 'entregador' ? null : p.telaInicial ?? 'mesas',
+    cargo: efetivo.entregaSimultanea ? 'Atendimento e entrega' : efetivo.perfil === 'entregador' ? 'Entregador' : 'Atendimento' };
 }
 
 export async function buscarPessoa(db: Kysely<Database>, id: string): Promise<PessoaComPermissoes> {
@@ -168,6 +181,7 @@ export async function alterarPessoa(db: Db, ator: Ator, id: string, entrada: Alt
       .set({
         nome,
         apelido,
+        escala: validarEscala(perfil, mudancas.escala === undefined ? (trocouPerfil ? null : antes.escala) : mudancas.escala),
         cargo: mudancas.cargo ?? antes.cargo,
         celular: mudancas.celular === undefined ? antes.celular : mudancas.celular,
         perfil,
@@ -268,7 +282,7 @@ export async function tirarAcesso(db: Db, ator: Ator, id: string): Promise<Pesso
     if (antes.acessoTotal) await impedirRemoverUltimaContaComAcessoTotal(trx, id);
     await trx
       .updateTable('pessoa')
-      .set({ acesso: false, perfil: 'atendente', tela_inicial: 'pedidos', pin_hash: null, pin_provisorio: false, atualizado_em: new Date() })
+      .set({ escala: null, acesso: false, perfil: 'atendente', tela_inicial: 'pedidos', pin_hash: null, pin_provisorio: false, atualizado_em: new Date() })
       .where('id', '=', id)
       .execute();
     await trx.deleteFrom('pessoa_permissao').where('pessoa_id', '=', id).execute();
@@ -358,6 +372,7 @@ function apresentar(p: Pessoa, permissoes: Permissao[]): PessoaComPermissoes {
     id: p.id,
     nome: p.nome,
     apelido: p.apelido,
+    escala: p.escala,
     cargo: p.cargo,
     perfil: p.perfil,
     telaInicial: p.tela_inicial,

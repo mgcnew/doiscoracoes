@@ -60,6 +60,7 @@ function EntregasPageConteudo() {
   };
 
   const periodoAberto = dialogo && 'entregador' in dialogo ? dialogo.entregador.periodo : null;
+  const disponiveis = entregadores.filter(e => e.disponivelParaDespacho !== false);
   const aDevolver = entregadores.reduce((t, e) => t + e.pendenteTotal, 0);
   const aPagar = entregadores.reduce((t, e) => t + (e.periodo?.remuneracao.aPagar ?? 0), 0);
   const naRua = entregadores.reduce((t, e) => t + e.naRua.length, 0);
@@ -171,7 +172,7 @@ function EntregasPageConteudo() {
           </h2>
           {prontos.length === 0 && <p className="m-0 py-6 text-center text-14 text-meta">Nenhum pedido esperando entregador.</p>}
           {prontos.map((d) => {
-            const escolhido = entregadores.find((e) => e.id === pick[d.id]) ?? entregadores[0];
+            const escolhido = disponiveis.find((e) => e.id === pick[d.id]) ?? disponiveis[0];
             return (
               <div key={d.id} className="flex flex-col gap-3 border-t border-line-2 pt-3 first-of-type:border-t-0 first-of-type:pt-0">
                 <div className="flex justify-between gap-2">
@@ -189,7 +190,8 @@ function EntregasPageConteudo() {
                   </button>
                 )}
                 <div role="radiogroup" aria-label={`Quem leva o pedido #${d.numero}`} className="flex flex-wrap gap-2">
-                  {entregadores.map((r) => {
+                  {!disponiveis.length && <span>Nenhum entregador disponível neste turno.</span>}
+                  {disponiveis.map((r) => {
                     const on = escolhido?.id === r.id;
                     return (
                       <button
@@ -345,7 +347,7 @@ function EntregasPageConteudo() {
         <TrocarEntregadorModal
           numero={dialogo.entrega.numero}
           atual={{ id: dialogo.entregador.id, nome: dialogo.entregador.nome }}
-          entregadores={entregadores.map((e) => ({ id: e.id, nome: e.nome, foto: e.foto }))}
+          entregadores={disponiveis.map((e) => ({ id: e.id, nome: e.nome, foto: e.foto }))}
           onClose={() => setDialogo(null)}
           onConfirm={(d) =>
             acao(() => services.entregas.trocarEntregador(dialogo.entrega.id, d), `Pedido #${dialogo.entrega.numero} passou para ${entregadores.find((e) => e.id === d.entregadorId)?.nome ?? 'outro entregador'}.`, 'Não foi possível trocar o entregador.')

@@ -3,6 +3,8 @@ import { HOME_BY_PROFILE, MODULES, canSee, type ModuleId, type ProfileId } from 
 import { TODAS_PERMISSOES, permissoesIniciais, type PermissaoId } from './equipe';
 
 export interface StaffUser {
+  escalaAtiva?: boolean;
+  entregaSimultanea?: boolean;
   id: string;
   initials: string;
   name: string;

@@ -34,7 +34,8 @@ export function RequireModule({
 }) {
   const { user } = useSession();
   if (!user) return null;
-  const allowed = podeVer(user, module) && (!only || only.includes(user.profile)) && (!need || tem(user, need));
+  const entregaPropria = module === 'entregas' && only?.includes('entregador') && user.entregaSimultanea;
+  const allowed = (entregaPropria || (podeVer(user, module) && (!only || only.includes(user.profile)))) && (!need || tem(user, need));
   if (!allowed) {
     return (
       <Page>

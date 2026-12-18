@@ -34,6 +34,7 @@ interface PeriodoApi {
   fundo: Array<{ tipo: 'entrega' | 'devolucao'; valor: number; em: string; autor: string }>;
 }
 interface EntregadorApi {
+  disponivelParaDespacho: boolean;
   id: string;
   nome: string;
   foto?: string | null;
@@ -85,6 +86,7 @@ const periodo = (p: PeriodoApi): Periodo => ({
 });
 
 const entregador = (e: EntregadorApi): Entregador => ({
+  disponivelParaDespacho: e.disponivelParaDespacho,
   id: e.id,
   nome: e.nome,
   foto: e.foto ?? null,

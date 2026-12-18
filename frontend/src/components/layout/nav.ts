@@ -24,8 +24,9 @@ export function navFor(user: StaffUser): Array<{ label: string; items: NavItem[]
   return NAV_GROUPS.map((g) => ({
     label: g.label,
     items: g.items
-      .filter((id) => podeVer(user, id) && !(id === 'painel' && homeIsModule))
+      .filter((id) => (podeVer(user, id) || (id === 'entregas' && user.entregaSimultanea)) && !(id === 'painel' && homeIsModule))
       .flatMap((id): NavItem[] => {
+        if (id === 'entregas' && user.entregaSimultanea) return [{ id, label: 'Minhas entregas', icon: 'entregas', path: '/entregador' }];
         const m = MODULES[id];
         const path = id === 'painel' ? HOME_BY_PROFILE[profile].path : m.path;
         const item: NavItem = { id, label: m.label, icon: m.icon, path, badge: NAV_BADGES[id] };

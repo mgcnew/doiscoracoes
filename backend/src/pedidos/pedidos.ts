@@ -1,3 +1,4 @@
+import { disponiveisParaEntrega } from '../acesso/escala.ts';
 import { sql, type Insertable, type Kysely } from 'kysely';
 import { z } from 'zod';
 import { pode, temAcessoTotal, type Ator } from '../acesso/permissoes.ts';
@@ -481,14 +482,8 @@ export async function mudarEtapaEm(trx: Kysely<Database>, ator: Ator, pedidoId: 
   if (para === 'entrega') {
     // C-07: entregador escolhido por quem despacha.
     if (!opcoes.entregadorId) throw new ErroDeRegra('entregador_obrigatorio', 'Escolha o entregador');
-    const e = await trx
-      .selectFrom('pessoa')
-      .select(['id', 'nome'])
-      .where('id', '=', opcoes.entregadorId)
-      .where('perfil', '=', 'entregador')
-      .where('ativo', '=', true)
-      .executeTakeFirst();
-    if (!e) throw new ErroDeRegra('entregador_invalido', 'Entregador não encontrado ou desativado');
+    const e = (await disponiveisParaEntrega(trx, instante)).find(pessoa => pessoa.id === opcoes.entregadorId);
+    if (!e) throw new ErroDeRegra('entregador_invalido', 'Entregador indisponível neste turno');
     entregador = e.id;
     evento = `Saiu com ${e.nome}`;
     periodo = await periodoParaDespacho(trx, ator, e.id);

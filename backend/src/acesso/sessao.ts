@@ -5,7 +5,7 @@ import { registrarAuditoria } from '../auditoria.ts';
 import type { Db } from '../db/index.ts';
 import type { Database } from '../db/schema.ts';
 import { ErroDeRegra, semPermissao } from '../erros.ts';
-import { buscarPessoa, carregarAtor, type PessoaComPermissoes } from './pessoas.ts';
+import { pessoaNaSessao, buscarPessoa, carregarAtor, type PessoaComPermissoes } from './pessoas.ts';
 import { pode, type Ator } from './permissoes.ts';
 import { conferirPin, formatoPin, gerarPin, hashPin, pinFraco } from './pin.ts';
 
@@ -86,7 +86,7 @@ export async function entrar(
       .returning('id')
       .executeTakeFirstOrThrow();
     await registrarAuditoria(trx, { autor_id: p.id, acao: 'acesso.entrar', entidade: 'sessao', entidade_id: id });
-    return { token, expiraEm, pessoa: await buscarPessoa(trx, p.id), trocaPinObrigatoria: p.pin_provisorio };
+    return { token, expiraEm, pessoa: await pessoaNaSessao(trx, p.id, agora), trocaPinObrigatoria: p.pin_provisorio };
   });
 
   // O erro sai depois do commit, para a contagem de tentativas ficar gravada.
@@ -168,7 +168,7 @@ export async function sessaoDoToken(db: Kysely<Database>, token: string, agora =
     .where('pessoa.ativo', '=', true)
     .executeTakeFirst();
   if (!s) return null;
-  return { id: s.id, ator: await carregarAtor(db, s.pessoa_id), trocaPinObrigatoria: s.pin_provisorio };
+  return { id: s.id, ator: await carregarAtor(db, s.pessoa_id, agora), trocaPinObrigatoria: s.pin_provisorio };
 }
 
 export async function sair(db: Kysely<Database>, sessaoId: string): Promise<void> {

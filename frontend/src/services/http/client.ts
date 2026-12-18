@@ -80,7 +80,7 @@ export async function api<T>(method: string, path: string, body?: unknown, token
     const erro = (data as { erro?: { codigo?: string; mensagem?: string } } | null)?.erro;
     const e = new ApiError(res.status, erro?.codigo ?? 'erro', erro?.mensagem ?? 'Não foi possível concluir. Tente de novo.');
     // Só a sessão da aba: a entrada (sem token) trata o próprio erro.
-    if (token && token === tokenStore.get() && (e.codigo === 'sem_sessao' || e.codigo === 'fora_do_restaurante')) {
+    if (token && token === tokenStore.get() && (e.codigo === 'sem_sessao' || e.codigo === 'fora_da_escala' || e.codigo === 'fora_do_restaurante')) {
       window.dispatchEvent(new CustomEvent(SESSAO_ENCERRADA, { detail: e.message }));
     }
     throw e;

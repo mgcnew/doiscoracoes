@@ -55,6 +55,7 @@ export const temAcessoTotal = (perfil: Perfil) => perfil === 'proprietario';
 
 /** Quem está fazendo a ação, já carregado do banco. */
 export interface Ator {
+  entregaSimultanea?: boolean;
   id: string;
   perfil: Perfil;
   permissoes: ReadonlySet<Permissao>;

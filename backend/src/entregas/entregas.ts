@@ -1,3 +1,4 @@
+import { disponiveisParaEntrega } from '../acesso/escala.ts';
 import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
 import { urlDaFoto } from '../arquivos/fotos.ts';
@@ -62,6 +63,7 @@ export interface Periodo {
 }
 
 export interface Entregador {
+  disponivelParaDespacho?: boolean;
   id: string;
   nome: string;
   /** FOT-001: endereço da foto, ou null. */
@@ -190,18 +192,22 @@ const podeVerEntregas = (ator: Ator) => pode(ator, 'en_dev') || pode(ator, 'en_a
 /** Tela de Entregas: prontos para sair e a situação de cada entregador ativo. */
 export async function situacaoDasEntregas(db: Kysely<Database>, ator: Ator) {
   if (!podeVerEntregas(ator)) throw semPermissao();
-  const pessoas = await db.selectFrom('pessoa').select(['id', 'nome', 'foto']).where('perfil', '=', 'entregador').where('ativo', '=', true).orderBy('nome').execute();
+  const pessoas = await db.selectFrom('pessoa').select(['id', 'nome', 'foto']).where(eb => eb.or([eb('perfil', '=', 'entregador'), eb('escala', 'is not', null)])).where('ativo', '=', true).orderBy('nome').execute();
+  const disponiveis = new Set((await disponiveisParaEntrega(db)).map(p => p.id));
   const prontos = await db.selectFrom('pedido').select('id').where('canal', '=', 'delivery').where('etapa', '=', 'pronto').orderBy('numero').execute();
   return {
     prontos: (await listarPedidos(db, prontos.map((p) => p.id))).map(resumo),
-    entregadores: await Promise.all(pessoas.map((p) => carregarEntregador(db, p))),
+    entregadores: await Promise.all(pessoas.map(async (p): Promise<Entregador> => ({
+      ...await carregarEntregador(db, p),
+      disponivelParaDespacho: disponiveis.has(p.id),
+    }))),
   };
 }
 
 /** FIN-046: o entregador vê só o próprio período, pendências e acertos anteriores. */
 export async function minhasEntregas(db: Kysely<Database>, ator: Ator) {
   const p = await db.selectFrom('pessoa').select(['id', 'nome', 'perfil', 'foto']).where('id', '=', ator.id).executeTakeFirstOrThrow();
-  if (p.perfil !== 'entregador') throw semPermissao('Só entregadores têm esta tela');
+  if (ator.perfil !== 'entregador' && !ator.entregaSimultanea) throw semPermissao('Só entregadores têm esta tela');
   const anteriores = await db
     .selectFrom('periodo_entregador')
     .select('id')
@@ -214,7 +220,7 @@ export async function minhasEntregas(db: Kysely<Database>, ator: Ator) {
 }
 
 async function exigirEntregador(db: Kysely<Database>, id: string) {
-  const e = await db.selectFrom('pessoa').select(['id', 'nome', 'foto']).where('id', '=', id).where('perfil', '=', 'entregador').executeTakeFirst();
+  const e = await db.selectFrom('pessoa').select(['id', 'nome', 'foto']).where('id', '=', id).where(eb => eb.or([eb('perfil', '=', 'entregador'), eb('escala', 'is not', null)])).executeTakeFirst();
   if (!e) throw naoEncontrado('Entregador');
   return e;
 }
@@ -366,7 +372,7 @@ export async function trocarEntregador(db: Db, ator: Ator, pedidoId: string, ent
   await db.transaction().execute(async (trx) => {
     const p = await naRua(trx, pedidoId);
     if (p.entregador_id === d.entregadorId) throw new ErroDeRegra('mesmo_entregador', 'Escolha outro entregador', 409);
-    const novo = await trx.selectFrom('pessoa').select(['id', 'nome']).where('id', '=', d.entregadorId).where('perfil', '=', 'entregador').where('ativo', '=', true).executeTakeFirst();
+    const novo = (await disponiveisParaEntrega(trx)).find(p => p.id === d.entregadorId);
     if (!novo) throw new ErroDeRegra('entregador_invalido', 'Entregador não encontrado ou desativado');
     const periodo = await periodoParaDespacho(trx, ator, novo.id);
     await trx.updateTable('pedido').set({ entregador_id: novo.id, periodo_entregador_id: periodo }).where('id', '=', pedidoId).execute();

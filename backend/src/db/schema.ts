@@ -23,6 +23,7 @@ export interface AuditoriaTable {
 }
 
 export interface PessoaTable {
+  escala: import('../acesso/escala.ts').Escala | null;
   id: Generated<string>;
   nome: string;
   apelido: string | null;

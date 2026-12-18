@@ -64,6 +64,7 @@ export interface Periodo {
 }
 
 export interface Entregador {
+  disponivelParaDespacho?: boolean;
   id: string;
   nome: string;
   /** FOT-001: foto do entregador, quando tem. */
