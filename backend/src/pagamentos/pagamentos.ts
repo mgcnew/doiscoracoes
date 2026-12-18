@@ -336,128 +336,133 @@ async function bandeiraValida(db: Kysely<Database>, bandeira: string | null | un
 }
 
 export async function receberPagamento(db: Db, ator: Ator, ref: RefConta, entrada: NovoPagamento, instante = new Date()): Promise<Conta> {
+  await db.transaction().execute(trx => receberPagamentoEm(trx, ator, ref, entrada, instante));
+  avisarPedidos();
+  return buscarConta(db, ref);
+}
+
+export async function receberPagamentoEm(trx: Kysely<Database>, ator: Ator, ref: RefConta, entrada: NovoPagamento, instante: Date) {
   const d = pagamentoSchema.parse(entrada);
   const destino: DestinoPagamento = d.destino ?? existe(DESTINOS[d.meio][0], 'Destino do pagamento');
+  if (d.meio === 'pix' && destino === 'entregador' && !pode(ator, 'cx_proprio')) {
+    throw semPermissao('Só o caixa pode registrar Pix na conta do entregador');
+  }
   if (!DESTINOS[d.meio].includes(destino)) throw new ErroDeRegra('destino_invalido', 'Este meio de pagamento não vai para esse destino');
-  const bandeira = d.meio === 'vale' ? await bandeiraValida(db, d.bandeira, podeReceber(ator)) : null;
+  const bandeira = d.meio === 'vale' ? await bandeiraValida(trx, d.bandeira, podeReceber(ator)) : null;
   if (!podeReceber(ator)) {
     // FIN-048: o entregador registra o que recebeu na própria entrega, com ele ou na maquininha que levou.
-    const p = ref.tipo === 'pedido' ? await db.selectFrom('pedido').select(['entregador_id', 'etapa']).where('id', '=', ref.id).executeTakeFirst() : null;
+    const p = ref.tipo === 'pedido' ? await trx.selectFrom('pedido').select(['entregador_id', 'etapa']).where('id', '=', ref.id).executeTakeFirst() : null;
     const daEntrega = p?.entregador_id === ator.id && p.etapa === 'entrega' && (destino === 'entregador' || destino === 'maquininha');
     if (!daEntrega) throw semPermissao('Você não tem permissão para receber pagamentos');
   }
 
-  await db.transaction().execute(async (trx) => {
-    const estado = await travarConta(trx, ref);
-    const existente = await trx.selectFrom('pagamento').select(['comanda_id', 'pedido_id']).where('chave', '=', d.chave).executeTakeFirst();
-    if (existente) {
-      // Reenvio do mesmo pagamento: nada novo (FIN-051).
-      if ((existente.comanda_id ?? existente.pedido_id) !== ref.id) throw new ErroDeRegra('chave_repetida', 'Esta chave já foi usada em outra conta', 409);
-      return;
-    }
-    if (estado.fechada) throw new ErroDeRegra('conta_fechada', 'Esta conta já foi fechada', 409);
-    if (estado.encerrado) throw new ErroDeRegra('conta_fechada', 'Pedido recusado ou cancelado não recebe pagamento', 409);
+  const estado = await travarConta(trx, ref);
+  const existente = await trx.selectFrom('pagamento').select(['comanda_id', 'pedido_id']).where('chave', '=', d.chave).executeTakeFirst();
+  if (existente) {
+    // Reenvio do mesmo pagamento: nada novo (FIN-051).
+    if ((existente.comanda_id ?? existente.pedido_id) !== ref.id) throw new ErroDeRegra('chave_repetida', 'Esta chave já foi usada em outra conta', 409);
+    return;
+  }
+  if (estado.fechada) throw new ErroDeRegra('conta_fechada', 'Esta conta já foi fechada', 409);
+  if (estado.encerrado) throw new ErroDeRegra('conta_fechada', 'Pedido recusado ou cancelado não recebe pagamento', 409);
 
-    const conta = await buscarConta(trx, ref);
-    if (d.valor > conta.falta) throw new ErroDeRegra('maior_que_falta', `Falta receber ${(conta.falta / 100).toFixed(2).replace('.', ',')}`);
+  const conta = await buscarConta(trx, ref);
+  if (d.valor > conta.falta) throw new ErroDeRegra('maior_que_falta', `Falta receber ${(conta.falta / 100).toFixed(2).replace('.', ',')}`);
 
-    let partes: Record<ComponenteComSaldo, number>;
-    if (d.componentes) {
-      partes = d.componentes;
-      if (somar(partes) !== d.valor) throw new ErroDeRegra('distribuicao_invalida', 'A distribuição precisa somar o valor pago');
-      for (const k of COM_SALDO) {
-        if (partes[k] > Math.max(0, conta.saldo[k])) throw new ErroDeRegra('distribuicao_invalida', 'A distribuição passa do saldo de um componente (FIN-061)');
-      }
-    } else {
-      partes = alocarProporcional(d.valor, conta.saldo);
-      // Saldos já reduzidos por devolução podem somar menos que o que falta: o resto fica nos produtos.
-      partes.produtos += d.valor - somar(partes);
+  let partes: Record<ComponenteComSaldo, number>;
+  if (d.componentes) {
+    partes = d.componentes;
+    if (somar(partes) !== d.valor) throw new ErroDeRegra('distribuicao_invalida', 'A distribuição precisa somar o valor pago');
+    for (const k of COM_SALDO) {
+      if (partes[k] > Math.max(0, conta.saldo[k])) throw new ErroDeRegra('distribuicao_invalida', 'A distribuição passa do saldo de um componente (FIN-061)');
     }
-    const valor = d.valor + d.gorjeta;
+  } else {
+    partes = alocarProporcional(d.valor, conta.saldo);
+    // Saldos já reduzidos por devolução podem somar menos que o que falta: o resto fica nos produtos.
+    partes.produtos += d.valor - somar(partes);
+  }
+  const valor = d.valor + d.gorjeta;
 
-    if (!d.confirmarSemelhante) {
-      const recente = conta.pagamentos.find(
-        (p) => !p.reverteId && !p.revertido && p.meio === d.meio && p.valor === valor && instante.getTime() - p.ocorridoEm.getTime() < JANELA_SEMELHANTE_MS,
-      );
-      if (recente) throw new ErroDeRegra('pagamento_semelhante', 'Já há um pagamento igual nesta conta há pouco. É outro pagamento?', 409);
-    }
+  if (!d.confirmarSemelhante) {
+    const recente = conta.pagamentos.find(
+      (p) => !p.reverteId && !p.revertido && p.meio === d.meio && p.valor === valor && instante.getTime() - p.ocorridoEm.getTime() < JANELA_SEMELHANTE_MS,
+    );
+    if (recente) throw new ErroDeRegra('pagamento_semelhante', 'Já há um pagamento igual nesta conta há pouco. É outro pagamento?', 409);
+  }
 
-    let recebido: number | null = null;
-    let troco = 0;
-    if (d.meio === 'dinheiro' && d.recebido != null) {
-      if (d.recebido < valor) throw new ErroDeRegra('recebido_insuficiente', 'O valor entregue é menor que o valor pago em dinheiro');
-      recebido = d.recebido;
-      troco = d.recebido - valor;
-    }
+  let recebido: number | null = null;
+  let troco = 0;
+  if (d.meio === 'dinheiro' && d.recebido != null) {
+    if (d.recebido < valor) throw new ErroDeRegra('recebido_insuficiente', 'O valor entregue é menor que o valor pago em dinheiro');
+    recebido = d.recebido;
+    troco = d.recebido - valor;
+  }
 
-    const turno = await turnoAberto(trx);
-    const ocorrido = conferirHorario(d.ocorridoEm, turno, instante);
-    let turnoId: string | null = null;
-    let movimentoId: string | null = null;
-    if (destino === 'caixa') {
-      if (!turno) throw new ErroDeRegra('caixa_fechado', 'Abra o caixa para receber em dinheiro', 409);
-      turnoId = turno.id;
-      movimentoId = (
-        await trx
-          .insertInto('movimento_caixa')
-          .values({
-            turno_id: turno.id,
-            tipo: 'venda',
-            valor_centavos: valor,
-            descricao: `${conta.titulo}: dinheiro`,
-            autor_id: ator.id,
-            ocorrido_em: ocorrido,
-            lancado_depois: !!d.ocorridoEm,
-          })
-          .returning('id')
-          .executeTakeFirstOrThrow()
-      ).id;
-    }
-    let entregadorId: string | null = null;
-    if (destino === 'entregador') {
-      if (!conta.entregador) throw new ErroDeRegra('sem_entregador', 'Este pedido não saiu com entregador');
-      entregadorId = conta.entregador.id;
-    }
+  const turno = await turnoAberto(trx);
+  const ocorrido = conferirHorario(d.ocorridoEm, turno, instante);
+  let turnoId: string | null = null;
+  let movimentoId: string | null = null;
+  if (destino === 'caixa') {
+    if (!turno) throw new ErroDeRegra('caixa_fechado', 'Abra o caixa para receber em dinheiro', 409);
+    turnoId = turno.id;
+    movimentoId = (
+      await trx
+        .insertInto('movimento_caixa')
+        .values({
+          turno_id: turno.id,
+          tipo: 'venda',
+          valor_centavos: valor,
+          descricao: `${conta.titulo}: dinheiro`,
+          autor_id: ator.id,
+          ocorrido_em: ocorrido,
+          lancado_depois: !!d.ocorridoEm,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow()
+    ).id;
+  }
+  let entregadorId: string | null = null;
+  if (destino === 'entregador') {
+    if (!conta.entregador) throw new ErroDeRegra('sem_entregador', 'Este pedido não saiu com entregador');
+    entregadorId = conta.entregador.id;
+  }
 
-    const { id } = await trx
-      .insertInto('pagamento')
-      .values({
-        chave: d.chave,
-        ...colunaDa(ref),
-        meio: d.meio,
-        bandeira,
-        destino,
-        entregador_id: entregadorId,
-        valor_centavos: valor,
-        produtos_centavos: partes.produtos,
-        entrega_centavos: partes.entrega,
-        servico_centavos: partes.servico,
-        gorjeta_centavos: d.gorjeta,
-        recebido_centavos: recebido,
-        troco_centavos: troco,
-        turno_id: turnoId,
-        movimento_caixa_id: movimentoId,
-        autor_id: ator.id,
-        ocorrido_em: ocorrido,
-        lancado_depois: !!d.ocorridoEm,
-      })
-      .returning('id')
-      .executeTakeFirstOrThrow();
-    await registrarAuditoria(trx, {
+  const { id } = await trx
+    .insertInto('pagamento')
+    .values({
+      chave: d.chave,
+      ...colunaDa(ref),
+      meio: d.meio,
+      bandeira,
+      destino,
+      entregador_id: entregadorId,
+      valor_centavos: valor,
+      produtos_centavos: partes.produtos,
+      entrega_centavos: partes.entrega,
+      servico_centavos: partes.servico,
+      gorjeta_centavos: d.gorjeta,
+      recebido_centavos: recebido,
+      troco_centavos: troco,
+      turno_id: turnoId,
+      movimento_caixa_id: movimentoId,
       autor_id: ator.id,
-      acao: 'pagamento.receber',
-      entidade: 'pagamento',
-      entidade_id: id,
-      depois: { conta: ref, meio: d.meio, destino, valor, componentes: { ...partes, gorjeta: d.gorjeta }, troco, ocorridoEm: ocorrido, lancadoDepois: !!d.ocorridoEm },
-    });
-    // Sob a trava da conta, o último pagamento e a retirada são confirmados juntos.
-    if (d.vendaRapida && ref.tipo === 'pedido' && conta.canal === 'balcao' && conta.pedidos[0]?.etapa === 'pronto'
-      && d.valor === conta.falta && conta.aDevolver === 0 && pode(ator, 'ped_criar') && await balcaoSemPreparo(trx, ref.id)) {
-      await mudarEtapaEm(trx, ator, ref.id, 'concluido', {}, instante);
-    }
+      ocorrido_em: ocorrido,
+      lancado_depois: !!d.ocorridoEm,
+    })
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  await registrarAuditoria(trx, {
+    autor_id: ator.id,
+    acao: 'pagamento.receber',
+    entidade: 'pagamento',
+    entidade_id: id,
+    depois: { conta: ref, meio: d.meio, destino, valor, componentes: { ...partes, gorjeta: d.gorjeta }, troco, ocorridoEm: ocorrido, lancadoDepois: !!d.ocorridoEm },
   });
-  avisarPedidos();
-  return buscarConta(db, ref);
+  // Sob a trava da conta, o último pagamento e a retirada são confirmados juntos.
+  if (d.vendaRapida && ref.tipo === 'pedido' && conta.canal === 'balcao' && conta.pedidos[0]?.etapa === 'pronto'
+    && d.valor === conta.falta && conta.aDevolver === 0 && pode(ator, 'ped_criar') && await balcaoSemPreparo(trx, ref.id)) {
+    await mudarEtapaEm(trx, ator, ref.id, 'concluido', {}, instante);
+  }
 }
 
 /**

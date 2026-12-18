@@ -107,7 +107,7 @@ describe('maquininha (FIN-015, FIN-066)', () => {
     const p = await criarPedido(db, camila, { canal: 'delivery', pagamentoCombinado: 'Pix na entrega', clienteNome: 'L', endereco: 'R', taxaEntregaCentavos: 0, itens: [{ quantidade: 1, sabores: [prato] }] });
     await mudarEtapa(db, camila, p.id, 'pronto');
     await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id });
-    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix' } });
+    await concluirEntrega(db, rafael, p.id, { pagamento: { chave: chave(), meio: 'pix', destinoPix: 'entregador' } });
     await receberRepasse(db, rafael, marcos.id, { chave: chave(), valor: 10000, meio: 'maquininha' });
     expect((await listarRecebiveis(db, dono)).recebiveis).toMatchObject([{ meio: 'pix', origem: 'Repasse de Marcos', valor: 10000 }]);
   });
@@ -134,7 +134,7 @@ describe('repasse de serviço e gorjeta (FIN-059, FIN-060)', () => {
     const p = await criarPedido(db, camila, { canal: 'delivery', pagamentoCombinado: 'Pix na entrega', clienteNome: 'L', endereco: 'R', taxaEntregaCentavos: 0, itens: [{ quantidade: 1, sabores: [prato] }] });
     await mudarEtapa(db, camila, p.id, 'pronto');
     await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id });
-    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix' } });
+    await concluirEntrega(db, rafael, p.id, { pagamento: { chave: chave(), meio: 'pix', destinoPix: 'entregador' } });
     expect((await disponivelParaRepasse(db)).servico.disponivel).toBe(0);
     await receberRepasse(db, rafael, marcos.id, { chave: chave(), valor: 5000, meio: 'conta' });
     expect((await disponivelParaRepasse(db)).servico.disponivel).toBe(0);

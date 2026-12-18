@@ -37,7 +37,7 @@ export interface Pendencia {
 
 export interface Remuneracao {
   entregas: number;
-  ajustes: Array<{ valor: number; motivo: string }>;
+  ajustes: Array<{ diaria?: boolean; valor: number; motivo: string }>;
   devida: number;
   paga: number;
   aPagar: number;

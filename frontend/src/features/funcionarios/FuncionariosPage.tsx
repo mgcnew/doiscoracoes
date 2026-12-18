@@ -316,6 +316,7 @@ function Detalhe({ resumo, onMudou, onPin }: { resumo: FuncionarioResumo; onMudo
         <FichaForm
           nome={nome}
           inicial={d.ficha}
+          fazEntregas={p.fazEntregas || p.perfil === 'entregador'}
           foco={editando === 'salario' ? 'salario' : undefined}
           onClose={() => setEditando(false)}
           onSalvar={async (f) => {
@@ -377,7 +378,7 @@ function Salario({ d, onDefinir }: { d: FichaCompleta; onDefinir: () => void }) 
           <div className="flex flex-col gap-0.5">
             <span className="text-13 font-semibold text-meta">Salário</span>
             <strong className="text-20 font-semibold">{descreverPagamento(pg)}</strong>
-            <span className="text-13 text-support">Cada pagamento vira uma conta a pagar na categoria Funcionários.</span>
+            <span className="text-13 text-support">{pg.periodicidade === 'diario' ? 'A diária é somada às taxas e paga no acerto do motoboy em Entregas.' : 'Cada pagamento vira uma conta a pagar na categoria Funcionários.'}</span>
           </div>
           {d.pessoa.ativo && <Button onClick={onDefinir}>Alterar</Button>}
         </div>

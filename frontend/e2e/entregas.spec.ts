@@ -37,10 +37,35 @@ test.describe('entregas', () => {
     // O link "Meu acerto" fica na barra inferior, que só existe abaixo de 768 px.
     test.use({ viewport: { width: 390, height: 844 } });
 
+    test('divide dinheiro e voucher no celular do entregador', async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await entrarComo(page, 'marcos', '/entregador');
+      await page.getByRole('button', { name: 'Entreguei e recebi R$ 126,00' }).click();
+      const modal = page.getByRole('dialog');
+      await modal.getByText('Dividir pagamento').click();
+      const confirmar = modal.getByRole('button', { name: /Confirmar/ });
+      await modal.getByLabel('Valor 1').fill('130');
+      await expect(confirmar).toBeDisabled();
+      await modal.getByLabel('Valor 1').fill('50');
+      await expect(modal.getByText('Restante R$ 76,00')).toBeVisible();
+      await modal.getByText(/Adicionar forma/).click();
+      await modal.getByLabel('Valor 2').fill('16,50');
+      await expect(modal.getByText('Restante R$ 59,50')).toBeVisible();
+      await modal.getByText('Remover parte 3').click();
+      await modal.getByRole('combobox').nth(1).click();
+      await page.getByRole('option', { name: /Voucher/ }).click();
+      await modal.getByRole('combobox').nth(2).click();
+      await page.getByRole('option', { name: 'Alelo' }).click();
+      await confirmar.click();
+      await expect(page.getByText('Pedido #1047 entregue.')).toBeVisible();
+    });
+
     test('marca a entrega e vê os acertos anteriores', async ({ page }) => {
       await entrarComo(page, 'marcos', '/entregador');
       await expect(page.getByText('Ana Paula S.')).toBeVisible();
       await page.getByRole('button', { name: 'Entreguei e recebi R$ 126,00' }).click();
+      await expect(page.getByRole('dialog').getByText(/Pix na minha conta|Pix na conta do entregador/)).toHaveCount(0);
+      await page.getByRole('dialog').getByText('Pix na maquininha').click();
       await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
       await expect(page.getByText('Pedido #1047 entregue.')).toBeVisible();
       await page.getByRole('link', { name: 'Meu acerto' }).click();

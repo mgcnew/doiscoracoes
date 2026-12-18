@@ -80,14 +80,17 @@ export const mockEntregas: EntregasService = {
     const ent = dono?.periodo?.entregas.find((x) => x.id === pedidoId);
     if (!dono || !ent) throw new Error('Pedido não está na rua');
     if (ent.falta > 0 && !pagamento) throw new Error('Diga como o cliente pagou');
-    const fica = ent.falta > 0 && pagamento && (pagamento.meio === 'dinheiro' || pagamento.meio === 'pix');
+    const pendentes = (pagamento ?? []).flatMap(parte => {
+      if (parte.meio !== 'dinheiro' && !(parte.meio === 'pix' && parte.destinoPix === 'entregador')) return [];
+      return [{ pagamentoId: parte.chave, pedido: ent.numero, meio: parte.meio, valor: parte.valor, pendente: parte.valor, anterior: false }];
+    });
     mudar(dono.id, (e) => {
       const p = e.periodo;
       if (!p) return e;
       const r = p.remuneracao;
       return {
         ...e,
-        pendencias: fica ? [...e.pendencias, { pagamentoId: pagamento.chave, pedido: ent.numero, meio: pagamento.meio as 'dinheiro' | 'pix', valor: ent.falta, pendente: ent.falta, anterior: false }] : e.pendencias,
+        pendencias: [...e.pendencias, ...pendentes],
         periodo: {
           ...p,
           entregas: p.entregas.map((x) => (x.id === pedidoId ? { ...x, etapa: 'concluido', falta: 0, hora: 'entregue 20h41' } : x)),

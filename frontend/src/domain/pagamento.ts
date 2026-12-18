@@ -4,6 +4,14 @@ import { brlCentavos } from '@/lib/format';
 
 export type PayMethod = 'dinheiro' | 'pix' | 'credito' | 'debito' | 'vale';
 
+export interface ParteEntrega {
+  chave: string;
+  meio: PayMethod;
+  valor: number;
+  destinoPix?: 'maquininha' | 'entregador';
+  bandeira?: string;
+}
+
 export const PAY_LABEL: Record<PayMethod, string> = {
   dinheiro: 'Dinheiro',
   pix: 'Pix',

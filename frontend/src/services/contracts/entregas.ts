@@ -1,5 +1,5 @@
 import type { EntregaResumo, Entregador, Periodo } from '@/domain/entregas';
-import type { PayMethod } from '@/domain/pagamento';
+import type { ParteEntrega } from '@/domain/pagamento';
 
 export interface EntregasState {
   prontos: EntregaResumo[];
@@ -33,7 +33,7 @@ export interface EntregasService {
   /** ENT-003: outro entregador assume na rua; `pagarAoAnterior` em centavos para o primeiro. */
   trocarEntregador(pedidoId: string, d: { entregadorId: string; motivo: string; pagarAoAnterior: number }): Promise<void>;
   /** "Entreguei e recebi": com `meio`, registra o que faltava receber do cliente. */
-  concluir(pedidoId: string, pagamento: { chave: string; meio: PayMethod } | null): Promise<void>;
+  concluir(pedidoId: string, pagamento: ParteEntrega[] | null): Promise<void>;
   /** O entregador entrega o dinheiro ou repassa o Pix; reduz as pendências mais antigas primeiro. */
   receberRepasse(entregadorId: string, r: { chave: string; valor: number; meio: 'dinheiro' | 'maquininha' | 'conta'; referencia?: string }): Promise<void>;
   iniciarPeriodo(entregadorId: string, ciente: boolean): Promise<void>;

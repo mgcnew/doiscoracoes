@@ -1,4 +1,6 @@
 import { sql, type Kysely } from 'kysely';
+import { turnosVigentes } from '../acesso/escala.ts';
+import { horaLocal } from '../catalogo/preco.ts';
 import { pode, type Ator } from '../acesso/permissoes.ts';
 import type { Database } from '../db/schema.ts';
 import { ErroDeRegra, existe } from '../erros.ts';
@@ -57,13 +59,35 @@ export async function pendenciasDoEntregador(db: Kysely<Database>, entregadorId:
     .filter((p) => p.pendente > 0);
 }
 
+/** O acerto pode atravessar turnos ou ser reaberto. A chave identifica o turno trabalhado. */
+export async function lancarDiaria(trx: Kysely<Database>, ator: Ator, entregadorId: string, periodoId: string, instante = new Date()) {
+  const ficha = await trx.selectFrom('funcionario_ficha').select(['salario_centavos', 'admissao', 'desligamento'])
+    .where('pessoa_id', '=', entregadorId).where('periodicidade', '=', 'diario').executeTakeFirst();
+  if (!ficha?.salario_centavos) return;
+  const caixa = await trx.selectFrom('turno_caixa').select(['periodo', 'aberto_em']).where('fechado_em', 'is', null).executeTakeFirst();
+  const { hora } = horaLocal(instante);
+  const turno = caixa ? (caixa.periodo === 'dia' ? 'almoco' : 'noite')
+    : (await turnosVigentes(trx, instante))[0] ?? (hora >= '17:00' || hora < '05:00' ? 'noite' : 'almoco');
+  const madrugada = turno === 'noite' && hora < '05:00';
+  const { data } = horaLocal(caixa?.aberto_em ?? (madrugada ? new Date(instante.getTime() - 86400000) : instante));
+  if ((ficha.admissao && data < ficha.admissao) || (ficha.desligamento && data > ficha.desligamento)) return;
+  await trx.insertInto('remuneracao_lancamento').values({
+    chave: `diaria:${entregadorId}:${data}:${turno}`, periodo_id: periodoId, tipo: 'ajuste',
+    valor_centavos: ficha.salario_centavos, autor_id: ator.id,
+    motivo: `Diária · ${turno === 'almoco' ? 'Almoço' : 'Noite'} · ${data.split('-').reverse().join('/')}`,
+  }).onConflict(c => c.column('chave').doNothing()).execute();
+}
+
 /**
  * O período aberto do entregador para levar um pedido. Sem período, abre um agora; mas se houver
  * pendência de período anterior, recusa: o período novo precisa da ciência de um autorizado (FIN-057).
  */
-export async function periodoParaDespacho(trx: Kysely<Database>, ator: Ator, entregadorId: string): Promise<string> {
+export async function periodoParaDespacho(trx: Kysely<Database>, ator: Ator, entregadorId: string, instante = new Date()): Promise<string> {
   const aberto = await trx.selectFrom('periodo_entregador').select('id').where('entregador_id', '=', entregadorId).where('encerrado_em', 'is', null).executeTakeFirst();
-  if (aberto) return aberto.id;
+  if (aberto) {
+    await lancarDiaria(trx, ator, entregadorId, aberto.id, instante);
+    return aberto.id;
+  }
   const anteriores = (await pendenciasDoEntregador(trx, entregadorId)).reduce((t, p) => t + p.pendente, 0);
   if (anteriores > 0) {
     throw new ErroDeRegra(
@@ -73,6 +97,7 @@ export async function periodoParaDespacho(trx: Kysely<Database>, ator: Ator, ent
     );
   }
   const { id } = await trx.insertInto('periodo_entregador').values({ entregador_id: entregadorId, iniciado_por: ator.id }).returning('id').executeTakeFirstOrThrow();
+  await lancarDiaria(trx, ator, entregadorId, id, instante);
   return id;
 }
 

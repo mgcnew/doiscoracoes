@@ -1,4 +1,4 @@
-import type { PayMethod } from '@/domain/pagamento';
+import type { ParteEntrega } from '@/domain/pagamento';
 import type { CanalPedido, ClienteDelivery, HistoryEntry, Mesa, Order, OrderItem, OrderType } from '@/domain/pedidos';
 import type { ItemMontado } from '@/domain/produtos';
 import type { PreviaTaxa } from '@/domain/endereco';
@@ -70,7 +70,7 @@ export interface PedidosService {
   pedirConta(mesa: number, opcoes?: { imprimirAqui?: boolean }): Promise<Comanda | null>;
   motivosRecusa(): Promise<string[]>;
   /** FIN-048: o delivery voltou entregue; o que faltava, com como o cliente pagou (null se já estava pago). */
-  entregue(id: number, pagamento: { chave: string; meio: PayMethod } | null): Promise<void>;
+  entregue(id: number, pagamento: ParteEntrega[] | null): Promise<void>;
   /** FIN-001: cancelar o pedido inteiro, com motivo. */
   cancelar(id: number, motivo: string): Promise<void>;
   /** C-Q03: cancelar unidades de um item, com motivo. */

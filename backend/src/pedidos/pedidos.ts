@@ -486,7 +486,7 @@ export async function mudarEtapaEm(trx: Kysely<Database>, ator: Ator, pedidoId: 
     if (!e) throw new ErroDeRegra('entregador_invalido', 'Entregador indisponível neste turno');
     entregador = e.id;
     evento = `Saiu com ${e.nome}`;
-    periodo = await periodoParaDespacho(trx, ator, e.id);
+    periodo = await periodoParaDespacho(trx, ator, e.id, instante);
     // ENT-003: na nova tentativa, a taxa cobrada do cliente cresce; a remuneração segue a taxa calculada.
     if (opcoes.novaTaxa && opcoes.novaTaxa > 0) {
       if (!p.saiu_em) throw new ErroDeRegra('sem_tentativa', 'Nova taxa só numa nova saída, depois de uma tentativa', 409);

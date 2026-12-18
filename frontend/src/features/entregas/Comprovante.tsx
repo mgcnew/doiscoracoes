@@ -57,7 +57,7 @@ export function ComprovanteModal({ entregador, periodo: p, onClose, imprimir }: 
         <h3 className="m-0 text-14 font-semibold">Remuneração</h3>
         <SummaryRow label="Pelas entregas" value={<span className="font-normal">{brlCentavos(r.entregas)}</span>} />
         {r.ajustes.map((a, i) => (
-          <SummaryRow key={i} label={`Ajuste: ${a.motivo}`} value={<span className="font-normal">{brlCentavos(a.valor)}</span>} />
+          <SummaryRow key={i} label={a.diaria ? a.motivo : `Ajuste: ${a.motivo}`} value={<span className="font-normal">{brlCentavos(a.valor)}</span>} />
         ))}
         <SummaryRow label="Paga" value={<span className="font-normal">{brlCentavos(r.paga)} de {brlCentavos(r.devida)}</span>} />
         <SummaryRow strong label="A pagar" value={brlCentavos(r.aPagar)} />

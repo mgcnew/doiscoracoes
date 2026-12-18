@@ -7,10 +7,10 @@ import { registrarAuditoria } from '../auditoria.ts';
 import type { Db } from '../db/index.ts';
 import type { Database } from '../db/schema.ts';
 import { ErroDeRegra, existe, naoEncontrado, semPermissao } from '../erros.ts';
-import { receberPagamento } from '../pagamentos/pagamentos.ts';
+import { buscarConta, receberPagamentoEm } from '../pagamentos/pagamentos.ts';
 import { avisarPedidos } from '../pedidos/avisos.ts';
-import { buscarPedido, listarPedidos, mudarEtapa, mudarEtapaEm, type PedidoDetalhe } from '../pedidos/pedidos.ts';
-import { pendenciasDoEntregador, periodoParaDespacho, podeAcertar, type Pendencia } from './pendencias.ts';
+import { buscarPedido, listarPedidos, mudarEtapaEm, type PedidoDetalhe } from '../pedidos/pedidos.ts';
+import { lancarDiaria, pendenciasDoEntregador, periodoParaDespacho, podeAcertar, type Pendencia } from './pendencias.ts';
 
 const texto = z.string().trim().min(1);
 const reais = (c: number) => (c / 100).toFixed(2).replace('.', ',');
@@ -36,7 +36,7 @@ export interface EntregaResumo {
 export interface Remuneracao {
   /** Entregas concluídas no período, pela taxa calculada (C-Q04, FIN-040). */
   entregas: number;
-  ajustes: Array<{ id: string; valor: number; motivo: string; autor: string; em: Date }>;
+  ajustes: Array<{ diaria?: boolean; id: string; valor: number; motivo: string; autor: string; em: Date }>;
   devida: number;
   paga: number;
   aPagar: number;
@@ -116,7 +116,7 @@ async function carregarPeriodo(db: Kysely<Database>, id: string, pendencias?: Pe
     .orderBy('lancado_em')
     .execute();
   const porEntregas = entregas.filter((e) => e.etapa === 'concluido').reduce((t, e) => t + e.remuneracao, 0);
-  const ajustes = lancs.filter((l) => l.tipo === 'ajuste').map((l) => ({ id: l.id, valor: l.valor_centavos, motivo: l.motivo ?? '', autor: l.autor, em: l.lancado_em }));
+  const ajustes = lancs.filter((l) => l.tipo === 'ajuste').map((l) => ({ id: l.id, diaria: l.chave?.startsWith('diaria:'), valor: l.valor_centavos, motivo: l.motivo ?? '', autor: l.autor, em: l.lancado_em }));
   const pagamentos = lancs.filter((l) => l.tipo === 'pagamento').map((l) => ({ id: l.id, valor: l.valor_centavos, meio: existe(l.meio, 'Meio do pagamento'), autor: l.autor, em: l.lancado_em }));
   const devida = porEntregas + ajustes.reduce((t, a) => t + a.valor, 0);
   const paga = pagamentos.reduce((t, a) => t + a.valor, 0);
@@ -247,6 +247,7 @@ export async function iniciarPeriodo(db: Db, ator: Ator, entregadorId: string, c
       .values({ entregador_id: e.id, iniciado_por: ator.id, pendencias_anteriores_centavos: anteriores, ciencia_por: anteriores > 0 ? ator.id : null })
       .returning('id')
       .executeTakeFirstOrThrow();
+    await lancarDiaria(trx, ator, e.id, id);
     await registrarAuditoria(trx, { autor_id: ator.id, acao: 'entregador.iniciar_periodo', entidade: 'periodo_entregador', entidade_id: id, depois: { entregador: e.id, pendenciasAnteriores: anteriores } });
   });
   return carregarEntregador(db, e);
@@ -284,9 +285,14 @@ export async function encerrarPeriodo(db: Db, ator: Ator, periodoId: string, jus
 
 // ── Entrega ────────────────────────────────────────────────────────────────
 
+const parteEntrega = z.object({
+  chave: z.string().trim().min(8),
+  meio: z.enum(['dinheiro', 'pix', 'credito', 'debito', 'vale']),
+  destinoPix: z.enum(['maquininha', 'entregador']).optional(),
+  bandeira: z.string().trim().min(1).max(40).optional(),
+});
 export const concluirSchema = z.object({
-  /** O que falta do pedido, recebido pelo entregador; sem isto, o pedido já precisa estar pago. */
-  pagamento: z.object({ chave: z.string().trim().min(8), meio: z.enum(['dinheiro', 'pix', 'credito', 'debito', 'vale']) }).nullish(),
+  pagamento: z.union([parteEntrega, z.array(parteEntrega.extend({ valor: z.number().int().positive() })).min(1)]).nullish(),
 });
 
 /**
@@ -296,16 +302,28 @@ export const concluirSchema = z.object({
  */
 export async function concluirEntrega(db: Db, ator: Ator, pedidoId: string, entrada: z.input<typeof concluirSchema>, instante = new Date()): Promise<PedidoDetalhe> {
   const d = concluirSchema.parse(entrada);
-  const [p] = await listarPedidos(db, [pedidoId]);
-  if (!p) throw naoEncontrado('Pedido');
-  if (p.etapa !== 'entrega') throw new ErroDeRegra('etapa_invalida', `O pedido #${p.numero} não está na rua`, 409);
-  const falta = p.total - p.pago;
-  if (falta > 0) {
-    if (!d.pagamento) throw new ErroDeRegra('pagamento_obrigatorio', `Faltam ${reais(falta)}: diga como o cliente pagou`);
-    const destino = d.pagamento.meio === 'dinheiro' || d.pagamento.meio === 'pix' ? 'entregador' : 'maquininha';
-    await receberPagamento(db, ator, { tipo: 'pedido', id: pedidoId }, { chave: d.pagamento.chave, meio: d.pagamento.meio, destino, valor: falta }, instante);
-  }
-  return mudarEtapa(db, ator, pedidoId, 'concluido', {}, instante);
+  await db.transaction().execute(async trx => {
+    const p = await trx.selectFrom('pedido').select(['etapa', 'numero']).where('id', '=', pedidoId).forUpdate().executeTakeFirst();
+    if (!p) throw naoEncontrado('Pedido');
+    if (p.etapa !== 'entrega') throw new ErroDeRegra('etapa_invalida', 'O pedido #' + p.numero + ' não está na rua', 409);
+    const ref = { tipo: 'pedido', id: pedidoId } as const;
+    const { falta } = await buscarConta(trx, ref);
+    if (falta > 0 && !d.pagamento) throw new ErroDeRegra('pagamento_obrigatorio', 'Faltam ' + reais(falta) + ': diga como o cliente pagou');
+    // Clientes antigos enviam um único meio sem valor.
+    const partes = Array.isArray(d.pagamento) ? d.pagamento : d.pagamento && falta > 0 ? [{ ...d.pagamento, valor: falta }] : [];
+    if (partes.reduce((s, parte) => s + parte.valor, 0) !== falta) {
+      throw new ErroDeRegra('total_invalido', 'Os pagamentos precisam somar ' + reais(falta));
+    }
+    for (const { destinoPix, ...parte } of partes) {
+      const destino = parte.meio === 'pix' ? (destinoPix ?? 'maquininha')
+        : parte.meio === 'dinheiro' ? 'entregador' : 'maquininha';
+      await receberPagamentoEm(trx, ator, ref, { ...parte, destino }, instante);
+    }
+    if ((await buscarConta(trx, ref)).falta > 0) throw new ErroDeRegra('pagamento_incompleto', 'Confira os pagamentos da entrega');
+    await mudarEtapaEm(trx, ator, pedidoId, 'concluido', {}, instante);
+  });
+  avisarPedidos();
+  return buscarPedido(db, pedidoId);
 }
 
 // ── Entrega que não deu certo (ENT-003) ────────────────────────────────────
@@ -532,7 +550,7 @@ export async function entregarFundo(db: Db, ator: Ator, entregadorId: string, en
     if (await trx.selectFrom('fundo_entregador').select('id').where('chave', '=', d.chave).executeTakeFirst()) return;
     const turno = await trx.selectFrom('turno_caixa').select('id').where('fechado_em', 'is', null).forUpdate().executeTakeFirst();
     if (!turno) throw new ErroDeRegra('caixa_fechado', 'Abra o caixa para entregar o fundo de troco', 409);
-    const periodoId = await periodoParaDespacho(trx, ator, e.id);
+    const periodoId = await periodoParaDespacho(trx, ator, e.id, instante);
     const mov = await trx
       .insertInto('movimento_caixa')
       .values({ turno_id: turno.id, tipo: 'fundo_entregador', valor_centavos: -d.valor, descricao: `Fundo de troco de ${e.nome}`, autor_id: ator.id, ocorrido_em: instante })

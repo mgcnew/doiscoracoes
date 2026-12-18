@@ -777,7 +777,7 @@ export interface AparelhoRestauranteTable {
   revogado_em: ColumnType<Date | null, Date | null | undefined, Date | null>;
 }
 
-export type Periodicidade = 'mensal' | 'quinzenal' | 'semanal';
+export type Periodicidade = 'mensal' | 'quinzenal' | 'semanal' | 'diario';
 
 export interface FuncionarioFichaTable {
   pessoa_id: string;

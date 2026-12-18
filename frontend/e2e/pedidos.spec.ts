@@ -184,7 +184,11 @@ test.describe('pedidos', () => {
     const naRua = page.getByRole('region', { name: 'Em entrega' });
     await naRua.locator('article', { hasText: '#1044' }).getByRole('button', { name: 'Entregue' }).click();
     const dialog = page.getByRole('dialog', { name: 'Pedido #1044 entregue' });
+    await dialog.getByText('Pix na maquininha').click();
+    const pessoal = dialog.getByRole('checkbox', { name: 'Pix na conta do entregador' });
+    await expect(pessoal).not.toBeChecked();
     await dialog.getByText('Pix na conta do entregador').click();
+    await expect(dialog.getByText(/Fica pendente até o entregador repassar/)).toBeVisible();
     await dialog.getByRole('button', { name: 'Recebido R$ 88,00' }).click();
     await expect(page.getByText('Pedido #1044 entregue e concluído.')).toBeVisible();
     await expect(naRua.locator('article', { hasText: '#1044' })).toHaveCount(0);

@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { Button, Card, Icon, LoadingRows, Modal, Radio, useToast } from '@/components/ui';
+import { Card, Icon, LoadingRows, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useUser } from '@/app/session';
 import { services } from '@/services';
 import type { MinhasEntregas } from '@/services/contracts/entregas';
 import type { EntregaResumo, Periodo } from '@/domain/entregas';
 import { ComprovanteModal } from './Comprovante';
-import type { PayMethod } from '@/domain/pagamento';
+import { ConcluirEntregaModal } from './ConcluirEntrega';
+import type { ParteEntrega } from '@/domain/pagamento';
 import { brlCentavos } from '@/lib/format';
 import { cx } from '@/lib/cx';
 
-const novaChave = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `e-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
 
 /** O próprio período do entregador (FIN-046), relido quando algo muda nas entregas. */
 function useMinhas() {
@@ -44,19 +45,12 @@ function Header({ title }: { title: string }) {
   );
 }
 
-const MEIOS: Array<{ meio: PayMethod; label: string }> = [
-  { meio: 'dinheiro', label: 'Dinheiro' },
-  { meio: 'pix', label: 'Pix na minha conta' },
-  { meio: 'credito', label: 'Cartão de crédito na maquininha' },
-  { meio: 'debito', label: 'Cartão de débito na maquininha' },
-];
-
 /** Entregador no celular: entregas do período e "Entreguei e recebi". */
 export function EntregadorPage() {
   const { dados, erro, carregar } = useMinhas();
   const toast = useToast();
   const [entregando, setEntregando] = useState<EntregaResumo | null>(null);
-  const [meio, setMeio] = useState<PayMethod>('dinheiro');
+
 
   if (erro) return <Page className="max-w-[640px]"><Header title="Minhas entregas" /><Card className="p-6 text-center text-body">{erro}</Card></Page>;
   if (!dados) return <Page className="max-w-[640px]"><Header title="Minhas entregas" /><LoadingRows rows={3} label="Carregando entregas" /></Page>;
@@ -64,9 +58,9 @@ export function EntregadorPage() {
   const mine = dados.periodo?.entregas.filter((d) => d.etapa === 'entrega' || d.etapa === 'concluido') ?? [];
   const allDone = mine.length > 0 && dados.naRua.length === 0;
 
-  const concluir = async (d: EntregaResumo, m: PayMethod | null) => {
+  const concluir = async (d: EntregaResumo, m: ParteEntrega[] | null) => {
     try {
-      await services.entregas.concluir(d.id, m ? { chave: novaChave(), meio: m } : null);
+      await services.entregas.concluir(d.id, m);
       toast.show({ message: `Pedido #${d.numero} entregue.` });
       setEntregando(null);
       carregar();
@@ -131,7 +125,7 @@ export function EntregadorPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => (d.falta > 0 ? (setMeio('dinheiro'), setEntregando(d)) : void concluir(d, null))}
+                  onClick={() => (d.falta > 0 ? setEntregando(d) : void concluir(d, null))}
                   className="h-14 rounded-14 border-0 bg-wine text-17 font-semibold text-white"
                 >
                   {d.falta > 0 ? `Entreguei e recebi ${brlCentavos(d.falta)}` : 'Entreguei'}
@@ -142,25 +136,8 @@ export function EntregadorPage() {
         );
       })}
 
-      <Modal
-        open={!!entregando}
-        onClose={() => setEntregando(null)}
-        title={entregando ? `Como o cliente pagou ${brlCentavos(entregando.falta)}?` : ''}
-        footer={
-          <Button variant="primary" className="h-12 w-full" onClick={() => entregando && void concluir(entregando, meio)}>
-            Confirmar
-          </Button>
-        }
-      >
-        <div role="radiogroup" aria-label="Como o cliente pagou" className="flex flex-col gap-1.5">
-          {MEIOS.map((o) => (
-            <Radio key={o.meio} name="meio" checked={meio === o.meio} onChange={() => setMeio(o.meio)} className={cx('min-h-14 rounded-12 px-3', meio === o.meio ? 'border-2 border-wine' : 'border border-line')}>
-              {o.label}
-            </Radio>
-          ))}
-        </div>
-        <p className="m-0 text-13 text-support">Troco ou gorjeta que o cliente deixou com você é seu e não entra aqui.</p>
-      </Modal>
+      {entregando && <ConcluirEntregaModal numero={entregando.numero} falta={entregando.falta} celular
+        onClose={() => setEntregando(null)} onConfirm={partes => concluir(entregando, partes)} />}
     </Page>
   );
 }

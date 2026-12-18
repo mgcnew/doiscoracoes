@@ -5,7 +5,7 @@
  */
 import type { ProfileId } from './access';
 
-export type Periodicidade = 'mensal' | 'quinzenal' | 'semanal';
+export type Periodicidade = 'mensal' | 'quinzenal' | 'semanal' | 'diario';
 
 export interface Pagamento {
   /** Valor de cada pagamento, em reais. */
@@ -51,7 +51,7 @@ export interface Ficha {
 }
 
 export interface FichaCompleta {
-  pessoa: Pick<FuncionarioResumo, 'id' | 'nome' | 'apelido' | 'funcao' | 'celular' | 'ativo' | 'acesso' | 'perfil'>;
+  pessoa: Pick<FuncionarioResumo, 'id' | 'nome' | 'apelido' | 'funcao' | 'celular' | 'ativo' | 'acesso' | 'perfil'> & { fazEntregas?: boolean };
   ficha: Ficha;
   desligamento: { data: string; motivo: string } | null;
   contasDeSalario: Array<{ id: string; vencimento: string; descricao: string; valor: number; pago: number }>;
@@ -88,6 +88,7 @@ const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curr
 
 /** "R$ 1.600,00 por mês, todo dia 10"; "R$ 800,00 por quinzena, dias 5 e 20"; "R$ 300,00 por semana, toda sexta". */
 export function descreverPagamento(p: Pagamento): string {
+  if (p.periodicidade === 'diario') return `${reais(p.valor)} por turno de entrega`;
   if (p.periodicidade === 'mensal') return `${reais(p.valor)} por mês, todo dia ${p.dias[0]}`;
   if (p.periodicidade === 'quinzenal') return `${reais(p.valor)} por quinzena, dias ${[...p.dias].sort((a, b) => a - b).join(' e ')}`;
   const dia = DIAS_DA_SEMANA[p.dias[0] ?? 5] ?? '';

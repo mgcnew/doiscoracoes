@@ -53,7 +53,7 @@ export const fichaSchema = z
     admissao: data,
     /** FUN-002: valor de cada pagamento, em centavos. */
     salario: z.number().int().positive().nullish().transform((v) => v ?? null),
-    periodicidade: z.enum(['mensal', 'quinzenal', 'semanal']).nullish().transform((v) => v ?? null),
+    periodicidade: z.enum(['mensal', 'quinzenal', 'semanal', 'diario']).nullish().transform((v) => v ?? null),
     /** Mensal: [dia]; quinzenal: [dia, dia]; semanal: [dia da semana, 0 = domingo]. */
     dias: z.array(z.number().int().min(0).max(31)).nullish().transform((v) => v ?? null),
   })
@@ -62,6 +62,10 @@ export const fichaSchema = z
     if (!algum) return;
     if (f.salario === null || f.periodicidade === null || !f.dias) {
       ctx.addIssue({ code: 'custom', message: 'Informe o valor, a periodicidade e o dia do pagamento', path: ['salario'] });
+      return;
+    }
+    if (f.periodicidade === 'diario') {
+      if (f.dias.length) ctx.addIssue({ code: 'custom', message: 'Diária não tem dia fixo', path: ['dias'] });
       return;
     }
     const ok =
@@ -142,7 +146,7 @@ export async function buscarFicha(db: Kysely<Database>, ator: Ator, pessoaId: st
       .execute(),
   ]);
   return {
-    pessoa: { id: pessoa.id, nome: pessoa.nome, apelido: pessoa.apelido, funcao: pessoa.cargo, celular: pessoa.celular, ativo: pessoa.ativo, acesso: pessoa.acesso, perfil: pessoa.acesso ? pessoa.perfil : null },
+    pessoa: { id: pessoa.id, nome: pessoa.nome, apelido: pessoa.apelido, funcao: pessoa.cargo, celular: pessoa.celular, ativo: pessoa.ativo, acesso: pessoa.acesso, perfil: pessoa.acesso ? pessoa.perfil : null, fazEntregas: pessoa.perfil === 'entregador' || !!pessoa.escala },
     ficha: {
       cpf: f?.cpf ?? null,
       rg: f?.rg ?? null,

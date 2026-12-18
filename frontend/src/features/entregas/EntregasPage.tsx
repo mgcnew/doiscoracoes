@@ -355,7 +355,7 @@ function EntregasPageConteudo() {
         />
       )}
       {dialogo?.tipo === 'concluir' && (
-        <ConcluirEntregaModal numero={dialogo.entrega.numero} falta={dialogo.entrega.falta} onClose={() => setDialogo(null)} onConfirm={(meio) => acao(() => services.entregas.concluir(dialogo.entrega.id, meio ? { chave: novaChave(), meio } : null), `Pedido #${dialogo.entrega.numero} entregue.`, 'Não foi possível concluir.')} />
+        <ConcluirEntregaModal numero={dialogo.entrega.numero} falta={dialogo.entrega.falta} onClose={() => setDialogo(null)} onConfirm={(partes) => acao(() => services.entregas.concluir(dialogo.entrega.id, partes), `Pedido #${dialogo.entrega.numero} entregue.`, 'Não foi possível concluir.')} />
       )}
       {dialogo?.tipo === 'repasse' && (
         <RepasseModal entregador={dialogo.entregador} onClose={() => setDialogo(null)} onConfirm={(r) => acao(() => services.entregas.receberRepasse(dialogo.entregador.id, r), `${brlCentavos(r.valor)} recebidos de ${dialogo.entregador.nome}.`, 'Não foi possível registrar.')} />
@@ -496,7 +496,7 @@ function RemuneracaoModal({ entregador, periodo, onClose, onConfirm }: { entrega
       <div className="flex flex-col gap-1.5 text-14">
         <SummaryRow label={`${periodo.quantidadeEntregas} entregas, pela taxa calculada`} value={<span className="font-normal">{brlCentavos(rem.entregas)}</span>} />
         {rem.ajustes.map((a, i) => (
-          <SummaryRow key={i} label={`Ajuste: ${a.motivo}`} value={<span className="font-normal">{brlCentavos(a.valor)}</span>} />
+          <SummaryRow key={i} label={a.diaria ? a.motivo : `Ajuste: ${a.motivo}`} value={<span className="font-normal">{brlCentavos(a.valor)}</span>} />
         ))}
         {rem.paga > 0 && <SummaryRow label="Já pago" value={<span className="font-normal">− {brlCentavos(rem.paga)}</span>} />}
         <SummaryRow strong className="border-t border-line-2 pt-2 [&>strong]:text-18" label="A pagar" value={brlCentavos(rem.aPagar)} />
@@ -896,7 +896,7 @@ function EntregadorDrawer({ r, podeEndereco, onClose, onAcao, onIniciar }: { r: 
           <h3 className="m-0 mb-1 text-15 font-semibold">Acerto do período</h3>
           <SummaryRow label={`${p.quantidadeEntregas} ${p.quantidadeEntregas === 1 ? 'entrega concluída' : 'entregas concluídas'}`} value={<span className="font-normal tabular-nums">{brlCentavos(rem?.entregas ?? 0)}</span>} />
           {rem?.ajustes.map((a, i) => (
-            <SummaryRow key={i} label={`Ajuste: ${a.motivo}`} value={<span className="font-normal tabular-nums">{brlCentavos(a.valor)}</span>} />
+            <SummaryRow key={i} label={a.diaria ? a.motivo : `Ajuste: ${a.motivo}`} value={<span className="font-normal tabular-nums">{brlCentavos(a.valor)}</span>} />
           ))}
           {!!rem?.paga && <SummaryRow label="Já pago" value={<span className="font-normal tabular-nums">− {brlCentavos(rem.paga)}</span>} />}
           <SummaryRow strong label="Remuneração a pagar" value={<span className="tabular-nums">{brlCentavos(rem?.aPagar ?? 0)}</span>} />

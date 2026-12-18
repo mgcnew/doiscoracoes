@@ -27,6 +27,7 @@ export function horizonte(hoje: string): string {
  * existe no mês (31 em novembro) vira o último dia. Semanal: dia da semana (0 = domingo).
  */
 export function datasDePagamento(periodicidade: Periodicidade, dias: number[], de: string, ate: string): string[] {
+  if (periodicidade === 'diario') return []; // A diária entra no acerto de entregas.
   const datas: string[] = [];
   if (periodicidade === 'semanal') {
     const alvo = dias[0] ?? 5;
@@ -49,6 +50,7 @@ export function datasDePagamento(periodicidade: Periodicidade, dias: number[], d
 
 /** "Salário de dezembro", "1ª quinzena de dezembro", "Semana de 11/12". */
 export function descricaoDoPagamento(periodicidade: Periodicidade, data: string, dias: number[]): string {
+  if (periodicidade === 'diario') return 'Diária de entrega';
   const mes = MESES[Number(data.slice(5, 7)) - 1] ?? '';
   if (periodicidade === 'mensal') return `Salário de ${mes}`;
   if (periodicidade === 'quinzenal') {

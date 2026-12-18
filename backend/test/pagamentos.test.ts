@@ -146,7 +146,7 @@ describe('para onde vai o dinheiro (seção 5.2)', () => {
     await expect(receberPagamento(db, camila, refP, { chave: chave(), meio: 'dinheiro', valor: 2200, destino: 'entregador' })).rejects.toMatchObject({ code: 'sem_entregador' });
     await mudarEtapa(db, camila, p.id, 'pronto');
     await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: marcos.id });
-    const conta = await receberPagamento(db, camila, refP, { chave: chave(), meio: 'pix', valor: 2200, destino: 'entregador' });
+    const conta = await receberPagamento(db, rafael, refP, { chave: chave(), meio: 'pix', valor: 2200, destino: 'entregador' });
     // Taxa de entrega é componente próprio; delivery sem serviço (FIN-068).
     expect(conta).toMatchObject({ total: 2200, falta: 0, devido: { produtos: 1400, entrega: 800, servico: 0 } });
     expect(conta.pagamentos[0]).toMatchObject({ destino: 'entregador', componentes: { produtos: 1400, entrega: 800 } });

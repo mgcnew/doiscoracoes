@@ -1,3 +1,4 @@
+import { salvarFicha } from '../src/funcionarios/funcionarios.ts';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/acesso/pessoas.ts';
 import type { Ator } from '../src/acesso/permissoes.ts';
@@ -78,10 +79,59 @@ describe('pendência do entregador (FIN-053, FIN-054)', () => {
     expect(entregadores.find((e) => e.id === marcos.id)).toMatchObject({ pendenteTotal: 4700 });
   });
 
+  it('paga uma diária por turno mesmo com vários despachos e um acerto só', async () => {
+    await salvarFicha(db, dono, marcos.id, { salario: 5000, periodicidade: 'diario', dias: [] });
+    await abrirCaixa(db, rafael, { periodo: 'dia', fundoContado: 0 });
+    const e = await iniciarPeriodo(db, dono, marcos.id);
+    expect(e.periodo!.remuneracao.aPagar).toBe(5000);
+    for (const turno of ['dia', 'dia', 'noite'] as const) {
+      await db.updateTable('turno_caixa').set({ periodo: turno }).where('fechado_em', 'is', null).execute();
+      const pedido = await naRua(marcos);
+      await concluirEntrega(db, marcos, pedido.id, { pagamento: { chave: chave(), meio: 'credito' } });
+    }
+    const { entregadores } = await situacaoDasEntregas(db, dono);
+    const periodo = entregadores.find(e => e.nome === 'Marcos')!.periodo!;
+    expect(periodo.remuneracao.ajustes).toHaveLength(2);
+    expect(periodo.remuneracao).toMatchObject({ entregas: 2400, aPagar: 12400 });
+    await pagarRemuneracao(db, rafael, periodo.id, { chave: chave(), valor: 12400, meio: 'pix' });
+    expect(await db.selectFrom('conta_pagar').select('id').execute()).toHaveLength(0);
+  });
+
+  it('divide entre dinheiro e voucher, sem lançar nada se uma parte falhar', async () => {
+    const p = await naRua(marcos);
+    const dinheiro = { chave: chave(), meio: 'dinheiro' as const, valor: 2000 };
+    const vale = { chave: chave(), meio: 'vale' as const, valor: 2700 };
+    await expect(concluirEntrega(db, marcos, p.id, { pagamento: [dinheiro] })).rejects.toMatchObject({ code: 'total_invalido' });
+    await expect(concluirEntrega(db, marcos, p.id, { pagamento: [dinheiro, { ...vale, bandeira: 'Inexistente' }] })).rejects.toMatchObject({ code: 'bandeira_invalida' });
+    const feito = await concluirEntrega(db, marcos, p.id, { pagamento: [dinheiro, vale] });
+    expect(feito).toMatchObject({ etapa: 'concluido', pago: 4700 });
+    const { entregadores } = await situacaoDasEntregas(db, dono);
+    expect(entregadores.find(e => e.nome === 'Marcos')!.pendencias).toMatchObject([{ meio: 'dinheiro', pendente: 2000 }]);
+  });
+
+  it('divide débito e crédito sem gerar pendências', async () => {
+    const p = await naRua(marcos);
+    await concluirEntrega(db, rafael, p.id, { pagamento: [
+      { chave: chave(), meio: 'debito', valor: 1234 },
+      { chave: chave(), meio: 'credito', valor: 3466 },
+    ] });
+    const { entregadores } = await situacaoDasEntregas(db, dono);
+    expect(entregadores.find(e => e.nome === 'Marcos')!.pendencias).toEqual([]);
+  });
+
+  it('Pix do motoboy vai para a maquininha sem gerar repasse e só o caixa pode marcar Pix pessoal', async () => {
+    const p = await naRua(marcos);
+    await expect(concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix', destinoPix: 'entregador' } })).rejects.toMatchObject({ code: 'sem_permissao' });
+    const entregue = await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix' } });
+    expect(entregue).toMatchObject({ etapa: 'concluido', pago: 4700 });
+    const { entregadores } = await situacaoDasEntregas(db, dono);
+    expect(entregadores.find(e => e.nome === 'Marcos')!.pendencias).toEqual([]);
+  });
+
   it('Pix na conta do entregador quita o pedido, gera pendência e não mexe no caixa (critério 2)', async () => {
     await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 10000 });
     const p = await naRua(marcos);
-    const entregue = await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix' } });
+    const entregue = await concluirEntrega(db, rafael, p.id, { pagamento: { chave: chave(), meio: 'pix', destinoPix: 'entregador' } });
     expect(entregue).toMatchObject({ etapa: 'concluido', pago: 4700 });
     const { entregadores } = await situacaoDasEntregas(db, dono);
     const m = entregadores.find((e) => e.nome === 'Marcos')!;
@@ -98,7 +148,7 @@ describe('pendência do entregador (FIN-053, FIN-054)', () => {
 
   it('repasse parcial: de R$ 50, R$ 30 deixa R$ 20 ligados ao pedido (critério 3)', async () => {
     const p = await naRua(marcos, { taxa: 1100 });
-    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix' } });
+    await concluirEntrega(db, rafael, p.id, { pagamento: { chave: chave(), meio: 'pix', destinoPix: 'entregador' } });
     const depois = await receberRepasse(db, rafael, marcos.id, { chave: chave(), valor: 3000, meio: 'conta' });
     expect(depois.pendencias).toMatchObject([{ pedido: p.numero, pendente: 2000, repassado: 3000 }]);
   });
@@ -136,7 +186,7 @@ describe('pendência do entregador (FIN-053, FIN-054)', () => {
 
   it('pagamento já repassado em parte não se desfaz pelo pagamento', async () => {
     const p = await naRua(marcos);
-    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix' } });
+    await concluirEntrega(db, rafael, p.id, { pagamento: { chave: chave(), meio: 'pix', destinoPix: 'entregador' } });
     await receberRepasse(db, rafael, marcos.id, { chave: chave(), valor: 1000, meio: 'conta' });
     const conta = await buscarConta(db, { tipo: 'pedido', id: p.id });
     await expect(reverterPagamento(db, dono, conta.pagamentos[0]!.id, 'engano')).rejects.toMatchObject({ code: 'nao_reversivel' });
@@ -203,7 +253,7 @@ describe('período (C-Q16.3, FIN-044, FIN-057)', () => {
     const p = await naRua(marcos);
     let m = (await situacaoDasEntregas(db, dono)).entregadores.find((e) => e.nome === 'Marcos')!;
     await expect(encerrarPeriodo(db, dono, m.periodo!.id)).rejects.toMatchObject({ code: 'entrega_na_rua' });
-    await concluirEntrega(db, marcos, p.id, { pagamento: { chave: chave(), meio: 'pix' } });
+    await concluirEntrega(db, rafael, p.id, { pagamento: { chave: chave(), meio: 'pix', destinoPix: 'entregador' } });
     await expect(encerrarPeriodo(db, dono, m.periodo!.id)).rejects.toMatchObject({ code: 'justificativa_obrigatoria' });
     const fechado = await encerrarPeriodo(db, dono, m.periodo!.id, 'repassa o Pix amanhã');
     expect(fechado).toMatchObject({ pendente: 4700, justificativa: 'repassa o Pix amanhã' });

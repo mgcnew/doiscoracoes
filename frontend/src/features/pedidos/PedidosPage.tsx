@@ -29,7 +29,7 @@ const FILTERS: Array<{ value: TypeFilter; label: string }> = [
   { value: 'delivery', label: 'Delivery' },
 ];
 
-const novaChave = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `e-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
 
 type Visao = 'quadro' | 'tabela';
 const CHAVE_VISAO = 'pedidos.visao';
@@ -367,10 +367,10 @@ function PedidosPageConteudo() {
           // Na demonstração os pedidos não trazem o que falta: o que não está pago, inteiro.
           falta={entregando.falta ?? (entregando.pag.startsWith('Pago') ? 0 : Math.round(entregando.total * 100))}
           onClose={() => setEntregando(null)}
-          onConfirm={async (meio) => {
+          onConfirm={async (partes) => {
             const o = entregando;
             try {
-              await services.pedidos.entregue(o.id, meio ? { chave: novaChave(), meio } : null);
+              await services.pedidos.entregue(o.id, partes);
               setEntregando(null);
               toast.show({ message: `Pedido #${o.id} entregue e concluído.` });
             } catch (e) {

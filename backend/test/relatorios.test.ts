@@ -190,7 +190,7 @@ describe('entregas do período (REL-007 f)', () => {
     await voltouSemEntregar(db, camila, p.id, { motivo: 'cliente não atendeu', pagarAoEntregador: 0 }, as('19:50'));
     await mudarEtapa(db, camila, p.id, 'entrega', { entregadorId: juliano.id }, as('20:00'));
     await trocarEntregador(db, camila, p.id, { entregadorId: diego.id, motivo: 'moto quebrou', pagarAoAnterior: 0 });
-    await concluirEntrega(db, camila, p.id, { pagamento: { chave: chave(), meio: 'pix' } }, as('20:30'));
+    await concluirEntrega(db, rafael, p.id, { pagamento: { chave: chave(), meio: 'pix', destinoPix: 'entregador' } }, as('20:30'));
 
     await expect(entregasDetalhadas(db, camila, { de: '2026-12-02', ate: '2026-12-02' })).rejects.toMatchObject({ code: 'sem_permissao' });
     const { entregas } = await entregasDetalhadas(db, dono, { de: '2026-12-02', ate: '2026-12-02' });

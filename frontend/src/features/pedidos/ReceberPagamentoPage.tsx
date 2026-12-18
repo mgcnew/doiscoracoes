@@ -116,7 +116,7 @@ export function ReceberPagamentoPage() {
     );
   }
 
-  const destinos = DESTINOS[method].filter((d) => d !== 'entregador' || conta.entregador);
+  const destinos = DESTINOS[method].filter((d) => d !== 'entregador' || (conta.entregador && (method !== 'pix' || tem(user, 'cx_proprio'))));
   const dest = destinos.includes(destino) ? destino : (destinos[0] ?? 'maquininha');
   const personalizado = typeof divisao === 'string';
   const parts = personalizado ? (/^\d+$/.test(divisao) ? Number(divisao) : 0) : divisao;
