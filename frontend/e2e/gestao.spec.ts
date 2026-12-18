@@ -382,7 +382,7 @@ test.describe('gestão', () => {
   test('configurações: painel de cartões por grupo e as outras seções do grupo dentro da seção (CFG-002)', async ({ page }) => {
     await entrarComo(page, 'valdeci', '/configuracoes');
     const painel = page.getByRole('navigation', { name: 'Seções das configurações' });
-    await expect(painel.getByRole('region', { name: 'Vendas' })).toContainText('Valor-base, valor por km');
+    await expect(painel.getByRole('region', { name: 'Vendas' })).toContainText('Faixas de distância, o valor de cada uma');
     await painel.getByRole('button', { name: /^Taxa de entrega/ }).click();
     await expect(page.getByRole('heading', { name: 'Taxa de entrega' })).toBeVisible();
     await expect(painel).toHaveCount(0);
@@ -426,18 +426,18 @@ test.describe('gestão', () => {
     await expect(page.getByText('Tudo salvo')).toBeVisible();
 
     await secao('Taxa de entrega');
-    const taxa = page.getByLabel('Por km excedente');
+    const taxa = page.getByRole('group', { name: 'Faixa 2' }).getByLabel('Taxa');
     await taxa.fill('abc');
     await page.getByRole('button', { name: 'Salvar', exact: true }).click();
-    await expect(page.getByText('Use valores em reais, como 8,00.')).toBeVisible();
-    await taxa.fill('2,50');
+    await expect(page.getByText('Use valores em reais nas faixas, como 6,00.').first()).toBeVisible();
+    await taxa.fill('9,90');
     await page.getByRole('button', { name: 'Salvar', exact: true }).click();
-    await expect(page.getByText('Use valores em reais, como 8,00.')).toHaveCount(0);
+    await expect(page.getByText('Use valores em reais nas faixas, como 6,00.')).toHaveCount(0);
 
     await page.getByRole('link', { name: 'Relatórios' }).filter({ visible: true }).first().click();
     await page.getByRole('link', { name: 'Configurações' }).filter({ visible: true }).first().click();
     await secao('Taxa de entrega');
-    await expect(page.getByLabel('Por km excedente')).toHaveValue('2,50');
+    await expect(page.getByRole('group', { name: 'Faixa 2' }).getByLabel('Taxa')).toHaveValue('9,90');
     await secao('Horários');
     await expect(page.getByRole('switch', { name: 'Noite de Segunda' })).toHaveAttribute('aria-checked', 'true');
   });

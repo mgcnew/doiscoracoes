@@ -7,24 +7,49 @@ import type { Database } from '../db/schema.ts';
 import { ErroDeRegra, semPermissao } from '../erros.ts';
 import { parametro } from '../pedidos/pedidos.ts';
 
-/** EST-02: valor-base até `kmBase` e adicional por km excedente, arredondado para cima. */
-export const regraSchema = z.object({
-  baseCentavos: z.number().int().min(0),
-  kmBase: z.number().min(0),
-  porKmCentavos: z.number().int().min(0),
-  /** Acima disso não entrega. */
-  maxKm: z.number().positive(),
+/** Uma faixa vale de onde a anterior termina até `ateKm` (inclusive). */
+const faixaSchema = z.object({ ateKm: z.number().positive().max(200), taxaCentavos: z.number().int().min(0) });
+export type FaixaEntrega = z.output<typeof faixaSchema>;
+
+const comuns = {
   /** Endereço do restaurante, de onde a rota parte. */
   origem: z.string().trim().default(''),
   /** CLI-004: cidades onde entrega; vazio, não há controle por cidade. */
   cidades: z.array(z.string().trim().min(1)).max(20).default([]),
-});
+};
+
+/** Regra antiga (até 12/2026): valor-base até `kmBase` e adicional por km excedente iniciado. */
+const regraAntigaSchema = z.object({ baseCentavos: z.number().int().min(0), kmBase: z.number().min(0), porKmCentavos: z.number().int().min(0), maxKm: z.number().positive(), ...comuns });
+
+const km3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** Converte a regra antiga em faixas que cobram exatamente o mesmo em qualquer distância. */
+export function faixasDaRegraAntiga(r: Pick<z.output<typeof regraAntigaSchema>, 'baseCentavos' | 'kmBase' | 'porKmCentavos' | 'maxKm'>): FaixaEntrega[] {
+  const faixas: FaixaEntrega[] = [];
+  if (r.kmBase > 0) faixas.push({ ateKm: km3(Math.min(r.kmBase, r.maxKm)), taxaCentavos: r.baseCentavos });
+  for (let k = 1; km3(r.kmBase + k - 1) < r.maxKm && faixas.length < 60; k++) {
+    faixas.push({ ateKm: km3(Math.min(r.kmBase + k, r.maxKm)), taxaCentavos: r.baseCentavos + k * r.porKmCentavos });
+  }
+  return faixas;
+}
+
+/**
+ * EST-02: tabela de faixas por distância. A primeira vale de 0 até `ateKm`; cada uma seguinte, de
+ * onde a anterior termina até o seu `ateKm`. Acima da última, fora da área de entrega.
+ */
+export const regraSchema = z.union([
+  z.object({ faixas: z.array(faixaSchema).min(1).max(60), ...comuns }),
+  regraAntigaSchema.transform(({ origem, cidades, ...antiga }) => ({ faixas: faixasDaRegraAntiga(antiga), origem, cidades })),
+]).transform((r) => ({ ...r, faixas: [...r.faixas].sort((a, b) => a.ateKm - b.ateKm) }));
 export type RegraEntrega = z.output<typeof regraSchema>;
 
-export function taxaPelaDistancia(metros: number, r: Pick<RegraEntrega, 'baseCentavos' | 'kmBase' | 'porKmCentavos'>): number {
+/** Até onde entrega: o fim da última faixa. */
+export const distanciaMaxima = (r: Pick<RegraEntrega, 'faixas'>) => r.faixas.at(-1)?.ateKm ?? 0;
+
+/** A taxa da faixa em que a distância cai; `null` se passar da última (fora da área). */
+export function taxaPelaDistancia(metros: number, r: Pick<RegraEntrega, 'faixas'>): number | null {
   const km = metros / 1000;
-  const excedente = Math.max(0, Math.ceil(km - r.kmBase - 1e-9));
-  return r.baseCentavos + excedente * r.porKmCentavos;
+  return r.faixas.find((f) => km <= f.ateKm + 1e-9)?.taxaCentavos ?? null;
 }
 
 /** Quem calcula a distância de carro. Sem chave, não há cálculo e vale a taxa manual (FIN-040). */
@@ -67,7 +92,7 @@ export function rotaDoAmbiente(env: NodeJS.ProcessEnv = process.env): CalculaRot
   return env.GOOGLE_MAPS_CHAVE ? rotaGoogle(env.GOOGLE_MAPS_CHAVE) : null;
 }
 
-const PADRAO: RegraEntrega = { baseCentavos: 800, kmBase: 3, porKmCentavos: 150, maxKm: 8, origem: '', cidades: [] };
+const PADRAO = { faixas: faixasDaRegraAntiga({ baseCentavos: 800, kmBase: 3, porKmCentavos: 150, maxKm: 8 }), origem: '', cidades: [] } satisfies RegraEntrega;
 
 /** Comparação de cidade sem acento, maiúscula nem espaços sobrando. */
 const chaveCidade = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -102,18 +127,23 @@ export async function calcularTaxaEntrega(db: Kysely<Database>, endereco: string
   if (!regra.origem) return { tipo: 'manual', motivo: 'Endereço do restaurante não configurado' };
   try {
     const { metros } = await rota(regra.origem, enderecoParaRota(endereco));
-    if (metros / 1000 > regra.maxKm) return { tipo: 'fora_da_area', metros };
-    return { tipo: 'rota', metros, taxa: taxaPelaDistancia(metros, regra) };
+    const taxa = taxaPelaDistancia(metros, regra);
+    if (taxa === null) return { tipo: 'fora_da_area', metros };
+    return { tipo: 'rota', metros, taxa };
   } catch (e) {
     return { tipo: 'manual', motivo: `Falha no cálculo da rota: ${e instanceof Error ? e.message : 'erro'}` };
   }
 }
 
-/** EST-02, D-06: valor-base, por km, origem e distância máxima são dos proprietários. */
+/** EST-02, D-06: faixas de distância, origem e cidades são dos proprietários. */
 export async function definirRegraDeEntrega(db: Db, ator: Ator, entrada: z.input<typeof regraSchema>): Promise<RegraEntrega> {
   if (!temAcessoTotal(ator.perfil)) throw semPermissao('Só os proprietários mudam a taxa de entrega');
   const r = regraSchema.parse(entrada);
-  if (r.maxKm < r.kmBase) throw new ErroDeRegra('dados_invalidos', 'A distância máxima precisa ser maior que a da taxa base');
+  r.faixas.forEach((f, i) => {
+    const anterior = r.faixas[i - 1];
+    if (anterior && f.ateKm === anterior.ateKm) throw new ErroDeRegra('dados_invalidos', `Há duas faixas até ${f.ateKm} km`);
+    if (anterior && f.taxaCentavos < anterior.taxaCentavos) throw new ErroDeRegra('dados_invalidos', `A faixa até ${f.ateKm} km não pode custar menos que a anterior`);
+  });
   await db.transaction().execute(async (trx) => {
     const antes = await parametro(trx, 'entrega_regra', null);
     await trx

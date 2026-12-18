@@ -9,7 +9,7 @@ export const CONFIGURACOES: Configuracoes = {
   ],
   especiais: [{ data: '2026-12-25', turnos: [], motivo: 'Natal' }],
   horarios: Object.fromEntries(DIAS.map((d) => [d, { almoco: true, noite: d !== 'Segunda' }])) as Configuracoes['horarios'],
-  entrega: { base: 8, kmBase: 3, porKm: 1.5, maxKm: 8, origem: '', cidades: [] },
+  entrega: { faixas: [{ ateKm: 3, taxa: 8 }, { ateKm: 4, taxa: 9.5 }, { ateKm: 5, taxa: 11 }, { ateKm: 6, taxa: 12.5 }, { ateKm: 7, taxa: 14 }, { ateKm: 8, taxa: 15.5 }], origem: '', cidades: [] },
   integracoes: { rota: false, whatsapp: false },
   servico: { percentual: 10, canais: ['salao'] },
   caixa: { limiteDespesa: 150, categorias: ['Gelo', 'Gás de cozinha', 'Hortifrúti', 'Embalagens', 'Limpeza'] },

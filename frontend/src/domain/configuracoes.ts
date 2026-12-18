@@ -14,6 +14,19 @@ export const CANAIS: Array<{ id: Canal; label: string }> = [
 
 export type TurnoId = 'almoco' | 'noite';
 
+/** EST-02: até `ateKm` (desde o fim da faixa anterior), a entrega custa `taxa` reais. */
+export interface FaixaEntrega {
+  ateKm: number;
+  taxa: number;
+}
+
+/** A faixa em que a distância cai e onde ela começa; `null` se passar da última (fora da área). */
+export function faixaDaDistancia(km: number, faixas: FaixaEntrega[]): { faixa: FaixaEntrega; deKm: number } | null {
+  const i = faixas.findIndex((f) => km <= f.ateKm + 1e-9);
+  const faixa = faixas[i];
+  return faixa ? { faixa, deKm: faixas[i - 1]?.ateKm ?? 0 } : null;
+}
+
 export interface Configuracoes {
   restaurante: { nome: string; cnpj: string; telefone: string; endereco: string };
   /** Turnos de venda: almoço (restaurante) e noite (pizzaria), "HH:MM". */
@@ -22,8 +35,8 @@ export interface Configuracoes {
   horarios: Record<Dia, Record<TurnoId, boolean>>;
   /** C-Q16.1: feriados e datas especiais (aaaa-mm-dd); valem no lugar da semana. Sem turnos = fechado. */
   especiais: Array<{ data: string; turnos: TurnoId[]; motivo: string }>;
-  /** EST-02: valor-base até `kmBase`, mais `porKm` por km excedente (arredondado para cima). Reais. */
-  entrega: { base: number; kmBase: number; porKm: number; maxKm: number; origem: string; /** CLI-004: cidades onde entrega; vazio, sem controle. */ cidades: string[] };
+  /** EST-02: faixas por distância; cada uma vale de onde a anterior termina até `ateKm`. Taxa em reais. Acima da última, fora da área. */
+  entrega: { faixas: FaixaEntrega[]; origem: string; /** CLI-004: cidades onde entrega; vazio, sem controle. */ cidades: string[] };
   /** Situação das integrações (as chaves ficam no servidor). */
   integracoes: { rota: boolean; whatsapp: boolean };
   /** FIN-003, FIN-068: percentual (ex.: 10) e canais em que a taxa de serviço vale. */
@@ -65,7 +78,7 @@ export const GRUPOS_SECOES: Array<{ nome: string; secoes: Secao[] }> = [
   {
     nome: 'Vendas',
     secoes: [
-      { id: 'entrega', titulo: 'Taxa de entrega', resumo: 'Valor-base, valor por km e até onde o restaurante entrega.', quem: 'proprietarios' },
+      { id: 'entrega', titulo: 'Taxa de entrega', resumo: 'Faixas de distância, o valor de cada uma e até onde o restaurante entrega.', quem: 'proprietarios' },
       { id: 'servico', titulo: 'Taxa de serviço', resumo: 'Percentual e em quais canais ela é cobrada.', quem: 'proprietarios' },
       { id: 'cardapio', titulo: 'Cardápio digital', resumo: 'Link do cardápio e se os pedidos esperam confirmação.', quem: 'dia_a_dia' },
       { id: 'whatsapp', titulo: 'WhatsApp', resumo: 'Conectar o WhatsApp do restaurante para avisar o cliente e responder a quem escreve.', quem: 'proprietarios' },
@@ -135,7 +148,7 @@ export const limparLista = (l: string[]) => [...new Set(l.map((x) => x.trim()).f
 export interface Rascunho {
   restaurante: Configuracoes['restaurante'];
   horarios: Pick<Configuracoes, 'turnos' | 'horarios' | 'especiais'>;
-  entrega: { base: string; kmBase: string; porKm: string; maxKm: string; origem: string; /** Separadas por vírgula. */ cidades: string };
+  entrega: { faixas: Array<{ ateKm: string; taxa: string }>; origem: string; /** Separadas por vírgula. */ cidades: string };
   servico: { percentual: string; canais: Canal[] };
   cardapio: Configuracoes['cardapio'];
   salao: { mesas: string; motivosRecusa: string[]; atrasoCozinha: string; formatos: Record<string, FormatoMesa> };
@@ -158,7 +171,7 @@ export function rascunhoDe(c: Configuracoes): Rascunho {
   return {
     restaurante: { ...c.restaurante },
     horarios: { turnos: c.turnos.map((t) => ({ ...t })), horarios: structuredClone(c.horarios), especiais: c.especiais.map((e) => ({ ...e, data: dataBR(e.data), turnos: [...e.turnos] })) },
-    entrega: { base: reais(c.entrega.base), kmBase: decimal(c.entrega.kmBase), porKm: reais(c.entrega.porKm), maxKm: decimal(c.entrega.maxKm), origem: c.entrega.origem, cidades: c.entrega.cidades.join(', ') },
+    entrega: { faixas: c.entrega.faixas.map((f) => ({ ateKm: decimal(f.ateKm), taxa: reais(f.taxa) })), origem: c.entrega.origem, cidades: c.entrega.cidades.join(', ') },
     servico: { percentual: decimal(c.servico.percentual), canais: [...c.servico.canais] },
     cardapio: { ...c.cardapio },
     salao: { mesas: String(c.salao.mesas), motivosRecusa: [...c.salao.motivosRecusa], atrasoCozinha: String(c.salao.atrasoCozinha), formatos: structuredClone(c.salao.formatos ?? {}) },
@@ -211,11 +224,21 @@ export function converter<S extends SecaoEditavel>(s: S, r: Rascunho): { ok: tru
     }
     case 'entrega': {
       const e = r.entrega;
-      const [base, kmBase, porKm, maxKm] = [numero(e.base), quilometros(e.kmBase), numero(e.porKm), quilometros(e.maxKm)];
-      if (base === null || porKm === null || base < 0 || porKm < 0) return erro('Use valores em reais, como 8,00.');
-      if (kmBase === null || maxKm === null || kmBase < 0 || maxKm <= 0) return erro('Use distâncias em km, como 3 ou 2,5.');
-      if (maxKm < kmBase) return erro('A distância máxima precisa ser maior que a da taxa base.');
-      return ok({ base, kmBase, porKm, maxKm, origem: e.origem.trim(), cidades: e.cidades.split(',').map((c) => c.trim()).filter(Boolean) });
+      const faixas: FaixaEntrega[] = [];
+      // Linha acrescentada e deixada em branco não conta.
+      for (const f of e.faixas.filter((x) => x.ateKm.trim() || x.taxa.trim())) {
+        const [ateKm, taxa] = [quilometros(f.ateKm), numero(f.taxa)];
+        if (ateKm === null || ateKm <= 0) return erro('Use distâncias em km nas faixas, como 1,5 ou 2.');
+        if (taxa === null || taxa < 0) return erro('Use valores em reais nas faixas, como 6,00.');
+        faixas.push({ ateKm, taxa: Math.round(taxa * 100) / 100 });
+      }
+      if (!faixas.length) return erro('Deixe pelo menos uma faixa de distância.');
+      faixas.sort((a, b) => a.ateKm - b.ateKm);
+      const repetida = faixas.find((f, i) => i > 0 && f.ateKm === faixas[i - 1]?.ateKm);
+      if (repetida) return erro(`Há duas faixas até ${decimal(repetida.ateKm)} km.`);
+      const maisBarata = faixas.find((f, i) => i > 0 && f.taxa < (faixas[i - 1]?.taxa ?? 0));
+      if (maisBarata) return erro(`A faixa até ${decimal(maisBarata.ateKm)} km não pode custar menos que a anterior.`);
+      return ok({ faixas, origem: e.origem.trim(), cidades: e.cidades.split(',').map((c) => c.trim()).filter(Boolean) });
     }
     case 'servico': {
       const p = numero(r.servico.percentual);

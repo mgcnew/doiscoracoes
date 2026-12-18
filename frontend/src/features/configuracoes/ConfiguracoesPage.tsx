@@ -14,6 +14,7 @@ import {
   SECOES,
   alterada,
   converter,
+  faixaDaDistancia,
   quilometros,
   podeAlterar,
   rascunhoDe,
@@ -479,40 +480,63 @@ function ListaEditavel({ rotulo, itens, onChange, exemplo }: { rotulo: string; i
 
 const grade = 'grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))]';
 
-function Distancia({ label, valor, mudar, minimo = 0 }: { minimo?: number; label: string; valor: string; mudar: (texto: string) => void }) {
-  const km = quilometros(valor);
-  const ajustar = (passo: number) => mudar(String(Math.round(((km ?? 0) + passo) * 1000) / 1000).replace('.', ','));
+type FaixaRascunho = Rascunho['entrega']['faixas'][number];
+const textoKm = (km: number) => String(Math.round(km * 1000) / 1000).replace('.', ',');
+
+/** EST-02: cada faixa vale de onde a anterior termina até o seu limite; a última é o limite de entrega. */
+function FaixasEntrega({ faixas, mudar }: { faixas: FaixaRascunho[]; mudar: (faixas: FaixaRascunho[]) => void }) {
+  const trocar = (i: number, p: Partial<FaixaRascunho>) => mudar(faixas.map((f, j) => (j === i ? { ...f, ...p } : f)));
+  const acrescentar = () => {
+    const ultima = faixas.at(-1);
+    const km = ultima ? quilometros(ultima.ateKm) : 0;
+    mudar([...faixas, { ateKm: km === null ? '' : textoKm(km + 0.5), taxa: ultima?.taxa ?? '' }]);
+  };
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <TextField label={label} value={valor} inputMode="decimal" placeholder="Ex. 1,5" onChange={e => mudar(e.target.value)} />
-      <div className="grid grid-cols-2 gap-2">
-        {[-0.5, 0.5].map(passo => (
-          <button key={passo} type="button" disabled={km === null || km + passo < minimo}
-            aria-label={`${passo < 0 ? 'Diminuir' : 'Aumentar'} meio km em ${label}`} onClick={() => ajustar(passo)}
-            className="min-h-11 rounded-12 border border-line bg-surface text-14 font-semibold text-wine hover:bg-hover disabled:opacity-40">
-            {passo < 0 ? '−' : '+'} 0,5 km
-          </button>
-        ))}
+    <div className="flex flex-col gap-2.5">
+      <span className="text-14 font-semibold">Faixas de distância</span>
+      <ol className="m-0 flex list-none flex-col gap-2 p-0">
+        {faixas.map((f, i) => {
+          const de = i === 0 ? 0 : quilometros(faixas[i - 1]?.ateKm ?? '');
+          return (
+            <li key={i} role="group" aria-label={`Faixa ${i + 1}`} className="flex flex-col gap-1.5 rounded-12 border border-line p-3">
+              <span className="text-13 font-semibold text-meta">
+                {i + 1}ª faixa{de !== null && ` · a partir de ${textoKm(de)} km`}
+              </span>
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
+                <TextField label="Até (km)" value={f.ateKm} inputMode="decimal" placeholder="Ex. 1,5" onChange={(e) => trocar(i, { ateKm: e.target.value })} />
+                <MoneyField label="Taxa" value={f.taxa} onChange={(e) => trocar(i, { taxa: e.target.value })} />
+                <IconButton icon="lixeira" label={`Tirar a ${i + 1}ª faixa`} disabled={faixas.length === 1} className="disabled:opacity-40" onClick={() => mudar(faixas.filter((_, j) => j !== i))} />
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <div>
+        <Button icon="novo" onClick={acrescentar}>Acrescentar faixa</Button>
       </div>
+      <p className="m-0 text-13 text-meta">
+        Use vírgula ou ponto para frações de km, como 1,5. A distância é a da rota de carro. Acima da última faixa fica fora da área: só a equipe libera, com motivo.
+      </p>
     </div>
   );
 }
 
 function SimularEntrega({ r }: { r: Rascunho }) {
-  const [texto, setTexto] = useState('2,6');
+  const [texto, setTexto] = useState('2,3');
   const km = quilometros(texto);
   const regra = converter('entrega', r);
-  if (!regra.ok) return null;
-  const { base, kmBase, maxKm, porKm } = regra.valor;
-  const adicionais = km === null ? 0 : Math.max(0, Math.ceil(km - kmBase - 1e-9));
+  const achada = regra.ok && km !== null ? faixaDaDistancia(km, regra.valor.faixas) : null;
   return (
     <div className="grid items-center gap-3 rounded-12 bg-subtle p-4 sm:grid-cols-[170px_1fr]">
-      <TextField label="Simular distância (km)" inputMode="decimal" value={texto} onChange={e => setTexto(e.target.value)} />
+      <TextField label="Simular distância (km)" inputMode="decimal" value={texto} onChange={(e) => setTexto(e.target.value)} />
       <div aria-live="polite" className="text-14 text-body">
-        {km === null ? 'Use uma distância como 2,6.' : km > maxKm ? 'Fora da área de entrega. Só a equipe libera, com motivo.' : <>
-          <strong className="text-16 text-ink">{brl(base + adicionais * porKm)}</strong>
-          <div>{brl(base)} de base + {adicionais} × {brl(porKm)}. Cada km excedente iniciado conta como um inteiro.</div>
-        </>}
+        {!regra.ok ? regra.erro
+          : km === null ? 'Use uma distância como 2,3.'
+          : !achada ? `Fora da área de entrega (vai até ${textoKm(regra.valor.faixas.at(-1)?.ateKm ?? 0)} km). Só a equipe libera, com motivo.`
+          : <>
+              <strong className="text-16 text-ink">{brl(achada.faixa.taxa)}</strong>
+              <div>Faixa de {textoKm(achada.deKm)} a {textoKm(achada.faixa.ateKm)} km.</div>
+            </>}
       </div>
     </div>
   );
@@ -612,13 +636,7 @@ function Conteudo({ secao, pode, r, salvo, editar }: { secao: Secao; pode: boole
       const set = (p: Partial<typeof v>) => editar('entrega', { ...v, ...p });
       return (
         <>
-          <div className="grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr))]">
-            <MoneyField label="Valor-base" value={v.base} onChange={(e) => set({ base: e.target.value })} />
-            <Distancia label="Vale até (km)" valor={v.kmBase} mudar={kmBase => set({ kmBase })} />
-            <MoneyField label="Por km excedente" value={v.porKm} onChange={(e) => set({ porKm: e.target.value })} />
-            <Distancia minimo={0.001} label="Entrega até (km)" valor={v.maxKm} mudar={maxKm => set({ maxKm })} />
-          </div>
-          <p className="m-0 text-14 text-body">Use vírgula ou ponto para frações de km, como 1,5. Acima do limite de entrega, só a equipe libera com motivo.</p>
+          <FaixasEntrega faixas={v.faixas} mudar={(faixas) => set({ faixas })} />
           <SimularEntrega r={r} />
           <TextField label="Endereço do restaurante (de onde a rota parte)" value={v.origem} placeholder="Rua, número, bairro, cidade" onChange={(e) => set({ origem: e.target.value })} />
           <TextField

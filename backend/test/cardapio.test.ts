@@ -253,7 +253,7 @@ describe('cidades atendidas no cardápio (CLI-004)', () => {
   it('endereço de outra cidade não é aceito; sem cidade configurada, não há controle', async () => {
     const { definirRegraDeEntrega } = await import('../src/integracoes/rota.ts');
     await expect(criarPedidoDoCardapio(db, pedido({ cidade: 'Piranguinho' }), quartaNoite)).resolves.toBeTruthy();
-    await definirRegraDeEntrega(db, dono, { baseCentavos: 800, kmBase: 3, porKmCentavos: 150, maxKm: 8, origem: '', cidades: ['Itajubá'] });
+    await definirRegraDeEntrega(db, dono, { faixas: [{ ateKm: 8, taxaCentavos: 800 }], origem: '', cidades: ['Itajubá'] });
     await expect(criarPedidoDoCardapio(db, pedido({ cidade: 'Piranguinho' }), quartaNoite)).rejects.toMatchObject({ code: 'fora_da_cidade' });
     await expect(criarPedidoDoCardapio(db, pedido({ cidade: 'ITAJUBA' }), quartaNoite)).resolves.toBeTruthy();
   });

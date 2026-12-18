@@ -12,7 +12,7 @@ interface HorariosApi {
 }
 
 interface IntegracoesApi {
-  entrega: { baseCentavos: number; kmBase: number; porKmCentavos: number; maxKm: number; origem: string; cidades?: string[] };
+  entrega: { faixas: Array<{ ateKm: number; taxaCentavos: number }>; origem: string; cidades?: string[] };
   rotaLigada: boolean;
   whatsappLigado: boolean;
   restaurante: { nome: string; cnpj: string; endereco: string; telefone: string };
@@ -60,7 +60,7 @@ export const httpConfiguracoes: ConfiguracoesService = {
       ) as Configuracoes['horarios'],
       cardapio: { confirmarPedidos: !r.confirmacaoAutomatica },
       restaurante: integ.restaurante,
-      entrega: { base: integ.entrega.baseCentavos / 100, kmBase: integ.entrega.kmBase, porKm: integ.entrega.porKmCentavos / 100, maxKm: integ.entrega.maxKm, origem: integ.entrega.origem, cidades: integ.entrega.cidades ?? [] },
+      entrega: { faixas: integ.entrega.faixas.map((f) => ({ ateKm: f.ateKm, taxa: f.taxaCentavos / 100 })), origem: integ.entrega.origem, cidades: integ.entrega.cidades ?? [] },
       integracoes: { rota: integ.rotaLigada, whatsapp: integ.whatsappLigado },
       servico: { percentual: p.servico.percentualCentesimos / 100, canais: p.servico.canais },
       caixa: { limiteDespesa: p.caixa.limiteDespesaCentavos / 100, categorias: p.caixa.categorias },
@@ -78,7 +78,7 @@ export const httpConfiguracoes: ConfiguracoesService = {
     await api('PUT', '/configuracoes/horarios', { turnos: validos, dias, especiais: especiais.map((e) => ({ ...e, turnos: e.turnos.filter((k) => validos.some((t) => t.id === k)) })) });
   },
   async salvarEntrega(e) {
-    await api('PUT', '/configuracoes/entrega', { baseCentavos: centavos(e.base), kmBase: e.kmBase, porKmCentavos: centavos(e.porKm), maxKm: e.maxKm, origem: e.origem, cidades: e.cidades });
+    await api('PUT', '/configuracoes/entrega', { faixas: e.faixas.map((f) => ({ ateKm: f.ateKm, taxaCentavos: centavos(f.taxa) })), origem: e.origem, cidades: e.cidades });
   },
   async salvarServico(s) {
     await api('PUT', '/configuracoes/servico', { percentualCentesimos: Math.round(s.percentual * 100), canais: s.canais });

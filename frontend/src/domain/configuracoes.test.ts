@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIGURACOES } from '@/mocks/configuracoes';
-import { alterada, converter, numero, podeAlterar, quilometros, rascunhoDe, secaoPorId } from './configuracoes';
+import { alterada, converter, faixaDaDistancia, numero, podeAlterar, quilometros, rascunhoDe, secaoPorId } from './configuracoes';
 
 describe('quem altera cada seção (D-06, CFG-001)', () => {
   const dono = { proprietario: true, diaADia: false };
@@ -30,12 +30,12 @@ describe('rascunho das configurações', () => {
   it('marca só a seção alterada', () => {
     const r = rascunhoDe(CONFIGURACOES);
     expect(alterada('entrega', r, CONFIGURACOES)).toBe(false);
-    r.entrega.base = '9,00';
+    r.entrega.faixas[0]!.taxa = '9,00';
     expect(alterada('entrega', r, CONFIGURACOES)).toBe(true);
     expect(alterada('caixa', r, CONFIGURACOES)).toBe(false);
   });
 
-  it('aceita km fracionado com vírgula ou ponto', () => {
+  it('faixas de entrega: km fracionado, ordem, linhas em branco e erros', () => {
     expect(quilometros('1,5')).toBe(1.5);
     expect(quilometros(' 6.5 ')).toBe(6.5);
     expect(quilometros('2,125')).toBe(2.125);
@@ -43,15 +43,26 @@ describe('rascunho das configurações', () => {
     expect(quilometros('-1')).toBeNull();
     expect(quilometros('abc')).toBeNull();
     const r = rascunhoDe(CONFIGURACOES);
-    r.entrega.kmBase = '1,5';
-    r.entrega.maxKm = '6.5';
-    expect(converter('entrega', r)).toMatchObject({ ok: true, valor: { kmBase: 1.5, maxKm: 6.5 } });
+    r.entrega.faixas = [{ ateKm: '2', taxa: '6,00' }, { ateKm: '1.5', taxa: '5,00' }, { ateKm: '', taxa: '' }, { ateKm: '2,5', taxa: '7,00' }];
+    const ok = converter('entrega', r);
+    expect(ok).toMatchObject({ ok: true, valor: { faixas: [{ ateKm: 1.5, taxa: 5 }, { ateKm: 2, taxa: 6 }, { ateKm: 2.5, taxa: 7 }] } });
+    if (!ok.ok) return;
+    expect(faixaDaDistancia(0.3, ok.valor.faixas)).toEqual({ faixa: { ateKm: 1.5, taxa: 5 }, deKm: 0 });
+    expect(faixaDaDistancia(1.5, ok.valor.faixas)?.faixa.taxa).toBe(5);
+    expect(faixaDaDistancia(1.6, ok.valor.faixas)).toEqual({ faixa: { ateKm: 2, taxa: 6 }, deKm: 1.5 });
+    expect(faixaDaDistancia(2.51, ok.valor.faixas)).toBeNull();
+    r.entrega.faixas = [{ ateKm: '2', taxa: '6,00' }, { ateKm: '3', taxa: '5,00' }];
+    expect(converter('entrega', r)).toEqual({ ok: false, erro: 'A faixa até 3 km não pode custar menos que a anterior.' });
+    r.entrega.faixas = [{ ateKm: '2', taxa: '6,00' }, { ateKm: '2,0', taxa: '7,00' }];
+    expect(converter('entrega', r)).toEqual({ ok: false, erro: 'Há duas faixas até 2 km.' });
+    r.entrega.faixas = [{ ateKm: '', taxa: '' }];
+    expect(converter('entrega', r)).toEqual({ ok: false, erro: 'Deixe pelo menos uma faixa de distância.' });
   });
 
   it('confere antes de salvar e explica o erro', () => {
     const r = rascunhoDe(CONFIGURACOES);
-    r.entrega.maxKm = '2';
-    expect(converter('entrega', r)).toEqual({ ok: false, erro: 'A distância máxima precisa ser maior que a da taxa base.' });
+    r.entrega.faixas[0]!.ateKm = '0';
+    expect(converter('entrega', r)).toEqual({ ok: false, erro: 'Use distâncias em km nas faixas, como 1,5 ou 2.' });
     r.servico.percentual = '12,5';
     expect(converter('servico', r)).toEqual({ ok: true, valor: { percentual: 12.5, canais: ['salao'] } });
     r.caixa.categorias = [' Gelo ', 'Gelo', ''];

@@ -11,7 +11,7 @@ import { marcarDesconexaoProposital, pedidoDoContato, quedaAvisada, resumoDoWhat
 import { montarAviso } from '../src/integracoes/push.ts';
 import { painel } from '../src/relatorios/relatorios.ts';
 import { montarCupom, trocoPara, type ConteudoCupom } from '../src/integracoes/cupom.ts';
-import { calcularTaxaEntrega, definirRegraDeEntrega, enderecoParaRota, rotaGoogle, taxaPelaDistancia, type CalculaRota } from '../src/integracoes/rota.ts';
+import { calcularTaxaEntrega, definirRegraDeEntrega, enderecoParaRota, faixasDaRegraAntiga, regraDeEntrega, rotaGoogle, taxaPelaDistancia, type CalculaRota } from '../src/integracoes/rota.ts';
 import { buscaCep } from '../src/integracoes/cep.ts';
 import { acrescentarItens, cancelarItem, cancelarPedido, criarPedido, mudarEtapa, recusarPedido, transferirMesa } from '../src/pedidos/pedidos.ts';
 import { limparBanco, testDatabaseUrl } from './db.ts';
@@ -26,7 +26,7 @@ let coca: string;
 let n = 0;
 const chave = () => `integ-${++n}-${Date.now()}-abcdefgh`;
 const quartaNoite = new Date('2026-12-02T23:00:00Z');
-const REGRA = { baseCentavos: 800, kmBase: 3, porKmCentavos: 150, maxKm: 8, origem: 'Rua do Restaurante, 1' };
+const REGRA = { faixas: faixasDaRegraAntiga({ baseCentavos: 800, kmBase: 3, porKmCentavos: 150, maxKm: 8 }), origem: 'Rua do Restaurante, 1' };
 const rotaDe = (metros: number): CalculaRota => async () => ({ metros });
 const rotaQueFalha: CalculaRota = async () => {
   throw new Error('OVER_QUERY_LIMIT');
@@ -90,6 +90,37 @@ describe('taxa pela rota (EST-02, FIN-040, INT-001)', () => {
     expect(taxaPelaDistancia(3000, REGRA)).toBe(800);
     expect(taxaPelaDistancia(3001, REGRA)).toBe(950);
     expect(taxaPelaDistancia(5200, REGRA)).toBe(800 + 3 * 150);
+    expect(taxaPelaDistancia(8000, REGRA)).toBe(800 + 5 * 150);
+    expect(taxaPelaDistancia(8001, REGRA)).toBeNull();
+  });
+
+  it('faixas livres: cada uma vale de onde a anterior termina até o seu limite', async () => {
+    const faixas = [{ ateKm: 2.5, taxaCentavos: 700 }, { ateKm: 1.5, taxaCentavos: 500 }, { ateKm: 2, taxaCentavos: 600 }];
+    const r = await definirRegraDeEntrega(db, dono, { ...REGRA, faixas });
+    expect(r.faixas.map((f) => f.ateKm)).toEqual([1.5, 2, 2.5]);
+    expect(taxaPelaDistancia(0, r)).toBe(500);
+    expect(taxaPelaDistancia(1500, r)).toBe(500);
+    expect(taxaPelaDistancia(1501, r)).toBe(600);
+    expect(taxaPelaDistancia(2100, r)).toBe(700);
+    expect(taxaPelaDistancia(2501, r)).toBeNull();
+    const p = await criarPedido(db, camila, delivery(), new Date(), rotaDe(1800));
+    expect(p).toMatchObject({ taxaEntrega: 600, taxaEntregaManual: false, distanciaMetros: 1800 });
+    await expect(criarPedido(db, camila, delivery(), new Date(), rotaDe(2600))).rejects.toMatchObject({ code: 'fora_da_area' });
+    await expect(definirRegraDeEntrega(db, dono, { ...REGRA, faixas: [{ ateKm: 2, taxaCentavos: 600 }, { ateKm: 3, taxaCentavos: 500 }] })).rejects.toMatchObject({ code: 'dados_invalidos' });
+    await expect(definirRegraDeEntrega(db, dono, { ...REGRA, faixas: [{ ateKm: 2, taxaCentavos: 600 }, { ateKm: 2, taxaCentavos: 700 }] })).rejects.toMatchObject({ code: 'dados_invalidos' });
+  });
+
+  it('a regra antiga (base + por km) salva no banco vira faixas que cobram o mesmo', async () => {
+    const antiga = JSON.stringify({ baseCentavos: 800, kmBase: 1.5, porKmCentavos: 150, maxKm: 4, origem: 'Rua do Restaurante, 1', cidades: [] });
+    await db.updateTable('parametro').set({ valor: antiga }).where('chave', '=', 'entrega_regra').execute();
+    const r = await regraDeEntrega(db);
+    expect(r.faixas).toEqual([
+      { ateKm: 1.5, taxaCentavos: 800 },
+      { ateKm: 2.5, taxaCentavos: 950 },
+      { ateKm: 3.5, taxaCentavos: 1100 },
+      { ateKm: 4, taxaCentavos: 1250 },
+    ]);
+    expect(r.origem).toBe('Rua do Restaurante, 1');
   });
 
   it('com a rota funcionando, a taxa é a calculada e a informada à mão é ignorada', async () => {
