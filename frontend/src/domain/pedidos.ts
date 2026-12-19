@@ -78,6 +78,8 @@ export type CanalPedido = 'salao' | 'balcao' | 'retirada' | 'delivery';
 
 /** Pedido já encerrado no dia (tela "Histórico de pedidos"). */
 export interface HistoryEntry {
+  cliente?: string;
+  tel?: string;
   id: number;
   hora: string;
   tipo: Order['tipo'];

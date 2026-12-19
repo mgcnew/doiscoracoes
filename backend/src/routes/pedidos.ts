@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 import { horaLocal } from '../catalogo/preco.ts';
-import { inicioDoDia } from '../relatorios/vendas.ts';
+import { inicioDoDia, somarDias } from '../relatorios/vendas.ts';
 import { disponiveisParaEntrega } from '../acesso/escala.ts';
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
@@ -45,7 +45,16 @@ export function rotasPedidos(app: FastifyInstance, db: Db): void {
   const auth = { preHandler: exigirSessao(db) };
 
   app.get('/pedidos/andamento', auth, async () => ({ pedidos: await pedidosEmAndamento(db) }));
-  app.get('/pedidos/historico', auth, async () => ({ pedidos: await historicoDoDia(db) }));
+  app.get('/pedidos/historico', auth, async request => {
+    const { data = horaLocal(new Date()).data } = z.object({ data: z.iso.date().optional() }).parse(request.query);
+    const inicio = inicioDoDia(data);
+    const [pedidos, total] = await Promise.all([
+      historicoDoDia(db, inicio),
+      db.selectFrom('pedido').select(eb => eb.fn.countAll<number>().as('n'))
+        .where('criado_em', '>=', inicio).where('criado_em', '<', inicioDoDia(somarDias(data, 1))).executeTakeFirstOrThrow(),
+    ]);
+    return { pedidos, totalNoDia: Number(total.n) };
+  });
   app.get('/pedidos/motivos-recusa', auth, async () => ({ motivos: await parametro<string[]>(db, 'motivos_recusa', []) }));
   app.get('/pedidos/:id', auth, async (request) => buscarPedido(db, idSchema.parse(request.params).id));
 

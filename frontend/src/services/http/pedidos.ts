@@ -283,8 +283,8 @@ export const httpPedidos: PedidosService = {
     await api('POST', '/pedidos', { canal: 'salao', mesa, itens: itens.map((i) => itemApi(i.ref, i.q, i.obs, undefined, i.pesoGramas)) });
     await recarregar();
   },
-  async history() {
-    const { pedidos } = await api<{ pedidos: PedidoApi[] }>('GET', '/pedidos/historico');
+  async history(data) {
+    const { pedidos, totalNoDia } = await api<{ pedidos: PedidoApi[]; totalNoDia?: number }>('GET', '/pedidos/historico' + (data ? '?data=' + encodeURIComponent(data) : ''));
     // Para reabrir um concluído pelo histórico (PED-002 d), o número precisa achar o pedido.
     for (const p of pedidos) uuidDoNumero.set(p.numero, p.id);
     const lista: HistoryEntry[] = pedidos
@@ -297,6 +297,8 @@ export const httpPedidos: PedidosService = {
           hora: o.hora,
           tipo: o.tipo,
           onde: o.onde,
+          cliente: p.clienteNome ?? '',
+          tel: p.clienteTelefone ?? '',
           quem: p.etapa === 'recusado' ? `Recusado: ${p.motivoRecusa ?? ''}` : p.etapa === 'cancelado' ? `Cancelado: ${p.motivoCancelamento ?? ''}` : o.quem,
           pag: p.etapa === 'recusado' || p.etapa === 'cancelado' ? '—' : o.pag,
           total: o.total,
@@ -305,7 +307,7 @@ export const httpPedidos: PedidosService = {
           timeline: o.timeline,
         };
       });
-    return { pedidos: lista, totalNoDia: lista.length };
+    return { pedidos: lista, totalNoDia: totalNoDia ?? lista.length };
   },
   async mesas() {
     const { mesas } = await api<{

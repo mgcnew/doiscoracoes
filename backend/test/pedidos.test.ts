@@ -297,6 +297,21 @@ describe('mudanças depois de lançado (PED-002)', () => {
   });
 });
 
+it('histórico por data separa os dias no horário do restaurante e conta pedidos abertos', async () => {
+  await db.updateTable('pessoa').set({ pin_hash: await hashPin('2580'), pin_provisorio: false }).where('id', '=', camila.id).execute();
+  const { token } = await entrar(db, acessoTeste, camila.id, '2580');
+  const app = buildApp({ db, acesso: acessoTeste });
+  const consultar = (data: string) => app.inject({ method: 'GET', url: '/pedidos/historico?data=' + data, headers: { authorization: 'Bearer ' + token } });
+  try {
+    const p = await criarPedido(db, camila, { canal: 'balcao', itens: [coca()] }, new Date('2026-11-28T02:59:00Z'));
+    await cancelarPedido(db, dono, p.id, 'teste');
+    await criarPedido(db, camila, { canal: 'balcao', itens: [coca()] }, new Date('2026-11-28T03:00:00Z'));
+    expect((await consultar('2026-11-27')).json()).toMatchObject({ totalNoDia: 1, pedidos: [{ numero: p.numero, etapa: 'cancelado' }] });
+    expect((await consultar('2026-11-28')).json()).toEqual({ totalNoDia: 1, pedidos: [] });
+    expect((await consultar('2026-11-31')).statusCode).toBe(400);
+  } finally { await app.close(); }
+});
+
 describe('avisos ao vivo (D-08)', () => {
   it('a tela aberta recebe um aviso quando um pedido muda', async () => {
     await db.updateTable('pessoa').set({ pin_hash: await hashPin('2580'), pin_provisorio: false }).where('id', '=', camila.id).execute();

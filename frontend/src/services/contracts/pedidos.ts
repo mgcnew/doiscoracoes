@@ -60,7 +60,7 @@ export interface PedidosService {
   refuse(id: number, motivo: string): Promise<void>;
   create(input: NewOrderInput): Promise<Order>;
   addItems(id: number, itens: OrderItem[]): Promise<void>;
-  history(): Promise<HistoricoDia>;
+  history(data?: string): Promise<HistoricoDia>;
   /** Mapa do salão (tela do garçom). */
   mesas(): Promise<Mesa[]>;
   /**

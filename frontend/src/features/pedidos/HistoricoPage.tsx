@@ -1,10 +1,10 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Card, Chips, buttonClasses, ErrorState, FiltroResponsivo, Icon, LoadingRows, Modal, SearchField, useToast } from '@/components/ui';
+import { Card, Chips, buttonClasses, ErrorState, FiltroResponsivo, LoadingRows, Modal, SearchField, useToast } from '@/components/ui';
 import { Page } from '@/components/layout/Page';
 import { useResource } from '@/hooks/useResource';
 import { useOrders } from '@/hooks/useOrders';
-import { usePending } from '@/hooks/usePending';
+import { hojeDdMmAaaa } from '@/lib/date';
 import { services } from '@/services';
 import type { HistoryEntry, TypeFilter } from '@/domain/pedidos';
 import { brl } from '@/lib/format';
@@ -22,18 +22,30 @@ const TIPOS: Array<{ value: TypeFilter; label: string }> = [
 ];
 
 export function HistoricoPage() {
-  const load = useCallback(() => services.pedidos.history(), []);
+  const hoje = hojeDdMmAaaa().split('/').reverse().join('-');
+  const [escolhida, selecionar] = useState('');
+  const data = escolhida || hoje;
+  const ontem = new Date(Date.parse(hoje) - 86400000).toISOString().slice(0, 10);
+  const load = useCallback(async () => ({ ...await services.pedidos.history(data), data }), [data]);
   const res = useResource(load);
   const live = useOrders();
-  const pending = usePending();
+  const { reload } = res;
+  useEffect(() => {
+    const atualizar = () => { if (!document.hidden) reload(); };
+    window.addEventListener('focus', atualizar);
+    const timer = window.setInterval(atualizar, 60000);
+    return () => { window.removeEventListener('focus', atualizar); window.clearInterval(timer); };
+  }, [reload]);
   const [f, setF] = useState<TypeFilter>('todos');
   const [q, setQ] = useState('');
-  const [sel, setSel] = useState(1041);
+  const [sel, setSel] = useState<number | null>(null);
   // Celular: o detalhe abre numa folha ao tocar no pedido.
   const [aberto, setAberto] = useState(false);
 
   // Pedidos encerrados nesta sessão (concluídos/recusados no quadro) entram no topo.
   const all = useMemo<HistoryEntry[]>(() => {
+    const pedidos = res.data?.pedidos ?? [];
+    if (data !== hoje) return pedidos;
     const closed: HistoryEntry[] = live
       .filter((o) => o.stage === 'concluido' || o.stage === 'recusado' || o.stage === 'cancelado')
       .map((o) => ({
@@ -48,15 +60,25 @@ export function HistoricoPage() {
         itens: o.itens.map((i) => ({ descricao: `${i.q > 1 ? i.q + ' ' : ''}${i.nome}`, valor: i.preco ? brl(i.preco * i.q) : '' })),
         timeline: o.timeline,
       }));
-    return [...closed, ...(res.data?.pedidos ?? [])];
-  }, [live, res.data]);
+    const ids = new Set(pedidos.map(p => p.id));
+    return [...closed.filter(p => !ids.has(p.id)), ...pedidos];
+  }, [live, res.data, data, hoje]);
 
-  if (res.status === 'loading') return <Page><Card className="esqueleto-atrasado p-5"><LoadingRows label="Carregando histórico" /></Card></Page>;
+  if (res.status === 'loading' || (res.status === 'ready' && res.data.data !== data)) return <Page><Card className="esqueleto-atrasado p-5"><LoadingRows label="Carregando histórico" /></Card></Page>;
   if (res.status === 'error') return <Page><ErrorState title="O histórico não carregou" onRetry={res.reload} /></Page>;
 
-  const t = q.trim().toLowerCase();
-  const list = all.filter((o) => (f === 'todos' || o.tipo === f) && (!t || [String(o.id), o.quem, o.onde].some((v) => combina(v, t))));
-  const d = all.find((o) => o.id === sel) ?? list[0];
+  const t = q.trim().toLowerCase().replace(/^#/, '');
+  const telefone = /^[\d() +.-]+$/.test(t) ? t.replace(/\D/g, '') : '';
+  const list = all.filter((o) => (f === 'todos' || o.tipo === f) && (!t || [String(o.id), o.quem, o.onde, o.cliente ?? ''].some((v) => combina(v, t)) || (telefone && o.tel?.replace(/\D/g, '').includes(telefone))));
+  const d = list.find((o) => o.id === sel) ?? list[0];
+
+  const mudarData = (valor: string) => {
+    if (!valor || valor > hoje || valor === data) return;
+    selecionar(valor === hoje ? '' : valor);
+    setSel(null);
+    setAberto(false);
+  };
+  const semPedidos = all.length === 0 ? 'Nenhum pedido encerrado nesta data.' : 'Nenhum pedido encontrado.';
 
   return (
     <Page className="xl:px-8 xl:pb-10">
@@ -70,24 +92,29 @@ export function HistoricoPage() {
         <SearchField label="Buscar pedido" placeholder="Número, cliente ou telefone" value={q} onChange={(e) => setQ(e.target.value)} wrapperClassName="w-full sm:w-[300px]" />
       </header>
       <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={() => pending('Escolher outra data')}
-          className="flex h-10 items-center gap-2 rounded-10 border border-line bg-surface px-3.5 text-14 font-semibold text-ink"
-        >
-          <Icon name="calendario" size={16} />
-          Hoje, 28/11
-        </button>
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <input type="date" aria-label="Data dos pedidos" value={data} max={hoje}
+            onChange={e => mudarData(e.target.value)}
+            onClick={e => { try { e.currentTarget.showPicker?.(); } catch { /* O seletor nativo continua disponível. */ } }}
+            className="h-11 min-w-0 rounded-10 border border-line bg-surface px-2 text-15 font-semibold text-ink" />
+          {[['Hoje', hoje], ['Ontem', ontem]].map(([rotulo, dia]) => (
+            <button type="button" key={rotulo} aria-pressed={data === dia} onClick={() => mudarData(dia ?? hoje)}
+              className={cx('min-h-11 rounded-10 px-3 text-14 font-semibold', data === dia ? 'bg-ink text-white' : 'border border-line bg-surface text-ink')}>
+              {rotulo}
+            </button>
+          ))}
+        </div>
         <FiltroResponsivo label="Tipo" value={f} onChange={setF} options={TIPOS} className="flex-1">
           <Chips label="Tipo" size="md" value={f} onChange={setF} options={TIPOS} />
         </FiltroResponsivo>
         <span className="text-14 text-body">
-          {list.length} pedidos mostrados de {res.data.totalNoDia} no dia
+          {list.length} pedidos mostrados de {Math.max(res.data.totalNoDia, all.length)} no dia
         </span>
       </div>
+      <p className="m-0 text-13 text-support">Pedidos concluídos, recusados e cancelados pela data de abertura. O total do dia inclui os que ainda estão em andamento.</p>
       {/* Celular: um cartão por pedido; o detalhe abre por cima. */}
       <Card as="section" aria-label="Pedidos do dia" className="px-4 py-1 md:hidden">
-        {list.length === 0 && <p className="m-0 py-8 text-center text-meta">Nenhum pedido encontrado.</p>}
+        {list.length === 0 && <p className="m-0 py-8 text-center text-meta">{semPedidos}</p>}
         <ul className="m-0 list-none p-0">
           {list.map((o) => (
             <li key={o.id} className="border-b border-line-3 last:border-b-0">
@@ -138,7 +165,7 @@ export function HistoricoPage() {
               {list.length === 0 && (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-meta">
-                    Nenhum pedido encontrado.
+                    {semPedidos}
                   </td>
                 </tr>
               )}

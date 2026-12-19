@@ -87,7 +87,8 @@ export const mockPedidos: PedidosService = {
       return { ...o, stage: o.stage === 'concluido' ? 'preparo' : o.stage, itens: [...o.itens, ...itens], conta, total: Math.round((o.total + add) * 100) / 100 };
     });
   },
-  async history() {
+  async history(data) {
+    if (data && data !== new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date())) return { pedidos: [], totalNoDia: 0 };
     return { pedidos: HISTORY, totalNoDia: PEDIDOS_NO_DIA };
   },
   async mesas() {
