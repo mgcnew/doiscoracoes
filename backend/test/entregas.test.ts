@@ -1,3 +1,5 @@
+import { avisoEscala, gravarEscala, lerEscala } from '../src/funcionarios/escala.ts';
+import { horaLocal } from '../src/catalogo/preco.ts';
 import { salvarFicha } from '../src/funcionarios/funcionarios.ts';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { carregarAtor, criarPessoa, criarPrimeiroProprietario } from '../src/acesso/pessoas.ts';
@@ -79,8 +81,54 @@ describe('pendência do entregador (FIN-053, FIN-054)', () => {
     expect(entregadores.find((e) => e.id === marcos.id)).toMatchObject({ pendenteTotal: 4700 });
   });
 
-  it('paga uma diária por turno mesmo com vários despachos e um acerto só', async () => {
+  const remuneracao = async (e: Ator) => (await situacaoDasEntregas(db, dono)).entregadores.find(x => x.id === e.id)!.periodo!.remuneracao;
+
+  it('escala semanal, exceção, acesso pessoal e substituição sem pagamento duplicado', async () => {
+    const data = horaLocal(new Date()).data;
+    const semana = (n: number) => new Date(Date.parse(data) + n * 604800000).toISOString().slice(0, 10);
+    const turno = { pessoa: camila.id, data, turno: 'almoco' };
+    const plano = { ...turno, acao: 'planejar', funcao: 'Garçom', semanal: true };
+    await expect(gravarEscala(db, rafael, plano)).rejects.toMatchObject({ code: 'sem_permissao' });
+    await gravarEscala(db, dono, plano);
+    await gravarEscala(db, dono, { ...plano, data: semana(1), semanal: false, funcao: 'Férias' });
+    const ler = async (n: number) => (await lerEscala(db, camila, { inicio: semana(n) })).pessoas;
+    expect(await ler(0)).toHaveLength(1);
+    expect((await ler(1))[0]!.turnos[0]!.previsto).toBe('Férias');
+    expect((await ler(2))[0]!.turnos[0]!.previsto).toBe('Garçom');
+    await salvarFicha(db, dono, marcos.id, { salario: 5000, diariaNoite: 6550, periodicidade: 'diario', dias: [] });
+    const cobrir = { ...turno, acao: 'presente', substituto: marcos.id, funcao: 'Garçom' };
+    await expect(gravarEscala(db, camila, cobrir)).rejects.toMatchObject({ code: 'sem_permissao' });
+    await gravarEscala(db, rafael, cobrir);
+    await expect(gravarEscala(db, rafael, cobrir)).rejects.toMatchObject({ code: 'escala_conflito' });
+    expect((await ler(0))[0]!.turnos[0]!.estado).toBe('substituido');
+    expect(await db.selectFrom('conta_pagar').select(['fornecedor', 'valor_centavos']).execute()).toEqual([{ fornecedor: 'Marcos', valor_centavos: 5000 }]);
+    await gravarEscala(db, rafael, { pessoa: marcos.id, data, turno: 'noite', acao: 'presente', funcao: 'Entregador' });
+    expect(await remuneracao(marcos)).toMatchObject({ devida: 6550 });
+  });
+
+  it('escala com falta não gera diária ao abrir o período nem bloqueia o despacho', async () => {
+    const data = horaLocal(new Date()).data;
+    await abrirCaixa(db, rafael, { periodo: 'dia', fundoContado: 0 });
     await salvarFicha(db, dono, marcos.id, { salario: 5000, periodicidade: 'diario', dias: [] });
+    const turno = { pessoa: marcos.id, data, turno: 'almoco' };
+    await gravarEscala(db, dono, { ...turno, acao: 'planejar', semanal: true, funcao: 'Entregador' });
+    expect(await avisoEscala(db, marcos)).toEqual({ fora: false });
+    await iniciarPeriodo(db, dono, marcos.id);
+    await gravarEscala(db, rafael, { ...turno, acao: 'falta' });
+    expect(await avisoEscala(db, marcos)).toEqual({ fora: true });
+    await naRua(marcos);
+    expect(await remuneracao(marcos)).toMatchObject({ devida: 0 });
+  });
+
+  it('mantém a diária original à noite quando não há valor específico', async () => {
+    await salvarFicha(db, dono, marcos.id, { salario: 5000, periodicidade: 'diario', dias: [] });
+    await abrirCaixa(db, rafael, { periodo: 'noite', fundoContado: 0 });
+    const e = await iniciarPeriodo(db, dono, marcos.id);
+    expect(e.periodo!.remuneracao.aPagar).toBe(5000);
+  });
+
+  it('paga uma diária por turno mesmo com vários despachos e um acerto só', async () => {
+    await salvarFicha(db, dono, marcos.id, { salario: 5000, diariaNoite: 6550, periodicidade: 'diario', dias: [] });
     await abrirCaixa(db, rafael, { periodo: 'dia', fundoContado: 0 });
     const e = await iniciarPeriodo(db, dono, marcos.id);
     expect(e.periodo!.remuneracao.aPagar).toBe(5000);
@@ -92,8 +140,8 @@ describe('pendência do entregador (FIN-053, FIN-054)', () => {
     const { entregadores } = await situacaoDasEntregas(db, dono);
     const periodo = entregadores.find(e => e.nome === 'Marcos')!.periodo!;
     expect(periodo.remuneracao.ajustes).toHaveLength(2);
-    expect(periodo.remuneracao).toMatchObject({ entregas: 2400, aPagar: 12400 });
-    await pagarRemuneracao(db, rafael, periodo.id, { chave: chave(), valor: 12400, meio: 'pix' });
+    expect(periodo.remuneracao).toMatchObject({ entregas: 2400, aPagar: 13950 });
+    await pagarRemuneracao(db, rafael, periodo.id, { chave: chave(), valor: 13950, meio: 'pix' });
     expect(await db.selectFrom('conta_pagar').select('id').execute()).toHaveLength(0);
   });
 

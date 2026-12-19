@@ -60,6 +60,9 @@ export function FuncionariosPage() {
         description="Cadastro da equipe, salário e documentos. Não é folha de pagamento: INSS, FGTS, 13º e férias ficam com o contador."
         actions={dono && <Button onClick={() => setForm(true)}>Cadastrar funcionário</Button>}
       />
+      <Link to="/escala" className="inline-flex min-h-11 items-center gap-2 self-start rounded-12 border border-line bg-surface px-4 font-semibold text-wine no-underline">
+        <Icon name="funcionarios" size={18} /> Escala de trabalho
+      </Link>
       {services.funcionarios.demo && (
         <Banner tone="info" title="Demonstração">
           Os dados valem até recarregar a página; com o servidor, o salário vira conta a pagar e os documentos ficam guardados.
@@ -378,7 +381,7 @@ function Salario({ d, onDefinir }: { d: FichaCompleta; onDefinir: () => void }) 
           <div className="flex flex-col gap-0.5">
             <span className="text-13 font-semibold text-meta">Salário</span>
             <strong className="text-20 font-semibold">{descreverPagamento(pg)}</strong>
-            <span className="text-13 text-support">{pg.periodicidade === 'diario' ? 'A diária é somada às taxas e paga no acerto do motoboy em Entregas.' : 'Cada pagamento vira uma conta a pagar na categoria Funcionários.'}</span>
+            <span className="text-13 text-support">{pg.periodicidade === 'diario' ? 'A diária de entrega entra no acerto com as taxas. As demais funções vão para Contas a pagar.' : 'Cada pagamento vira uma conta a pagar na categoria Funcionários.'}</span>
           </div>
           {d.pessoa.ativo && <Button onClick={onDefinir}>Alterar</Button>}
         </div>

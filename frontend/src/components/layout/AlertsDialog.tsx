@@ -24,7 +24,7 @@ const ADIAR = [
  * (some até entrar algo novo no aviso) ou adia (1 h, 3 h ou amanhã às 8h); vale em todos os
  * aparelhos dela. O painel continua mostrando tudo.
  */
-export function AlertsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function AlertsDialog({ open, onClose, folgas }: { folgas: import('@/features/funcionarios/useFolgas').Folgas; open: boolean; onClose: () => void }) {
   const load = useCallback(() => services.painel.getPainel(), []);
   const res = useResource(load);
   // AVI-001 (b, f): os avisos da equipe de hoje neste aparelho, inclusive os que já sumiram da tela.
@@ -32,6 +32,15 @@ export function AlertsDialog({ open, onClose }: { open: boolean; onClose: () => 
   const hora = (t: number) => new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(t).replace(':', 'h');
   return (
     <Modal open={open} onClose={onClose} title="Avisos" width={440}>
+      {folgas.length > 0 && (
+        <section aria-label="De folga hoje" className="flex flex-col gap-2 rounded-12 border border-sky-200 bg-sky-50 p-3 text-sky-950">
+          <h3 className="m-0 text-15 font-bold">De folga hoje</h3>
+          {folgas.map(f => <div key={f.id} className="flex items-center justify-between gap-3 text-14">
+            <span className="min-w-0 [overflow-wrap:anywhere]">{f.nome}</span>
+            <strong className="shrink-0 rounded-full bg-white px-2 py-1 text-13">{f.periodo}</strong>
+          </div>)}
+        </section>
+      )}
       {recentes.length > 0 && (
         <section aria-label="Avisos de hoje" className="flex flex-col">
           <h3 className="m-0 mb-1 text-13 font-semibold text-meta">Hoje, neste aparelho</h3>

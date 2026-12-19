@@ -22,6 +22,7 @@ const FornecedoresPage = page(() => import('@/features/compras/FornecedoresPage'
 const CompraXmlPage = page(() => import('@/features/compras/CompraXmlPage'), 'CompraXmlPage');
 const ContagemPage = page(() => import('@/features/estoque/EstoquePage'), 'ContagemPage');
 const EstoquePage = page(() => import('@/features/estoque/EstoquePage'), 'EstoquePage');
+const EscalaPage = page(() => import('@/features/funcionarios/EscalaPage'), 'EscalaPage');
 const FuncionariosPage = page(() => import('@/features/funcionarios/FuncionariosPage'), 'FuncionariosPage');
 const ImpressaoPage = page(() => import('@/features/impressao/ImpressaoPage'), 'ImpressaoPage');
 const CardapioClientePage = page(() => import('@/features/cardapio/CardapioClientePage'), 'CardapioClientePage');
@@ -71,6 +72,7 @@ const internal: RouteObject[] = [
   { path: 'estoque', element: m('estoque', <EstoquePage />) },
   { path: 'impressao', element: m('caixa', <ImpressaoPage />) },
   { path: 'estoque/:id', element: m('estoque', <ContagemPage />) },
+  { path: 'escala', element: <EscalaPage /> },
   { path: 'funcionarios', element: m('funcionarios', <FuncionariosPage />) },
   { path: 'produtos', element: m('produtos', <ProdutosPage />) },
   { path: 'promocoes', element: m('promocoes', <PromocoesPage />) },

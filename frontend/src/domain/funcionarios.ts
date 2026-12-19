@@ -10,6 +10,7 @@ export type Periodicidade = 'mensal' | 'quinzenal' | 'semanal' | 'diario';
 export interface Pagamento {
   /** Valor de cada pagamento, em reais. */
   valor: number;
+  diariaNoite?: number;
   periodicidade: Periodicidade;
   /** Mensal: [dia]; quinzenal: [dia, dia]; semanal: [dia da semana, 0 = domingo]. */
   dias: number[];
@@ -88,7 +89,8 @@ const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curr
 
 /** "R$ 1.600,00 por mês, todo dia 10"; "R$ 800,00 por quinzena, dias 5 e 20"; "R$ 300,00 por semana, toda sexta". */
 export function descreverPagamento(p: Pagamento): string {
-  if (p.periodicidade === 'diario') return `${reais(p.valor)} por turno de entrega`;
+  if (p.periodicidade === 'diario' && p.diariaNoite != null) return `Almoço ${reais(p.valor)} · Noite ${reais(p.diariaNoite)}`;
+  if (p.periodicidade === 'diario') return `${reais(p.valor)} por turno trabalhado`;
   if (p.periodicidade === 'mensal') return `${reais(p.valor)} por mês, todo dia ${p.dias[0]}`;
   if (p.periodicidade === 'quinzenal') return `${reais(p.valor)} por quinzena, dias ${[...p.dias].sort((a, b) => a - b).join(' e ')}`;
   const dia = DIAS_DA_SEMANA[p.dias[0] ?? 5] ?? '';

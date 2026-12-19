@@ -7,6 +7,7 @@ import { api, apiArquivo } from './client';
 
 /** Como o backend devolve (`backend/src/funcionarios`). Valores em centavos; datas AAAA-MM-DD. */
 interface PagamentoApi {
+  diariaNoite?: number | null;
   valor: number;
   periodicidade: Periodicidade;
   dias: number[];
@@ -41,6 +42,7 @@ interface FichaApi {
     desligamento: string | null;
     motivoDesligamento: string | null;
     salario: number | null;
+    diariaNoite?: number | null;
     periodicidade: Periodicidade | null;
     dias: number[] | null;
   };
@@ -50,16 +52,16 @@ interface FichaApi {
 }
 
 const reais = (c: number) => c / 100;
-const pagamento = (p: PagamentoApi | null | undefined): Pagamento | null => (p ? { valor: reais(p.valor), periodicidade: p.periodicidade, dias: p.dias } : null);
+const pagamento = (p: PagamentoApi | null | undefined): Pagamento | null => (p ? { valor: reais(p.valor), ...(p.diariaNoite != null && { diariaNoite: reais(p.diariaNoite) }), periodicidade: p.periodicidade, dias: p.dias } : null);
 const ddmm = (iso: string) => new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' }).format(new Date(iso));
 const nulo = (t: string) => (t.trim() ? t.trim() : null);
 
-function resumo(f: ResumoApi): FuncionarioResumo {
+function resumo({ pagamento: pg, ...f }: ResumoApi): FuncionarioResumo {
   return {
     ...f,
     admissao: isoParaBr(f.admissao),
     desligamento: isoParaBr(f.desligamento),
-    ...(f.pagamento !== undefined && { pagamento: pagamento(f.pagamento) }),
+    ...(pg !== undefined && { pagamento: pagamento(pg) }),
     ...(f.adiantamento !== undefined && { adiantamento: reais(f.adiantamento) }),
   };
 }
@@ -77,7 +79,7 @@ function ficha(r: FichaApi): FichaCompleta {
       dadosPagamento: f.dadosPagamento ?? '',
       observacoes: f.observacoes ?? '',
       admissao: isoParaBr(f.admissao),
-      pagamento: f.salario && f.periodicidade && f.dias ? { valor: reais(f.salario), periodicidade: f.periodicidade, dias: f.dias } : null,
+      pagamento: f.salario && f.periodicidade && f.dias ? { valor: reais(f.salario), ...(f.diariaNoite != null && { diariaNoite: reais(f.diariaNoite) }), periodicidade: f.periodicidade, dias: f.dias } : null,
     },
     desligamento: f.desligamento ? { data: isoParaBr(f.desligamento), motivo: f.motivoDesligamento ?? '' } : null,
     contasDeSalario: r.contasDeSalario.map((c) => ({ ...c, vencimento: isoParaBr(c.vencimento), valor: reais(c.valor), pago: reais(c.pago) })),
@@ -96,6 +98,7 @@ const paraApi = (f: Ficha) => ({
   observacoes: nulo(f.observacoes),
   admissao: brParaIso(f.admissao),
   salario: f.pagamento ? Math.round(f.pagamento.valor * 100) : null,
+  diariaNoite: f.pagamento?.periodicidade === 'diario' && f.pagamento.diariaNoite != null ? Math.round(f.pagamento.diariaNoite * 100) : null,
   periodicidade: f.pagamento?.periodicidade ?? null,
   dias: f.pagamento?.dias ?? null,
 });

@@ -792,6 +792,7 @@ export interface FuncionarioFichaTable {
   desligamento: string | null;
   motivo_desligamento: string | null;
   salario_centavos: number | null;
+  diaria_noite_centavos: number | null;
   periodicidade: Periodicidade | null;
   dias: ColumnType<number[] | null, string | null, string | null>;
   atualizada_por: string | null;
@@ -876,6 +877,12 @@ export interface Database {
   faturamento_ajuste: FaturamentoAjusteTable;
   aparelho_restaurante: AparelhoRestauranteTable;
   funcionario_ficha: FuncionarioFichaTable;
+  escala_trabalho: { pessoa_id: string; data: string; turno: 'almoco' | 'noite'; semanal: boolean; funcao: string };
+  presenca_turno: {
+    pessoa_id: string; data: string; turno: 'almoco' | 'noite'; funcao: string;
+    estado: 'presente' | 'falta' | 'substituido'; substitui: string | null;
+    conta_id: string | null; autor_id: string; entrada: Generated<Date>;
+  };
   funcionario_documento: FuncionarioDocumentoTable;
   mesa_qr: MesaQrTable;
   mesa_chamado: MesaChamadoTable;

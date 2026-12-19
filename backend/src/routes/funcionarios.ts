@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { FastifyInstance } from 'fastify';
+import { avisoEscala, lerEscala, gravarEscala } from '../funcionarios/escala.ts';
 import { darAcesso, tirarAcesso } from '../acesso/pessoas.ts';
 import type { Db } from '../db/index.ts';
 import { abrirDocumento, anexarDocumento, arquivarDocumento, listarDocumentos } from '../funcionarios/documentos.ts';
@@ -14,6 +15,10 @@ export function rotasFuncionarios(app: FastifyInstance, db: Db, arquivosDir: str
   const auth = { preHandler: exigirSessao(db) };
   const ator = (request: Parameters<typeof sessaoDe>[0]) => sessaoDe(request).ator;
   const id = (request: { params: unknown }) => idSchema.parse(request.params).id;
+
+  app.get('/escala/aviso', auth, async request => avisoEscala(db, ator(request)));
+  app.get('/escala', auth, async request => lerEscala(db, ator(request), request.query));
+  app.put('/escala', auth, async request => gravarEscala(db, ator(request), request.body));
 
   app.get('/funcionarios', auth, async (request) => ({ funcionarios: await listarFuncionarios(db, ator(request)) }));
   app.post('/funcionarios', auth, async (request, reply) => reply.code(201).send(await cadastrarFuncionario(db, ator(request), request.body)));

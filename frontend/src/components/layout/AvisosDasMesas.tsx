@@ -38,7 +38,7 @@ const PRONTO_MS = 15_000;
  * garçons e caixa; o primeiro que toca em "Vou lá" (ou confirma o pedido) assume e o aviso some para
  * os outros. AVI-001: pedido novo do cardápio digital, pedido pronto e mesa pedindo a conta.
  */
-type Controle = { aberto: boolean; setAberto: (valor: boolean) => void; historico: () => void };
+type Controle = { folgas?: number; aberto: boolean; setAberto: (valor: boolean) => void; historico: () => void };
 const abrirAutomaticamente = () => !appAndroid && window.matchMedia('(min-width: 768px)').matches;
 
 export function AvisosDasMesas(controle: Controle) {
@@ -47,7 +47,7 @@ export function AvisosDasMesas(controle: Controle) {
   return atende ? <Painel {...controle} user={user} podeConfirmar={tem(user, 'ped_criar')} podeRecusar={tem(user, 'ped_cancel')} /> : null;
 }
 
-function Painel({ user, podeConfirmar, podeRecusar, aberto, setAberto, historico }: Controle & { user: StaffUser; podeConfirmar: boolean; podeRecusar: boolean }) {
+function Painel({ user, podeConfirmar, podeRecusar, aberto, setAberto, historico, folgas }: Controle & { user: StaffUser; podeConfirmar: boolean; podeRecusar: boolean }) {
   const toast = useToast();
   const orders = useOrders();
   const [avisos, setAvisos] = useState<Avisos>(VAZIO);
@@ -302,7 +302,7 @@ function Painel({ user, podeConfirmar, podeRecusar, aberto, setAberto, historico
           </ul>
         )}
         <button type="button" onClick={historico} className="min-h-11 shrink-0 border-0 border-t border-line bg-surface text-14 font-semibold text-wine hover:bg-hover">
-          Histórico e outros avisos
+          {folgas ? `De folga hoje (${folgas}) · ` : ''}Histórico e outros avisos
         </button>
       </section>
       {recusando && (

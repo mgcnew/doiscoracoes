@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Avatar, ButtonLink, EmptyState, EscolherFoto, Icon, Modal, Tooltip } from "@/components/ui";
+import { api } from "@/services/http/client";
+import { Avatar, useToast, ButtonLink, EmptyState, EscolherFoto, Icon, Modal, Tooltip } from "@/components/ui";
 import { BOTTOM_TABS } from "@/domain/access";
 import { MonitorConexao } from "./MonitorConexao";
 import { homePathOf, moduloDoCaminho, podeVer, tem } from "@/domain/user";
@@ -9,6 +10,7 @@ import { services } from "@/services";
 import { cx } from "@/lib/cx";
 import { Logo } from "./Logo";
 import { navFor } from "./nav";
+import { useFolgas } from "@/features/funcionarios/useFolgas";
 import { AlertsDialog } from "./AlertsDialog";
 import { Atalhos } from "./Atalhos";
 import { AvisosDasMesas } from "./AvisosDasMesas";
@@ -91,6 +93,15 @@ const ESCONDIDO = "invisible opacity-0 [transition:opacity_150ms_ease-in,visibil
 
 export function AppShell() {
   const user = useUser();
+  const { show: avisar } = useToast();
+  useEffect(() => {
+    if (services.auth.demo) return;
+    let ativo = true;
+    void api<{ fora: boolean }>("GET", "/escala/aviso").then(({ fora }) => {
+      if (ativo && fora) avisar({ message: "Você está fora da escala deste turno. Se for trabalhar, confirme a presença com o caixa." });
+    }, () => undefined);
+    return () => { ativo = false; };
+  }, [user.id, avisar]);
   const { signOut, atualizar } = useSession();
   const [trocandoFoto, setTrocandoFoto] = useState(false);
   const navigate = useNavigate();
@@ -152,13 +163,14 @@ export function AppShell() {
     .filter((p) => isActive(pathname, p))
     .sort((a, b) => b.length - a.length)[0];
   const [operacaoAberta, setOperacaoAberta] = useState(false);
-  const total = avisos.pendentes;
+  const folgas = useFolgas(user, alertsOpen);
+  const total = avisos.pendentes + Number(folgas.novo);
   const sino = (
     <button
       type="button"
       aria-label={total ? `Abrir avisos (${total})` : "Avisos"}
       aria-expanded={alertsOpen || operacaoAberta}
-      onClick={() => total ? setOperacaoAberta(!operacaoAberta) : setAlertsOpen(true)}
+      onClick={() => avisos.pendentes ? setOperacaoAberta(!operacaoAberta) : setAlertsOpen(true)}
       className={cx(
         "relative flex size-11 shrink-0 items-center justify-center rounded-full border-0",
         total ? "bg-wine text-white" : "bg-surface text-ink hover:bg-hover",
@@ -547,6 +559,10 @@ export function AppShell() {
         subtitle={user.roleLabel}
         width={380}
       >
+        {noAparelho('/escala') && <Link to="/escala" onClick={() => setProfileOpen(false)} className="flex min-h-12 items-center gap-2 rounded-12 border border-line p-3 font-semibold text-ink no-underline">
+          <Icon name="funcionarios" size={20} />
+          {["proprietario", "gerente", "caixa"].includes(user.profile) ? "Escala de trabalho" : "Minha escala"}
+        </Link>}
         {/* FOT-001: cada pessoa troca a própria foto. */}
         <button
           type="button"
@@ -590,7 +606,7 @@ export function AppShell() {
         </button>
       </Modal>
 
-      <AlertsDialog open={alertsOpen} onClose={() => setAlertsOpen(false)} />
+      <AlertsDialog folgas={folgas.lista} open={alertsOpen} onClose={() => setAlertsOpen(false)} />
       <EscolherFoto
         aberto={trocandoFoto}
         titulo="Minha foto"
@@ -609,7 +625,7 @@ export function AppShell() {
         }}
       />
       <Atalhos ajuda={atalhosOpen} setAjuda={setAtalhosOpen} />
-      <AvisosDasMesas aberto={operacaoAberta && !alertsOpen} setAberto={setOperacaoAberta} historico={() => { setOperacaoAberta(false); setAlertsOpen(true); }} />
+      <AvisosDasMesas folgas={folgas.lista.length} aberto={operacaoAberta && !alertsOpen} setAberto={setOperacaoAberta} historico={() => { setOperacaoAberta(false); setAlertsOpen(true); }} />
     </div>
   );
 }

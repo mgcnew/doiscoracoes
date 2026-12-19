@@ -52,6 +52,7 @@ export const fichaSchema = z
       .transform((v) => (v ? v : null)),
     admissao: data,
     /** FUN-002: valor de cada pagamento, em centavos. */
+    diariaNoite: z.number().int().positive().nullish(),
     salario: z.number().int().positive().nullish().transform((v) => v ?? null),
     periodicidade: z.enum(['mensal', 'quinzenal', 'semanal', 'diario']).nullish().transform((v) => v ?? null),
     /** Mensal: [dia]; quinzenal: [dia, dia]; semanal: [dia da semana, 0 = domingo]. */
@@ -100,6 +101,7 @@ export async function listarFuncionarios(db: Kysely<Database>, ator: Ator) {
       'f.admissao',
       'f.desligamento',
       'f.salario_centavos',
+      'f.diaria_noite_centavos',
       'f.periodicidade',
       'f.dias',
       sql<number>`(select count(*) from funcionario_documento d where d.pessoa_id = p.id and d.arquivado_em is null)::int`.as('documentos'),
@@ -122,7 +124,7 @@ export async function listarFuncionarios(db: Kysely<Database>, ator: Ator) {
     desligamento: p.desligamento,
     // FUN-003: salário e documentos só para os proprietários.
     ...(dono && {
-      pagamento: p.periodicidade && p.salario_centavos && p.dias ? { valor: p.salario_centavos, periodicidade: p.periodicidade, dias: p.dias } : null,
+      pagamento: p.periodicidade && p.salario_centavos && p.dias ? { valor: p.salario_centavos, diariaNoite: p.diaria_noite_centavos, periodicidade: p.periodicidade, dias: p.dias } : null,
       documentos: p.documentos,
       adiantamento: p.adiantamento,
     }),
@@ -159,6 +161,7 @@ export async function buscarFicha(db: Kysely<Database>, ator: Ator, pessoaId: st
       desligamento: f?.desligamento ?? null,
       motivoDesligamento: f?.motivo_desligamento ?? null,
       salario: f?.salario_centavos ?? null,
+      diariaNoite: f?.diaria_noite_centavos ?? null,
       periodicidade: f?.periodicidade ?? null,
       dias: f?.dias ?? null,
     },
@@ -183,6 +186,7 @@ async function gravarFicha(trx: Kysely<Database>, ator: Ator, pessoaId: string, 
     observacoes: f.observacoes,
     admissao: f.admissao,
     salario_centavos: f.salario,
+    diaria_noite_centavos: f.periodicidade === 'diario' ? f.diariaNoite : null,
     periodicidade: f.periodicidade,
     dias: f.dias ? JSON.stringify(f.dias) : null,
     atualizada_por: ator.id,
@@ -216,8 +220,8 @@ export async function salvarFicha(db: Db, ator: Ator, pessoaId: string, entrada:
       acao: 'funcionario.ficha',
       entidade: 'pessoa',
       entidade_id: pessoaId,
-      antes: { salario: antes?.salario_centavos ?? null, periodicidade: antes?.periodicidade ?? null, dias: antes?.dias ?? null },
-      depois: { salario: f.salario, periodicidade: f.periodicidade, dias: f.dias, camposPessoais: Object.entries(f).filter(([k, v]) => v !== null && !['salario', 'periodicidade', 'dias'].includes(k)).map(([k]) => k) },
+      antes: { salario: antes?.salario_centavos ?? null, diariaNoite: antes?.diaria_noite_centavos ?? null, periodicidade: antes?.periodicidade ?? null, dias: antes?.dias ?? null },
+      depois: { salario: f.salario, diariaNoite: f.periodicidade === 'diario' ? (f.diariaNoite === undefined ? antes?.diaria_noite_centavos : f.diariaNoite) : null, periodicidade: f.periodicidade, dias: f.dias, camposPessoais: Object.entries(f).filter(([k, v]) => v !== null && !['salario', 'diariaNoite', 'periodicidade', 'dias'].includes(k)).map(([k]) => k) },
     });
   });
   return buscarFicha(db, ator, pessoaId, instante);

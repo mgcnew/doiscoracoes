@@ -59,21 +59,35 @@ export async function pendenciasDoEntregador(db: Kysely<Database>, entregadorId:
     .filter((p) => p.pendente > 0);
 }
 
-/** O acerto pode atravessar turnos ou ser reaberto. A chave identifica o turno trabalhado. */
-export async function lancarDiaria(trx: Kysely<Database>, ator: Ator, entregadorId: string, periodoId: string, instante = new Date()) {
-  const ficha = await trx.selectFrom('funcionario_ficha').select(['salario_centavos', 'admissao', 'desligamento'])
-    .where('pessoa_id', '=', entregadorId).where('periodicidade', '=', 'diario').executeTakeFirst();
-  if (!ficha?.salario_centavos) return;
+export async function turnoOperacional(trx: Kysely<Database>, instante = new Date()) {
   const caixa = await trx.selectFrom('turno_caixa').select(['periodo', 'aberto_em']).where('fechado_em', 'is', null).executeTakeFirst();
   const { hora } = horaLocal(instante);
   const turno = caixa ? (caixa.periodo === 'dia' ? 'almoco' : 'noite')
     : (await turnosVigentes(trx, instante))[0] ?? (hora >= '17:00' || hora < '05:00' ? 'noite' : 'almoco');
   const madrugada = turno === 'noite' && hora < '05:00';
   const { data } = horaLocal(caixa?.aberto_em ?? (madrugada ? new Date(instante.getTime() - 86400000) : instante));
+  return { data, turno } as const;
+}
+
+/** O acerto pode atravessar turnos ou ser reaberto. A chave identifica o turno trabalhado. */
+export async function lancarDiaria(trx: Kysely<Database>, ator: Ator, entregadorId: string, periodoId: string, instante = new Date()) {
+  const ficha = await trx.selectFrom('funcionario_ficha').select(['salario_centavos', 'diaria_noite_centavos', 'admissao', 'desligamento'])
+    .where('pessoa_id', '=', entregadorId).where('periodicidade', '=', 'diario').executeTakeFirst();
+  if (!ficha?.salario_centavos) return;
+  await trx.selectFrom('pessoa').select('id').where('id', '=', entregadorId).forUpdate().executeTakeFirst();
+  const { data, turno } = await turnoOperacional(trx, instante);
+  // Desde a adoção da escala, somente a confirmação de presença lança a diária.
+  const escalado = await trx.selectFrom('escala_trabalho').select('data').where('pessoa_id', '=', entregadorId).where('data', '<=', data).executeTakeFirst();
+  if (escalado || await trx.selectFrom('presenca_turno').select('data').where('pessoa_id', '=', entregadorId).where('data', '=', data).where('turno', '=', turno).executeTakeFirst()) return;
   if ((ficha.admissao && data < ficha.admissao) || (ficha.desligamento && data > ficha.desligamento)) return;
+  await diariaConfirmada(trx, ator, entregadorId, periodoId, data, turno, turno === 'noite' ? (ficha.diaria_noite_centavos ?? ficha.salario_centavos) : ficha.salario_centavos);
+}
+
+export async function diariaConfirmada(trx: Kysely<Database>, ator: Ator, entregadorId: string, periodoId: string, data: string, turno: 'almoco' | 'noite', valor: number) {
   await trx.insertInto('remuneracao_lancamento').values({
     chave: `diaria:${entregadorId}:${data}:${turno}`, periodo_id: periodoId, tipo: 'ajuste',
-    valor_centavos: ficha.salario_centavos, autor_id: ator.id,
+    valor_centavos: valor,
+    autor_id: ator.id,
     motivo: `Diária · ${turno === 'almoco' ? 'Almoço' : 'Noite'} · ${data.split('-').reverse().join('/')}`,
   }).onConflict(c => c.column('chave').doNothing()).execute();
 }

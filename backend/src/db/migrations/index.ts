@@ -44,6 +44,8 @@ import * as m0042 from './0042_whatsapp_saudacao.ts';
 import * as m0043 from './0043_whatsapp_mensagens.ts';
 import * as m0045 from './0045_sabores.ts';
 import * as m0046 from './0046_dias_venda_produto.ts';
+import * as m0051 from './0051_escala_trabalho.ts';
+import * as m0050 from './0050_diaria_noite.ts';
 import * as m0049 from './0049_diaria_entregador.ts';
 import * as m0048 from './0048_canais_variacao.ts';
 import * as m0047 from './0047_escala_pessoa.ts';
@@ -100,4 +102,6 @@ export const migrations: Record<string, Migration> = {
   '0047_escala_pessoa': m0047,
   '0048_canais_variacao': m0048,
   '0049_diaria_entregador': m0049,
+  '0050_diaria_noite': m0050,
+  '0051_escala_trabalho': m0051,
 };

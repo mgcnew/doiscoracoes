@@ -16,6 +16,7 @@ export function FichaForm({ nome, inicial, foco, onClose, onSalvar, fazEntregas 
   const [f, setF] = useState(inicial);
   const [temSalario, setTemSalario] = useState(!!inicial.pagamento || foco === 'salario');
   const [valor, setValor] = useState(inicial.pagamento ? brlInput(inicial.pagamento.valor) : '');
+  const [noite, setNoite] = useState(inicial.pagamento?.diariaNoite != null ? brlInput(inicial.pagamento.diariaNoite) : '');
   const [periodicidade, setPeriodicidade] = useState<Periodicidade>(inicial.pagamento?.periodicidade ?? 'mensal');
   const [dias, setDias] = useState<Record<Periodicidade, number[]>>({
     diario: [],
@@ -28,13 +29,15 @@ export function FichaForm({ nome, inicial, foco, onClose, onSalvar, fazEntregas 
   const set = (p: Partial<Ficha>) => setF((x) => ({ ...x, ...p }));
 
   const v = parseBRL(valor);
-  const pagamento: Pagamento | null = temSalario && v && v > 0 ? { valor: v, periodicidade, dias: dias[periodicidade] } : null;
+  const diariaNoite = periodicidade === 'diario' && noite.trim() ? parseBRL(noite) : null;
+  const pagamento: Pagamento | null = temSalario && v && v > 0 ? { valor: v, ...(diariaNoite != null && { diariaNoite }), periodicidade, dias: dias[periodicidade] } : null;
 
   const salvar = async () => {
     const e: Record<string, string> = {};
     if (f.cpf && !cpfValido(f.cpf)) e.cpf = 'CPF inválido: confira os números.';
     if (f.nascimento && !isValidDate(f.nascimento)) e.nascimento = 'Use dd/mm/aaaa.';
     if (f.admissao && !isValidDate(f.admissao)) e.admissao = 'Use dd/mm/aaaa.';
+    if (temSalario && periodicidade === 'diario' && noite.trim() && (!diariaNoite || diariaNoite < 0.01)) e.noite = 'Informe um valor positivo ou deixe em branco.';
     if (temSalario && !pagamento) e.valor = 'Informe o valor de cada pagamento.';
     if (temSalario && periodicidade === 'quinzenal' && dias.quinzenal[0] === dias.quinzenal[1]) e.dias = 'Escolha dois dias diferentes.';
     setErros(e);
@@ -90,33 +93,33 @@ export function FichaForm({ nome, inicial, foco, onClose, onSalvar, fazEntregas 
         <div className="flex items-center justify-between gap-4">
           <span className="flex flex-col gap-0.5">
             <h3 className="m-0 text-16 font-semibold">Salário</h3>
-            <span className="text-13 text-support">{periodicidade === 'diario' ? 'Diária do motoboy no acerto de entregas.' : 'Cada pagamento vira uma conta a pagar, na categoria Funcionários.'}</span>
+            <span className="text-13 text-support">{periodicidade === 'diario' ? 'Diária por turno trabalhado.' : 'Cada pagamento vira uma conta a pagar, na categoria Funcionários.'}</span>
           </span>
           <Switch checked={temSalario} onChange={setTemSalario} label={periodicidade === 'diario' ? 'Incluir diária no acerto' : 'Lançar o salário em Contas a pagar'} />
         </div>
         {temSalario && (
           <>
             <Segmented
-              label="Periodicidade" className={fazEntregas ? 'max-sm:grid! max-sm:grid-cols-2' : undefined}
+              label="Periodicidade" className="max-sm:grid! max-sm:grid-cols-2"
               value={periodicidade}
               onChange={setPeriodicidade}
               options={[
                 { value: 'mensal', label: 'Mensal' },
                 { value: 'quinzenal', label: 'Quinzenal' },
                 { value: 'semanal', label: 'Semanal' },
-                ...(fazEntregas || inicial.pagamento?.periodicidade === 'diario' ? [{ value: 'diario' as const, label: 'Diário' }] : []),
+                { value: 'diario', label: 'Diário' },
               ]}
             />
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <MoneyField
-                label={periodicidade === 'mensal' ? 'Valor por mês' : periodicidade === 'quinzenal' ? 'Valor de cada quinzena' : periodicidade === 'diario' ? 'Valor da diária por turno' : 'Valor por semana'}
+                label={periodicidade === 'mensal' ? 'Valor por mês' : periodicidade === 'quinzenal' ? 'Valor de cada quinzena' : periodicidade === 'diario' ? 'Diária do almoço' : 'Valor por semana'}
                 value={valor}
                 placeholder="0,00"
                 onChange={(e) => setValor(e.target.value)}
                 error={erros.valor}
               />
               {periodicidade === 'diario' ? (
-                <p className="self-center text-14 text-support">Uma diária por turno do motoboy, somada às taxas das entregas. Pague no acerto.</p>
+                <MoneyField label="Diária da noite" value={noite} placeholder={valor || 'Mesmo valor do almoço'} error={erros.noite} onChange={e => setNoite(e.target.value)} />
               ) : periodicidade === 'semanal' ? (
                 <SelectField label="Dia do pagamento" value={String(dias.semanal[0])} options={SEMANA} onChange={(e) => setDias({ ...dias, semanal: [Number(e.target.value)] })} />
               ) : periodicidade === 'mensal' ? (
@@ -136,10 +139,11 @@ export function FichaForm({ nome, inicial, foco, onClose, onSalvar, fazEntregas 
                 </div>
               )}
             </div>
+            {periodicidade === 'diario' && <p className="m-0 text-14 text-support">Deixe a noite em branco para usar o valor do almoço. {fazEntregas ? 'Na entrega, a diária soma às taxas no acerto. Nas outras funções, entra em Contas a pagar.' : 'Confirme a presença na escala para lançar a diária em Contas a pagar.'}</p>}
             {pagamento && periodicidade !== 'diario' && <p className="m-0 text-14 text-body">Vai lançar {descreverPagamento(pagamento)}. Dia que não existe no mês (31 em novembro) vira o último dia.</p>}
           </>
         )}
-        {mudouSalario && inicial.pagamento && (
+        {mudouSalario && inicial.pagamento && inicial.pagamento.periodicidade !== 'diario' && (
           <Banner tone="info" title="As próximas contas de salário serão refeitas">
             As contas futuras ainda sem pagamento saem e entram as novas. As já pagas não mudam.
           </Banner>
